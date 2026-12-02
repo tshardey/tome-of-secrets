@@ -750,7 +750,8 @@ export class QuestController extends BaseController {
                     if (this.updateCurrency) this.updateCurrency(quest.rewards);
                 });
 
-                // Book count is updated only when marking a book complete in the Library tab, not when completing a quest.
+                // Adding a quest as already completed does not complete its book; that happens from the
+                // quest card's Complete button or the Library tab ✓ (bookCompletionFlow.js).
 
                 uiModule.renderCompletedQuests();
                 const wearableSlotsInput = document.getElementById('wearable-slots');
@@ -1133,9 +1134,6 @@ export class QuestController extends BaseController {
             return;
         }
 
-        // Check if this is a new book
-        const isNewBook = bookName && this.completedBooksSet && !this.completedBooksSet.has(bookName);
-
         // Propagate book page count to quest so page-count-aware buffs (e.g. Bookwyrm's Scale) apply correctly
         BaseQuestHandler.enrichQuestWithBookPageCount(questToMove, (id) => stateAdapter.getBook(id));
 
@@ -1199,12 +1197,6 @@ export class QuestController extends BaseController {
         // Add to completed quests (wrap in array for consistency)
         stateAdapter.addCompletedQuests([completedQuest]);
 
-        // Add to completed books set if it's a new book
-        if (isNewBook && this.completedBooksSet && this.saveCompletedBooksSet) {
-            this.completedBooksSet.add(bookName);
-            this.saveCompletedBooksSet();
-        }
-
         // Award blueprints to state (currency)
         this.awardBlueprintsForQuest(completedQuest);
         this.spendUseCountBuffsForQuest(completedQuest);
@@ -1249,7 +1241,8 @@ export class QuestController extends BaseController {
             uiModule.renderPassiveEquipment();
         }
 
-        // Book count is updated only when marking a book complete in the Library tab, not when completing a quest.
+        // Completing the quest completes its book (#190): book XP, monthly count, curriculum, series, library read.
+        this.completeQuestBook(completedQuest, bookName);
 
         uiModule.renderActiveAssignments();
         uiModule.renderCompletedQuests();
@@ -1260,6 +1253,30 @@ export class QuestController extends BaseController {
         this.saveState();
     }
     
+    /**
+     * Complete the book a just-completed quest was read for, through the shared book-completion
+     * routine (character-sheet/bookCompletionFlow.js), the same one the Library tab ✓ uses.
+     * - Linked book record not yet completed: complete it (its other active quests cascade).
+     * - Linked book record already completed: nothing; it was paid when it was completed.
+     * - No book record (legacy title-only quest): pay the book by title, once a month.
+     * @param {Object} quest - The completed quest
+     * @param {string} bookName - The quest's book title
+     */
+    completeQuestBook(quest, bookName) {
+        const { stateAdapter } = this;
+        const { completeBook, payBookCompletion } = this.dependencies;
+        const book = quest.bookId && typeof stateAdapter.getBook === 'function'
+            ? stateAdapter.getBook(quest.bookId)
+            : null;
+        if (book) {
+            if (book.status !== 'completed' && completeBook) completeBook(book.id);
+            return;
+        }
+        if (bookName && payBookCompletion) {
+            payBookCompletion({ title: bookName, pageCount: quest.pageCount, pageCountRaw: quest.pageCountRaw });
+        }
+    }
+
     /**
      * Award the quest's Dusty Blueprints to the wallet.
      *
@@ -1395,11 +1412,6 @@ export class QuestController extends BaseController {
             stateAdapter.updateQuest(STORAGE_KEYS.COMPLETED_QUESTS, idx, completedQuest);
         }
 
-        const bookName = trimOrEmpty(
-            completedQuest.bookId ? (stateAdapter.getBook(completedQuest.bookId)?.title ?? completedQuest.book) : completedQuest.book
-        );
-        const isNewBook = bookName && this.completedBooksSet && !this.completedBooksSet.has(bookName);
-
         this.awardBlueprintsForQuest(completedQuest);
         this.spendUseCountBuffsForQuest(completedQuest);
         // The Exchange's register: strike the country off, once ever.
@@ -1418,7 +1430,7 @@ export class QuestController extends BaseController {
             this.updateCurrency(completedQuest.rewards);
         }
 
-        // Book count is updated only when marking a book complete in the Library tab, not when completing a quest via markBookComplete.
+        // The book itself is paid once by the book-completion routine that moved this quest (bookCompletionFlow.js).
 
         const wearableSlotsInput = document.getElementById('wearable-slots');
         const nonWearableSlotsInput = document.getElementById('non-wearable-slots');

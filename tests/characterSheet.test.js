@@ -1,7 +1,8 @@
 /**
  * @jest-environment jsdom
  */
-import { xpLevels, permanentBonuses, allItems, schoolBenefits, sideQuests, dungeonRooms, genreQuests } from '../assets/js/character-sheet/data.js';
+import { xpLevels, permanentBonuses, allItems, schoolBenefits, sideQuests, dungeonRooms, genreQuests, restorationProjects } from '../assets/js/character-sheet/data.js';
+import { completedShelfReads } from '../assets/js/services/ReadStatusSync.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { safeGetJSON, safeSetJSON } from '../assets/js/utils/storage.js';
 import { initializeCharacterSheet } from '../assets/js/character-sheet.js';
@@ -1913,7 +1914,7 @@ describe('Character Sheet', () => {
       expect(completed.rewards).not.toHaveProperty('inkDrops');
     });
 
-    it('should not increment books completed counter when completing a quest (counter only updates when marking book complete in Library)', () => {
+    it('should increment books completed counter when completing a quest (completing a quest completes its book, #190)', () => {
       addActiveQuestAndRender({ book: 'Unique Book Title', bookId: 'unique-book-title' });
 
       // Complete the quest
@@ -1921,9 +1922,9 @@ describe('Character Sheet', () => {
       expect(completeBtn1).toBeTruthy();
       completeBtn1.click();
 
-      // Books completed counter is only updated when marking a book complete in Library tab, not when completing a quest
       const booksCompletedInput = document.getElementById('books-completed-month');
-      expect(parseInt(booksCompletedInput.value, 10)).toBe(0);
+      expect(parseInt(booksCompletedInput.value, 10)).toBe(1);
+      expect(characterState[STORAGE_KEYS.BOOKS]['unique-book-title'].status).toBe('completed');
     });
 
     it('should sync bookshelf input value from completedBooksSet on initialization', () => {
@@ -2014,7 +2015,8 @@ describe('Character Sheet', () => {
       completeBtnExtra.click();
 
       expect(characterState[STORAGE_KEYS.FUND_BALANCE_CENTS]).toBe(initialFundCents + 1500);
-      expect(parseInt(xpInput.value, 10) || 0).toBe(initialXP); // Should not change
+      // The quest itself pays no XP; its linked book completes and pays the 15 XP book reward (#190).
+      expect(parseInt(xpInput.value, 10) || 0).toBe(initialXP + 15);
     });
   });
 
@@ -2648,6 +2650,146 @@ describe('Character Sheet', () => {
           randomSpy.mockRestore();
         }
       });
+    });
+  });
+
+  describe('Completing a quest completes its book (#190)', () => {
+    const intOf = (id) => parseInt(document.getElementById(id).value, 10) || 0;
+    const books = () => characterState[STORAGE_KEYS.BOOKS];
+    const completeFirstActiveQuest = () => {
+      const btn = document.querySelector('#active-assignments-container .quest-card .complete-quest-btn');
+      expect(btn).toBeTruthy();
+      btn.click();
+    };
+    const linkedQuest = (bookId, title, extra = {}) => ({
+      id: `q-${bookId}-${Math.random().toString(36).slice(2)}`,
+      book: title,
+      bookId,
+      ...extra
+    });
+
+    beforeEach(() => {
+      document.getElementById('level').value = '1';
+      document.getElementById('books-completed-month').value = '0';
+    });
+
+    it('completes the linked book record: +15 XP, count +1 and its curriculum prompt', () => {
+      const adapter = new StateAdapter(characterState);
+      const curriculum = adapter.addCurriculum('Reading Challenge', 'prompt');
+      const category = adapter.addCategory(curriculum.id, 'Category');
+      const [prompt] = adapter.addPrompts(curriculum.id, category.id, ['Read a book']);
+      adapter.linkBookToPrompt(prompt.id, 'the-test-book');
+      addActiveQuestAndRender(linkedQuest('the-test-book', 'The Test Book'));
+      const xp0 = intOf('xp-current');
+
+      completeFirstActiveQuest();
+
+      expect(books()['the-test-book'].status).toBe('completed');
+      expect(intOf('xp-current')).toBe(xp0 + 15);
+      expect(intOf('books-completed-month')).toBe(1);
+      expect(adapter._findPromptLocation(prompt.id).prompts[prompt.id].completedAt).toBeTruthy();
+    });
+
+    it('pays Novice\'s Focus (+20 XP) at level 6 for a 300+ page book', () => {
+      document.getElementById('level').value = '6';
+      books()['the-test-book'].pageCount = 320;
+      addActiveQuestAndRender(linkedQuest('the-test-book', 'The Test Book'));
+      const xp0 = intOf('xp-current');
+
+      completeFirstActiveQuest();
+
+      expect(intOf('xp-current')).toBe(xp0 + 20);
+    });
+
+    it('a household-library (shelf) book completed via its quest is sent as a library read', () => {
+      books()['shelf-book'] = {
+        id: 'shelf-book', title: 'Shelf Book', author: '', cover: null, pageCount: null,
+        type: 'shelf', libraryBookId: 'lib-123', status: 'reading',
+        dateAdded: new Date().toISOString(), dateCompleted: null,
+        links: { questIds: [], curriculumPromptIds: [] }
+      };
+      addActiveQuestAndRender(linkedQuest('shelf-book', 'Shelf Book'));
+      const xp0 = intOf('xp-current');
+
+      completeFirstActiveQuest();
+
+      const adapter = new StateAdapter(characterState);
+      expect(completedShelfReads(adapter.getBooks()).map((r) => r.bookId)).toEqual(['lib-123']);
+      expect(intOf('xp-current')).toBe(xp0 + 15);
+    });
+
+    it('a second active quest on the same book cascades to completed; the book pays once', () => {
+      addActiveQuestAndRender(linkedQuest('the-test-book', 'The Test Book', { prompt: 'First' }));
+      addActiveQuestAndRender(linkedQuest('the-test-book', 'The Test Book', { prompt: 'Second' }));
+      const xp0 = intOf('xp-current');
+
+      completeFirstActiveQuest();
+
+      expect(characterState.activeAssignments).toHaveLength(0);
+      expect(characterState.completedQuests.filter((q) => q.bookId === 'the-test-book')).toHaveLength(2);
+      expect(intOf('xp-current')).toBe(xp0 + 15);
+      expect(intOf('books-completed-month')).toBe(1);
+    });
+
+    it('a quest whose book is already completed pays no book XP, and Library ✓ cannot pay it again', () => {
+      addActiveQuestAndRender(linkedQuest('the-test-book', 'The Test Book'));
+      completeFirstActiveQuest();
+      const xp1 = intOf('xp-current');
+      expect(intOf('books-completed-month')).toBe(1);
+
+      // A Library ✓ for the book (as a stale button would deliver it) does nothing: it's already completed.
+      const stale = document.createElement('button');
+      stale.type = 'button';
+      stale.className = 'library-mark-complete-btn';
+      stale.dataset.bookId = 'the-test-book';
+      document.getElementById('character-sheet').appendChild(stale);
+      stale.click();
+      stale.remove();
+      expect(intOf('xp-current')).toBe(xp1);
+      expect(intOf('books-completed-month')).toBe(1);
+
+      // Another quest on the already-completed book.
+      addActiveQuestAndRender(linkedQuest('the-test-book', 'The Test Book', { prompt: 'Later' }));
+      completeFirstActiveQuest();
+
+      expect(intOf('xp-current')).toBe(xp1);
+      expect(intOf('books-completed-month')).toBe(1);
+    });
+
+    it('restoration rollback (not enough blueprints) does not complete the book', () => {
+      const projectId = Object.keys(restorationProjects).find((id) => (restorationProjects[id]?.cost || 0) > 0);
+      const project = restorationProjects[projectId];
+      characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS] = 0;
+      addActiveQuestAndRender(linkedQuest('the-test-book', 'The Test Book', {
+        type: '🔨 Restoration Project',
+        prompt: `${project.name}: ${project.completionPrompt}`,
+        restorationData: {
+          wingId: String(project.wingId || ''), wingName: 'Wing', projectId,
+          projectName: project.name, cost: project.cost,
+          rewardType: project.reward?.type || null, rewardSuggestedItems: []
+        }
+      }));
+      const xp0 = intOf('xp-current');
+
+      completeFirstActiveQuest();
+
+      expect(characterState.activeAssignments).toHaveLength(1);
+      expect(books()['the-test-book'].status).toBe('reading');
+      expect(intOf('xp-current')).toBe(xp0);
+      expect(intOf('books-completed-month')).toBe(0);
+    });
+
+    it('a legacy title-only quest pays book XP once; a second quest on that title the same month pays none', () => {
+      addActiveQuestAndRender({ book: 'Legacy Title', bookId: null, prompt: 'One' });
+      const xp0 = intOf('xp-current');
+      completeFirstActiveQuest();
+      expect(intOf('xp-current')).toBe(xp0 + 15);
+      expect(intOf('books-completed-month')).toBe(1);
+
+      addActiveQuestAndRender({ book: 'Legacy Title', bookId: null, prompt: 'Two' });
+      completeFirstActiveQuest();
+      expect(intOf('xp-current')).toBe(xp0 + 15);
+      expect(intOf('books-completed-month')).toBe(1);
     });
   });
 

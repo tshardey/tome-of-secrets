@@ -1,6 +1,6 @@
 /**
  * Novice's Focus (level 6 permanent bonus, #187): +5 XP for a completed book of 300+ pages,
- * paid with the base book completion XP from Library mark-complete.
+ * paid with the base book completion XP when a book is completed (Library ✓ or its quest).
  */
 import { RewardCalculator } from '../assets/js/services/RewardCalculator.js';
 import { GAME_CONFIG } from '../assets/js/config/gameConfig.js';
@@ -133,7 +133,7 @@ describe('RewardCalculator.calculateCompletedBookRewards', () => {
     });
 });
 
-describe('resolveLibraryBookCompletion (Library mark-complete, the only book XP path)', () => {
+describe('resolveLibraryBookCompletion (the shared book-completion payout)', () => {
     const longBook = (title) => ({ title, pageCount: 450 });
 
     test('pays base + bonus for a new qualifying book and records it as counted', () => {

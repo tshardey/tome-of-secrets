@@ -613,10 +613,10 @@ export class RewardCalculator {
     }
 
     /**
-     * XP for one book marked complete in the Library: the base book completion XP plus any
+     * XP for one completed book (Library ✓ or quest completion): the base book completion XP plus any
      * Novice's Focus bonus, each with its own receipt row. The caller applies the once-per-book
      * rule and the monthly book cap (see character-sheet/bookCompletion.js).
-     * @param {Object} book - Library book being completed
+     * @param {Object} book - Book being completed
      * @param {{ level?: number|string }} [options] - Character's current level (form field, not in state)
      * @returns {Reward} Reward with XP only
      */
