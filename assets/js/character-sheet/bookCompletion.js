@@ -7,15 +7,15 @@ import { RewardCalculator } from '../services/RewardCalculator.js';
 export const MAX_REWARDED_BOOKS_PER_MONTH = 10;
 
 /**
- * Decide what marking a Library book complete pays. This is the only path that awards
- * book completion XP. Quest completion records the book as counted but pays no book XP.
+ * Decide what finishing a book pays. Called only from the shared book-completion routine
+ * (bookCompletionFlow.js), which runs for the Library tab ✓ and for completing a quest (#190).
  *
  * - A book counts once a month (by title, via completedBooksSet, which this adds it to).
  * - Only the first MAX_REWARDED_BOOKS_PER_MONTH counted books pay.
  * - The reward is base book XP plus Novice's Focus (RewardCalculator.calculateCompletedBookRewards).
  *
  * @param {Object} params
- * @param {Object} params.book - The book just marked complete (needs a title)
+ * @param {Object} params.book - The book just completed (needs a title)
  * @param {Set<string>} params.completedBooksSet - Titles already counted this month (mutated)
  * @param {number} params.booksCompletedThisMonth - Books already paid this month
  * @param {number|string} params.level - Character's current level

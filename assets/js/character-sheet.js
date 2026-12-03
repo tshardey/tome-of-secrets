@@ -14,10 +14,9 @@ import { STORAGE_KEYS } from './character-sheet/storageKeys.js';
 import { StateAdapter } from './character-sheet/stateAdapter.js';
 import { safeGetJSON } from './utils/storage.js';
 import { setSaveJSON } from './character-sheet/persistence.js';
-import { parseIntOr } from './utils/helpers.js';
 import { initializeFormPersistence, showSaveIndicator } from './character-sheet/formPersistence.js';
 import { initializeStateDependentUI } from './character-sheet/stateInitUI.js';
-import { resolveLibraryBookCompletion, MAX_REWARDED_BOOKS_PER_MONTH } from './character-sheet/bookCompletion.js';
+import { createBookCompletionFlow } from './character-sheet/bookCompletionFlow.js';
 import { defaultQuestMonthYearIfEmpty } from './character-sheet/calendarPeriod.js';
 import { createQuestDraftedHook } from './character-sheet/questDraftHook.js';
 import { populateDropdowns } from './character-sheet/dropdownInit.js';
@@ -129,41 +128,19 @@ export async function initializeCharacterSheet() {
     const fundController = new FundController(stateAdapter, form, dependencies);
     const libraryTidyController = new LibraryTidyController(stateAdapter, form, dependencies);
 
-    dependencies.onBookMarkedComplete = (result) => {
-        (result.movedQuests || []).forEach((quest) => {
-            questController.completeMovedQuestFromBook(quest);
-        });
-        if (result.movedQuests && result.movedQuests.length > 0) {
-            ui.renderActiveAssignments();
-            ui.renderCompletedQuests();
-        }
-        // Book count and XP: only when marking a book complete in Library (not from quest completion)
-        const booksCompletedInput = document.getElementById('books-completed-month');
-        const current = parseIntOr(booksCompletedInput?.value, 0);
-        const { isNewBook, reward } = resolveLibraryBookCompletion({
-            book: result.book,
-            completedBooksSet,
-            booksCompletedThisMonth: current,
-            // Level when the book is completed (Novice's Focus reads it)
-            level: Math.max(1, parseIntOr(document.getElementById('level')?.value, 1))
-        });
-        if (isNewBook) {
-            if (saveCompletedBooksSet) saveCompletedBooksSet();
-            if (booksCompletedInput) {
-                if (reward) {
-                    booksCompletedInput.value = current + 1;
-                    updateCurrency(reward);
-                    const shelfColors = safeGetJSON(STORAGE_KEYS.SHELF_BOOK_COLORS, []);
-                    if (shelfColors.length < MAX_REWARDED_BOOKS_PER_MONTH) {
-                        const newColors = [...shelfColors, ui.getRandomShelfColor()];
-                        setSaveJSON(STORAGE_KEYS.SHELF_BOOK_COLORS, newColors);
-                        characterState[STORAGE_KEYS.SHELF_BOOK_COLORS] = newColors;
-                        ui.renderShelfBooks(current + 1, newColors);
-                    }
-                }
-            }
-        }
-    };
+    // One book-completion routine for the Library ✓ and quest completion (#190)
+    const bookCompletionFlow = createBookCompletionFlow({
+        stateAdapter,
+        ui,
+        updateCurrency,
+        completedBooksSet,
+        saveCompletedBooksSet,
+        characterState,
+        completeMovedQuest: (quest) => questController.completeMovedQuestFromBook(quest)
+    });
+    dependencies.onBookMarkedComplete = bookCompletionFlow.onBookMarkedComplete;
+    dependencies.completeBook = bookCompletionFlow.completeBook;
+    dependencies.payBookCompletion = bookCompletionFlow.payBookCompletion;
 
     // Initialize controllers
     characterController.initialize();
