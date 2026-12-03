@@ -4,6 +4,9 @@
 # Then run Jekyll with:
 #   bundle exec jekyll serve --config _config.yml,_config.supabase.yml
 #
+# Keep this file to these values only. In particular, don't add an `exclude:` list:
+# a later config file replaces the whole list from _config.yml instead of adding to it (#194).
+#
 supabase_url: "https://YOUR_PROJECT_REF.supabase.co"
 supabase_publishable_key: "sb_publishable_..."
 

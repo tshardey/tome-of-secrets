@@ -42,3 +42,7 @@ exclude:
   - README.md
   - docker/
   - docker-compose.yml
+  # Local tool output (Playwright MCP logs/screenshots, Claude session memory). Without these,
+  # every write retriggers a rebuild and a livereload while you test (#194).
+  - .playwright-mcp/
+  - .remember/
