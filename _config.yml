@@ -46,3 +46,4 @@ exclude:
   # every write retriggers a rebuild and a livereload while you test (#194).
   - .playwright-mcp/
   - .remember/
+  - .superpowers/
