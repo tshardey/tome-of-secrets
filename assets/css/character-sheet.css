@@ -5004,6 +5004,34 @@
     display: block;
 }
 
+.link-quest-option-second {
+    display: block;
+    font-size: 0.75em;
+    color: #b89f62;
+}
+
+.link-quest-option:disabled,
+.link-quest-create-ec-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.link-quest-option:disabled:hover {
+    background: transparent;
+    border-color: transparent;
+}
+
+.link-quest-create-ec-btn:disabled:hover {
+    background: rgba(184, 159, 98, 0.15);
+}
+
+.link-quest-note {
+    color: #b89f62;
+    font-size: 0.85em;
+    font-style: italic;
+    padding: 4px 8px 6px;
+}
+
 .link-quest-empty {
     color: #8a7a61;
     font-style: italic;

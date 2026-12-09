@@ -25,7 +25,14 @@ import { renderTagPicker, readTagPicker, applyTagPickerChanges } from '../utils/
 import { allItems, keeperBackgrounds, schoolBenefits, masteryAbilities, temporaryBuffsFromRewards, temporaryBuffs } from '../character-sheet/data.js';
 import { trimOrEmpty } from '../utils/helpers.js';
 import { DrawerManager } from '../ui/DrawerManager.js';
-import { getUnlinkedActiveQuests, linkExistingQuestToBook, createExtraCreditForBook, getQuestLinkRefusal } from '../utils/questBookLinker.js';
+import {
+    getUnlinkedActiveQuests,
+    linkExistingQuestToBook,
+    createExtraCreditForBook,
+    getQuestLinkRefusal,
+    describeBookForQuestLink,
+    secondQuestLabel
+} from '../utils/questBookLinker.js';
 import { toast } from '../ui/toast.js';
 import { getApplicableTagIds } from '../utils/applicableTagIds.js';
 import { buildEffectContext } from '../services/effectContext.js';
@@ -1015,6 +1022,117 @@ export class LibraryController extends BaseController {
         }
     }
 
+    /**
+     * Append the "link a quest to this book" choices (shared by the card 🔗 popover and the book
+     * Edit drawer's dropdown): a "Linked to: …" note when the book already has a quest, one option
+     * per active quest not on this book, and the Create Extra Credit button. Each choice is decided
+     * by the rule that would refuse it (getQuestLinkRefusal): a refused choice is disabled with the
+     * refusal as its title, and an allowed one on a linked book is labelled as its second quest.
+     * @param {HTMLElement} container
+     * @param {Object} book - a library book
+     * @param {{ emptyText: string, listClassName?: string|null }} options - listClassName wraps the
+     *   quest options in their own scrolling list
+     */
+    _appendLinkQuestChoices(container, book, { emptyText, listClassName = null }) {
+        const linkInfo = describeBookForQuestLink(this.stateAdapter, book);
+        if (linkInfo) {
+            const note = document.createElement('div');
+            note.className = 'link-quest-note';
+            note.textContent = linkInfo.note;
+            container.appendChild(note);
+        }
+
+        let list = container;
+        if (listClassName) {
+            list = document.createElement('div');
+            list.className = listClassName;
+            container.appendChild(list);
+        }
+
+        const linkableQuests = getUnlinkedActiveQuests(this.stateAdapter, book.id);
+        if (linkableQuests.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'link-quest-empty';
+            empty.textContent = emptyText;
+            list.appendChild(empty);
+        }
+        // A quest already on this book (e.g. via a duplicate library entry) is a relink, not a second quest
+        const linkedIds = linkInfo ? (this.stateAdapter.getLinkedQuestIdsForBook?.(book.id) || []) : [];
+        for (const q of linkableQuests) {
+            const refusal = getQuestLinkRefusal(this.stateAdapter, book.id, q.id);
+            const isSecondQuest = Boolean(linkInfo) && !refusal && !linkedIds.includes(q.id);
+            list.appendChild(this._buildLinkQuestOption(q, { refusal, isSecondQuest }));
+        }
+
+        const divider = document.createElement('div');
+        divider.style.borderTop = '1px solid #54483b';
+        divider.style.margin = '6px 0';
+        container.appendChild(divider);
+
+        const ecBtn = document.createElement('button');
+        ecBtn.type = 'button';
+        ecBtn.className = 'link-quest-create-ec-btn';
+        ecBtn.dataset.action = 'create-ec';
+        ecBtn.textContent = '⭐ Create Extra Credit Quest';
+        const ecRefusal = getQuestLinkRefusal(this.stateAdapter, book.id, null);
+        if (ecRefusal) {
+            ecBtn.disabled = true;
+            ecBtn.title = ecRefusal;
+        }
+        container.appendChild(ecBtn);
+    }
+
+    /**
+     * @param {{ id: string, type: string, prompt: string, coverUrl?: string }} q - an active quest
+     * @param {{ refusal: string|null, isSecondQuest: boolean }} state
+     * @returns {HTMLButtonElement}
+     */
+    _buildLinkQuestOption(q, { refusal, isSecondQuest }) {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'link-quest-option';
+        option.dataset.questId = q.id;
+        if (refusal) {
+            option.disabled = true;
+            option.title = refusal;
+        }
+
+        if (q.coverUrl) {
+            const img = document.createElement('img');
+            img.className = 'link-quest-option-cover';
+            img.src = q.coverUrl;
+            img.alt = '';
+            option.appendChild(img);
+        } else {
+            const placeholder = document.createElement('span');
+            placeholder.className = 'link-quest-option-cover-placeholder';
+            option.appendChild(placeholder);
+        }
+
+        const textWrap = document.createElement('span');
+        textWrap.className = 'link-quest-option-text';
+
+        const typeSpan = document.createElement('span');
+        typeSpan.className = 'link-quest-option-type';
+        typeSpan.textContent = q.type ? q.type.split(' ')[0] : '';
+        textWrap.appendChild(typeSpan);
+
+        const promptSpan = document.createElement('span');
+        promptSpan.className = 'link-quest-option-prompt';
+        promptSpan.textContent = q.prompt || '(no prompt)';
+        textWrap.appendChild(promptSpan);
+
+        if (isSecondQuest) {
+            const second = document.createElement('span');
+            second.className = 'link-quest-option-second';
+            second.textContent = secondQuestLabel();
+            textWrap.appendChild(second);
+        }
+
+        option.appendChild(textWrap);
+        return option;
+    }
+
     _renderDrawerLinkQuestDropdown(bookId) {
         const dropdown = document.getElementById('book-edit-link-quest-dropdown');
         if (!dropdown) return;
@@ -1025,71 +1143,17 @@ export class LibraryController extends BaseController {
             return;
         }
 
-        const linkableQuests = getUnlinkedActiveQuests(this.stateAdapter, bookId);
+        const book = this.stateAdapter.getBook(bookId);
+        if (!book) return;
 
         dropdown.innerHTML = '';
-
-        // Quest list section
-        if (linkableQuests.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'link-quest-empty';
-            empty.textContent = 'No available quests to link';
-            dropdown.appendChild(empty);
-        } else {
-            for (const q of linkableQuests) {
-                const option = document.createElement('button');
-                option.type = 'button';
-                option.className = 'link-quest-option';
-                option.dataset.questId = q.id;
-
-                if (q.coverUrl) {
-                    const img = document.createElement('img');
-                    img.className = 'link-quest-option-cover';
-                    img.src = q.coverUrl;
-                    img.alt = '';
-                    option.appendChild(img);
-                } else {
-                    const placeholder = document.createElement('span');
-                    placeholder.className = 'link-quest-option-cover-placeholder';
-                    option.appendChild(placeholder);
-                }
-
-                const textWrap = document.createElement('span');
-                textWrap.className = 'link-quest-option-text';
-
-                const typeSpan = document.createElement('span');
-                typeSpan.className = 'link-quest-option-type';
-                typeSpan.textContent = q.type ? q.type.split(' ')[0] : '';
-                textWrap.appendChild(typeSpan);
-
-                const promptSpan = document.createElement('span');
-                promptSpan.className = 'link-quest-option-prompt';
-                promptSpan.textContent = q.prompt || '(no prompt)';
-                textWrap.appendChild(promptSpan);
-
-                option.appendChild(textWrap);
-                dropdown.appendChild(option);
-            }
-        }
-
-        // Divider
-        const divider = document.createElement('div');
-        divider.style.borderTop = '1px solid #54483b';
-        divider.style.margin = '6px 0';
-        dropdown.appendChild(divider);
-
-        // Create Extra Credit option
-        const ecBtn = document.createElement('button');
-        ecBtn.type = 'button';
-        ecBtn.className = 'link-quest-create-ec-btn';
-        ecBtn.dataset.action = 'create-ec';
-        ecBtn.textContent = '\u2B50 Create Extra Credit Quest';
-        dropdown.appendChild(ecBtn);
+        this._appendLinkQuestChoices(dropdown, book, { emptyText: 'No available quests to link' });
 
         // Single delegated click handler on the dropdown
         dropdown.onclick = (e) => {
             const optionEl = e.target.closest('.link-quest-option');
             const ecBtnEl = e.target.closest('.link-quest-create-ec-btn');
+            if ((optionEl || ecBtnEl)?.disabled) return;
 
             if (optionEl) {
                 const selectedQuestId = optionEl.dataset.questId;
@@ -1129,8 +1193,6 @@ export class LibraryController extends BaseController {
         const book = this.stateAdapter.getBook(bookId);
         if (!book) return;
 
-        const linkableQuests = getUnlinkedActiveQuests(this.stateAdapter, bookId);
-
         const popover = document.createElement('div');
         popover.className = 'library-link-quest-popover';
 
@@ -1139,69 +1201,13 @@ export class LibraryController extends BaseController {
         header.textContent = `Link quest to "${book.title}"`;
         popover.appendChild(header);
 
-        const list = document.createElement('div');
-        list.className = 'link-quest-list';
-
-        if (linkableQuests.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'link-quest-empty';
-            empty.textContent = 'No available quests';
-            list.appendChild(empty);
-        } else {
-            for (const q of linkableQuests) {
-                const option = document.createElement('button');
-                option.type = 'button';
-                option.className = 'link-quest-option';
-                option.dataset.questId = q.id;
-
-                if (q.coverUrl) {
-                    const img = document.createElement('img');
-                    img.className = 'link-quest-option-cover';
-                    img.src = q.coverUrl;
-                    img.alt = '';
-                    option.appendChild(img);
-                } else {
-                    const placeholder = document.createElement('span');
-                    placeholder.className = 'link-quest-option-cover-placeholder';
-                    option.appendChild(placeholder);
-                }
-
-                const textWrap = document.createElement('span');
-                textWrap.className = 'link-quest-option-text';
-
-                const typeSpan = document.createElement('span');
-                typeSpan.className = 'link-quest-option-type';
-                typeSpan.textContent = q.type ? q.type.split(' ')[0] : '';
-                textWrap.appendChild(typeSpan);
-
-                const promptSpan = document.createElement('span');
-                promptSpan.className = 'link-quest-option-prompt';
-                promptSpan.textContent = q.prompt || '(no prompt)';
-                textWrap.appendChild(promptSpan);
-
-                option.appendChild(textWrap);
-                list.appendChild(option);
-            }
-        }
-
-        popover.appendChild(list);
-
-        // Divider
-        const divider = document.createElement('div');
-        divider.style.borderTop = '1px solid #54483b';
-        divider.style.margin = '6px 0';
-        popover.appendChild(divider);
-
-        const createBtn = document.createElement('button');
-        createBtn.type = 'button';
-        createBtn.className = 'link-quest-create-ec-btn';
-        createBtn.textContent = '\u2B50 Create Extra Credit Quest';
-        popover.appendChild(createBtn);
+        this._appendLinkQuestChoices(popover, book, { emptyText: 'No available quests', listClassName: 'link-quest-list' });
 
         // Single delegated click handler on the popover
         popover.addEventListener('click', (e) => {
             const optionEl = e.target.closest('.link-quest-option');
             const ecBtnEl = e.target.closest('.link-quest-create-ec-btn');
+            if ((optionEl || ecBtnEl)?.disabled) return;
 
             if (optionEl) {
                 const selectedQuestId = optionEl.dataset.questId;
