@@ -61,6 +61,13 @@ export function getQuestLinkRefusal(stateAdapter, bookId, questId, options = {})
 }
 
 /**
+ * @returns {string} the label for a book's second quest (multi-quest ability), with its lower base
+ */
+export function secondQuestLabel() {
+    return `Second quest ($${GAME_CONFIG.rewards.secondaryQuestBase.dollars})`;
+}
+
+/**
  * How a library book should appear in a quest's book picker under one book, one quest: a book
  * already linked to another quest says which, and is disabled unless canLinkQuestToBook allows
  * this quest as the book's second (multi-quest ability), which is labelled with its lower base.
@@ -85,7 +92,7 @@ export function describeBookForQuestLink(stateAdapter, book, questId = null) {
     // Already linked to this quest: keeping it is a relink, not a new second quest
     if (questId && linkedIds.includes(questId)) return { disabled: false, note };
     if (!stateAdapter.canLinkQuestToBook(book.id, questId).ok) return { disabled: true, note };
-    return { disabled: false, note: `${note} · Second quest ($${GAME_CONFIG.rewards.secondaryQuestBase.dollars})` };
+    return { disabled: false, note: `${note} · ${secondQuestLabel()}` };
 }
 
 /**

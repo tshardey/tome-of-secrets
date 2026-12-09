@@ -505,19 +505,24 @@ describe('Book Edit Drawer — Links Section', () => {
         expect(ecBtn.textContent).toContain('Create Extra Credit Quest');
     });
 
-    it('selecting a quest for an already-linked book is refused without a multi-quest ability', () => {
+    it('an already-linked book offers no quest it would refuse, without a multi-quest ability', () => {
         stateAdapter.getLearnedAbilities = jest.fn(() => []);
         const controller = initController();
         controller.handleEditBook('b1');
         document.getElementById('book-edit-link-quest-btn').click();
 
-        const option = document.getElementById('book-edit-link-quest-dropdown').querySelector('.link-quest-option');
+        const dropdown = document.getElementById('book-edit-link-quest-dropdown');
+        expect(dropdown.querySelector('.link-quest-note').textContent).toBe('Linked to: 📖 Main Quest: Read a linked book');
+        const option = dropdown.querySelector('.link-quest-option');
+        expect(option.disabled).toBe(true);
+        expect(option.title).toBe('This book is already linked to a quest.');
+        option.click();
+        // A forced click (e.g. the disabled attribute removed) still reaches no link
+        option.disabled = false;
         option.click();
 
         expect(stateAdapter.updateActiveQuest).not.toHaveBeenCalled();
         expect(stateAdapter.linkQuestToBook).not.toHaveBeenCalled();
-        const { toast: toastMock } = require('../assets/js/ui/toast.js');
-        expect(toastMock.error).toHaveBeenCalledWith('This book is already linked to a quest.');
     });
 
     it('selecting a quest from dropdown links it and refreshes', () => {
@@ -770,5 +775,156 @@ describe('One book, one quest across duplicate library entries', () => {
         addBook('Dune', 'Frank Herbert', ['q1']);
         const copy = addBook('Dune', 'Frank Herbert');
         expect(getBatchQuestLinkRefusal(adapter, [{ id: 'new', bookId: copy.id }])).toBe('This book is already linked to a quest.');
+    });
+});
+
+describe('Library link-quest lists only offer links the book can take (#192)', () => {
+    let adapter;
+    let form;
+    let dependencies;
+    let toastMock;
+
+    const quest = (id, prompt, bookId) => ({
+        id, type: '📖 Main Quest', prompt, month: 'March', year: '2026', bookId, dateAdded: '2026-03-01T00:00:00.000Z'
+    });
+
+    beforeEach(() => {
+        localStorage.clear();
+        document.body.innerHTML = createLibraryFormHTML();
+        form = document.getElementById('character-sheet');
+        const state = createEmptyCharacterState();
+        state[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] = [
+            quest('qa', 'Read A', 'linked'),
+            quest('qb', 'Read B'),
+            quest('qc', 'Read C')
+        ];
+        adapter = new StateAdapter(state);
+        adapter.addBook({ id: 'linked', title: 'Linked Book', author: 'Ann', type: 'ebook', links: { questIds: ['qa'], curriculumPromptIds: [] } });
+        adapter.addBook({ id: 'free', title: 'Free Book', author: 'Bea', type: 'ebook' });
+        jest.spyOn(adapter, 'linkQuestToBook');
+        dependencies = { ui: { ...ui }, data, saveState: jest.fn() };
+        ({ toast: toastMock } = require('../assets/js/ui/toast.js'));
+    });
+
+    afterEach(() => {
+        document.body.innerHTML = '';
+        jest.clearAllMocks();
+    });
+
+    function initController() {
+        const controller = new LibraryController(adapter, form, dependencies);
+        controller.initialize();
+        return controller;
+    }
+
+    function openPopover(bookId) {
+        document.querySelector(`.library-link-quest-btn[data-book-id="${bookId}"]`).click();
+        return document.querySelector('.library-link-quest-popover');
+    }
+
+    function openDrawerDropdown(controller, bookId) {
+        controller.handleEditBook(bookId);
+        document.getElementById('book-edit-link-quest-btn').click();
+        return document.getElementById('book-edit-link-quest-dropdown');
+    }
+
+    // Every choice is disabled with the refusal as its title, and clicking them links nothing
+    function expectNothingClickableLinks(container, refusal) {
+        const choices = [...container.querySelectorAll('.link-quest-option, .link-quest-create-ec-btn')];
+        expect(choices.length).toBe(3); // qb, qc and Create Extra Credit
+        for (const choice of choices) {
+            expect(choice.disabled).toBe(true);
+            expect(choice.title).toBe(refusal);
+            choice.click();
+        }
+        expect(adapter.linkQuestToBook).not.toHaveBeenCalled();
+        expect(adapter.getActiveAssignments()).toHaveLength(3);
+        expect(toastMock.error).not.toHaveBeenCalled();
+        expect(adapter.getBook('linked').links.questIds).toEqual(['qa']);
+    }
+
+    it('the 🔗 popover names the linked quest and disables every choice', () => {
+        initController();
+        const popover = openPopover('linked');
+        expect(popover.querySelector('.link-quest-note').textContent).toBe('Linked to: 📖 Main Quest: Read A');
+        expectNothingClickableLinks(popover, 'This book is already linked to a quest.');
+    });
+
+    it('the Edit drawer dropdown names the linked quest and disables every choice', () => {
+        const controller = initController();
+        const dropdown = openDrawerDropdown(controller, 'linked');
+        expect(dropdown.querySelector('.link-quest-note').textContent).toBe('Linked to: 📖 Main Quest: Read A');
+        expectNothingClickableLinks(dropdown, 'This book is already linked to a quest.');
+    });
+
+    it('a book at two quests (multi-quest ability) disables every choice with the max-links reason', () => {
+        adapter.addLearnedAbility('Quick Shot');
+        adapter.linkQuestToBook('linked', 'qb');
+        adapter.updateActiveQuest('qb', { bookId: 'linked' });
+        initController();
+        const popover = openPopover('linked');
+        expect(popover.querySelector('.link-quest-note').textContent).toBe('Linked to: 📖 Main Quest: Read A; 📖 Main Quest: Read B');
+        const choices = [...popover.querySelectorAll('.link-quest-option, .link-quest-create-ec-btn')];
+        expect(choices.length).toBe(2); // qc and Create Extra Credit
+        expect(choices.every((c) => c.disabled && c.title === 'A book can complete at most two quests.')).toBe(true);
+    });
+
+    it('with a multi-quest ability the popover offers enabled second-quest options, and linking succeeds', () => {
+        adapter.addLearnedAbility('Quick Shot');
+        initController();
+        const popover = openPopover('linked');
+        expect(popover.querySelector('.link-quest-note').textContent).toBe('Linked to: 📖 Main Quest: Read A · Second quest ($10)');
+        const options = [...popover.querySelectorAll('.link-quest-option')];
+        expect(options.map((o) => o.dataset.questId)).toEqual(['qb', 'qc']);
+        for (const option of options) {
+            expect(option.disabled).toBe(false);
+            expect(option.querySelector('.link-quest-option-second').textContent).toBe('Second quest ($10)');
+        }
+        expect(popover.querySelector('.link-quest-create-ec-btn').disabled).toBe(false);
+
+        options[0].click();
+        expect(adapter.getBook('linked').links.questIds).toEqual(['qa', 'qb']);
+        expect(toastMock.error).not.toHaveBeenCalled();
+        expect(toastMock.success).toHaveBeenCalledWith('Quest linked to "Linked Book"');
+    });
+
+    it('with a multi-quest ability the drawer dropdown offers the second quest too', () => {
+        adapter.addLearnedAbility('Concussive Blast');
+        const controller = initController();
+        const dropdown = openDrawerDropdown(controller, 'linked');
+        const option = dropdown.querySelector('.link-quest-option[data-quest-id="qc"]');
+        expect(option.disabled).toBe(false);
+        expect(option.querySelector('.link-quest-option-second').textContent).toBe('Second quest ($10)');
+        option.click();
+        expect(adapter.getBook('linked').links.questIds).toEqual(['qa', 'qc']);
+        expect(toastMock.error).not.toHaveBeenCalled();
+    });
+
+    it('a book with no quest is unchanged: no note, enabled options, linking works', () => {
+        initController();
+        const popover = openPopover('free');
+        expect(popover.querySelector('.link-quest-note')).toBeNull();
+        expect(popover.querySelector('.link-quest-option-second')).toBeNull();
+        const options = [...popover.querySelectorAll('.link-quest-option')];
+        // qa is linked to another book and stays offered (linking it moves it)
+        expect(options.map((o) => o.dataset.questId)).toEqual(['qa', 'qb', 'qc']);
+        expect(options.every((o) => !o.disabled && !o.title)).toBe(true);
+        expect(popover.querySelector('.link-quest-create-ec-btn').disabled).toBe(false);
+
+        options[1].click();
+        expect(adapter.getBook('free').links.questIds).toEqual(['qb']);
+        expect(toastMock.error).not.toHaveBeenCalled();
+        expect(toastMock.success).toHaveBeenCalledWith('Quest linked to "Free Book"');
+    });
+
+    it('a book with no quest: the drawer dropdown is unchanged and linking works', () => {
+        const controller = initController();
+        const dropdown = openDrawerDropdown(controller, 'free');
+        expect(dropdown.querySelector('.link-quest-note')).toBeNull();
+        const option = dropdown.querySelector('.link-quest-option[data-quest-id="qc"]');
+        expect(option.disabled).toBe(false);
+        option.click();
+        expect(adapter.getBook('free').links.questIds).toEqual(['qc']);
+        expect(toastMock.error).not.toHaveBeenCalled();
     });
 });
