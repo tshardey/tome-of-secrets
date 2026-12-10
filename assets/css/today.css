@@ -279,7 +279,6 @@
     font-size: 0.85em;
 }
 
-/* Phone: one column in reading order; desktop-only boxes hidden. */
 /* All finished (_includes/character-sheet/tabs/finished.html, FinishedListController.js):
    the Recently finished cards (.today-done) grouped by month. */
 .finished-list__search {
@@ -331,6 +330,7 @@
     text-align: right;
 }
 
+/* Phone: one column in reading order; desktop-only boxes hidden. */
 @media (max-width: 768px) {
     .today__grid {
         display: flex;
