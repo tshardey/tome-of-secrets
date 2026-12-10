@@ -16,7 +16,7 @@ import * as data from '../character-sheet/data.js';
 
 export { planBookPayout } from '../character-sheet/bookCompletion.js';
 // The book's quest set lives with the link rules so StateAdapter.markBookComplete can share it.
-export { isBookQuest, findBookQuests } from '../utils/questLinkRules.js';
+export { isBookQuest, findBookQuests, questBookName } from '../utils/questLinkRules.js';
 
 export const RESTORATION_QUEST_TYPE = '🔨 Restoration Project';
 
@@ -27,18 +27,6 @@ export function generateQuestId() {
         const v = c === 'x' ? r : (r & 0x3) | 0x8;
         return v.toString(16);
     });
-}
-
-/**
- * The book title a quest is completed for: its linked book record's title, else its own `book`.
- * A quest without one can't be completed (QuestController.handleCompleteQuest refuses it).
- * @param {Object} quest
- * @param {(id: string) => Object|null} getBook
- * @returns {string} trimmed title, or ''
- */
-export function questBookName(quest, getBook) {
-    const title = quest?.bookId ? (getBook(quest.bookId)?.title ?? quest.book) : quest?.book;
-    return typeof title === 'string' ? title.trim() : '';
 }
 
 /** Catalog use count of a temporary buff (0 when it has none). */

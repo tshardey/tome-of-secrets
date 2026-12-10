@@ -172,3 +172,15 @@ export function findBookQuests(activeAssignments, book) {
     if (!Array.isArray(activeAssignments) || !book) return [];
     return activeAssignments.filter(isBookQuest(book));
 }
+
+/**
+ * The book title a quest is completed for: its linked book record's title, else its own `book`.
+ * A quest without one can't be completed (QuestController.handleCompleteQuest refuses it).
+ * @param {Object} quest
+ * @param {(id: string) => Object|null} getBook
+ * @returns {string} trimmed title, or ''
+ */
+export function questBookName(quest, getBook) {
+    const title = quest?.bookId ? (getBook(quest.bookId)?.title ?? quest.book) : quest?.book;
+    return typeof title === 'string' ? title.trim() : '';
+}

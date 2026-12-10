@@ -8,6 +8,9 @@
 import { escapeHtml, decodeHtmlEntities } from '../utils/sanitize.js';
 import { createElement } from '../utils/domHelpers.js';
 import * as data from './data.js';
+import { characterState } from './state.js';
+import { STORAGE_KEYS } from './storageKeys.js';
+import { questBookName } from '../utils/questLinkRules.js';
 import { formatReceiptTooltip, calculateActiveQuestReceipt } from '../services/QuestService.js';
 import { calculateBlueprintReward } from '../services/QuestRewardService.js';
 import { createQuestRowViewModel } from '../viewModels/questViewModel.js';
@@ -1048,7 +1051,8 @@ function createHelperActionButton(text, className, sourceId, cadence) {
  * @returns {HTMLButtonElement}
  */
 function createCompleteAction(quest, index) {
-    const hasBook = Boolean(quest && (quest.bookId || (typeof quest.book === 'string' && quest.book.trim())));
+    // The same rule completion, Today and ＋ use (questBookName): a resolvable book title
+    const hasBook = Boolean(questBookName(quest, (id) => characterState[STORAGE_KEYS.BOOKS]?.[id] ?? null));
     if (hasBook && quest.id != null && String(quest.id)) {
         return createActionButton('Finished', 'finish-quest-btn', index, { 'data-quest-id': String(quest.id) });
     }
