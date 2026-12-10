@@ -10,6 +10,7 @@ permalink: /character-sheet.html
 <div class="tab-container">
     {% include character-sheet/tabs/tidy-banner.html %}
 {% include character-sheet/tabs/today.html %}
+{% include character-sheet/tabs/finished.html %}
 {% include character-sheet/tabs/character.html %}
 {% include character-sheet/tabs/abilities.html %}
 {% include character-sheet/tabs/inventory.html %}

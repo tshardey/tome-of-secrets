@@ -279,6 +279,69 @@
     font-size: 0.85em;
 }
 
+/* All finished (_includes/character-sheet/tabs/finished.html, FinishedListController.js):
+   the Recently finished cards (.today-done) grouped by month. */
+.finished-list__search {
+    display: block;
+    margin-bottom: 8px;
+}
+
+.finished-list__search-label {
+    display: block;
+    margin-bottom: 6px;
+    color: #b8ab92;
+    font-size: 0.9em;
+}
+
+.finished-list__search-input {
+    min-height: 44px;
+    text-align: left;
+    font-weight: 400;
+    font-size: 1em;
+}
+
+.finished-list__search-input:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 1px;
+}
+
+/* The browser's blue clear (×) doesn't fit the palette (as the tag picker's search) */
+.finished-list__search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.finished-list__count {
+    margin: 0 0 12px;
+    color: #a89b84;
+    font-size: 0.85em;
+}
+
+.finished-list__month + .finished-list__month {
+    margin-top: 20px;
+}
+
+.finished-list__month-title {
+    margin: 0 0 10px;
+    /* No room for anchor links (article h3 pads for them); line up with the cards */
+    padding: 0 0 4px;
+    border-bottom: 1px solid #54483b;
+    font-family: 'Lora', serif;
+    font-size: 1.05em;
+    color: #b89f62;
+}
+
+.finished-list__month-count {
+    color: #a89b84;
+    font-weight: 400;
+    font-size: 0.85em;
+}
+
+.finished-list__footer {
+    margin: 16px 0 0;
+    text-align: right;
+}
+
 /* Phone: one column in reading order; desktop-only boxes hidden. */
 @media (max-width: 768px) {
     .today__grid {
@@ -317,5 +380,9 @@
 
     .today-card__action {
         width: 100%;
+    }
+
+    .finished-list__search-input {
+        font-size: 16px; /* iOS doesn't zoom into a 16px field */
     }
 }

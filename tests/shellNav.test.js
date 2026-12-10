@@ -10,6 +10,9 @@ import {
     SIDEBAR_COLLAPSED_KEY,
     PHONE_QUERY,
 } from '../assets/js/ui/shellNav.js';
+import { createPurchaseSheet, resetPurchaseSheetForTests } from '../assets/js/ui/purchaseSheet.js';
+import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
+import { createEmptyCharacterState } from '../assets/js/character-sheet/storageKeys.js';
 import { initializeTabs } from '../assets/js/tabs.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 
@@ -290,5 +293,46 @@ describe('shellNav', () => {
         expect(quick.defaultPrevented).toBe(false);
         const nav = click(document.querySelector('#sidebar a[data-nav-section="quests"]'));
         expect(nav.defaultPrevented).toBe(false);
+    });
+
+    describe('log-purchase quick action', () => {
+        function bootWithPurchaseAction() {
+            boot();
+            const link = document.createElement('a');
+            link.id = 'qa-purchase';
+            link.className = 'quick-action';
+            link.href = '/character-sheet.html#character';
+            link.dataset.quickAction = 'log-purchase';
+            document.querySelector('#plus-sheet .sheet__panel').appendChild(link);
+            return link;
+        }
+
+        afterEach(() => resetPurchaseSheetForTests());
+
+        test('with no purchase sheet it falls back to the link (the Fund form on #character)', () => {
+            const link = bootWithPurchaseAction();
+            click(document.getElementById('plus-btn'));
+            click(link);
+            expect(document.getElementById('plus-sheet').hidden).toBe(true);
+            expect(location.hash).toBe('#character');
+        });
+
+        test('closes the ＋ sheet and opens the purchase sheet, focus on Store', () => {
+            const link = bootWithPurchaseAction();
+            loadShellSheet('purchase-sheet');
+            const adapter = new StateAdapter(createEmptyCharacterState());
+            const purchase = createPurchaseSheet({ stateAdapter: adapter, saveState: jest.fn() });
+            click(document.getElementById('plus-btn'));
+            const event = click(link);
+            expect(event.defaultPrevented).toBe(true);
+            expect(document.getElementById('plus-sheet').hidden).toBe(true);
+            expect(document.getElementById('purchase-sheet').hidden).toBe(false);
+            expect(document.activeElement).toBe(document.getElementById('purchase-store'));
+            expect(activePanel()).toBe('character'); // no section switch
+
+            purchase.close();
+            // Focus returns to the ＋ button the action came from
+            expect(document.activeElement).toBe(document.getElementById('plus-btn'));
+        });
     });
 });

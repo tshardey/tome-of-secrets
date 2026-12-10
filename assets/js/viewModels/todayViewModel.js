@@ -7,51 +7,18 @@
  */
 
 import * as data from '../character-sheet/data.js';
-import { describeQuest, QUEST_TYPES } from './questSummary.js';
+import { describeQuest, sortFinishedNewestFirst, QUEST_TYPES } from './questSummary.js';
 import { getOverallProgress } from '../restoration/wingProgress.js';
 import { MAX_REWARDED_BOOKS_PER_MONTH } from '../character-sheet/bookCompletion.js';
 import { restorationBlock } from '../services/completionCore.js';
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'];
-const SHORT_MONTHS = MONTHS.map((m) => m.slice(0, 3));
 
 function toInt(value) {
     const n = parseInt(value, 10);
     return Number.isFinite(n) ? n : 0;
 }
 
-/**
- * Parse an ISO date or date-time. A bare "2026-12-08" is a calendar day, so it is read
- * in local time (new Date("2026-12-08") would be UTC midnight, the day before in the Americas).
- * @returns {Date|null}
- */
-function parseDate(value) {
-    if (typeof value !== 'string' || !value.trim()) return null;
-    const dayOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-    const date = dayOnly
-        ? new Date(Number(dayOnly[1]), Number(dayOnly[2]) - 1, Number(dayOnly[3]))
-        : new Date(value);
-    return Number.isNaN(date.getTime()) ? null : date;
-}
-
-/** When a finished quest happened: dateCompleted, else dateAdded, else its quest month. */
-function finishedWhen(quest) {
-    const date = parseDate(quest?.dateCompleted) || parseDate(quest?.dateAdded);
-    if (date) return { time: date.getTime(), label: `${SHORT_MONTHS[date.getMonth()]} ${date.getDate()}` };
-    const monthIndex = MONTHS.indexOf(quest?.month);
-    const year = toInt(quest?.year);
-    if (monthIndex >= 0 && year > 0) {
-        return { time: new Date(year, monthIndex, 1).getTime(), label: `${SHORT_MONTHS[monthIndex]} ${year}` };
-    }
-    return { time: Number.NEGATIVE_INFINITY, label: '' };
-}
-
 function buildRecentlyFinished(completedQuests, getBook, limit) {
-    return completedQuests
-        .map((quest, order) => ({ quest, order, when: finishedWhen(quest) }))
-        // Newest first; ties keep the later-completed (later in the list) first.
-        .sort((a, b) => (b.when.time - a.when.time) || (b.order - a.order))
+    return sortFinishedNewestFirst(completedQuests)
         .slice(0, Math.max(0, limit))
         .map(({ quest, when }) => ({ ...describeQuest(quest, { getBook }), dateLabel: when.label }));
 }

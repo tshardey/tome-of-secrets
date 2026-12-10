@@ -1,0 +1,25 @@
+<!-- ALL FINISHED: every completed quest by month, with search (FinishedListController.js).
+     Reached from Today's "All ›"; not in the nav groups (Archive keeps the full detail). -->
+<section class="tab-panel" data-tab-panel="finished" aria-labelledby="finished-title">
+<div class="rpg-tab-content finished-list">
+    <div class="rpg-panel">
+        <div class="rpg-panel-header finished-list__header">
+            <h2 class="rpg-panel-title" id="finished-title">✒️ All finished</h2>
+        </div>
+        <div class="rpg-panel-body">
+            {%- comment -%} No id: form persistence saves every id'd field in #character-sheet,
+            and a search shouldn't come back after a reload. {%- endcomment %}
+            <label class="finished-list__search">
+                <span class="finished-list__search-label">Search books and prompts</span>
+                <input type="search" class="rpg-stat-input finished-list__search-input" data-finished-search autocomplete="off" spellcheck="false" />
+            </label>
+            <p class="finished-list__count" role="status" data-finished-count></p>
+            <div data-finished-list></div>
+            <p class="finished-list__footer">
+                <a class="today-box__more" data-nav-section="archived" href="{{ site.baseurl }}/character-sheet.html#archived">Full details in the Archive ›</a>
+            </p>
+        </div>
+    </div>
+</div>
+</section>
+<!-- END ALL FINISHED -->

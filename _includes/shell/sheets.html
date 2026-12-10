@@ -1,6 +1,7 @@
 {%- comment -%}
 Shell sheets (assets/js/ui/Sheet.js): More (phone nav), ＋ quick actions, Cloud Save, the
-Finished sheet (assets/js/ui/finishedSheet.js) and the book tag sheet (assets/js/ui/tagSheet.js).
+Finished sheet (assets/js/ui/finishedSheet.js), the book tag sheet (assets/js/ui/tagSheet.js)
+and Log a purchase (assets/js/ui/purchaseSheet.js).
 Quick actions are links so they work from any page; on the character sheet
 shellNav.js handles them in place.
 {%- endcomment -%}
@@ -58,6 +59,15 @@ shellNav.js handles them in place.
                     <span class="quick-action__text">
                         <span class="quick-action__title">Add a book</span>
                         <span class="quick-action__hint">Put a new book in your Library</span>
+                    </span>
+                </a>
+            </li>
+            <li>
+                <a class="quick-action" href="{{ site.baseurl }}/character-sheet.html#character" data-quick-action="log-purchase">
+                    <span class="quick-action__icon" aria-hidden="true">📝</span>
+                    <span class="quick-action__text">
+                        <span class="quick-action__title">Log a purchase</span>
+                        <span class="quick-action__hint">Spend from your Fund at a bookstore</span>
                     </span>
                 </a>
             </li>
@@ -147,6 +157,36 @@ shellNav.js handles them in place.
         <div class="sheet__footer">
             <button type="button" class="rpg-btn rpg-btn-secondary" data-sheet-close>Cancel</button>
             <button type="button" class="rpg-btn rpg-btn-primary" data-tag-sheet-done>Done</button>
+        </div>
+    </div>
+</div>
+
+<div id="purchase-sheet" class="sheet sheet--purchase" role="dialog" aria-modal="true" aria-labelledby="purchase-sheet-title" aria-describedby="purchase-sheet-balance" hidden>
+    <div class="sheet__backdrop"></div>
+    <div class="sheet__panel sheet__panel--footer">
+        <div class="sheet__header">
+            <h2 id="purchase-sheet-title" class="sheet__title">Log a purchase</h2>
+            <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
+        </div>
+        <div class="sheet__body purchase-sheet">
+            <p id="purchase-sheet-balance" class="purchase-sheet__balance">Fund balance: <strong data-purchase-balance>$0</strong></p>
+            <div class="purchase-sheet__field">
+                <label for="purchase-store" class="rpg-stat-label">Store</label>
+                <input type="text" id="purchase-store" class="rpg-stat-input purchase-sheet__input" placeholder="e.g. Legendarium" autocomplete="off" />
+            </div>
+            <div class="purchase-sheet__field">
+                <label for="purchase-amount" class="rpg-stat-label">Amount</label>
+                <input type="text" id="purchase-amount" class="rpg-stat-input purchase-sheet__input" inputmode="decimal" placeholder="$0.00" autocomplete="off" aria-describedby="purchase-error" />
+            </div>
+            <div class="purchase-sheet__field">
+                <label for="purchase-date" class="rpg-stat-label">Date</label>
+                <input type="date" id="purchase-date" class="rpg-stat-input purchase-sheet__input" />
+            </div>
+            <p id="purchase-error" class="fund-deduct-error" role="alert" hidden></p>
+        </div>
+        <div class="sheet__footer">
+            <button type="button" class="rpg-btn rpg-btn-secondary" data-sheet-close>Cancel</button>
+            <button type="button" class="rpg-btn rpg-btn-primary" data-purchase-submit>Log purchase</button>
         </div>
     </div>
 </div>

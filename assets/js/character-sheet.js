@@ -46,10 +46,12 @@ import { ExternalCurriculumController } from './controllers/ExternalCurriculumCo
 import { FundController } from './controllers/FundController.js';
 import { LibraryTidyController } from './controllers/LibraryTidyController.js';
 import { TodayController } from './controllers/TodayController.js';
+import { FinishedListController } from './controllers/FinishedListController.js';
 import { getSupabaseClient } from './services/supabaseClient.js';
 import { startLibrarySync } from './services/ShelfBookService.js';
 import { startReadStatusSync } from './services/ReadStatusSync.js';
 import { createFinishedSheet } from './ui/finishedSheet.js';
+import { createPurchaseSheet } from './ui/purchaseSheet.js';
 import { resolveLibraryCatalog } from './services/LibraryCatalogService.js';
 
 // Track unique books completed for XP calculation
@@ -154,8 +156,12 @@ export async function initializeCharacterSheet() {
         form
     });
 
+    // ＋ Log a purchase (stage 4): the Fund form's deduction, from any section
+    createPurchaseSheet({ stateAdapter, saveState, form });
+
     // Today reads what the other controllers write, so it is built and initialized last.
     const todayController = new TodayController(stateAdapter, form, dependencies);
+    const finishedListController = new FinishedListController(stateAdapter, form, dependencies);
 
     // Initialize controllers
     characterController.initialize();
@@ -176,6 +182,7 @@ export async function initializeCharacterSheet() {
     // The tidy review (D9) asks the household library in the background; never awaited.
     libraryTidyController.initialize().catch((error) => console.warn('[LibraryTidy] init failed:', error?.name || 'unknown'));
     todayController.initialize();
+    finishedListController.initialize();
 
     // --- COLLAPSIBLE PANELS (Add Book, Active Temporary Buffs, Draw Quest Cards) ---
     initializeCollapsiblePanels();

@@ -1,4 +1,4 @@
-import { describeQuest } from '../assets/js/viewModels/questSummary.js';
+import { describeQuest, finishedWhen, sortFinishedNewestFirst } from '../assets/js/viewModels/questSummary.js';
 import * as data from '../assets/js/character-sheet/data.js';
 
 describe('describeQuest', () => {
@@ -121,5 +121,71 @@ describe('describeQuest', () => {
         expect(describeQuest(null)).toEqual({
             typeIcon: '', typeLabel: '', specific: '', prompt: '', book: '', bookId: null, dateCompleted: null
         });
+    });
+});
+
+describe('finishedWhen', () => {
+    it('reads a bare dateCompleted as a local calendar day', () => {
+        // Local midnight, not UTC midnight. Jest can't change TZ (its process.env is a sandbox copy
+        // and the container is UTC), so tests/e2e/finished-list.spec.js checks this west of UTC.
+        const when = finishedWhen({ dateCompleted: '2026-12-01' });
+        expect(when.monthKey).toBe('2026-12');
+        expect(when.monthLabel).toBe('December 2026');
+        expect(when.label).toBe('Dec 1');
+        expect(when.time).toBe(new Date(2026, 11, 1).getTime());
+    });
+
+    it('falls back to the quest month and year', () => {
+        const when = finishedWhen({ month: 'March', year: '2025' });
+        expect(when.monthKey).toBe('2025-03');
+        expect(when.monthLabel).toBe('March 2025');
+        expect(when.label).toBe('Mar 2025');
+    });
+
+    it('falls back to dateAdded when there is no dateCompleted', () => {
+        expect(finishedWhen({ dateAdded: '2026-11-20T10:00:00Z' }).monthKey).toBe('2026-11');
+    });
+
+    it('prefers dateCompleted over dateAdded and month', () => {
+        expect(finishedWhen({ dateCompleted: '2026-12-08', dateAdded: '2026-10-01', month: 'May', year: '2020' }).label)
+            .toBe('Dec 8');
+    });
+
+    it('an undated quest has no month and sorts last', () => {
+        expect(finishedWhen({})).toEqual({ time: -Infinity, monthKey: '', monthLabel: '', label: '' });
+        expect(finishedWhen(null)).toEqual({ time: -Infinity, monthKey: '', monthLabel: '', label: '' });
+        expect(finishedWhen({ dateCompleted: 'not a date', month: 'Smarch', year: '2026' }).label).toBe('');
+        expect(finishedWhen({ month: 'March', year: 'abc' }).monthKey).toBe('');
+        expect(finishedWhen({ month: 'March', year: '0' }).monthKey).toBe('');
+    });
+
+    it('reads a date-time in local time', () => {
+        const instant = '2026-12-08T23:30:00-07:00';
+        const local = new Date(instant);
+        const when = finishedWhen({ dateCompleted: instant });
+        expect(when.time).toBe(local.getTime());
+        expect(when.label).toBe(`${local.toLocaleString('en-US', { month: 'short' })} ${local.getDate()}`);
+    });
+});
+
+describe('sortFinishedNewestFirst', () => {
+    it('sorts newest first and the later list position wins a tie', () => {
+        const quests = [
+            { id: 'a', dateCompleted: '2026-10-05' },
+            { id: 'b', dateCompleted: '2026-12-08' },
+            { id: 'c' },
+            { id: 'd', dateCompleted: '2026-11-01' },
+            { id: 'e', dateCompleted: '2026-12-08' }
+        ];
+        const sorted = sortFinishedNewestFirst(quests);
+        expect(sorted.map(({ quest }) => quest.id)).toEqual(['e', 'b', 'd', 'a', 'c']);
+        expect(sorted[0].when).toEqual(finishedWhen(quests[4]));
+    });
+
+    it('does not reorder its input and tolerates a missing list', () => {
+        const quests = [{ id: 'a', dateCompleted: '2026-10-05' }, { id: 'b', dateCompleted: '2026-12-08' }];
+        sortFinishedNewestFirst(quests);
+        expect(quests.map((q) => q.id)).toEqual(['a', 'b']);
+        expect(sortFinishedNewestFirst(undefined)).toEqual([]);
     });
 });

@@ -3,7 +3,7 @@
  *
  * Handles:
  * - Editing the balance directly (corrections)
- * - Deducting a purchase (amount, optional note, date) with an overdraft confirm
+ * - Deducting a purchase (amount, optional note, date) with an overdraft confirm (fundPurchase.js)
  * - The deduction receipt: ledger grouped by month, each entry deletable (refunds)
  *
  * All Fund state goes through StateAdapter; the panel re-renders on FUND_CHANGED, so quest
@@ -12,12 +12,11 @@
 
 import { BaseController } from './BaseController.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
-import { parseDollarInput, formatCents, todayIsoDate } from '../services/FundLedgerService.js';
+import { formatCents, todayIsoDate } from '../services/FundLedgerService.js';
+import { recordPurchase } from '../services/fundPurchase.js';
 import { buildFundLedgerViewModel } from '../viewModels/fundLedgerViewModel.js';
 import { createElement } from '../utils/domHelpers.js';
 
-const INVALID_AMOUNT_MESSAGE = 'Enter an amount greater than $0.';
-const OVERDRAFT_MESSAGE = 'This will take your Fund below $0. Continue?';
 const DELETE_ACTION = 'delete-fund-deduction';
 
 /** Cents → the plain number shown in the type="number" balance input ("15", "12.34", "-22"). */
@@ -79,23 +78,17 @@ export class FundController extends BaseController {
     }
 
     handleDeductSubmit() {
-        const amountCents = parseDollarInput(this.amountInput?.value);
-        if (amountCents === null) {
-            this.showError(INVALID_AMOUNT_MESSAGE);
-            return;
-        }
-        this.showError('');
-
-        if (this.stateAdapter.getFundBalanceCents() - amountCents < 0 && !window.confirm(OVERDRAFT_MESSAGE)) {
-            return;
-        }
-
-        const entry = this.stateAdapter.deductFunds({
-            amountCents,
+        const result = recordPurchase(this.stateAdapter, {
+            amount: this.amountInput?.value,
             note: this.noteInput?.value || '',
             date: this.dateInput?.value
         });
-        if (!entry) return;
+        if (result.status === 'invalid') {
+            this.showError(result.error);
+            return;
+        }
+        this.showError('');
+        if (result.status !== 'recorded') return;
 
         if (this.amountInput) this.amountInput.value = '';
         if (this.noteInput) this.noteInput.value = '';

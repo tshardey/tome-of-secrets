@@ -474,6 +474,54 @@
     color: #b8ab92;
 }
 
+/* ＋ → Log a purchase (assets/js/ui/purchaseSheet.js); the Fund form's look */
+@media (min-width: 769px) {
+    .sheet--purchase .sheet__panel {
+        max-width: 420px;
+    }
+}
+
+.purchase-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-bottom: 16px;
+}
+
+.purchase-sheet__balance {
+    margin: 0;
+    color: #b8ab92;
+}
+
+.purchase-sheet__balance strong {
+    color: #e8dcc0;
+}
+
+.purchase-sheet__balance strong.currency-negative {
+    color: #d4a5a5;
+}
+
+.purchase-sheet__field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.purchase-sheet__input.rpg-stat-input {
+    min-height: 44px;
+    text-align: left;
+    font-weight: 400;
+    font-size: 16px; /* iOS doesn't zoom into a 16px field */
+}
+
+.sheet--purchase .sheet__footer .rpg-btn {
+    white-space: nowrap;
+}
+
+.purchase-sheet .fund-deduct-error {
+    margin: 0;
+}
+
 @keyframes sheet-fade-in {
     from { opacity: 0; }
     to { opacity: 1; }
