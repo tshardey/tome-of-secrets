@@ -43,6 +43,7 @@ function buildRow(row) {
     if (row.isGroveBuff) {
         const star = el('span', 'atmo-row__star', '★');
         star.title = 'Always active (Grove Tender)';
+        star.setAttribute('role', 'img');
         star.setAttribute('aria-label', 'Always active');
         title.appendChild(star);
     }

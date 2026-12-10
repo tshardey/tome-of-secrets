@@ -145,6 +145,21 @@ describe('Today section', () => {
         expect($('#today-recent').textContent).toContain('Piranesi');
     });
 
+    it('Finished updates the Keeper box book count, and End of Month resets it', () => {
+        characterState[STORAGE_KEYS.BOOKS] = { b1: makeBook('b1', 'Piranesi') };
+        characterState.activeAssignments.push(quest({ book: 'Piranesi', bookId: 'b1' }));
+        todayRender();
+        const count = () => $('#today-keeper [data-keeper="Books this month"] dd').textContent;
+        expect(count()).toBe('0 of 10');
+
+        $('#today-reading .complete-quest-btn').click();
+        expect(document.getElementById('books-completed-month').value).toBe('1');
+        expect(count()).toBe('1 of 10');
+
+        $('.end-of-month-button').click();
+        expect(count()).toBe('0 of 10');
+    });
+
     it('indexes stay right after a completion', () => {
         characterState[STORAGE_KEYS.BOOKS] = { b1: makeBook('b1', 'First Book'), b2: makeBook('b2', 'Second Book') };
         characterState.activeAssignments.push(

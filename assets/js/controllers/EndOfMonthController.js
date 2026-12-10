@@ -99,6 +99,7 @@ export class EndOfMonthController extends BaseController {
             const booksCompletedInput = document.getElementById('books-completed-month');
             if (booksCompletedInput) {
                 booksCompletedInput.value = 0;
+                booksCompletedInput.dispatchEvent(new Event('change', { bubbles: true }));
                 setSaveJSON(STORAGE_KEYS.SHELF_BOOK_COLORS, []);
                 characterState[STORAGE_KEYS.SHELF_BOOK_COLORS] = [];
                 uiModule.renderShelfBooks(0, []);
