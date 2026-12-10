@@ -36,6 +36,29 @@ test.describe('Today on the phone', () => {
         expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
     });
 
+    test('the first Reading-now card starts on the first screen; the title hides only on Today', async ({ page }) => {
+        await page.goto(SHEET);
+        await expect(todayPanel(page)).toBeVisible();
+        // This server has no tidy work pending, so the banner is hidden.
+        await expect(page.locator('#library-tidy-banner')).toBeHidden();
+
+        const title = page.locator('.shell-main .page-title');
+        await expect(title).toHaveCount(1);
+        // Visually hidden, but still in the accessibility tree.
+        expect((await title.boundingBox()).height).toBeLessThanOrEqual(1);
+        await expect(page.getByRole('heading', { level: 1, name: "Keeper's Character Sheet" })).toHaveCount(1);
+
+        const firstCard = page.locator('#today-reading .today-box__body > *').first();
+        const box = await firstCard.boundingBox();
+        expect(box.y).toBeLessThan(844);
+        const bar = await bottomBar(page).boundingBox();
+        expect(box.y).toBeLessThan(bar.y);
+
+        await page.goto(`${SHEET}#quests`);
+        await expect(title).toBeVisible();
+        expect((await title.boundingBox()).height).toBeGreaterThan(1);
+    });
+
     test('an explicit hash still wins', async ({ page }) => {
         await page.goto(`${SHEET}#quests`);
         await expect(page.locator('[data-tab-panel="quests"]')).toBeVisible();

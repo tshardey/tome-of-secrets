@@ -311,6 +311,25 @@
     min-width: 0;
 }
 
+/* Themed scrollbar: the sidebar overflows on shorter desktop screens. Chrome and Firefox
+   use scrollbar-width/scrollbar-color (on .shell-sidebar below); Safari uses these. */
+.shell-sidebar::-webkit-scrollbar {
+    width: 6px;
+}
+
+.shell-sidebar::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.shell-sidebar::-webkit-scrollbar-thumb {
+    background: #54483b;
+    border-radius: 3px;
+}
+
+.shell-sidebar::-webkit-scrollbar-thumb:hover {
+    background: #b89f62;
+}
+
 .shell-sidebar {
     position: sticky;
     top: calc(var(--shell-header-h) + 20px);
@@ -318,6 +337,8 @@
     width: var(--shell-sidebar-w);
     max-height: calc(100vh - var(--shell-header-h) - 40px);
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #54483b transparent;
     box-sizing: border-box;
     /* Its own layer, so collapsed-rail tooltips paint over the content (below the header). */
     z-index: 940;
@@ -592,6 +613,21 @@ body.sidebar-collapsed .shell-sidebar .nav-link:focus-visible .nav-link__label {
 
     .shell-main .page-title {
         font-size: 1.8em;
+    }
+
+    /* Today is the landing section: give its first card the first screen. The title stays
+       for screen readers (same declarations as .visually-hidden). body[data-section] is
+       written by tabs.js switchToTab. */
+    body[data-section="today"] .shell-main .page-title {
+        position: absolute !important;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
     }
 
     .bottom-bar {

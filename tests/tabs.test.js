@@ -329,6 +329,19 @@ describe('Hash routing and shared nav state', () => {
         expect(location.hash).toBe('#today');
     });
 
+    test('the body names the active section for page-level styling', () => {
+        document.body.innerHTML = `
+            <div class="tab-panel" data-tab-panel="today">T</div>
+            <div class="tab-panel" data-tab-panel="tab2">2</div>`;
+        initializeTabs();
+        expect(document.body.dataset.section).toBe('today');
+        switchToTab('tab2');
+        expect(document.body.dataset.section).toBe('tab2');
+        // An unknown section changes nothing.
+        switchToTab('nope');
+        expect(document.body.dataset.section).toBe('tab2');
+    });
+
     test('an explicit hash still wins over today', () => {
         history.replaceState(null, '', '#tab2');
         localStorage.setItem('activeCharacterTab', 'tab1');

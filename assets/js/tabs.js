@@ -120,6 +120,8 @@ export function switchToTab(tabId, { updateHash = true, replaceHistory = false, 
     document.querySelectorAll('[data-tab-panel]').forEach((panel) => {
         panel.classList.toggle('active', panel === targetPanel);
     });
+    // Page-level styling hook for the active section (e.g. Today hides the page title on phones).
+    document.body.dataset.section = tabId;
 
     document.querySelectorAll('[data-tab-target], a[data-nav-section]').forEach((control) => {
         const id = control.dataset.tabTarget ?? control.dataset.navSection;
