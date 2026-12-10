@@ -11,9 +11,10 @@ describe('Tab Navigation System', () => {
     let mockLocalStorage;
 
     beforeEach(() => {
-        // Clear the DOM
+        // Clear the DOM and the URL (initializeTabs writes the section into the hash).
         document.body.innerHTML = '';
-        
+        history.replaceState(null, '', '/character-sheet.html');
+
         // Mock localStorage
         mockLocalStorage = {};
         Storage.prototype.getItem = jest.fn(key => mockLocalStorage[key] || null);
@@ -402,6 +403,65 @@ describe('Hash routing and shared nav state', () => {
         history.replaceState(null, '', '#tab2');
         window.dispatchEvent(new HashChangeEvent('hashchange'));
         expect(activeId()).toBe('tab2');
+    });
+
+    test('first load names its section in the hash without adding a history entry', () => {
+        document.body.innerHTML = PANELS;
+        const before = history.length;
+        initializeTabs();
+        expect(location.hash).toBe('#tab1');
+        expect(history.length).toBe(before);
+    });
+
+    test('switching sections adds a history entry; re-selecting the current one does not', () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        const before = history.length;
+        switchToTab('tab2');
+        expect(location.hash).toBe('#tab2');
+        expect(history.length).toBe(before + 1);
+        switchToTab('tab2');
+        expect(history.length).toBe(before + 1);
+    });
+
+    test('Back returns to the previous section', async () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        switchToTab('tab2');
+        expect(activeId()).toBe('tab2');
+        const changed = new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }));
+        history.back();
+        await changed;
+        expect(location.hash).toBe('#tab1');
+        expect(activeId()).toBe('tab1');
+    });
+
+    test('Back restores the scroll position the section was left at', async () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        Object.defineProperty(window, 'scrollY', { value: 300, configurable: true });
+        try {
+            switchToTab('tab2');
+        } finally {
+            delete window.scrollY;
+        }
+        window.scrollTo.mockClear();
+        const changed = new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }));
+        history.back();
+        await changed;
+        expect(activeId()).toBe('tab1');
+        expect(window.scrollTo).toHaveBeenCalledTimes(1);
+        expect(window.scrollTo).toHaveBeenCalledWith({ top: 300, behavior: 'auto' });
+    });
+
+    test('an entry whose hash is not a section (skip link #main) is overwritten, not kept', () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        history.pushState(null, '', '#main');
+        const before = history.length;
+        switchToTab('tab2');
+        expect(location.hash).toBe('#tab2');
+        expect(history.length).toBe(before);
     });
 
     test('hashchange to an unknown id is ignored', () => {
