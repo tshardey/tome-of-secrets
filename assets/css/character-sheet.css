@@ -3902,29 +3902,212 @@
     background: linear-gradient(135deg, rgba(139, 115, 85, 0.2) 0%, rgba(184, 159, 98, 0.1) 100%);
 }
 
-.rpg-atmospheric-buffs-panel .tracker-table {
+/* Atmospheric rows (Environment and Today): one card per buff with a day stepper.
+   Rendered by assets/js/ui/atmosphereRows.js. */
+.atmo-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.atmo-rows__hint {
+    margin: 0 0 12px;
+    color: #b8ab92;
+    font-size: 0.9em;
+    font-style: italic;
+}
+
+.atmo-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    background: rgba(42, 35, 29, 0.55);
+    border: 1px solid #54483b;
+    border-left: 3px solid transparent;
+    border-radius: 6px;
+}
+
+.atmo-row--highlight {
+    border-left-color: #b89f62;
+    background: rgba(184, 159, 98, 0.14);
+}
+
+.atmo-row--inactive .atmo-row__name,
+.atmo-row--inactive .atmo-row__total {
+    color: #a89b84;
+}
+
+.atmo-row__info {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.atmo-row__title {
+    color: #d4c8b0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.atmo-row__star {
+    color: #b89f62;
+    margin-left: 4px;
+}
+
+.atmo-row__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    color: #b8ab92;
+    font-size: 0.85em;
+}
+
+.atmo-row__badge {
+    padding: 0 6px;
+    border: 1px solid #b89f62;
+    border-radius: 999px;
+    color: #b89f62;
+    font-size: 0.85em;
+    letter-spacing: 0.3px;
+}
+
+.atmo-row__controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 auto;
+}
+
+.atmo-row__total {
+    min-width: 3ch;
+    color: #d4c8b0;
+    font-weight: 600;
+    text-align: right;
+}
+
+.atmo-row__toggle {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid #54483b;
+    border-radius: 6px;
+    background: transparent;
+    color: #b8ab92;
+    font-family: 'Lora', serif;
+    font-size: 0.85em;
+    cursor: pointer;
+}
+
+.atmo-row__toggle[aria-pressed="true"] {
+    background: rgba(184, 159, 98, 0.22);
+    border-color: #b89f62;
+    color: #e8dcc0;
+}
+
+.atmo-row__toggle[aria-pressed="true"]::before {
+    content: "✓ ";
+}
+
+.atmo-row__toggle:disabled {
+    cursor: default;
+    opacity: 0.75;
+}
+
+.atmo-note {
     margin: 0;
+    padding: 4px 12px;
+    color: #b8ab92;
+    font-size: 0.88em;
 }
 
-.rpg-atmospheric-buffs-panel .tracker-table thead {
-    background: linear-gradient(180deg, rgba(84, 72, 59, 0.5) 0%, rgba(84, 72, 59, 0.3) 100%);
+.atmo-note__name {
+    color: #d4c8b0;
+    font-weight: 600;
 }
 
-.rpg-atmospheric-buffs-panel .tracker-table tbody tr {
-    transition: all 0.2s ease;
+.atmo-rows__inactive {
+    border-top: 1px solid #3e352f;
+    padding-top: 6px;
 }
 
-.rpg-atmospheric-buffs-panel .tracker-table tbody tr:hover {
-    background-color: rgba(139, 115, 85, 0.1);
+.atmo-rows__inactive > .atmo-row + .atmo-row,
+.atmo-rows__inactive > summary + .atmo-row {
+    margin-top: 8px;
 }
 
-.rpg-atmospheric-buffs-panel .tracker-table tbody tr.highlight {
-    background-color: rgba(184, 159, 98, 0.2);
-    border-left: 3px solid #b89f62;
+.atmo-rows__summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    color: #b8ab92;
+    cursor: pointer;
+    list-style-position: inside;
 }
 
-.rpg-atmospheric-buffs-panel .tracker-table tbody tr.highlight:hover {
-    background-color: rgba(184, 159, 98, 0.3);
+.atmo-rows__summary::-webkit-details-marker {
+    color: #b89f62;
+}
+
+/* Stepper: − value + (assets/js/ui/Stepper.js). 44×44 buttons on every width. */
+.stepper {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #54483b;
+    border-radius: 6px;
+    background: #2a231d;
+}
+
+.stepper__btn {
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: transparent;
+    color: #b89f62;
+    font-family: 'Lora', serif;
+    font-size: 1.35em;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.stepper__btn:hover:not(:disabled) {
+    background: rgba(184, 159, 98, 0.15);
+}
+
+.stepper__btn:disabled {
+    color: #6b5e52;
+    cursor: default;
+}
+
+.stepper__value {
+    min-width: 2.5ch;
+    text-align: center;
+    color: #e8dcc0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.stepper__btn:focus-visible,
+.atmo-row__toggle:focus-visible,
+.atmo-rows__summary:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+    .atmo-row {
+        flex-wrap: wrap;
+    }
+
+    .atmo-row__info {
+        flex-basis: 100%;
+    }
+
+    .atmo-row__controls {
+        width: 100%;
+        justify-content: space-between;
+    }
 }
 
 /* Room visualization (atmospheric buff stickers on base room image) */
@@ -3970,10 +4153,6 @@
 
 /* Mobile Responsiveness for Environment Tab */
 @media (max-width: 768px) {
-    .rpg-atmospheric-buffs-panel .tracker-table {
-        font-size: 0.9em;
-    }
-
     .rpg-temporary-buffs-panel .tracker-table {
         font-size: 0.9em;
     }
