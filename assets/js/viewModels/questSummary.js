@@ -6,7 +6,8 @@
  * "Befriended Mysterious Nymph", "Fantasy") comes from the same archive view
  * models the Archived section uses, so there is a single quest-label rule.
  *
- * Pure: no DOM, no stateAdapter. Book records come through `getBook`.
+ * No stateAdapter: book records come through `getBook`. It writes no DOM; the archive
+ * view models it reuses resolve card image URLs, which read a <meta> tag via imageCdn.
  */
 
 import { createDungeonArchiveCardsViewModel } from './dungeonArchiveCardsViewModel.js';
@@ -15,6 +16,7 @@ import {
     createSideQuestArchiveCardsViewModel
 } from './questArchiveCardsViewModel.js';
 import { formatQuestPrompt } from '../services/QuestService.js';
+import { getEncounterAction } from '../character-sheet/renderComponents.js';
 
 const QUEST_TYPES = {
     DUNGEON: '♠ Dungeon Crawl',
@@ -38,9 +40,13 @@ function splitType(type) {
 function dungeonSpecific(quest) {
     const card = createDungeonArchiveCardsViewModel([quest])[0];
     const title = card?.title || '';
-    if (!title || !card.isEncounter) return title;
-    if (typeof quest.isBefriend !== 'boolean') return title;
-    return `${quest.isBefriend ? 'Befriended' : 'Defeated'} ${title}`;
+    // No encounter name: the archive title falls back to the prompt; don't prefix a sentence.
+    if (!title || !card.isEncounter || title === quest.prompt) return title;
+    // Same befriend/defeat rule as the archive card badge (covers legacy quests without isBefriend).
+    const action = getEncounterAction(quest);
+    if (action === 'befriend') return `Befriended ${title}`;
+    if (action === 'defeat') return `Defeated ${title}`;
+    return title;
 }
 
 function specificFor(quest) {

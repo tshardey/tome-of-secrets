@@ -25,6 +25,14 @@ describe('buildTodayViewModel', () => {
         expect(vm.recentlyFinished[0].specific).toBe('Genre7');
     });
 
+    it('honours recentLimit and keeps list order on equal dates', () => {
+        const same = '2026-12-05T10:00:00.000Z';
+        const completed = [finished(1, { dateCompleted: same }), finished(2, { dateCompleted: same }), finished(3, { dateCompleted: same })];
+        expect(buildTodayViewModel({ completedQuests: completed, recentLimit: 2 }).recentlyFinished.map((q) => q.book))
+            .toEqual(['Book 3', 'Book 2']);
+        expect(buildTodayViewModel({ completedQuests: completed, recentLimit: 0 }).recentlyFinished).toEqual([]);
+    });
+
     it('a month-only quest gets a month label', () => {
         const vm = buildTodayViewModel({ completedQuests: [finished(1, { month: 'October', year: '2026' })] });
         expect(vm.recentlyFinished[0].dateLabel).toBe('Oct 2026');
@@ -136,7 +144,8 @@ describe('buildTodayViewModel', () => {
             completedQuests: 'nope',
             payout: { dollars: NaN },
             blueprints: 'x',
-            completedProjects: null
+            completedProjects: null,
+            atmosphereRows: [null]
         });
         expect(vm.atmosphere.monthEndDollars).toBe(0);
         expect(vm.restoration.blueprints).toBe(0);

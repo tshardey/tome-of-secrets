@@ -38,6 +38,23 @@ describe('describeQuest', () => {
         expect(defeated.specific).toBe(`Defeated ${encounterName}`);
     });
 
+    it('a legacy encounter without isBefriend gets its prefix from the prompt', () => {
+        const encounterName = Object.keys(data.dungeonRooms['2'].encounters)[0];
+        const encounter = data.dungeonRooms['2'].encounters[encounterName];
+        const summary = describeQuest({
+            type: '♠ Dungeon Crawl', roomNumber: '2', isEncounter: true, encounterName, prompt: encounter.befriend
+        });
+        expect(summary.specific).toBe(`Befriended ${encounterName}`);
+    });
+
+    it('an encounter with no name is not prefixed and its prompt is not repeated', () => {
+        const summary = describeQuest({
+            type: '♠ Dungeon Crawl', isEncounter: true, isBefriend: true, prompt: 'Read a book with a dragon.'
+        });
+        expect(summary.specific).toBe('Read a book with a dragon.');
+        expect(summary.prompt).toBe('');
+    });
+
     it('a genre quest uses the genre', () => {
         const summary = describeQuest({ type: '♥ Organize the Stacks', prompt: 'Fantasy: Read a fantasy book.' });
         expect(summary.typeIcon).toBe('♥');

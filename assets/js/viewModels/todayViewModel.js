@@ -101,7 +101,8 @@ function buildKeeper(keeper = {}) {
     const sanctum = keeper.sanctum || '';
     return {
         background: background ? (data.keeperBackgrounds?.[background]?.name || background) : '',
-        school: school && data.schoolBenefits?.[school] ? school : (school || ''),
+        // School keys are already display names ("Divination").
+        school,
         sanctum: sanctum ? (data.getSanctumBenefit(sanctum)?.name || sanctum) : '',
         booksThisMonth: Math.max(0, toInt(keeper.booksThisMonth)),
         booksCap: MAX_REWARDED_BOOKS_PER_MONTH
@@ -177,7 +178,7 @@ export function buildTodayViewModel({
         isEmpty: {
             readingNow: readingNow.length === 0,
             recentlyFinished: recentlyFinished.length === 0,
-            atmosphere: !rows.some((r) => !r.isModifierItem && (r.isActive || r.isTrackableItem)),
+            atmosphere: !rows.some((r) => r && !r.isModifierItem && (r.isActive || r.isTrackableItem)),
             loadout: loadout.items.length === 0
         }
     };

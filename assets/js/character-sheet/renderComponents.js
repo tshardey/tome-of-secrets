@@ -476,7 +476,7 @@ export function renderAbilityCard(abilityName, ability, index) {
  * @param {Object} quest - Quest object
  * @returns {string|null} - 'befriend', 'defeat', or null if not an encounter
  */
-function getEncounterAction(quest) {
+export function getEncounterAction(quest) {
     if (quest.type !== '♠ Dungeon Crawl') {
         return null;
     }
