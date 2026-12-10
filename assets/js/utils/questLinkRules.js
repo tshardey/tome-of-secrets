@@ -145,3 +145,30 @@ export function isSecondaryQuestInBatch(book, questId, earlierInBatch = 0, { liv
 export function questLinkRefusalMessage(reason) {
     return REFUSAL_MESSAGES[reason] || REFUSAL_MESSAGES['already-linked'];
 }
+
+/**
+ * Predicate for a book's quests: linked by the book's links.questIds, or carrying its bookId.
+ * @param {Object} book - Book record ({ id, links })
+ * @returns {(quest: Object) => boolean}
+ */
+export function isBookQuest(book) {
+    const links = book?.links && typeof book.links === 'object' ? book.links : {};
+    const questIds = new Set((Array.isArray(links.questIds) ? links.questIds : []).map(id => String(id)));
+    const bookId = book?.id;
+    return (q) => {
+        if (!q) return false;
+        const idStr = q.id != null ? String(q.id) : '';
+        return Boolean(idStr && questIds.has(idStr)) || (bookId != null && q.bookId === bookId);
+    };
+}
+
+/**
+ * The active quests finishing this book completes (markBookComplete's moved set), in active-list order.
+ * @param {Object[]} activeAssignments
+ * @param {Object} book
+ * @returns {Object[]}
+ */
+export function findBookQuests(activeAssignments, book) {
+    if (!Array.isArray(activeAssignments) || !book) return [];
+    return activeAssignments.filter(isBookQuest(book));
+}

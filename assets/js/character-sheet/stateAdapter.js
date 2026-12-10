@@ -7,7 +7,7 @@ import { withoutTypeDerivedTags } from '../utils/bookTagRules.js';
 import { buildSourceId } from './helperDiscoveryShared.js';
 import { buildQuestDrawHelperList } from './questDrawHelperDiscovery.js';
 import { isIsoDate, todayIsoDate } from '../services/FundLedgerService.js';
-import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isSameBook, isSecondaryQuestOnBook } from '../utils/questLinkRules.js';
+import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isBookQuest, isSameBook, isSecondaryQuestOnBook } from '../utils/questLinkRules.js';
 import { spendUseCountBuffs } from '../utils/useCountBuffs.js';
 
 const EVENTS = Object.freeze({
@@ -1922,11 +1922,8 @@ export class StateAdapter {
 
         const movedQuests = [];
         const questIdsSet = new Set(questIds.map(id => String(id)));
-        const isLinked = (q) => {
-            if (!q) return false;
-            const idStr = q.id != null ? String(q.id) : '';
-            return (idStr && questIdsSet.has(idStr)) || q.bookId === bookId;
-        };
+        // The same set completionCore.findBookQuests (the Finished sheet's preview) lists
+        const isLinked = isBookQuest({ id: bookId, links: { questIds } });
         for (;;) {
             const active = this.getActiveAssignments() || [];
             const idx = active.findIndex(isLinked);

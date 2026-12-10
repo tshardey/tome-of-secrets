@@ -31,14 +31,7 @@ import { searchBooks } from '../services/BookMetadataService.js';
 import { getApplicableTagIds } from '../utils/applicableTagIds.js';
 import { buildEffectContext } from '../services/effectContext.js';
 import { DrawerManager } from '../ui/DrawerManager.js';
-
-function generateQuestId() {
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        const v = c === 'x' ? r : (r & 0x3) | 0x8;
-        return v.toString(16);
-    });
-}
+import { computeQuestCompletion, readKeeperInputs, restorationBlock, generateQuestId } from '../services/completionCore.js';
 
 export class QuestController extends BaseController {
     constructor(stateAdapter, form, dependencies) {
@@ -1114,6 +1107,15 @@ export class QuestController extends BaseController {
         this.saveState();
     }
 
+    /**
+     * Keeper background and wizard school for the reward calculation (completionCore.readKeeperInputs);
+     * the background comes from the select this controller was constructed with (#keeperBackground).
+     * @returns {{ background: string, wizardSchool: string }}
+     */
+    readKeeperInputs() {
+        return { ...readKeeperInputs(document), background: this.keeperBackgroundSelect?.value || '' };
+    }
+
     handleCompleteQuest(index) {
         const { stateAdapter } = this;
         const { ui: uiModule } = this.dependencies;
@@ -1134,41 +1136,13 @@ export class QuestController extends BaseController {
             return;
         }
 
-        // Propagate book page count to quest so page-count-aware buffs (e.g. Bookwyrm's Scale) apply correctly
-        BaseQuestHandler.enrichQuestWithBookPageCount(questToMove, (id) => stateAdapter.getBook(id));
-
-        // Use the BaseQuestHandler helper to finalize rewards
-        const background = this.keeperBackgroundSelect?.value || '';
-        const wizardSchoolSelect = document.getElementById('wizardSchool');
-        const wizardSchool = wizardSchoolSelect?.value || '';
-        const completedQuest = BaseQuestHandler.completeActiveQuest(questToMove, background, wizardSchool, stateAdapter);
-        
-        // Set dateCompleted (Schema v3)
-        completedQuest.dateCompleted = new Date().toISOString();
-        // Ensure dateAdded is set if it wasn't already (for quests created before Schema v3)
-        if (!completedQuest.dateAdded) {
-            completedQuest.dateAdded = completedQuest.dateCompleted; // Use completion date as fallback
-        }
-        
-        // Preserve the quest's original reading period when already set.
-        const existingMonth = typeof completedQuest.month === 'string' ? completedQuest.month.trim() : '';
-        const existingYear = typeof completedQuest.year === 'string' ? completedQuest.year.trim() : '';
-        if (existingMonth && existingYear) {
-            completedQuest.month = existingMonth;
-            completedQuest.year = existingYear;
-        } else {
-            const assignedQuest = assignQuestToPeriod(completedQuest, PERIOD_TYPES.MONTHLY);
-            completedQuest.month = assignedQuest.month;
-            completedQuest.year = assignedQuest.year;
-        }
-
-        // Ensure quest has an id so book link can be stored (e.g. legacy or addActiveQuests-added quests)
-        if (!completedQuest.id) {
-            completedQuest.id = generateQuestId();
-        }
-
-        // Calculate and add blueprints to rewards BEFORE storing the quest
-        applyBlueprintRewardToQuest(completedQuest);
+        // The shared completion core (completionCore.js, also behind the Finished sheet's preview):
+        // page count, final rewards and receipt, dateCompleted (now), period, id and blueprints.
+        const { background, wizardSchool } = this.readKeeperInputs();
+        const { completedQuest } = computeQuestCompletion(
+            { ...questToMove, dateCompleted: undefined },
+            { stateAdapter, background, wizardSchool }
+        );
 
         // Handle restoration project completion BEFORE moving quest to completed history.
         // This prevents inconsistent state if blueprint spend fails (e.g., player spent blueprints elsewhere).
@@ -1362,33 +1336,9 @@ export class QuestController extends BaseController {
             return completedList.findIndex(q => getQuestSignature(q) === signature);
         };
 
-        // Propagate book page count to quest so page-count-aware buffs apply correctly
-        BaseQuestHandler.enrichQuestWithBookPageCount(quest, (id) => stateAdapter.getBook(id));
-
-        const background = this.keeperBackgroundSelect?.value || '';
-        const wizardSchoolSelect = document.getElementById('wizardSchool');
-        const wizardSchool = wizardSchoolSelect?.value || '';
-        const completedQuest = BaseQuestHandler.completeActiveQuest(quest, background, wizardSchool, stateAdapter);
-
-        completedQuest.dateCompleted = quest.dateCompleted || new Date().toISOString();
-        if (!completedQuest.dateAdded) {
-            completedQuest.dateAdded = completedQuest.dateCompleted;
-        }
-        const existingMonth = typeof completedQuest.month === 'string' ? completedQuest.month.trim() : '';
-        const existingYear = typeof completedQuest.year === 'string' ? completedQuest.year.trim() : '';
-        if (existingMonth && existingYear) {
-            completedQuest.month = existingMonth;
-            completedQuest.year = existingYear;
-        } else {
-            const assignedQuest = assignQuestToPeriod(completedQuest, PERIOD_TYPES.MONTHLY);
-            completedQuest.month = assignedQuest.month;
-            completedQuest.year = assignedQuest.year;
-        }
-        if (!completedQuest.id) {
-            completedQuest.id = generateQuestId();
-        }
-
-        applyBlueprintRewardToQuest(completedQuest);
+        // The shared completion core; keeps the dateCompleted markBookComplete set.
+        const { background, wizardSchool } = this.readKeeperInputs();
+        const { completedQuest } = computeQuestCompletion(quest, { stateAdapter, background, wizardSchool });
 
         const restorationSuccess = this.handleRestorationProjectCompletion(completedQuest);
         if (!restorationSuccess) {
@@ -1465,15 +1415,13 @@ export class QuestController extends BaseController {
         const project = data.restorationProjects?.[projectId];
         if (!project) return true;
         
-        // Check if player has enough blueprints BEFORE processing completion
+        // Check if player has enough blueprints BEFORE processing completion (completionCore.restorationBlock)
+        const blocked = restorationBlock(quest, stateAdapter.getDustyBlueprints());
+        if (blocked) {
+            toast.error(`Cannot complete restoration project: You need ${blocked.needed} more Dusty Blueprints. (Cost: ${blocked.cost}, You have: ${blocked.have})`);
+            return false;
+        }
         if (cost > 0) {
-            const currentBlueprints = stateAdapter.getDustyBlueprints();
-            if (currentBlueprints < cost) {
-                // Don't complete the project if player doesn't have enough blueprints
-                const needed = cost - currentBlueprints;
-                toast.error(`Cannot complete restoration project: You need ${needed} more Dusty Blueprints. (Cost: ${cost}, You have: ${currentBlueprints})`);
-                return false;
-            }
             
             // Spend blueprints for the project cost
             const success = stateAdapter.spendDustyBlueprints(cost);
