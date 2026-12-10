@@ -1929,6 +1929,132 @@ describe('Controllers', () => {
         });
     });
 
+    describe('BuffController steppers', () => {
+        let adapter;
+        let controller;
+        const key = 'the-cozy-hearth';
+        const rows = () => document.getElementById('atmospheric-buffs-body');
+        const stepButton = (step, buffKey = key) =>
+            rows().querySelector(`[data-atmo-key="${buffKey}"][data-step="${step}"]`);
+        const shownDays = (buffKey = key) =>
+            stepButton(1, buffKey).closest('.stepper').querySelector('.stepper__value').textContent;
+        const days = (buffKey = key) => characterState.atmosphericBuffs?.[buffKey]?.daysUsed ?? 0;
+
+        beforeEach(() => {
+            document.body.innerHTML = `
+                <form id="character-sheet">
+                    <input id="level" value="1" />
+                    <select id="keeperBackground"><option value=""></option><option value="groveTender">Grove Tender</option></select>
+                    <select id="wizardSchool"><option value=""></option></select>
+                    <select id="librarySanctum"><option value=""></option></select>
+                    <div id="atmospheric-buffs-body" class="atmo-rows"></div>
+                </form>`;
+            form = document.getElementById('character-sheet');
+            characterState.atmosphericBuffs = {};
+            characterState.equippedItems = [];
+            adapter = new StateAdapter(characterState);
+            controller = new BuffController(adapter, form, { ui, data, saveState: jest.fn() });
+            controller.initialize(jest.fn());
+            ui.renderAtmosphericBuffs(document.getElementById('librarySanctum'));
+        });
+
+        afterEach(() => controller.destroy());
+
+        it('+ adds a day and re-renders', () => {
+            expect(shownDays()).toBe('0');
+            stepButton(1).click();
+            expect(days()).toBe(1);
+            expect(shownDays()).toBe('1');
+        });
+
+        it('+ never activates an inactive buff', () => {
+            stepButton(1).click();
+            expect(characterState.atmosphericBuffs[key].isActive).toBe(false);
+        });
+
+        it('− never goes below 0', () => {
+            controller.handleAtmosphericStep(key, -1);
+            expect(days()).toBe(0);
+            adapter.setAtmosphericBuffDaysUsed(key, 1);
+            stepButton(-1).click();
+            expect(days()).toBe(0);
+            expect(stepButton(-1).disabled).toBe(true);
+        });
+
+        it('+ never exceeds 31', () => {
+            adapter.setAtmosphericBuffDaysUsed(key, 31);
+            expect(stepButton(1).disabled).toBe(true);
+            controller.handleAtmosphericStep(key, 1);
+            expect(days()).toBe(31);
+        });
+
+        it('clamps a stored count above 31 back into range', () => {
+            adapter.setAtmosphericBuffDaysUsed(key, 40);
+            stepButton(-1).click();
+            expect(days()).toBe(31);
+        });
+
+        it('ten fast + clicks make 10', () => {
+            for (let i = 0; i < 10; i += 1) stepButton(1).click();
+            expect(days()).toBe(10);
+            expect(shownDays()).toBe('10');
+        });
+
+        it('keyboard: focus stays on + across presses', () => {
+            stepButton(1).focus();
+            for (let i = 0; i < 3; i += 1) document.activeElement.click();
+            expect(days()).toBe(3);
+            expect(document.activeElement.dataset.step).toBe('1');
+            expect(document.activeElement.dataset.atmoKey).toBe(key);
+        });
+
+        it('Active toggle flips isActive', () => {
+            const toggle = () => rows().querySelector(`[data-atmo-toggle="${key}"]`);
+            expect(toggle().getAttribute('aria-pressed')).toBe('false');
+            toggle().click();
+            expect(characterState.atmosphericBuffs[key].isActive).toBe(true);
+            expect(toggle().getAttribute('aria-pressed')).toBe('true');
+            toggle().click();
+            expect(characterState.atmosphericBuffs[key].isActive).toBe(false);
+        });
+
+        it("a forced buff's toggle does nothing", () => {
+            const background = document.getElementById('keeperBackground');
+            background.value = 'groveTender';
+            ui.renderAtmosphericBuffs(document.getElementById('librarySanctum'));
+            const forcedKey = 'the-soaking-in-nature';
+            const toggle = rows().querySelector(`[data-atmo-toggle="${forcedKey}"]`);
+            expect(toggle.disabled).toBe(true);
+            expect(toggle.getAttribute('aria-pressed')).toBe('true');
+
+            const spy = jest.spyOn(adapter, 'setAtmosphericBuffActive');
+            // Even if the disabled attribute were bypassed, nothing is written.
+            toggle.disabled = false;
+            toggle.click();
+            controller.handleAtmosphericBuffToggle(forcedKey);
+            expect(spy).not.toHaveBeenCalled();
+            expect(characterState.atmosphericBuffs[forcedKey]).toBeUndefined();
+            spy.mockRestore();
+        });
+
+        it("a trackable item's toggle writes nothing", () => {
+            characterState.equippedItems = [{ name: 'Garden Gnome' }];
+            const spy = jest.spyOn(adapter, 'setAtmosphericBuffActive');
+            controller.handleAtmosphericBuffToggle('Garden Gnome');
+            expect(spy).not.toHaveBeenCalled();
+            spy.mockRestore();
+        });
+
+        it('a trackable item steps like a buff', () => {
+            characterState.equippedItems = [{ name: 'Garden Gnome' }];
+            ui.renderAtmosphericBuffs(document.getElementById('librarySanctum'));
+            stepButton(1, 'Garden Gnome').click();
+            stepButton(1, 'Garden Gnome').click();
+            expect(days('Garden Gnome')).toBe(2);
+            expect(shownDays('Garden Gnome')).toBe('2');
+        });
+    });
+
     describe('EndOfMonthController', () => {
         it('should initialize and attach end of month handler', () => {
             const controller = new EndOfMonthController(stateAdapter, form, dependencies);

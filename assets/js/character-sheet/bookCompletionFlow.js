@@ -51,6 +51,8 @@ export function createBookCompletionFlow({
         if (saveCompletedBooksSet) saveCompletedBooksSet();
         if (!booksCompletedInput || !reward) return;
         booksCompletedInput.value = current + 1;
+        // Let listeners of the field (form persistence, Today's Keeper box) see the new count.
+        booksCompletedInput.dispatchEvent(new Event('change', { bubbles: true }));
         updateCurrency(reward);
         const shelfColors = safeGetJSON(STORAGE_KEYS.SHELF_BOOK_COLORS, []);
         if (shelfColors.length < MAX_REWARDED_BOOKS_PER_MONTH) {

@@ -64,20 +64,9 @@
             <div id="room-visualization-container" class="room-visualization-wrapper" aria-hidden="true">
                 <!-- Rendered by RoomVisualization.js -->
             </div>
-            <div style="overflow-x: auto;">
-                <table class="tracker-table" style="width: 100%; margin: 0 auto;">
-                    <thead>
-                        <tr>
-                            <th>Atmospheric Buff</th>
-                            <th>Daily Buff</th>
-                            <th>Active</th>
-                            <th>Total Days Used</th>
-                            <th>Monthly Total</th>
-                        </tr>
-                    </thead>
-                    <tbody id="atmospheric-buffs-body">
-                    </tbody>
-                </table>
+            <p class="atmo-rows__hint">Tap + for each day you read with a buff. Only Active buffs (drawn this month) pay at End of Month.</p>
+            <div id="atmospheric-buffs-body" class="atmo-rows">
+                <!-- Rendered by atmosphereRows.js -->
             </div>
             <div class="form-row" style="margin-top: 20px; justify-content: center;">
                 <button type="button" class="rpg-btn rpg-btn-primary end-of-month-button">End of Month</button>

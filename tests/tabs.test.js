@@ -2,7 +2,7 @@
  * Tests for the tab navigation system
  */
 
-import { initializeTabs, switchToTab, getActiveTab } from '../assets/js/tabs.js';
+import { initializeTabs, switchToTab, getActiveTab, DEFAULT_TAB } from '../assets/js/tabs.js';
 
 // jsdom does not implement scrolling.
 window.scrollTo = jest.fn();
@@ -316,6 +316,40 @@ describe('Hash routing and shared nav state', () => {
         initializeTabs();
         expect(activeId()).toBe('tab1');
         expect(document.querySelectorAll('[data-tab-panel].active')).toHaveLength(1);
+    });
+
+    test('lands on today even with a stored tab', () => {
+        localStorage.setItem('activeCharacterTab', 'tab2');
+        document.body.innerHTML = `
+            <div class="tab-panel" data-tab-panel="tab2">2</div>
+            <div class="tab-panel" data-tab-panel="today">T</div>`;
+        initializeTabs();
+        expect(DEFAULT_TAB).toBe('today');
+        expect(activeId()).toBe('today');
+        expect(location.hash).toBe('#today');
+    });
+
+    test('the body names the active section for page-level styling', () => {
+        document.body.innerHTML = `
+            <div class="tab-panel" data-tab-panel="today">T</div>
+            <div class="tab-panel" data-tab-panel="tab2">2</div>`;
+        initializeTabs();
+        expect(document.body.dataset.section).toBe('today');
+        switchToTab('tab2');
+        expect(document.body.dataset.section).toBe('tab2');
+        // An unknown section changes nothing.
+        switchToTab('nope');
+        expect(document.body.dataset.section).toBe('tab2');
+    });
+
+    test('an explicit hash still wins over today', () => {
+        history.replaceState(null, '', '#tab2');
+        localStorage.setItem('activeCharacterTab', 'tab1');
+        document.body.innerHTML = `
+            <div class="tab-panel" data-tab-panel="today">T</div>
+            <div class="tab-panel" data-tab-panel="tab2">2</div>`;
+        initializeTabs();
+        expect(activeId()).toBe('tab2');
     });
 
     test('a stored tab whose panel no longer exists falls back to the first panel', () => {

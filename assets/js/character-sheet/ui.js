@@ -29,6 +29,7 @@ import { createGenreQuestArchiveCardsViewModel, createSideQuestArchiveCardsViewM
 import { getExtraCreditCardbackImage, getRestorationProjectCardFaceImage } from '../utils/questCardImage.js';
 import { createAbilityViewModel } from '../viewModels/abilityViewModel.js';
 import { createAtmosphericBuffViewModel } from '../viewModels/atmosphericBuffViewModel.js';
+import { renderAtmosphereRows } from '../ui/atmosphereRows.js';
 import { createPermanentBonusesViewModel, createBenefitsViewModel } from '../viewModels/generalInfoViewModel.js';
 import { getExpeditionPassiveBonuses } from '../services/SeriesCompletionService.js';
 import { shouldExcludeFromQuestBonuses } from '../services/AtmosphericBuffService.js';
@@ -41,7 +42,7 @@ import { formatCents } from '../services/FundLedgerService.js';
  * Effective cover URL for a quest: from linked library book when quest.bookId is set, else quest.coverUrl.
  * Ensures archive cards show the current book cover after linking/unlinking in the edit drawer.
  */
-function getEffectiveQuestCoverUrl(quest) {
+export function getEffectiveQuestCoverUrl(quest) {
     if (!quest) return null;
     const books = characterState[STORAGE_KEYS.BOOKS];
     if (quest.bookId && books && typeof books === 'object' && books[quest.bookId]) {
@@ -356,114 +357,26 @@ export function renderLoadout(wearableSlotsInput, nonWearableSlotsInput, familia
     renderActivatedAbilities();
 }
 
-export function renderAtmosphericBuffs(librarySanctumSelect) {
-    const tbody = document.getElementById('atmospheric-buffs-body');
-    clearElement(tbody);
-
-    const selectedSanctum = librarySanctumSelect.value;
-    
-    // Get background from DOM
-    const keeperBackgroundSelect = document.getElementById('keeperBackground');
-    const background = keeperBackgroundSelect ? keeperBackgroundSelect.value : '';
+/**
+ * Atmospheric buff rows for the current sanctum, background and level (read from the form).
+ * Shared by the Environment section and the Today page.
+ * @returns {Array<Object>} createAtmosphericBuffViewModel rows
+ */
+export function buildAtmosphereRows() {
+    const selectedSanctum = document.getElementById('librarySanctum')?.value || '';
+    const background = document.getElementById('keeperBackground')?.value || '';
     const level = parseIntOr(document.getElementById('level')?.value, 1);
+    return createAtmosphericBuffViewModel(characterState, selectedSanctum, background, level);
+}
 
-    // Create view model
-    const buffViewModels = createAtmosphericBuffViewModel(characterState, selectedSanctum, background, level);
-
-    // Render each buff row using view model
-    buffViewModels.forEach(buffVM => {
-        const row = tbody.insertRow();
-        if (buffVM.isHighlighted) {
-            row.classList.add('highlight');
-        }
-        const isModifierRow = buffVM.isModifierItem;
-        const isTrackableRow = buffVM.isTrackableItem;
-        const buffKey = buffVM.key || buffVM.name;
-        if (isModifierRow || isTrackableRow) {
-            row.classList.add('atmospheric-reward-item-row');
-        }
-
-        // Buff name cell
-        const nameCell = document.createElement('td');
-        nameCell.textContent = buffVM.name;
-        if (buffVM.isGroveBuff) {
-            const star = document.createElement('span');
-            star.style.color = '#b89f62';
-            star.textContent = ' ★';
-            nameCell.appendChild(star);
-        }
-        if (isModifierRow) {
-            const label = document.createElement('span');
-            label.className = 'atmospheric-reward-item-label';
-            const perDay = buffVM.modifierBonusPerDay;
-            label.textContent = typeof perDay === 'number' && perDay > 0 ? ` (+$${perDay}/day bonus)` : ' (modifier)';
-            label.title = buffVM.bonus || '';
-            nameCell.appendChild(label);
-        }
-        if (isTrackableRow) {
-            const label = document.createElement('span');
-            label.className = 'atmospheric-reward-item-label';
-            label.textContent = ' (from item)';
-            label.title = buffVM.bonus || '';
-            nameCell.appendChild(label);
-        }
-        row.appendChild(nameCell);
-
-        // Daily value cell
-        const valueCell = document.createElement('td');
-        valueCell.textContent = buffVM.dailyValue;
-        row.appendChild(valueCell);
-
-        // Checkbox cell
-        const checkboxCell = document.createElement('td');
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.className = 'buff-active-check';
-        checkbox.dataset.buffName = buffKey;
-        checkbox.checked = buffVM.isActive;
-        if (buffVM.isDisabled) {
-            checkbox.disabled = true;
-            const perDay = buffVM.modifierBonusPerDay;
-            let title = 'Always active (Grove Tender)';
-            if (isModifierRow && typeof perDay === 'number' && perDay > 0) {
-                title = `+$${perDay} on every paying atmospheric day`;
-            } else if (isModifierRow) {
-                title = 'Bonus to active atmospheric buffs';
-            } else if (buffVM.isTrackableItem) {
-                title = 'Active while equipped or displayed';
-            }
-            checkbox.title = title;
-        }
-        checkboxCell.appendChild(checkbox);
-        row.appendChild(checkboxCell);
-
-        // Days input cell (trackable items get editable input; modifier row gets "—")
-        const daysCell = document.createElement('td');
-        if (isModifierRow) {
-            daysCell.textContent = '—';
-        } else {
-            const daysInput = document.createElement('input');
-            daysInput.type = 'number';
-            daysInput.className = 'buff-days-input';
-            daysInput.value = buffVM.daysUsed;
-            daysInput.min = 0;
-            daysInput.dataset.buffName = buffKey;
-            daysCell.appendChild(daysInput);
-        }
-        row.appendChild(daysCell);
-
-        // Total cell: the view model's total is what End of Month pays. Days/Active edits update
-        // state, and the ATMOSPHERIC_BUFFS_CHANGED re-render refreshes this cell.
-        const totalCell = document.createElement('td');
-        if (!isModifierRow) {
-            totalCell.id = `total-${buffKey.replace(/\s+/g, '')}`;
-        }
-        totalCell.textContent = buffVM.total;
-        if (!isModifierRow && !buffVM.isCounted && buffVM.daysUsed > 0) {
-            totalCell.title = 'Not counted: check Active to include these days at End of Month';
-        }
-        row.appendChild(totalCell);
-    });
+/**
+ * Render the Environment atmospheric rows. The argument is kept for existing callers;
+ * the sanctum is read from the form by buildAtmosphereRows.
+ */
+export function renderAtmosphericBuffs(_librarySanctumSelect) {
+    const container = document.getElementById('atmospheric-buffs-body');
+    if (!container) return;
+    renderAtmosphereRows(container, buildAtmosphereRows());
 }
 
 export function renderActiveAssignments() {

@@ -71,9 +71,14 @@ function onHashChange() {
     window.scrollTo({ top: typeof savedY === 'number' ? savedY : 0, behavior: 'auto' });
 }
 
+/** The section the character sheet opens on when the URL names none. */
+export const DEFAULT_TAB = 'today';
+
 /**
- * Pick the initial panel (hash, then last-used, then the first panel) and wire the
- * controls. Does nothing on pages without panels, so nav links navigate.
+ * Pick the initial panel and wire the controls: an explicit hash wins; otherwise the
+ * sheet opens on Today (when the page has it) even if another section was used last;
+ * then the last-used section; then the first panel. Does nothing on pages without
+ * panels, so nav links navigate.
  */
 export function initializeTabs() {
     const panels = document.querySelectorAll('[data-tab-panel]');
@@ -88,7 +93,7 @@ export function initializeTabs() {
 
     const fromHash = hashTabId();
     const stored = readStoredTab();
-    const initial = [fromHash, stored, panels[0].dataset.tabPanel].find((id) => panelFor(id));
+    const initial = [fromHash, DEFAULT_TAB, stored, panels[0].dataset.tabPanel].find((id) => panelFor(id));
     // The first history entry always names its section (a stale hash is replaced, never
     // pushed), so Back from a later section lands on a hash the hashchange handler knows.
     switchToTab(initial, { replaceHistory: true, scroll: false });
@@ -115,6 +120,8 @@ export function switchToTab(tabId, { updateHash = true, replaceHistory = false, 
     document.querySelectorAll('[data-tab-panel]').forEach((panel) => {
         panel.classList.toggle('active', panel === targetPanel);
     });
+    // Page-level styling hook for the active section (e.g. Today hides the page title on phones).
+    document.body.dataset.section = tabId;
 
     document.querySelectorAll('[data-tab-target], a[data-nav-section]').forEach((control) => {
         const id = control.dataset.tabTarget ?? control.dataset.navSection;

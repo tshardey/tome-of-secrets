@@ -13,6 +13,11 @@ import * as ui from '../assets/js/character-sheet/ui.js';
 // The Fund balance input shows dollars; compare it in cents.
 const fundInputCents = () => Math.round(Number(document.getElementById('fund-balance').value) * 100);
 
+// Environment atmospheric rows (assets/js/ui/atmosphereRows.js)
+const atmoName = (row) => row.querySelector('.atmo-row__name').textContent;
+const atmoValue = (row) => row.querySelector('.atmo-row__value').textContent;
+const atmoTotal = (row) => row.querySelector('.atmo-row__total').dataset.total;
+
 describe('Character Sheet', () => {
   beforeEach(async () => {
     // Clear localStorage and reset the in-memory state before each test
@@ -1144,17 +1149,18 @@ describe('Character Sheet', () => {
           expect(title.textContent).toContain('Atmospheric Buffs');
         });
 
-        it('should render atmospheric buffs table', () => {
-          const atmosphericTable = document.querySelector('.rpg-atmospheric-buffs-panel .tracker-table');
-          expect(atmosphericTable).toBeTruthy();
-          
-          const headers = atmosphericTable.querySelectorAll('thead th');
-          expect(headers.length).toBe(5);
-          expect(headers[0].textContent).toContain('Atmospheric Buff');
-          expect(headers[1].textContent).toContain('Daily Buff');
-          expect(headers[2].textContent).toContain('Active');
-          expect(headers[3].textContent).toContain('Total Days Used');
-          expect(headers[4].textContent).toContain('Monthly Total');
+        it('should render atmospheric buffs as stepper rows', () => {
+          const container = document.querySelector('.rpg-atmospheric-buffs-panel #atmospheric-buffs-body.atmo-rows');
+          expect(container).toBeTruthy();
+          expect(document.querySelector('.rpg-atmospheric-buffs-panel .tracker-table')).toBeNull();
+
+          const row = container.querySelector('.atmo-row');
+          expect(row.querySelector('.atmo-row__name')).toBeTruthy();
+          expect(row.querySelector('.atmo-row__value')).toBeTruthy();
+          expect(row.querySelector('.stepper [data-step="-1"]')).toBeTruthy();
+          expect(row.querySelector('.stepper [data-step="1"]')).toBeTruthy();
+          expect(row.querySelector('.atmo-row__total')).toBeTruthy();
+          expect(row.querySelector('.atmo-row__toggle').textContent).toBe('Active');
         });
 
         it('should render End of Month button with RPG styling', () => {
@@ -1433,7 +1439,7 @@ describe('Character Sheet', () => {
   describe('Atmospheric Buffs', () => {
     it('should render all atmospheric buffs in the table', () => {
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const rows = tbody.querySelectorAll('tr');
+      const rows = tbody.querySelectorAll('.atmo-row');
 
       // Assert that all 8 atmospheric buffs are rendered
       expect(rows.length).toBe(8);
@@ -1441,7 +1447,7 @@ describe('Character Sheet', () => {
 
     it('should not highlight any rows when no sanctum is selected', () => {
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const highlightedRows = tbody.querySelectorAll('tr.highlight');
+      const highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
 
       // Assert that no rows are highlighted
       expect(highlightedRows.length).toBe(0);
@@ -1453,13 +1459,13 @@ describe('Character Sheet', () => {
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const highlightedRows = tbody.querySelectorAll('tr.highlight');
+      const highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
 
       // The Spire of Whispers has 3 associated buffs
       expect(highlightedRows.length).toBe(3);
 
       // Check that the correct buffs are highlighted
-      const highlightedBuffNames = Array.from(highlightedRows).map(row => row.cells[0].textContent);
+      const highlightedBuffNames = Array.from(highlightedRows).map(row => atmoName(row));
       expect(highlightedBuffNames).toContain('The Candlight Study');
       expect(highlightedBuffNames).toContain('The Cozy Hearth');
       expect(highlightedBuffNames).toContain('Head in the Clouds');
@@ -1471,13 +1477,13 @@ describe('Character Sheet', () => {
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const highlightedRows = tbody.querySelectorAll('tr.highlight');
+      const highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
 
       // The Verdant Athenaeum has 3 associated buffs
       expect(highlightedRows.length).toBe(3);
 
       // Check that the correct buffs are highlighted
-      const highlightedBuffNames = Array.from(highlightedRows).map(row => row.cells[0].textContent);
+      const highlightedBuffNames = Array.from(highlightedRows).map(row => atmoName(row));
       expect(highlightedBuffNames).toContain('The Herbalist\'s Nook');
       expect(highlightedBuffNames).toContain('The Soaking in Nature');
       expect(highlightedBuffNames).toContain('The Soundscape Spire');
@@ -1489,13 +1495,13 @@ describe('Character Sheet', () => {
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const highlightedRows = tbody.querySelectorAll('tr.highlight');
+      const highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
 
       // The Sunken Archives has 3 associated buffs
       expect(highlightedRows.length).toBe(3);
 
       // Check that the correct buffs are highlighted
-      const highlightedBuffNames = Array.from(highlightedRows).map(row => row.cells[0].textContent);
+      const highlightedBuffNames = Array.from(highlightedRows).map(row => atmoName(row));
       expect(highlightedBuffNames).toContain('The Soundscape Spire');
       expect(highlightedBuffNames).toContain('The Wanderer\'s Path');
       expect(highlightedBuffNames).toContain('The Excavation');
@@ -1507,12 +1513,12 @@ describe('Character Sheet', () => {
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const highlightedRows = tbody.querySelectorAll('tr.highlight');
+      const highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
 
       // Check that all highlighted rows have a daily buff value of 2 (sanctum bonus)
       highlightedRows.forEach(row => {
-        const dailyBuffValue = row.cells[1].textContent;
-        expect(dailyBuffValue).toBe('2');
+        const dailyBuffValue = atmoValue(row);
+        expect(dailyBuffValue).toBe('$2/day');
       });
     });
 
@@ -1522,12 +1528,12 @@ describe('Character Sheet', () => {
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const nonHighlightedRows = Array.from(tbody.querySelectorAll('tr')).filter(row => !row.classList.contains('highlight'));
+      const nonHighlightedRows = Array.from(tbody.querySelectorAll('.atmo-row')).filter(row => !row.classList.contains('atmo-row--highlight'));
 
       // Check that all non-highlighted rows have a daily buff value of 1 (base value)
       nonHighlightedRows.forEach(row => {
-        const dailyBuffValue = row.cells[1].textContent;
-        expect(dailyBuffValue).toBe('1');
+        const dailyBuffValue = atmoValue(row);
+        expect(dailyBuffValue).toBe('$1/day');
       });
     });
 
@@ -1539,15 +1545,15 @@ describe('Character Sheet', () => {
       const tbody = document.getElementById('atmospheric-buffs-body');
 
       // Find "The Herbalist's Nook" row (should be highlighted)
-      const rows = Array.from(tbody.querySelectorAll('tr'));
-      const herbalistRow = rows.find(row => row.cells[0].textContent === 'The Herbalist\'s Nook');
+      const rows = Array.from(tbody.querySelectorAll('.atmo-row'));
+      const herbalistRow = rows.find(row => atmoName(row) === 'The Herbalist\'s Nook');
 
       // The daily buff value for highlighted buffs should be 2 (sanctum bonus)
-      expect(herbalistRow.cells[1].textContent).toBe('2');
+      expect(atmoValue(herbalistRow)).toBe('$2/day');
 
       // If we set days to 5, the monthly total calculation should use the multiplier of 2
       // The rendered monthly total is initially 0 * 1 = 0
-      expect(herbalistRow.cells[4].textContent).toBe('0');
+      expect(atmoTotal(herbalistRow)).toBe('0');
     });
 
     it('should calculate monthly total correctly for non-highlighted buffs', () => {
@@ -1558,14 +1564,14 @@ describe('Character Sheet', () => {
       const tbody = document.getElementById('atmospheric-buffs-body');
 
       // Find "The Candlight Study" row (should NOT be highlighted for Verdant Athenaeum)
-      const rows = Array.from(tbody.querySelectorAll('tr'));
-      const candlightRow = rows.find(row => row.cells[0].textContent === 'The Candlight Study');
+      const rows = Array.from(tbody.querySelectorAll('.atmo-row'));
+      const candlightRow = rows.find(row => atmoName(row) === 'The Candlight Study');
 
       // The daily buff value for non-highlighted buffs should be 1 (base value)
-      expect(candlightRow.cells[1].textContent).toBe('1');
+      expect(atmoValue(candlightRow)).toBe('$1/day');
 
       // The rendered monthly total is initially 0 * 1 = 0
-      expect(candlightRow.cells[4].textContent).toBe('0');
+      expect(atmoTotal(candlightRow)).toBe('0');
     });
 
     it('should update highlighting when sanctum selection changes', () => {
@@ -1576,18 +1582,18 @@ describe('Character Sheet', () => {
       librarySanctumSelect.value = 'The Spire of Whispers';
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
-      let highlightedRows = tbody.querySelectorAll('tr.highlight');
+      let highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
       expect(highlightedRows.length).toBe(3);
 
       // Change to The Verdant Athenaeum
       librarySanctumSelect.value = 'The Verdant Athenaeum';
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
-      highlightedRows = tbody.querySelectorAll('tr.highlight');
+      highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
       expect(highlightedRows.length).toBe(3);
 
       // The highlighted buffs should have changed
-      const highlightedBuffNames = Array.from(highlightedRows).map(row => row.cells[0].textContent);
+      const highlightedBuffNames = Array.from(highlightedRows).map(row => atmoName(row));
       expect(highlightedBuffNames).not.toContain('The Candlight Study');
       expect(highlightedBuffNames).toContain('The Herbalist\'s Nook');
     });
@@ -1598,15 +1604,15 @@ describe('Character Sheet', () => {
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const rows = Array.from(tbody.querySelectorAll('tr'));
+      const rows = Array.from(tbody.querySelectorAll('.atmo-row'));
 
       // Check that The Candlight Study has the highlight class
-      const candlightRow = rows.find(row => row.cells[0].textContent === 'The Candlight Study');
-      expect(candlightRow.classList.contains('highlight')).toBe(true);
+      const candlightRow = rows.find(row => atmoName(row) === 'The Candlight Study');
+      expect(candlightRow.classList.contains('atmo-row--highlight')).toBe(true);
 
       // Check that a non-associated buff does NOT have the highlight class
-      const excavationRow = rows.find(row => row.cells[0].textContent === 'The Excavation');
-      expect(excavationRow.classList.contains('highlight')).toBe(false);
+      const excavationRow = rows.find(row => atmoName(row) === 'The Excavation');
+      expect(excavationRow.classList.contains('atmo-row--highlight')).toBe(false);
     });
 
     it('should remove highlight class when sanctum is deselected', () => {
@@ -1617,7 +1623,7 @@ describe('Character Sheet', () => {
       librarySanctumSelect.value = 'The Sunken Archives';
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
-      let highlightedRows = tbody.querySelectorAll('tr.highlight');
+      let highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
       expect(highlightedRows.length).toBe(3);
 
       // Now deselect the sanctum
@@ -1625,7 +1631,7 @@ describe('Character Sheet', () => {
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
       // Assert that no rows are highlighted
-      highlightedRows = tbody.querySelectorAll('tr.highlight');
+      highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
       expect(highlightedRows.length).toBe(0);
     });
 
@@ -1637,18 +1643,18 @@ describe('Character Sheet', () => {
       librarySanctumSelect.value = 'The Verdant Athenaeum';
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
-      const rows = Array.from(tbody.querySelectorAll('tr'));
-      const herbalistRow = rows.find(row => row.cells[0].textContent === 'The Herbalist\'s Nook');
-      expect(herbalistRow.cells[1].textContent).toBe('2');
+      const rows = Array.from(tbody.querySelectorAll('.atmo-row'));
+      const herbalistRow = rows.find(row => atmoName(row) === 'The Herbalist\'s Nook');
+      expect(atmoValue(herbalistRow)).toBe('$2/day');
 
       // Deselect sanctum
       librarySanctumSelect.value = '';
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
       // Check that daily buff value returns to 1 (base value)
-      const updatedRows = Array.from(tbody.querySelectorAll('tr'));
-      const updatedHerbalistRow = updatedRows.find(row => row.cells[0].textContent === 'The Herbalist\'s Nook');
-      expect(updatedHerbalistRow.cells[1].textContent).toBe('1');
+      const updatedRows = Array.from(tbody.querySelectorAll('.atmo-row'));
+      const updatedHerbalistRow = updatedRows.find(row => atmoName(row) === 'The Herbalist\'s Nook');
+      expect(atmoValue(updatedHerbalistRow)).toBe('$1/day');
     });
 
     it('should correctly highlight all three buffs for each sanctum', () => {
@@ -1675,10 +1681,10 @@ describe('Character Sheet', () => {
         librarySanctumSelect.value = test.name;
         librarySanctumSelect.dispatchEvent(new Event('change'));
 
-        const highlightedRows = tbody.querySelectorAll('tr.highlight');
+        const highlightedRows = tbody.querySelectorAll('.atmo-row--highlight');
         expect(highlightedRows.length).toBe(3);
 
-        const highlightedBuffNames = Array.from(highlightedRows).map(row => row.cells[0].textContent);
+        const highlightedBuffNames = Array.from(highlightedRows).map(row => atmoName(row));
         test.expectedBuffs.forEach(buffName => {
           expect(highlightedBuffNames).toContain(buffName);
         });
@@ -1690,23 +1696,23 @@ describe('Character Sheet', () => {
       const tbody = document.getElementById('atmospheric-buffs-body');
 
       // Initially without sanctum, The Soundscape Spire should have daily buff of 1 (base value)
-      let rows = Array.from(tbody.querySelectorAll('tr'));
-      let soundscapeRow = rows.find(row => row.cells[0].textContent === 'The Soundscape Spire');
-      expect(soundscapeRow.cells[1].textContent).toBe('1');
+      let rows = Array.from(tbody.querySelectorAll('.atmo-row'));
+      let soundscapeRow = rows.find(row => atmoName(row) === 'The Soundscape Spire');
+      expect(atmoValue(soundscapeRow)).toBe('$1/day');
 
       // Select a sanctum that includes Soundscape Spire
       librarySanctumSelect.value = 'The Verdant Athenaeum';
       librarySanctumSelect.dispatchEvent(new Event('change'));
 
       // Find the row again after re-render
-      rows = Array.from(tbody.querySelectorAll('tr'));
-      soundscapeRow = rows.find(row => row.cells[0].textContent === 'The Soundscape Spire');
+      rows = Array.from(tbody.querySelectorAll('.atmo-row'));
+      soundscapeRow = rows.find(row => atmoName(row) === 'The Soundscape Spire');
 
       // Daily buff value should now be 2 (sanctum bonus) for the associated buff
-      expect(soundscapeRow.cells[1].textContent).toBe('2');
+      expect(atmoValue(soundscapeRow)).toBe('$2/day');
 
       // And the row should be highlighted
-      expect(soundscapeRow.classList.contains('highlight')).toBe(true);
+      expect(soundscapeRow.classList.contains('atmo-row--highlight')).toBe(true);
     });
 
     it('should process end of month correctly', () => {
@@ -1768,17 +1774,21 @@ describe('Character Sheet', () => {
     });
 
     describe('Monthly Total matches what End of Month pays (#170)', () => {
-      const findRow = (name) => Array.from(document.querySelectorAll('#atmospheric-buffs-body tr'))
-        .find((row) => row.cells[0].textContent.startsWith(name));
-      const totalOf = (name) => findRow(name).cells[4].textContent;
+      const findRow = (name) => Array.from(document.querySelectorAll('#atmospheric-buffs-body .atmo-row'))
+        .find((row) => atmoName(row) === name);
+      const totalOf = (name) => atmoTotal(findRow(name));
+      const shownDays = (name) => Number(findRow(name).querySelector('.stepper__value').textContent);
+      // Drive the stepper the way a player does: tap + or − until the count reads `days`.
       const setDays = (name, days) => {
-        const input = findRow(name).querySelector('.buff-days-input');
-        input.value = String(days);
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+        for (let guard = 0; shownDays(name) !== days && guard < 40; guard += 1) {
+          const step = shownDays(name) < days ? '1' : '-1';
+          findRow(name).querySelector(`.stepper__btn[data-step="${step}"]`).click();
+        }
       };
-      const clickActive = (name) => findRow(name).querySelector('.buff-active-check').click();
-      const displayedBuffTotal = () => Array.from(document.querySelectorAll('#atmospheric-buffs-body tr'))
-        .map((row) => Number(row.cells[4].textContent))
+      const isActiveShown = (row) => row.querySelector('.atmo-row__toggle').getAttribute('aria-pressed') === 'true';
+      const clickActive = (name) => findRow(name).querySelector('.atmo-row__toggle').click();
+      const displayedBuffTotal = () => Array.from(document.querySelectorAll('#atmospheric-buffs-body .atmo-row'))
+        .map((row) => Number(atmoTotal(row)))
         .filter((n) => Number.isFinite(n))
         .reduce((sum, n) => sum + n, 0);
 
@@ -1786,24 +1796,24 @@ describe('Character Sheet', () => {
         setDays('The Candlight Study', 3);
 
         const row = findRow('The Candlight Study');
-        expect(row.querySelector('.buff-active-check').checked).toBe(false);
-        expect(row.querySelector('.buff-days-input').value).toBe('3');
+        expect(isActiveShown(row)).toBe(false);
+        expect(shownDays('The Candlight Study')).toBe(3);
         expect(totalOf('The Candlight Study')).toBe('0');
-        expect(row.cells[4].title).toMatch(/Not counted/);
+        expect(row.querySelector('.atmo-row__total').title).toMatch(/Not counted/);
       });
 
       it('updates the total live when Active is toggled on and off, and when days change', () => {
         setDays('The Candlight Study', 3);
         clickActive('The Candlight Study');
         expect(totalOf('The Candlight Study')).toBe('3');
-        expect(findRow('The Candlight Study').cells[4].title).toBe('');
+        expect(findRow('The Candlight Study').querySelector('.atmo-row__total').title).toBe('');
 
         clickActive('The Candlight Study');
         expect(totalOf('The Candlight Study')).toBe('0');
 
         setDays('The Candlight Study', 5); // editing days on an inactive row
         expect(totalOf('The Candlight Study')).toBe('0');
-        expect(findRow('The Candlight Study').querySelector('.buff-days-input').value).toBe('5');
+        expect(shownDays('The Candlight Study')).toBe(5);
       });
 
       it('pays exactly the displayed totals, including Tome-Bound Cat and a trackable item', () => {
@@ -2060,7 +2070,7 @@ describe('Character Sheet', () => {
       
       // Check that "The Soaking in Nature" buff is automatically checked and disabled
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const rows = Array.from(tbody.querySelectorAll('tr'));
+      const rows = Array.from(tbody.querySelectorAll('.atmo-row'));
       
       const soakingRow = rows.find(row => 
         row.textContent.includes('The Soaking in Nature')
@@ -2072,12 +2082,12 @@ describe('Character Sheet', () => {
       expect(soakingRow.textContent).toContain('★');
       
       // Checkbox should be checked and disabled
-      const checkbox = soakingRow.querySelector('.buff-active-check');
-      expect(checkbox.checked).toBe(true);
-      expect(checkbox.disabled).toBe(true);
+      const toggle = soakingRow.querySelector('.atmo-row__toggle');
+      expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      expect(toggle.disabled).toBe(true);
       
       // Row should be highlighted
-      expect(soakingRow.classList.contains('highlight')).toBe(true);
+      expect(soakingRow.classList.contains('atmo-row--highlight')).toBe(true);
     });
 
     it('should keep Grove Tender buff active after end of month', () => {
@@ -2116,18 +2126,18 @@ describe('Character Sheet', () => {
       
       // Check the Soaking in Nature buff checkbox
       const tbody = document.getElementById('atmospheric-buffs-body');
-      const rows = Array.from(tbody.querySelectorAll('tr'));
+      const rows = Array.from(tbody.querySelectorAll('.atmo-row'));
       const soakingRow = rows.find(row => 
         row.textContent.includes('The Soaking in Nature')
       );
       
-      const checkbox = soakingRow.querySelector('.buff-active-check');
+      const toggle = soakingRow.querySelector('.atmo-row__toggle');
       
-      // Checkbox should be disabled (this prevents user interaction)
-      expect(checkbox.disabled).toBe(true);
+      // Active toggle should be disabled (this prevents user interaction)
+      expect(toggle.disabled).toBe(true);
       
-      // And it should be checked
-      expect(checkbox.checked).toBe(true);
+      // And it should be pressed
+      expect(toggle.getAttribute('aria-pressed')).toBe('true');
     });
 
     it('should persist background selection in localStorage', () => {

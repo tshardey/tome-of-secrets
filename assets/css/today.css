@@ -1,0 +1,321 @@
+/* ==========================================================================
+   Today: the character sheet's landing section (_includes/character-sheet/tabs/today.html,
+   rendered by assets/js/controllers/TodayController.js).
+   Phone (max-width: 768px): one column, Reading now → Today's atmosphere → Recently finished;
+   the desktop-only boxes (Restoration, Loadout, Keeper) are hidden.
+   Desktop: two columns. Left: Reading now, Restoration, Recently finished.
+   Right: Atmosphere, Loadout, Keeper.
+   The DOM follows the desktop columns, so on the phone the visual order (Reading →
+   Atmosphere → Recent, via display: contents + order) differs from the DOM order
+   (Reading → Recent → Atmosphere). That is deliberate: each box is a labelled section
+   that stands alone, and a phone-first DOM would break the independent desktop columns.
+   ========================================================================== */
+
+.today__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+}
+
+.today__col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.today-box {
+    margin-bottom: 24px;
+}
+
+.today-box__header {
+    flex-wrap: nowrap;
+}
+
+.today-box__header .rpg-panel-title {
+    font-size: 1.15em;
+}
+
+.today-box__more {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 4px;
+    color: #b8ab92;
+    font-size: 0.9em;
+    text-decoration: none;
+    border-bottom: none;
+    white-space: nowrap;
+}
+
+.today-box__more:hover {
+    color: #b89f62;
+    text-decoration: underline;
+}
+
+.today-box__body {
+    padding: 16px;
+}
+
+.today-box__more:focus-visible,
+.today-empty__link:focus-visible,
+.today-card__action:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
+.today-box h2[tabindex="-1"]:focus:not(:focus-visible) {
+    outline: none;
+}
+
+/* Empty states */
+.today-empty {
+    margin: 0;
+    color: #b8ab92;
+    font-style: italic;
+}
+
+.today-empty__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: #b89f62;
+    font-style: normal;
+    font-weight: 600;
+    border-bottom: none;
+    text-decoration: underline;
+}
+
+/* Lists */
+.today-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* Reading now card */
+.today-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: rgba(62, 53, 47, 0.6);
+    border: 1px solid #54483b;
+    border-radius: 8px;
+}
+
+.today-card__cover {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 60px;
+    object-fit: cover;
+    border-radius: 3px;
+    background: #2a231d;
+    border: 1px solid #54483b;
+}
+
+.today-card__cover--empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #b89f62;
+    font-size: 1.1em;
+}
+
+.today-card__info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.today-card__info p {
+    margin: 0;
+}
+
+.today-card__book {
+    color: #e8dcc0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.today-card__quest {
+    color: #b89f62;
+    font-size: 0.88em;
+}
+
+.today-card__prompt,
+.today-done__prompt {
+    color: #b8ab92;
+    font-size: 0.85em;
+    font-style: italic;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.today-card__warning {
+    margin-top: 4px !important;
+    color: #e0b86a;
+    font-size: 0.85em;
+}
+
+.today-card__action {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 0.85em;
+}
+
+/* Month-end line */
+.today-month-end {
+    margin: 0 0 12px;
+    color: #b8ab92;
+}
+
+.today-month-end strong {
+    color: #e8dcc0;
+    font-size: 1.1em;
+}
+
+/* Recently finished */
+.today-done {
+    padding: 8px 12px;
+    border-left: 3px solid #b89f62;
+    background: rgba(62, 53, 47, 0.45);
+    border-radius: 6px;
+}
+
+.today-done p {
+    margin: 0;
+}
+
+.today-done__book {
+    color: #e8dcc0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.today-done__meta {
+    margin-top: 2px !important;
+    color: #a89b84;
+    font-size: 0.8em;
+}
+
+/* Restoration and Keeper stats */
+.today-stats {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.today-stats__row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #3e352f;
+}
+
+.today-stats__row:last-child {
+    border-bottom: none;
+}
+
+.today-stats dt {
+    color: #b8ab92;
+}
+
+.today-stats dd {
+    margin: 0;
+    color: #e8dcc0;
+    font-weight: 600;
+    text-align: right;
+}
+
+.today-list--compact {
+    margin-top: 12px;
+    gap: 6px;
+}
+
+.today-project {
+    display: flex;
+    flex-direction: column;
+}
+
+.today-project__name {
+    color: #d4c8b0;
+}
+
+.today-project__cost {
+    color: #a89b84;
+    font-size: 0.85em;
+}
+
+/* Loadout */
+.today-loadout__slots {
+    margin: 0 0 10px;
+    color: #b8ab92;
+}
+
+.today-chips {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.today-chip {
+    padding: 4px 10px;
+    border: 1px solid #54483b;
+    border-radius: 999px;
+    background: #2a231d;
+    color: #d4c8b0;
+    font-size: 0.85em;
+}
+
+/* Phone: one column in reading order; desktop-only boxes hidden. */
+@media (max-width: 768px) {
+    .today__grid {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .today__col {
+        display: contents;
+    }
+
+    .today-box--reading { order: 1; }
+    .today-box--atmosphere { order: 2; }
+    .today-box--recent { order: 3; }
+
+    .today-box--desktop {
+        display: none;
+    }
+
+    .today-box {
+        margin-bottom: 16px;
+    }
+
+    .today-box__body {
+        padding: 12px;
+    }
+
+    .today-card {
+        flex-wrap: wrap;
+    }
+
+    .today-card__info {
+        flex: 1 1 0;
+    }
+
+    .today-card__action {
+        width: 100%;
+    }
+}

@@ -16,7 +16,8 @@ import { getActiveStickers } from '../services/RoomVisualizationService.js';
 import * as RoomVisualization from '../components/RoomVisualization.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { getRoomTheme } from '../character-sheet/data.js';
-import { isForcedAtmosphericBuff } from '../services/AtmosphericBuffService.js';
+import { isForcedAtmosphericBuff, getBuffState } from '../services/AtmosphericBuffService.js';
+import { STEPPER_MIN, STEPPER_MAX } from '../ui/Stepper.js';
 
 const DEFAULT_THEME_ID = 'cozy-modern';
 
@@ -40,25 +41,20 @@ export class BuffController extends BaseController {
             });
         }
 
-        // Atmospheric buff active checkbox clicks
+        // Atmospheric rows (Environment and Today): day steppers and Active toggles.
+        // One delegated listener; BuffController stays the only writer of atmospheric state.
         this.addEventListener(this.form, 'click', (e) => {
-            if (e.target.classList.contains('buff-active-check')) {
-                this.handleAtmosphericBuffToggle(e.target);
+            const target = e.target instanceof Element ? e.target : null;
+            const stepButton = target?.closest('[data-atmo-key][data-step]');
+            if (stepButton) {
+                this.handleAtmosphericStep(stepButton.dataset.atmoKey, parseIntOr(stepButton.dataset.step, 0));
+                return;
             }
-        }, true);
-
-        // Atmospheric buff days input
-        const atmosphericBuffsBody = document.getElementById('atmospheric-buffs-body');
-        if (atmosphericBuffsBody) {
-            this.addEventListener(atmosphericBuffsBody, 'input', (e) => {
-                if (e.target.classList.contains('buff-days-input')) {
-                    const buffName = e.target.dataset.buffName;
-                    const daysUsed = parseIntOr(e.target.value, 0);
-                    stateAdapter.setAtmosphericBuffDaysUsed(buffName, daysUsed);
-                    // Table re-renders via ATMOSPHERIC_BUFFS_CHANGED and shows correct totals (including x2 when Tome-Bound Cat equipped)
-                }
-            });
-        }
+            const toggleButton = target?.closest('[data-atmo-toggle]');
+            if (toggleButton) {
+                this.handleAtmosphericBuffToggle(toggleButton.dataset.atmoToggle);
+            }
+        });
 
         this.keeperBackgroundSelect = keeperBackgroundSelect;
 
@@ -134,10 +130,32 @@ export class BuffController extends BaseController {
         this.saveState();
     }
 
-    handleAtmosphericBuffToggle(checkbox) {
+    /**
+     * Add or remove one day, clamped to the stepper's bounds (0 to 31).
+     * Never activates an inactive buff: "active" means drawn this month.
+     * @param {string} buffKey
+     * @param {number} step - +1 or -1
+     */
+    handleAtmosphericStep(buffKey, step) {
+        if (!buffKey || !step) return;
         const { stateAdapter } = this;
-        const buffKey = checkbox.dataset.buffName;
-        const buffName = dataModule.getAtmosphericBuff(buffKey)?.name || buffKey;
+        const current = getBuffState(stateAdapter.state, buffKey).daysUsed;
+        const next = Math.min(STEPPER_MAX, Math.max(STEPPER_MIN, current + step));
+        if (next === current) return;
+        stateAdapter.setAtmosphericBuffDaysUsed(buffKey, next);
+        // Rows re-render via ATMOSPHERIC_BUFFS_CHANGED.
+    }
+
+    /**
+     * Flip a buff's Active flag. A buff forced on by the pipeline (Grove Tender) stays on.
+     * @param {string} buffKey
+     */
+    handleAtmosphericBuffToggle(buffKey) {
+        if (!buffKey) return;
+        const { stateAdapter } = this;
+        // Only atmospheric buffs have an Active flag; trackable items are active while equipped.
+        const buffName = dataModule.getAtmosphericBuff(buffKey)?.name;
+        if (!buffName) return;
         const ctx = {
             state: stateAdapter.state,
             formData: {
@@ -146,14 +164,11 @@ export class BuffController extends BaseController {
             }
         };
 
-        if (isForcedAtmosphericBuff(buffName, ctx, dataModule)) {
-            checkbox.checked = true;
-            return;
-        }
+        if (isForcedAtmosphericBuff(buffName, ctx, dataModule)) return;
 
-        stateAdapter.setAtmosphericBuffActive(buffKey, checkbox.checked);
-        // Room visualization updates via ATMOSPHERIC_BUFFS_CHANGED listener
-        // No need to save state on every check, it's temporary for the day
+        const { isActive } = getBuffState(stateAdapter.state, buffKey);
+        stateAdapter.setAtmosphericBuffActive(buffKey, !isActive);
+        // Room visualization and rows update via ATMOSPHERIC_BUFFS_CHANGED.
     }
 
     /**
