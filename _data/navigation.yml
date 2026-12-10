@@ -1,7 +1,9 @@
 # Site navigation: rendered by _includes/shell/* into the desktop sidebar, the phone
 # More sheet and the bottom bar. A `section` item is a character-sheet panel
 # (character-sheet.html#<section>; tabs.js switches in place on the sheet page);
-# a `url` item is a page. Stage 2 adds `today`.
+# a `url` item is a page. `top` items sit above the groups, ungrouped.
+top:
+  - { section: today, label: Today, icon: "☀️" }
 groups:
   - id: play
     label: Play
@@ -25,4 +27,4 @@ groups:
       - { url: /, label: Introduction, icon: "📖" }
       - { url: /core-mechanics.html, label: Core Mechanics, icon: "📖" }
       - { url: /rewards.html, label: Rewards, icon: "📖" }
-bottom_bar: [character, quests, plus, library, more]
+bottom_bar: [today, quests, plus, library, more]

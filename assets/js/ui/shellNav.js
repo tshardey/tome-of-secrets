@@ -81,6 +81,18 @@ function initSidebar() {
 // --- Quick actions (＋ sheet) ----------------------------------------------
 
 const QUICK_ACTIONS = {
+    'log-atmosphere': () => {
+        if (!switchToTab('today', { scroll: false })) return false;
+        const box = document.getElementById('today-atmosphere');
+        scrollToPanel(box);
+        // The first + of an active buff. Inactive buffs stay folded (+ never activates one),
+        // so with none active, focus the fold's summary instead.
+        const plus = Array.from(box?.querySelectorAll('.stepper__btn[data-step="1"]:not(:disabled)') || [])
+            .find((button) => !button.closest('details:not([open])'));
+        const target = plus || box?.querySelector('.atmo-rows__inactive > summary');
+        target?.focus({ preventScroll: true });
+        return true;
+    },
     'draw-quest': () => {
         // scroll: false: one scroll, to the panel, instead of two smooth scrolls racing.
         if (!switchToTab('quests', { scroll: false })) return false;

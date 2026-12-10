@@ -1,7 +1,7 @@
 {%- comment -%}
 Phone bottom bar (hidden on desktop by shell.css). Slots come from
 site.data.navigation.bottom_bar: `plus` and `more` open sheets; any other slot is a
-section looked up in the groups, so labels and icons live in one place.
+section looked up in `top` and the groups, so labels and icons live in one place.
 {%- endcomment -%}
 <nav class="bottom-bar" aria-label="Quick navigation">
     <ul class="bottom-bar__list">
@@ -12,6 +12,11 @@ section looked up in the groups, so labels and icons live in one place.
             {%- elsif slot == "more" %}
             <button type="button" class="nav-link bottom-bar__item bottom-bar__more" aria-label="More" aria-haspopup="dialog" aria-expanded="false" data-sheet-open="more-sheet"><span class="nav-link__icon" aria-hidden="true">☰</span><span class="nav-link__label" aria-hidden="true">More</span></button>
             {%- else %}
+            {%- for item in site.data.navigation.top %}
+            {%- if item.section == slot %}
+            {% include shell/nav-link.html item=item class="bottom-bar__item" %}
+            {%- endif %}
+            {%- endfor %}
             {%- for group in site.data.navigation.groups %}
             {%- for item in group.items %}
             {%- if item.section == slot %}

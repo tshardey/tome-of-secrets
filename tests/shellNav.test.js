@@ -47,6 +47,7 @@ const SHELL = `
         <div class="sheet__panel">
             <h2 id="plus-t">Quick actions</h2>
             <button type="button" data-sheet-close aria-label="Close">×</button>
+            <a id="qa-atmo" class="quick-action" href="/character-sheet.html#today" data-quick-action="log-atmosphere">Log today's atmosphere</a>
             <a id="qa-draw" class="quick-action" href="/character-sheet.html#quests" data-quick-action="draw-quest">Draw a quest</a>
             <a id="qa-book" class="quick-action" href="/character-sheet.html#library" data-quick-action="add-book">Add a book</a>
         </div>
@@ -207,6 +208,46 @@ describe('shellNav', () => {
         expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
         expect(Element.prototype.scrollIntoView.mock.instances[0])
             .toBe(document.querySelector('.rpg-quest-card-draw-panel'));
+    });
+
+    test('log-atmosphere quick action opens Today and focuses the first +', () => {
+        document.body.innerHTML = SHELL + PANELS + `
+            <div class="tab-panel" data-tab-panel="today">
+                <section id="today-atmosphere">
+                    <div class="atmo-row"><button class="stepper__btn" data-step="-1" disabled>−</button><button id="first-plus" class="stepper__btn" data-step="1">+</button></div>
+                    <details class="atmo-rows__inactive"><summary>Not active this month (1)</summary>
+                        <div class="atmo-row"><button class="stepper__btn" data-step="1">+</button></div>
+                    </details>
+                </section>
+            </div>`;
+        history.replaceState(null, '', '#quests');
+        initializeShellNav();
+        initializeTabs();
+        expect(activePanel()).toBe('quests');
+
+        click(document.getElementById('plus-btn'));
+        const event = click(document.getElementById('qa-atmo'));
+        expect(event.defaultPrevented).toBe(true);
+        expect(document.getElementById('plus-sheet').hidden).toBe(true);
+        expect(activePanel()).toBe('today');
+        expect(Element.prototype.scrollIntoView.mock.instances.at(-1)).toBe(document.getElementById('today-atmosphere'));
+        expect(document.activeElement.id).toBe('first-plus');
+    });
+
+    test('log-atmosphere focuses the fold summary when no buff is active', () => {
+        document.body.innerHTML = SHELL + PANELS + `
+            <div class="tab-panel" data-tab-panel="today">
+                <section id="today-atmosphere">
+                    <details class="atmo-rows__inactive"><summary id="fold">Not active this month (1)</summary>
+                        <div class="atmo-row"><button class="stepper__btn" data-step="1">+</button></div>
+                    </details>
+                </section>
+            </div>`;
+        initializeShellNav();
+        initializeTabs();
+        click(document.getElementById('plus-btn'));
+        click(document.getElementById('qa-atmo'));
+        expect(document.activeElement.id).toBe('fold');
     });
 
     test('the add-book quick action opens Library and expands a collapsed Add a Book panel', () => {

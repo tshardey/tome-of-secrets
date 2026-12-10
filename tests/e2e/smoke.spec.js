@@ -16,14 +16,14 @@ test.describe('site smoke', () => {
     await expect(page.locator('.hero-title')).toHaveText('Tome of Secrets');
 
     // The sidebar on desktop, the bottom bar on the phone: whichever is showing.
-    const characterLink = page.locator('a[data-nav-section="character"]:visible').first();
-    await expect(characterLink).toBeVisible();
-    await characterLink.click();
-    await expect(page).toHaveURL(/character-sheet\.html#character$/);
+    const todayLink = page.locator('a[data-nav-section="today"]:visible').first();
+    await expect(todayLink).toBeVisible();
+    await todayLink.click();
+    await expect(page).toHaveURL(/character-sheet\.html#today$/);
     // Only the home page has the hero; other pages title themselves in the content.
     await expect(page.locator('.hero-title')).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: "Keeper's Character Sheet" })).toBeVisible();
-    await expect(page.locator('[data-tab-panel="character"]')).toBeVisible();
+    await expect(page.locator('[data-tab-panel="today"]')).toBeVisible();
   });
 
   test('home page loads without console errors or failed requests', async ({ page }) => {
