@@ -168,3 +168,47 @@ describe('computeQuestCompletion equals what handleCompleteQuest stores', () => 
         document.body.innerHTML = '';
     });
 });
+
+describe('computeQuestCompletion details', () => {
+    const makeAdapter = () => {
+        localStorage.clear();
+        const state = createEmptyCharacterState();
+        state[STORAGE_KEYS.BOOKS] = {
+            b1: { id: 'b1', title: 'Paged', author: '', pageCount: 320, status: 'reading', tags: [], links: { questIds: [], curriculumPromptIds: [] } }
+        };
+        return new StateAdapter(state);
+    };
+
+    test('leaves the input quest unmutated', () => {
+        const adapter = makeAdapter();
+        const quest = { id: 'q1', type: '♥ Organize the Stacks', prompt: 'Fantasy', bookId: 'b1', book: 'Paged', rewards: { xp: 0, dollars: 0, items: [] }, buffs: [] };
+        const before = JSON.parse(JSON.stringify(quest));
+        const { completedQuest } = computeQuestCompletion(quest, { stateAdapter: adapter, background: '', wizardSchool: '' });
+        expect(quest).toEqual(before);
+        expect(completedQuest.pageCountEffective).toBe(320);
+    });
+
+    test("keeps the quest's own dateCompleted (moved path), otherwise stamps now and assigns a period", () => {
+        const adapter = makeAdapter();
+        const now = new Date('2026-03-15T12:00:00.000Z');
+        const base = { type: '♥ Organize the Stacks', prompt: 'Fantasy', book: 'T', rewards: { xp: 0, dollars: 0, items: [] }, buffs: [] };
+        const kept = computeQuestCompletion({ ...base, dateCompleted: '2026-01-02T00:00:00.000Z' }, { stateAdapter: adapter, now });
+        expect(kept.completedQuest.dateCompleted).toBe('2026-01-02T00:00:00.000Z');
+        const stamped = computeQuestCompletion(base, { stateAdapter: adapter, now });
+        expect(stamped.completedQuest.dateCompleted).toBe(now.toISOString());
+        expect(stamped.completedQuest.month).toBeTruthy();
+        expect(stamped.completedQuest.year).toBeTruthy();
+        expect(typeof stamped.completedQuest.id).toBe('string');
+    });
+});
+
+describe('readBookPayoutInputs', () => {
+    test('reads level (at least 1) and books this month, with defaults', async () => {
+        const { readBookPayoutInputs } = await import('../assets/js/character-sheet/bookCompletionFlow.js');
+        document.body.innerHTML = '<input id="level" value="6"><input id="books-completed-month" value="4">';
+        expect(readBookPayoutInputs(document)).toEqual({ level: 6, booksThisMonth: 4 });
+        document.body.innerHTML = '<input id="level" value="0">';
+        expect(readBookPayoutInputs(document)).toEqual({ level: 1, booksThisMonth: 0 });
+        document.body.innerHTML = '';
+    });
+});
