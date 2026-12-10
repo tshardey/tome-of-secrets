@@ -7,15 +7,12 @@
  */
 
 import { BaseController } from './BaseController.js';
-import { RewardCalculator } from '../services/RewardCalculator.js';
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
 import { setSaveJSON } from '../character-sheet/persistence.js';
 import { characterState } from '../character-sheet/state.js';
 import * as data from '../character-sheet/data.js';
 import { toast } from '../ui/toast.js';
-import { EffectRegistry } from '../services/EffectRegistry.js';
-import { buildEffectContext } from '../services/effectContext.js';
-import { getAtmosphericDailyBonusSources, getTrackableAtmosphericItemValues } from '../services/AtmosphericBuffService.js';
+import { computeAtmosphericPayout } from '../services/atmosphericPayout.js';
 import { parseIntOr } from '../utils/helpers.js';
 
 const MONTH_NAMES = [
@@ -67,37 +64,19 @@ export class EndOfMonthController extends BaseController {
         if (!uiModule) return;
 
         const librarySanctumSelect = document.getElementById('librarySanctum');
-        const keeperBackgroundSelect = document.getElementById('keeperBackground');
 
         const handleEndOfMonth = () => {
-            const selectedSanctum = librarySanctumSelect?.value || '';
-            const associatedBuffs = selectedSanctum
-                ? (data.getSanctumBenefit(selectedSanctum)?.associatedBuffs || [])
-                    .map((nameOrId) => data.getAtmosphericBuff(nameOrId)?.id || nameOrId)
-                : [];
+            // One payout function shared with the Today month-end preview (display equals payout).
+            const { reward: atmosphericRewards, forcedBuffNames } = computeAtmosphericPayout(stateAdapter, form);
             const atmosphericBuffs = stateAdapter.getAtmosphericBuffs();
-            const background = keeperBackgroundSelect?.value || '';
-            const effectCtx = buildEffectContext(stateAdapter, form);
-            const forcedBuffNames = EffectRegistry.getForcedAtmosphericBuffNames(effectCtx, data);
             const forcedBuffSet = new Set(
                 forcedBuffNames.flatMap((name) => {
                     const id = data.getAtmosphericBuff(name)?.id;
                     return id ? [name, id] : [name];
                 })
             );
-
-            // Current level at End of Month (Focused Atmosphere and quest draw helpers read it).
+            // Current level at End of Month (quest draw helpers read it below).
             const level = Math.max(1, parseIntOr(document.getElementById('level')?.value, 1));
-            const dailyBonuses = getAtmosphericDailyBonusSources(stateAdapter.state, { level });
-            const trackableItemValues = getTrackableAtmosphericItemValues(stateAdapter.state);
-
-            // Calculate atmospheric buff rewards using RewardCalculator
-            const atmosphericRewards = RewardCalculator.calculateAtmosphericBuffRewards(
-                atmosphericBuffs,
-                associatedBuffs,
-                forcedBuffNames,
-                { dailyBonuses, trackableItemValues }
-            );
 
             // Reset atmospheric buffs (re-activate pipeline-forced buffs after reset)
             for (const buffName in atmosphericBuffs) {
