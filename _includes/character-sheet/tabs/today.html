@@ -1,0 +1,65 @@
+<!-- TODAY: the landing section (TodayController.js renders the box bodies) -->
+<div class="tab-panel active" data-tab-panel="today">
+<div class="rpg-tab-content today">
+    <!-- Reserved for the month-end prompt (#198) -->
+    <div id="today-notices"></div>
+
+    <div class="today__grid">
+        <div class="today__col today__col--left">
+            <section class="rpg-panel today-box today-box--reading" id="today-reading" aria-labelledby="today-reading-title">
+                <div class="rpg-panel-header today-box__header">
+                    <h2 class="rpg-panel-title" id="today-reading-title">📖 Reading now</h2>
+                    <a class="today-box__more" data-nav-section="quests" href="{{ site.baseurl }}/character-sheet.html#quests">Quests ›</a>
+                </div>
+                <div class="rpg-panel-body today-box__body" data-today-body="reading"></div>
+            </section>
+
+            <section class="rpg-panel today-box today-box--restoration today-box--desktop" id="today-restoration" aria-labelledby="today-restoration-title">
+                <div class="rpg-panel-header today-box__header">
+                    <h2 class="rpg-panel-title" id="today-restoration-title">🔨 Restoration</h2>
+                    <a class="today-box__more" href="{{ site.baseurl }}/library.html">Restoration ›</a>
+                </div>
+                <div class="rpg-panel-body today-box__body" data-today-body="restoration"></div>
+            </section>
+
+            <section class="rpg-panel today-box today-box--recent" id="today-recent" aria-labelledby="today-recent-title">
+                <div class="rpg-panel-header today-box__header">
+                    <h2 class="rpg-panel-title" id="today-recent-title">✒️ Recently finished</h2>
+                    <a class="today-box__more" data-nav-section="archived" href="{{ site.baseurl }}/character-sheet.html#archived">All ›</a>
+                </div>
+                <div class="rpg-panel-body today-box__body" data-today-body="recent"></div>
+            </section>
+        </div>
+
+        <div class="today__col today__col--right">
+            <section class="rpg-panel today-box today-box--atmosphere" id="today-atmosphere" aria-labelledby="today-atmosphere-title">
+                <div class="rpg-panel-header today-box__header">
+                    <h2 class="rpg-panel-title" id="today-atmosphere-title">🕯️ Today's atmosphere</h2>
+                    <a class="today-box__more" data-nav-section="environment" href="{{ site.baseurl }}/character-sheet.html#environment">Environment ›</a>
+                </div>
+                <div class="rpg-panel-body today-box__body">
+                    <p class="today-month-end" aria-live="polite">Pays <strong data-today-month-end>$0</strong> at month end</p>
+                    <div data-today-body="atmosphere"></div>
+                </div>
+            </section>
+
+            <section class="rpg-panel today-box today-box--loadout today-box--desktop" id="today-loadout" aria-labelledby="today-loadout-title">
+                <div class="rpg-panel-header today-box__header">
+                    <h2 class="rpg-panel-title" id="today-loadout-title">🎒 Loadout</h2>
+                    <a class="today-box__more" data-nav-section="inventory" href="{{ site.baseurl }}/character-sheet.html#inventory">Inventory ›</a>
+                </div>
+                <div class="rpg-panel-body today-box__body" data-today-body="loadout"></div>
+            </section>
+
+            <section class="rpg-panel today-box today-box--keeper today-box--desktop" id="today-keeper" aria-labelledby="today-keeper-title">
+                <div class="rpg-panel-header today-box__header">
+                    <h2 class="rpg-panel-title" id="today-keeper-title">🧙 Keeper</h2>
+                    <a class="today-box__more" data-nav-section="character" href="{{ site.baseurl }}/character-sheet.html#character">Character ›</a>
+                </div>
+                <div class="rpg-panel-body today-box__body" data-today-body="keeper"></div>
+            </section>
+        </div>
+    </div>
+</div>
+</div>
+<!-- END TODAY -->

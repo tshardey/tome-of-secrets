@@ -1,0 +1,350 @@
+/**
+ * TodayController - renders the Today landing section.
+ *
+ * Thin: shapes data with buildTodayViewModel and draws it. It owns no game logic:
+ * - Finished / Link book reuse `.complete-quest-btn` / `.edit-quest-btn`, which the
+ *   delegated click handler routes to QuestController.
+ * - Atmosphere steppers are the shared atmosphere rows; BuffController handles their clicks.
+ * - The month-end line is computeAtmosphericPayout, the same function End of Month pays with.
+ * It re-renders on the state events and form fields it reads.
+ */
+
+import { BaseController } from './BaseController.js';
+import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
+import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { safeGetJSON } from '../utils/storage.js';
+import { parseIntOr } from '../utils/helpers.js';
+import { buildTodayViewModel } from '../viewModels/todayViewModel.js';
+import { createInventoryViewModel } from '../viewModels/inventoryViewModel.js';
+import { computeAtmosphericPayout } from '../services/atmosphericPayout.js';
+import { renderAtmosphereRows } from '../ui/atmosphereRows.js';
+import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
+
+const RERENDER_EVENTS = [
+    'ACTIVE_ASSIGNMENTS_CHANGED',
+    'COMPLETED_QUESTS_CHANGED',
+    'ATMOSPHERIC_BUFFS_CHANGED',
+    'DUSTY_BLUEPRINTS_CHANGED',
+    'COMPLETED_RESTORATION_PROJECTS_CHANGED',
+    'COMPLETED_WINGS_CHANGED',
+    'EQUIPPED_ITEMS_CHANGED',
+    'PASSIVE_ITEM_SLOTS_CHANGED',
+    'PASSIVE_FAMILIAR_SLOTS_CHANGED',
+    'BOOKS_CHANGED'
+];
+
+const RERENDER_FIELDS = new Set([
+    'level', 'keeperBackground', 'wizardSchool', 'librarySanctum',
+    'books-completed-month', 'wearable-slots', 'non-wearable-slots', 'familiar-slots'
+]);
+
+function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+}
+
+function formatDollars(amount) {
+    const n = Number(amount) || 0;
+    return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
+}
+
+/** "♠ The Glimmering Pools", falling back to the quest type when there's no specific title. */
+function questLine(summary) {
+    const label = summary.specific || summary.typeLabel;
+    return [summary.typeIcon, label].filter(Boolean).join(' ');
+}
+
+function emptyState(message, linkText, linkAttrs = {}) {
+    const p = el('p', 'today-empty', message);
+    if (linkText) {
+        const link = el('a', 'today-empty__link', linkText);
+        Object.entries(linkAttrs).forEach(([name, value]) => link.setAttribute(name, value));
+        p.append(' ', link);
+    }
+    return p;
+}
+
+export class TodayController extends BaseController {
+    initialize() {
+        this.panel = document.querySelector('[data-tab-panel="today"]');
+        if (!this.panel) return;
+
+        const { stateAdapter } = this;
+        this.unsubscribers = [];
+        const rerender = () => this.render();
+        RERENDER_EVENTS.forEach((name) => {
+            const event = STATE_EVENTS[name];
+            if (event && typeof stateAdapter.on === 'function') {
+                this.unsubscribers.push(stateAdapter.on(event, rerender));
+            }
+        });
+
+        this.addEventListener(this.form, 'change', (e) => {
+            if (e.target && RERENDER_FIELDS.has(e.target.id)) this.render();
+        });
+        this.addEventListener(window, 'tos:tabChanged', (e) => {
+            if (e.detail?.tabId === 'today') this.render();
+        });
+
+        this.render();
+    }
+
+    destroy() {
+        (this.unsubscribers || []).forEach((off) => { if (typeof off === 'function') off(); });
+        this.unsubscribers = [];
+        super.destroy();
+    }
+
+    body(name) {
+        return this.panel?.querySelector(`[data-today-body="${name}"]`) || null;
+    }
+
+    fieldValue(id) {
+        return document.getElementById(id)?.value || '';
+    }
+
+    buildViewModel() {
+        const { stateAdapter } = this;
+        const { ui } = this.dependencies;
+        const state = stateAdapter.state || {};
+
+        const inventoryVm = createInventoryViewModel(
+            state,
+            safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {}),
+            document.getElementById('wearable-slots'),
+            document.getElementById('non-wearable-slots'),
+            document.getElementById('familiar-slots')
+        );
+
+        return buildTodayViewModel({
+            activeQuests: stateAdapter.getActiveAssignments?.() || [],
+            completedQuests: stateAdapter.getCompletedQuests?.() || [],
+            getBook: (id) => stateAdapter.getBook?.(id) || null,
+            getCoverUrl: (quest) => ui?.getEffectiveQuestCoverUrl?.(quest) || null,
+            atmosphereRows: ui?.buildAtmosphereRows?.() || [],
+            payout: computeAtmosphericPayout(stateAdapter, this.form).reward,
+            blueprints: stateAdapter.getDustyBlueprints?.() || 0,
+            completedProjects: stateAdapter.getCompletedRestorationProjects?.() || [],
+            completedWings: stateAdapter.getCompletedWings?.() || [],
+            inventoryVm,
+            keeper: {
+                school: this.fieldValue('wizardSchool'),
+                background: this.fieldValue('keeperBackground'),
+                sanctum: this.fieldValue('librarySanctum'),
+                booksThisMonth: parseIntOr(this.fieldValue('books-completed-month'), 0)
+            }
+        });
+    }
+
+    render() {
+        if (!this.panel) return;
+        const vm = this.buildViewModel();
+        this.renderReading(vm);
+        this.renderAtmosphere(vm);
+        this.renderRecent(vm);
+        this.renderRestoration(vm);
+        this.renderLoadout(vm);
+        this.renderKeeper(vm);
+    }
+
+    renderReading(vm) {
+        const container = this.body('reading');
+        if (!container) return;
+        // A Finished press removes its card: keep keyboard users in the list, not on <body>.
+        const focusedIndex = container.contains(document.activeElement)
+            ? Number(document.activeElement.closest('.today-card')?.dataset.cardIndex)
+            : null;
+        container.replaceChildren();
+
+        if (vm.isEmpty.readingNow) {
+            container.appendChild(emptyState('No active quests.', 'Draw a quest ›', {
+                href: this.sectionHref('quests'),
+                'data-quick-action': 'draw-quest'
+            }));
+        } else {
+            const list = el('ul', 'today-list');
+            vm.readingNow.forEach((card) => list.appendChild(this.readingCard(card)));
+            container.appendChild(list);
+        }
+
+        if (focusedIndex !== null && Number.isFinite(focusedIndex)) {
+            const buttons = container.querySelectorAll('.today-card__action');
+            const next = buttons[Math.min(focusedIndex, buttons.length - 1)];
+            if (next) {
+                next.focus();
+            } else {
+                const heading = this.panel.querySelector('#today-reading-title');
+                heading?.setAttribute('tabindex', '-1');
+                heading?.focus();
+            }
+        }
+    }
+
+    readingCard({ index, summary, coverUrl, hasBook, blueprintsShort }) {
+        const item = el('li', 'today-card');
+        item.dataset.cardIndex = String(index);
+
+        if (coverUrl) {
+            const img = el('img', 'today-card__cover');
+            img.src = toLocalOrCdnUrl(coverUrl);
+            img.alt = '';
+            img.loading = 'lazy';
+            item.appendChild(img);
+        } else {
+            const placeholder = el('div', 'today-card__cover today-card__cover--empty', summary.typeIcon || '📖');
+            placeholder.setAttribute('aria-hidden', 'true');
+            item.appendChild(placeholder);
+        }
+
+        const info = el('div', 'today-card__info');
+        info.appendChild(el('p', 'today-card__book', summary.book || 'No book linked yet'));
+        info.appendChild(el('p', 'today-card__quest', questLine(summary)));
+        if (summary.prompt) info.appendChild(el('p', 'today-card__prompt', summary.prompt));
+        if (blueprintsShort > 0) {
+            info.appendChild(el('p', 'today-card__warning',
+                `Needs ${blueprintsShort} more blueprint${blueprintsShort === 1 ? '' : 's'}`));
+        }
+        item.appendChild(info);
+
+        const button = el('button', 'rpg-btn today-card__action');
+        button.type = 'button';
+        button.dataset.index = String(index);
+        const name = summary.book || questLine(summary);
+        if (hasBook) {
+            button.classList.add('rpg-btn-primary', 'complete-quest-btn');
+            button.textContent = 'Finished';
+            button.setAttribute('aria-label', `Finished: ${name}`);
+        } else {
+            button.classList.add('rpg-btn-secondary', 'edit-quest-btn');
+            button.dataset.list = 'activeAssignments';
+            button.textContent = 'Link book';
+            button.setAttribute('aria-label', `Link book: ${name}`);
+        }
+        item.appendChild(button);
+        return item;
+    }
+
+    renderAtmosphere(vm) {
+        const container = this.body('atmosphere');
+        if (!container) return;
+        const total = this.panel.querySelector('[data-today-month-end]');
+        if (total) total.textContent = formatDollars(vm.atmosphere.monthEndDollars);
+
+        let empty = container.previousElementSibling?.classList.contains('today-empty')
+            ? container.previousElementSibling
+            : null;
+        if (vm.isEmpty.atmosphere && !empty) {
+            // Atmospheric buffs are drawn (♦) from the Quests card draw.
+            empty = emptyState('No atmospheric buffs active this month.', 'Draw a card ›', {
+                href: this.sectionHref('quests'),
+                'data-quick-action': 'draw-quest'
+            });
+            container.before(empty);
+        } else if (!vm.isEmpty.atmosphere && empty) {
+            empty.remove();
+        }
+
+        renderAtmosphereRows(container, vm.atmosphere.rows, { foldInactive: true });
+    }
+
+    renderRecent(vm) {
+        const container = this.body('recent');
+        if (!container) return;
+        container.replaceChildren();
+        if (vm.isEmpty.recentlyFinished) {
+            container.appendChild(emptyState('Nothing finished yet. Finished quests show up here.'));
+            return;
+        }
+        const list = el('ul', 'today-list');
+        vm.recentlyFinished.forEach((summary) => {
+            const item = el('li', 'today-done');
+            item.appendChild(el('p', 'today-done__book', summary.book || questLine(summary)));
+            if (summary.prompt) item.appendChild(el('p', 'today-done__prompt', summary.prompt));
+            const meta = [questLine(summary), summary.dateLabel].filter(Boolean).join(' · ');
+            item.appendChild(el('p', 'today-done__meta', meta));
+            list.appendChild(item);
+        });
+        container.appendChild(list);
+    }
+
+    renderRestoration(vm) {
+        const container = this.body('restoration');
+        if (!container) return;
+        const r = vm.restoration;
+        container.replaceChildren();
+
+        const stats = el('dl', 'today-stats');
+        [
+            ['Blueprints', `📜 ${r.blueprints}`],
+            ['Wings restored', `${r.wingsRestored} of ${r.totalWings}`],
+            ['Projects done', `${r.projectsDone} of ${r.totalProjects}`]
+        ].forEach(([label, value]) => {
+            const row = el('div', 'today-stats__row');
+            row.append(el('dt', '', label), el('dd', '', value));
+            stats.appendChild(row);
+        });
+        container.appendChild(stats);
+
+        if (r.projects.length > 0) {
+            const list = el('ul', 'today-list today-list--compact');
+            r.projects.forEach((p) => {
+                const item = el('li', 'today-project');
+                item.appendChild(el('span', 'today-project__name', p.name));
+                const status = p.short > 0 ? `needs ${p.short} more` : 'ready';
+                item.appendChild(el('span', 'today-project__cost', `${p.cost} blueprints · ${status}`));
+                list.appendChild(item);
+            });
+            container.appendChild(list);
+        }
+    }
+
+    renderLoadout(vm) {
+        const container = this.body('loadout');
+        if (!container) return;
+        const { loadout } = vm;
+        container.replaceChildren();
+        container.appendChild(el('p', 'today-loadout__slots', `${loadout.used} of ${loadout.total} slots equipped`));
+        if (vm.isEmpty.loadout) {
+            container.appendChild(emptyState('Nothing equipped.', 'Open inventory ›', {
+                href: this.sectionHref('inventory'),
+                'data-nav-section': 'inventory'
+            }));
+            return;
+        }
+        const list = el('ul', 'today-chips');
+        loadout.items.forEach((item) => {
+            const chip = el('li', 'today-chip', item.name);
+            if (item.type) chip.title = item.type;
+            list.appendChild(chip);
+        });
+        container.appendChild(list);
+    }
+
+    renderKeeper(vm) {
+        const container = this.body('keeper');
+        if (!container) return;
+        const k = vm.keeper;
+        container.replaceChildren();
+        const stats = el('dl', 'today-stats');
+        [
+            ['School', k.school || 'Not chosen'],
+            ['Background', k.background || 'Not chosen'],
+            ['Sanctum', k.sanctum || 'Not chosen'],
+            ['Books this month', `${k.booksThisMonth} of ${k.booksCap}`]
+        ].forEach(([label, value]) => {
+            const row = el('div', 'today-stats__row');
+            row.dataset.keeper = label;
+            row.append(el('dt', '', label), el('dd', '', value));
+            stats.appendChild(row);
+        });
+        container.appendChild(stats);
+    }
+
+    sectionHref(section) {
+        const base = this.panel?.querySelector('.today-box__more[data-nav-section]')?.getAttribute('href') || '';
+        const page = base.includes('#') ? base.slice(0, base.indexOf('#')) : 'character-sheet.html';
+        return `${page}#${section}`;
+    }
+}

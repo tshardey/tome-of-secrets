@@ -1,0 +1,276 @@
+/**
+ * @jest-environment jsdom
+ */
+import { initializeCharacterSheet } from '../assets/js/character-sheet.js';
+import { characterState } from '../assets/js/character-sheet/state.js';
+import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
+import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
+import { computeAtmosphericPayout } from '../assets/js/services/atmosphericPayout.js';
+import { TodayController } from '../assets/js/controllers/TodayController.js';
+import * as ui from '../assets/js/character-sheet/ui.js';
+import * as data from '../assets/js/character-sheet/data.js';
+
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+
+const makeBook = (id, title) => ({
+    id, title, author: '', cover: null, pageCount: null, status: 'reading',
+    dateAdded: new Date().toISOString(), dateCompleted: null,
+    links: { questIds: [], curriculumPromptIds: [] }
+});
+
+const quest = (overrides = {}) => ({
+    id: `q-${Math.random().toString(36).slice(2)}`,
+    type: '♥ Organize the Stacks',
+    prompt: 'Fantasy: Read a fantasy book.',
+    month: 'December',
+    year: '2026',
+    dateAdded: new Date().toISOString(),
+    book: '',
+    bookId: null,
+    rewards: { xp: 0, dollars: 0, blueprints: 0, items: [] },
+    buffs: [],
+    ...overrides
+});
+
+describe('Today section', () => {
+    let todayRender;
+
+    beforeEach(async () => {
+        localStorage.clear();
+        characterState.inventoryItems = [];
+        characterState.equippedItems = [];
+        characterState.activeAssignments = [];
+        characterState.completedQuests = [];
+        characterState.discardedQuests = [];
+        characterState.atmosphericBuffs = {};
+        characterState[STORAGE_KEYS.BOOKS] = {};
+        loadHTML('character-sheet.md');
+        // Capture the controller the sheet builds so tests can re-render after seeding state.
+        const original = TodayController.prototype.initialize;
+        jest.spyOn(TodayController.prototype, 'initialize').mockImplementation(function patched(...args) {
+            todayRender = () => this.render();
+            return original.apply(this, args);
+        });
+        await initializeCharacterSheet();
+        TodayController.prototype.initialize.mockRestore();
+    });
+
+    it('renders all six boxes, empty states for a new player, month-end $0', () => {
+        ['#today-reading', '#today-atmosphere', '#today-recent', '#today-restoration', '#today-loadout', '#today-keeper']
+            .forEach((id) => expect($(id)).not.toBeNull());
+        expect($('[data-tab-panel="today"]').classList.contains('active')).toBe(true);
+        expect($('[data-tab-panel="character"]').classList.contains('active')).toBe(false);
+
+        expect($('#today-reading').textContent).toContain('No active quests.');
+        const draw = $('#today-reading [data-quick-action="draw-quest"]');
+        expect(draw.textContent).toBe('Draw a quest ›');
+        expect($('#today-recent').textContent).toContain('Nothing finished yet');
+        expect($('#today-atmosphere').textContent).toContain('No atmospheric buffs active this month.');
+        expect($('[data-today-month-end]').textContent).toBe('$0');
+        expect($('#today-loadout').textContent).toContain('Nothing equipped.');
+        expect($('#today-keeper').textContent).toContain('Books this month');
+
+        const text = $('[data-tab-panel="today"]').textContent;
+        expect(text).not.toMatch(/undefined|NaN|\[object/);
+
+        // Inactive buffs are folded, not offered as active
+        const fold = $('#today-atmosphere details.atmo-rows__inactive');
+        expect(fold).not.toBeNull();
+        expect(fold.open).toBe(false);
+        expect(fold.querySelector('summary').textContent).toMatch(/^Not active this month \(\d+\)$/);
+    });
+
+    it('reading now shows Finished for a linked quest and Link book otherwise', () => {
+        characterState[STORAGE_KEYS.BOOKS] = { b1: makeBook('b1', 'Piranesi') };
+        characterState.activeAssignments.push(
+            quest({ book: 'Piranesi', bookId: 'b1' }),
+            quest({ type: '♣ Side Quest', prompt: 'The Arcane Grimoire: Read the book on your TBR the longest.' })
+        );
+        todayRender();
+
+        const cards = $$('#today-reading .today-card');
+        expect(cards).toHaveLength(2);
+        const finished = cards[0].querySelector('button');
+        expect(finished.classList.contains('complete-quest-btn')).toBe(true);
+        expect(finished.dataset.index).toBe('0');
+        expect(finished.textContent).toBe('Finished');
+        expect(cards[0].textContent).toContain('Piranesi');
+        expect(cards[0].textContent).toContain('♥ Fantasy');
+
+        const link = cards[1].querySelector('button');
+        expect(link.classList.contains('edit-quest-btn')).toBe(true);
+        expect(link.dataset.list).toBe('activeAssignments');
+        expect(link.dataset.index).toBe('1');
+        expect(link.textContent).toBe('Link book');
+        expect(cards[1].textContent).toContain('♣ The Arcane Grimoire');
+    });
+
+    it('Link book opens the existing quest edit drawer for that quest', () => {
+        characterState.activeAssignments.push(quest());
+        todayRender();
+        const drawer = document.getElementById('quest-edit-drawer');
+        expect(drawer.style.display).toBe('none');
+        $('#today-reading .edit-quest-btn').click();
+        expect(drawer.style.display).toBe('flex');
+        expect(document.getElementById('quest-edit-backdrop').classList.contains('active')).toBe(true);
+    });
+
+    it('a restoration quest short of blueprints warns', () => {
+        characterState.activeAssignments.push(quest({
+            type: '🔨 Restoration Project',
+            prompt: 'Read a non-fiction book.',
+            book: 'Index',
+            restorationData: { projectId: 'restore-card-catalog', projectName: 'Restore the Card Catalog System', cost: 25 }
+        }));
+        todayRender();
+        expect($('#today-reading .today-card__warning').textContent).toMatch(/^Needs \d+ more blueprints?$/);
+        expect($('#today-restoration').textContent).toContain('Restore the Card Catalog System');
+    });
+
+    it('Finished completes that quest through the normal path', () => {
+        characterState[STORAGE_KEYS.BOOKS] = { b1: makeBook('b1', 'Piranesi') };
+        characterState.activeAssignments.push(quest({ book: 'Piranesi', bookId: 'b1' }));
+        todayRender();
+
+        $('#today-reading .complete-quest-btn').click();
+
+        expect(characterState.activeAssignments).toHaveLength(0);
+        expect(characterState.completedQuests).toHaveLength(1);
+        expect(characterState.completedQuests[0].book).toBe('Piranesi');
+        expect($('#today-reading').textContent).toContain('No active quests.');
+        expect($$('#today-recent .today-done')).toHaveLength(1);
+        expect($('#today-recent').textContent).toContain('Piranesi');
+    });
+
+    it('indexes stay right after a completion', () => {
+        characterState[STORAGE_KEYS.BOOKS] = { b1: makeBook('b1', 'First Book'), b2: makeBook('b2', 'Second Book') };
+        characterState.activeAssignments.push(
+            quest({ book: 'First Book', bookId: 'b1' }),
+            quest({ book: 'Second Book', bookId: 'b2', type: '♣ Side Quest', prompt: 'The Arcane Grimoire: Read.' })
+        );
+        todayRender();
+
+        $$('#today-reading .complete-quest-btn')[0].click();
+
+        const remaining = $$('#today-reading .complete-quest-btn');
+        expect(remaining).toHaveLength(1);
+        expect(remaining[0].dataset.index).toBe('0');
+        expect(remaining[0].closest('.today-card').textContent).toContain('Second Book');
+
+        remaining[0].click();
+        expect(characterState.activeAssignments).toHaveLength(0);
+        expect(characterState.completedQuests.map((q) => q.book)).toEqual(['First Book', 'Second Book']);
+    });
+
+    it('a completion on Quests re-renders Today with fresh indexes', () => {
+        characterState[STORAGE_KEYS.BOOKS] = { b1: makeBook('b1', 'First Book'), b2: makeBook('b2', 'Second Book') };
+        characterState.activeAssignments.push(
+            quest({ book: 'First Book', bookId: 'b1' }),
+            quest({ book: 'Second Book', bookId: 'b2' })
+        );
+        ui.renderActiveAssignments();
+        todayRender();
+
+        // Complete the first quest from the Quests section's own button
+        const questsButton = $$('[data-tab-panel="quests"] .complete-quest-btn').find((b) => b.dataset.index === '0');
+        expect(questsButton).toBeTruthy();
+        questsButton.click();
+
+        const todayButtons = $$('#today-reading .complete-quest-btn');
+        expect(todayButtons).toHaveLength(1);
+        expect(todayButtons[0].dataset.index).toBe('0');
+        expect(todayButtons[0].closest('.today-card').textContent).toContain('Second Book');
+    });
+
+    it('a + on Today updates Environment and vice versa', () => {
+        const key = data.getAtmosphericBuff('The Cozy Hearth').id;
+        characterState.atmosphericBuffs = { [key]: { daysUsed: 0, isActive: true } };
+        todayRender();
+        ui.renderAtmosphericBuffs(document.getElementById('librarySanctum'));
+
+        const todayPlus = () => $(`#today-atmosphere [data-atmo-key="${key}"][data-step="1"]`);
+        const envPlus = () => $(`#atmospheric-buffs-body [data-atmo-key="${key}"][data-step="1"]`);
+        const value = (button) => button.closest('.stepper').querySelector('.stepper__value').textContent;
+
+        // Active buffs sit above the fold on Today
+        expect(todayPlus().closest('details')).toBeNull();
+
+        todayPlus().click();
+        expect(value(envPlus())).toBe('1');
+        expect(value(todayPlus())).toBe('1');
+
+        envPlus().click();
+        expect(value(todayPlus())).toBe('2');
+        expect(characterState.atmosphericBuffs[key].daysUsed).toBe(2);
+    });
+
+    it('activating a folded buff on Today moves it out of the fold', () => {
+        const key = data.getAtmosphericBuff('The Cozy Hearth').id;
+        todayRender();
+        const toggle = $(`#today-atmosphere [data-atmo-toggle="${key}"]`);
+        expect(toggle.closest('details')).not.toBeNull();
+        toggle.click();
+        const moved = $(`#today-atmosphere [data-atmo-toggle="${key}"]`);
+        expect(moved.closest('details')).toBeNull();
+        expect(moved.getAttribute('aria-pressed')).toBe('true');
+        expect($('#today-atmosphere').textContent).not.toContain('No atmospheric buffs active');
+    });
+
+    it('month-end line equals computeAtmosphericPayout after steps', () => {
+        const sanctum = document.getElementById('librarySanctum');
+        sanctum.value = 'The Spire of Whispers';
+        sanctum.dispatchEvent(new Event('change', { bubbles: true }));
+        characterState.equippedItems = [{ name: 'Tome-Bound Cat' }];
+        const candle = data.getAtmosphericBuff('The Candlight Study').id;
+        const hearth = data.getAtmosphericBuff("The Herbalist's Nook").id;
+        characterState.atmosphericBuffs = {
+            [candle]: { daysUsed: 0, isActive: true },
+            [hearth]: { daysUsed: 0, isActive: true }
+        };
+        todayRender();
+
+        const plus = (key) => $(`#today-atmosphere [data-atmo-key="${key}"][data-step="1"]`);
+        plus(candle).click();
+        plus(candle).click();
+        plus(hearth).click();
+
+        const form = document.getElementById('character-sheet');
+        const expected = computeAtmosphericPayout(new StateAdapter(characterState), form).reward.dollars;
+        // Candlight 2 × ($2 sanctum + $1 Cat) + Nook 1 × ($1 + $1 Cat) = 8
+        expect(expected).toBe(8);
+        expect($('[data-today-month-end]').textContent).toBe(`$${expected}`);
+    });
+
+    it('recently finished shows the room name and prompt for a dungeon quest', () => {
+        const room = data.dungeonRooms['2'];
+        characterState.completedQuests.push(quest({
+            type: '♠ Dungeon Crawl',
+            roomNumber: '2',
+            isEncounter: false,
+            prompt: room.challenge,
+            book: 'The Hobbit',
+            dateCompleted: '2026-12-03'
+        }));
+        todayRender();
+        const card = $('#today-recent .today-done');
+        expect(card.querySelector('.today-done__book').textContent).toBe('The Hobbit');
+        expect(card.querySelector('.today-done__prompt').textContent).toBe(room.challenge);
+        expect(card.querySelector('.today-done__meta').textContent).toBe(`♠ ${room.name} · Dec 3`);
+    });
+
+    it('keeper box reflects a sanctum change', () => {
+        const sanctum = document.getElementById('librarySanctum');
+        sanctum.value = 'The Verdant Athenaeum';
+        sanctum.dispatchEvent(new Event('change', { bubbles: true }));
+        const row = $('#today-keeper [data-keeper="Sanctum"] dd');
+        expect(row.textContent).toBe(data.getSanctumBenefit('The Verdant Athenaeum').name);
+    });
+
+    it('state strings are rendered as text', () => {
+        characterState.activeAssignments.push(quest({ book: '<img src=x onerror=alert(1)>' }));
+        todayRender();
+        expect($('#today-reading img')).toBeNull();
+        expect($('#today-reading .today-card__book').textContent).toBe('<img src=x onerror=alert(1)>');
+    });
+});
