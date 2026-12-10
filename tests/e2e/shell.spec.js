@@ -13,18 +13,28 @@ function onlyOn(testInfo, project) {
     test.skip(testInfo.project.name !== project, `${project} layout only`);
 }
 
-function collectConsoleErrors(page) {
+const ORIGIN = 'http://127.0.0.1:4000/';
+
+/**
+ * Console errors plus the site's own failed responses. Chrome's "Failed to load
+ * resource" line names no URL, so HTTP errors are taken from responses instead;
+ * images are exempt (the art lives in Supabase Storage, and this server builds
+ * without the CDN config), as in smoke.spec.js.
+ */
+function collectErrors(page) {
     const errors = [];
     page.on('console', (msg) => {
-        if (msg.type() === 'error') errors.push(msg.text());
+        if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource')) {
+            errors.push(msg.text());
+        }
     });
     page.on('pageerror', (err) => errors.push(`uncaught: ${err.message}`));
+    page.on('response', (res) => {
+        if (!res.url().startsWith(ORIGIN) || res.status() < 400) return;
+        if (res.request().resourceType() === 'image') return;
+        errors.push(`${res.url()} — HTTP ${res.status()}`);
+    });
     return errors;
-}
-
-/** Console noise from hosts outside this repo (CDN art, fonts) isn't the shell's. */
-function ownErrors(errors) {
-    return errors.filter((text) => !/Failed to load resource/.test(text));
 }
 
 const bottomBar = (page) => page.locator('nav.bottom-bar');
@@ -93,10 +103,11 @@ test.describe('phone shell', () => {
             return Math.abs(window.scrollY - max) < 2;
         });
 
-        const last = panel.locator(':scope > *').last();
+        const last = panel.locator(':scope > *:visible').last();
         const lastBox = await last.boundingBox();
         const barBox = await bottomBar(page).boundingBox();
         expect(lastBox).not.toBeNull();
+        expect(lastBox.height).toBeGreaterThan(0);
         expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(barBox.y);
     });
 
@@ -154,7 +165,7 @@ test.describe('desktop shell', () => {
         await expect(page.locator('#sidebar-toggle')).toHaveAttribute('aria-expanded', 'false');
 
         // Collapsed icons keep their names for assistive tech.
-        await expect(sidebar.getByRole('link', { name: 'Quests' })).toBeVisible();
+        await expect(sidebar.locator('a[data-nav-section="quests"]')).toHaveAccessibleName('Quests');
 
         await page.locator('#sidebar-toggle').click();
         await expect(page.locator('body')).not.toHaveClass(/sidebar-collapsed/);
@@ -170,7 +181,7 @@ test.describe('desktop shell', () => {
     });
 
     test('rules page shares the shell', async ({ page }) => {
-        const errors = collectConsoleErrors(page);
+        const errors = collectErrors(page);
         await page.goto('core-mechanics.html');
         await page.waitForLoadState('networkidle');
 
@@ -186,7 +197,7 @@ test.describe('desktop shell', () => {
         await expect(sidebar.getByRole('link', { name: 'Quests' })).toHaveAttribute('aria-current', 'page');
         await page.waitForLoadState('networkidle');
 
-        expect(ownErrors(errors), `console errors:\n${errors.join('\n')}`).toEqual([]);
+        expect(errors, `errors:\n${errors.join('\n')}`).toEqual([]);
     });
 
     test('sidebar nav switches sections in place', async ({ page }) => {
@@ -195,6 +206,7 @@ test.describe('desktop shell', () => {
         await page.locator('.shell-sidebar').getByRole('link', { name: 'Inventory' }).click();
         await expect(page.locator('[data-tab-panel="inventory"]')).toBeVisible();
         await expect(page).toHaveURL(/#inventory$/);
+        await expect(page.locator('#main')).toBeFocused();
         // No page load happened.
         expect(await page.evaluate(() => window.__sameDocument)).toBe(true);
     });

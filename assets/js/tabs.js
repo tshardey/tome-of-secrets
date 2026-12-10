@@ -49,7 +49,10 @@ function onNavClick(event) {
     if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
     if (!panelFor(link.dataset.navSection)) return;
     event.preventDefault();
-    switchToTab(link.dataset.navSection);
+    if (switchToTab(link.dataset.navSection)) {
+        // Like a page load: keyboard and screen-reader users continue from the content.
+        document.getElementById('main')?.focus({ preventScroll: true });
+    }
 }
 
 function onLegacyButtonClick(event) {

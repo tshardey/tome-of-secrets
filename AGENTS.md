@@ -59,6 +59,7 @@ The repository is organized as a standard Jekyll project.
             * `sanctumRenderer.js` (hydrates `sanctum.md`)
             * `keeperRenderer.js` (hydrates `keeper.md`)
         *   `table-renderer.js`: Renders rules tables for rules pages, and also supports Character Sheet overlays/drawers.
+        *   `tabs.js`, `ui/shellNav.js`, `ui/Sheet.js`: the site shell (hash routing, sidebar/bottom bar, sheets). Navigation items live in `_data/navigation.yml`; see the extending guide.
     *   `images/`: All images used on the site.
 *   `assets/data/`: JSON source of truth for game data. Edit these files and run the generator to update the site data:
     * `xpLevels.json`, `permanentBonuses.json`, `atmosphericBuffs.json`, `schoolBenefits.json`, `sanctumBenefits.json`, `keeperBackgrounds.json`, `allItems.json`, `dungeonRooms.json`, `masteryAbilities.json`, `dungeonRewards.json`, `dungeonCompletionRewards.json`, `allGenres.json`, `genreQuests.json`, `extraCreditRewards.json`, `sideQuestsDetailed.json`, `temporaryBuffsFromRewards.json`

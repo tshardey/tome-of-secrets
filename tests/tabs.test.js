@@ -363,6 +363,14 @@ describe('Hash routing and shared nav state', () => {
         expect(location.hash).toBe('#tab2');
     });
 
+    test('clicking a nav link moves focus to the main content', () => {
+        document.body.innerHTML = `<a id="link" data-nav-section="tab2" href="x.html#tab2">2</a><main id="main" tabindex="-1">${PANELS}</main>`;
+        initializeTabs();
+        document.getElementById('link').focus();
+        document.getElementById('link').click();
+        expect(document.activeElement.id).toBe('main');
+    });
+
     test('a nav link to a section with no panel is left alone', () => {
         document.body.innerHTML = `<a id="link" data-nav-section="today" href="x.html#today">t</a>${PANELS}`;
         initializeTabs();
