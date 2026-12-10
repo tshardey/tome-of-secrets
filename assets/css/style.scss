@@ -20,10 +20,6 @@ body {
     /* Slightly more spacious for readability */
 }
 
-.container {
-    margin: 0 auto;
-}
-
 header {
     text-align: center;
     border-bottom: 1px solid #54483b;
@@ -63,13 +59,6 @@ h6 {
     border: 1px solid rgba(212, 200, 176, 0.22);
     border-radius: 12px;
     background: rgba(0, 0, 0, 0.14);
-}
-
-.auth-panel__title {
-    font-family: 'Lora', serif;
-    font-weight: 700;
-    color: #b89f62;
-    margin-bottom: 6px;
 }
 
 .auth-panel__status {

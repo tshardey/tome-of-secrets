@@ -319,6 +319,8 @@
     max-height: calc(100vh - var(--shell-header-h) - 40px);
     overflow-y: auto;
     box-sizing: border-box;
+    /* Its own layer, so collapsed-rail tooltips paint over the content (below the header). */
+    z-index: 940;
 }
 
 .shell-sidebar__toggle {
@@ -548,6 +550,9 @@ body.sidebar-collapsed .shell-sidebar .nav-link:focus-visible .nav-link__label {
     }
 
     .site-header__title {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
         font-size: 1.05rem;
     }
 

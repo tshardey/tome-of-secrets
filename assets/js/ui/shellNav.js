@@ -78,12 +78,13 @@ function initSidebar() {
 
 const QUICK_ACTIONS = {
     'draw-quest': () => {
-        if (!switchToTab('quests')) return false;
+        // scroll: false: one scroll, to the panel, instead of two smooth scrolls racing.
+        if (!switchToTab('quests', { scroll: false })) return false;
         scrollToPanel(document.querySelector('.rpg-quest-card-draw-panel'));
         return true;
     },
     'add-book': () => {
-        if (!switchToTab('library')) return false;
+        if (!switchToTab('library', { scroll: false })) return false;
         const panel = document.querySelector('.rpg-library-add-panel');
         const toggle = panel?.querySelector('.panel-toggle-btn');
         // Expand through its own button so collapsiblePanels.js records the change.
