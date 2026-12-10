@@ -300,6 +300,17 @@
     font-size: 1em;
 }
 
+.finished-list__search-input:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 1px;
+}
+
+/* The browser's blue clear (×) doesn't fit the palette (as the tag picker's search) */
+.finished-list__search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
 .finished-list__count {
     margin: 0 0 12px;
     color: #a89b84;
@@ -312,7 +323,8 @@
 
 .finished-list__month-title {
     margin: 0 0 10px;
-    padding-bottom: 4px;
+    /* No room for anchor links (article h3 pads for them); line up with the cards */
+    padding: 0 0 4px;
     border-bottom: 1px solid #54483b;
     font-family: 'Lora', serif;
     font-size: 1.05em;

@@ -514,6 +514,10 @@
     font-size: 16px; /* iOS doesn't zoom into a 16px field */
 }
 
+.sheet--purchase .sheet__footer .rpg-btn {
+    white-space: nowrap;
+}
+
 .purchase-sheet .fund-deduct-error {
     margin: 0;
 }
