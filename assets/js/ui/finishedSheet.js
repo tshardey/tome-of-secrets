@@ -34,13 +34,23 @@ import { getEffectiveQuestCoverUrl } from '../character-sheet/ui.js';
 import { formatCents } from '../services/FundLedgerService.js';
 import { questBookName } from '../services/completionCore.js';
 
+/** State the preview reads: any change re-renders an open sheet. */
 const REFRESH_EVENTS = [
     STATE_EVENTS.ACTIVE_ASSIGNMENTS_CHANGED,
+    STATE_EVENTS.COMPLETED_QUESTS_CHANGED,
     STATE_EVENTS.BOOKS_CHANGED,
     STATE_EVENTS.TEMPORARY_BUFFS_CHANGED,
     STATE_EVENTS.EQUIPPED_ITEMS_CHANGED,
-    STATE_EVENTS.DUSTY_BLUEPRINTS_CHANGED
+    STATE_EVENTS.PASSIVE_ITEM_SLOTS_CHANGED,
+    STATE_EVENTS.PASSIVE_FAMILIAR_SLOTS_CHANGED,
+    STATE_EVENTS.LEARNED_ABILITIES_CHANGED,
+    STATE_EVENTS.DUSTY_BLUEPRINTS_CHANGED,
+    STATE_EVENTS.COMPLETED_RESTORATION_PROJECTS_CHANGED,
+    STATE_EVENTS.COMPLETED_WINGS_CHANGED
 ];
+
+/** Form fields the preview reads (readKeeperInputs, readBookPayoutInputs). */
+const REFRESH_FIELDS = new Set(['level', 'books-completed-month', 'keeperBackground', 'wizardSchool']);
 
 let instance = null;
 let finishBookListener = null;
@@ -406,6 +416,13 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
             }
             return;
         }
+        // Relinked to another book while open (e.g. a sync): start over on the new book, so the
+        // tags Complete saves are the ones the preview shows
+        const liveBookId = typeof quest.bookId === 'string' && quest.bookId && stateAdapter.getBook(quest.bookId) ? quest.bookId : null;
+        if (liveBookId !== session.bookId) {
+            open(session.questId);
+            return;
+        }
         session.lastQuest = quest;
         noticeEl.hidden = true;
         noticeEl.textContent = '';
@@ -449,6 +466,11 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
         for (const event of REFRESH_EVENTS) {
             unsubscribers.push(stateAdapter.on(event, () => refresh()));
         }
+        const onField = (event) => {
+            if (event.target && REFRESH_FIELDS.has(event.target.id)) refresh();
+        };
+        document.addEventListener('change', onField, true);
+        unsubscribers.push(() => document.removeEventListener('change', onField, true));
         refresh();
         if (!sheet.isOpen) sheet.open(trigger);
     }

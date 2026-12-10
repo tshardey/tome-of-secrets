@@ -152,7 +152,8 @@ export function buildTodayViewModel({
             questId: quest?.id != null && String(quest.id) ? String(quest.id) : null,
             summary,
             coverUrl: getCoverUrl(quest) || null,
-            // Same rule QuestController.handleCompleteQuest uses: a resolvable book title.
+            // A resolvable book title (describeQuest; completion's questBookName also accepts a record with
+            // an empty title and refuses then, which the Finished sheet shows).
             hasBook: !!summary.book,
             isRestoration,
             // Same refusal rule completion uses (completionCore.restorationBlock)

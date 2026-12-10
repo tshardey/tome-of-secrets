@@ -409,6 +409,33 @@ describe('Finished sheet', () => {
         });
     });
 
+    it('re-renders when a form input the preview reads changes (books this month)', () => {
+        seed({ books: { b1: book('b1') }, active: [quest('q1', 'b1')] });
+        openFinishedSheet('q1');
+        expect(q('.finished-sheet__block--book').textContent).toContain('Book finished');
+        const books = document.getElementById('books-completed-month');
+        books.value = '10';
+        books.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(q('.finished-sheet__warning--cap')).toBeTruthy();
+    });
+
+    it('a quest relinked to another book while open starts over on the new book', () => {
+        seed({ books: { b1: book('b1', { tags: ['fantasy'] }), b2: book('b2', { title: 'Other', tags: ['cozy'] }) }, active: [quest('q1', 'b1')] });
+        openFinishedSheet('q1');
+        tagChip('fantasy').click();
+        // Relinked under the open sheet (e.g. a sync), then anything the sheet listens to changes
+        characterState.activeAssignments[0].bookId = 'b2';
+        const level = document.getElementById('level');
+        level.dispatchEvent(new Event('change', { bubbles: true }));
+        expect(q('.finished-sheet__title').textContent).toBe('Other');
+        expect(tagChip('cozy')).toBeTruthy();
+        expect(tagChip('fantasy')).toBeNull();
+        completeBtn().click();
+        // The edit made on the old book was dropped with its session: neither book changed
+        expect(characterState[STORAGE_KEYS.BOOKS].b1.tags).toEqual(['fantasy']);
+        expect(characterState[STORAGE_KEYS.BOOKS].b2.tags).toEqual(['cozy']);
+    });
+
     it('book, quest and tag strings go in as text', () => {
         seed({
             books: { b1: book('b1', { title: '<img src=x onerror="window.__xss=1">', tags: ['<b>bad</b>'] }) },
