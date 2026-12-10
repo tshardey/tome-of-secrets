@@ -26,6 +26,15 @@ shellNav.js handles them in place.
         </div>
         <ul class="quick-actions">
             <li>
+                <a class="quick-action" href="{{ site.baseurl }}/character-sheet.html#today" data-quick-action="finish-book">
+                    <span class="quick-action__icon" aria-hidden="true">📖</span>
+                    <span class="quick-action__text">
+                        <span class="quick-action__title">I finished a book</span>
+                        <span class="quick-action__hint">Check tags and see your rewards</span>
+                    </span>
+                </a>
+            </li>
+            <li>
                 <a class="quick-action" href="{{ site.baseurl }}/character-sheet.html#today" data-quick-action="log-atmosphere">
                     <span class="quick-action__icon" aria-hidden="true">🕯️</span>
                     <span class="quick-action__text">
@@ -79,6 +88,17 @@ shellNav.js handles them in place.
     </div>
 </div>
 
+<div id="finish-picker-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="finish-picker-sheet-title" hidden>
+    <div class="sheet__backdrop"></div>
+    <div class="sheet__panel">
+        <div class="sheet__header">
+            <h2 id="finish-picker-sheet-title" class="sheet__title">Which book did you finish?</h2>
+            <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
+        </div>
+        <ul class="finish-picker" data-finish-picker-list></ul>
+    </div>
+</div>
+
 <div id="finished-sheet" class="sheet sheet--finished" role="dialog" aria-modal="true" aria-labelledby="finished-sheet-title" hidden>
     <div class="sheet__backdrop"></div>
     <div class="sheet__panel sheet__panel--footer">
@@ -88,7 +108,7 @@ shellNav.js handles them in place.
         </div>
         <div class="sheet__body finished-sheet">
             <div class="finished-sheet__book" data-finished-book></div>
-            <p id="finished-sheet-notice" class="finished-sheet__notice" data-finished-notice role="status" hidden></p>
+            <p id="finished-sheet-notice" class="finished-sheet__notice" data-finished-notice role="status" tabindex="-1" hidden></p>
             <section class="finished-sheet__section" aria-labelledby="finished-sheet-tags-title">
                 <div class="finished-sheet__section-head">
                     <h3 id="finished-sheet-tags-title" class="finished-sheet__heading">Tags</h3>

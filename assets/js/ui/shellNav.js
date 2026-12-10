@@ -9,9 +9,13 @@ import { Sheet } from './Sheet.js';
 import { switchToTab } from '../tabs.js';
 import { safeGetJSON, safeSetJSON } from '../utils/storage.js';
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { toast } from './toast.js';
 
 /** The one layout breakpoint (matches the `max-width: 768px` rules in the CSS). */
 export const PHONE_QUERY = '(max-width: 768px)';
+
+/** ＋ → "I finished a book" asks the Finished sheet through this window event. */
+export const FINISH_BOOK_EVENT = 'tos:finishBook';
 
 /** Entry in STORAGE_KEYS.COLLAPSED_PANELS that remembers the collapsed sidebar. */
 export const SIDEBAR_COLLAPSED_KEY = 'shell-sidebar';
@@ -81,6 +85,21 @@ function initSidebar() {
 // --- Quick actions (＋ sheet) ----------------------------------------------
 
 const QUICK_ACTIONS = {
+    'finish-book': () => {
+        // The Finished sheet (ui/finishedSheet.js) answers on the character sheet; elsewhere
+        // nobody does and the link navigates there.
+        const request = new CustomEvent(FINISH_BOOK_EVENT, {
+            detail: { trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null, outcome: null }
+        });
+        window.dispatchEvent(request);
+        const { outcome } = request.detail;
+        if (outcome === null) return false;
+        if (outcome === 'none') {
+            if (!switchToTab('today', { scroll: false })) return false;
+            toast.info('No books on active quests');
+        }
+        return true;
+    },
     'log-atmosphere': () => {
         if (!switchToTab('today', { scroll: false })) return false;
         const box = document.getElementById('today-atmosphere');

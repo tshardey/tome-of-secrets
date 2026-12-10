@@ -31,6 +31,7 @@ import { searchBooks } from '../services/BookMetadataService.js';
 import { getApplicableTagIds } from '../utils/applicableTagIds.js';
 import { buildEffectContext } from '../services/effectContext.js';
 import { DrawerManager } from '../ui/DrawerManager.js';
+import { openFinishedSheet } from '../ui/finishedSheet.js';
 import {
     computeQuestCompletion,
     readKeeperInputs,
@@ -806,6 +807,12 @@ export class QuestController extends BaseController {
                 this.saveState();
                 return true;
             }
+        }
+
+        // "Finished" (Quests cards, Today): the Finished sheet, keyed by quest id
+        if (target.classList.contains('finish-quest-btn') && target.dataset.questId) {
+            openFinishedSheet(target.dataset.questId, target);
+            return true;
         }
 
         if (!target.dataset.index) return false;

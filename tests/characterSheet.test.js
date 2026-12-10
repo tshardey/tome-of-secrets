@@ -13,6 +13,17 @@ import { previewFinish } from '../assets/js/services/finishPreview.js';
 import { readKeeperInputs } from '../assets/js/services/completionCore.js';
 import { readBookPayoutInputs } from '../assets/js/character-sheet/bookCompletionFlow.js';
 
+/**
+ * A quest card's "Finished" opens the Finished sheet; its Complete runs the real completion.
+ * Quests without a book keep "Complete", which completes (refuses) directly.
+ */
+function finishFromCard(button) {
+  button.click();
+  if (button.classList.contains('finish-quest-btn')) {
+    document.querySelector('#finished-sheet [data-finished-complete]').click();
+  }
+}
+
 // The Fund balance input shows dollars; compare it in cents.
 const fundInputCents = () => Math.round(Number(document.getElementById('fund-balance').value) * 100);
 
@@ -34,6 +45,9 @@ describe('Character Sheet', () => {
 
     // Load the character sheet HTML before each test
     loadHTML('character-sheet.md');
+    // The Finished sheet lives in the layout's shell include
+    loadShellSheet('finished-sheet');
+    loadShellSheet('tag-sheet');
 
     // Initialize the event listeners and dynamic content
     await initializeCharacterSheet();
@@ -1882,9 +1896,9 @@ describe('Character Sheet', () => {
       });
 
       // Click the "Complete" button on the active quest
-      const completeBtnMove = document.querySelector('#active-assignments-container .quest-card .complete-quest-btn');
+      const completeBtnMove = document.querySelector('#active-assignments-container .quest-card .finish-quest-btn, #active-assignments-container .quest-card .complete-quest-btn');
       expect(completeBtnMove).toBeTruthy();
-      completeBtnMove.click();
+      finishFromCard(completeBtnMove);
 
       // Assert that the quest is now in the completed cards and the active cards are empty
       // Side quests are rendered in the dedicated side-quests-archive-container
@@ -1916,9 +1930,9 @@ describe('Character Sheet', () => {
       const initialFundCents = characterState[STORAGE_KEYS.FUND_BALANCE_CENTS] || 0;
 
       // Complete the quest
-      const completeBtnCurrency = document.querySelector('#active-assignments-container .quest-card .complete-quest-btn');
+      const completeBtnCurrency = document.querySelector('#active-assignments-container .quest-card .finish-quest-btn, #active-assignments-container .quest-card .complete-quest-btn');
       expect(completeBtnCurrency).toBeTruthy();
-      completeBtnCurrency.click();
+      finishFromCard(completeBtnCurrency);
 
       expect(characterState[STORAGE_KEYS.FUND_BALANCE_CENTS]).toBe(initialFundCents + 1500);
       expect(fundInputCents()).toBe(initialFundCents + 1500);
@@ -1931,9 +1945,9 @@ describe('Character Sheet', () => {
       addActiveQuestAndRender({ book: 'Unique Book Title', bookId: 'unique-book-title' });
 
       // Complete the quest
-      const completeBtn1 = document.querySelector('#active-assignments-container .quest-card .complete-quest-btn');
+      const completeBtn1 = document.querySelector('#active-assignments-container .quest-card .finish-quest-btn, #active-assignments-container .quest-card .complete-quest-btn');
       expect(completeBtn1).toBeTruthy();
-      completeBtn1.click();
+      finishFromCard(completeBtn1);
 
       const booksCompletedInput = document.getElementById('books-completed-month');
       expect(parseInt(booksCompletedInput.value, 10)).toBe(1);
@@ -2023,9 +2037,9 @@ describe('Character Sheet', () => {
       const initialXP = parseInt(xpInput.value, 10) || 0;
 
       // Complete the quest
-      const completeBtnExtra = document.querySelector('#active-assignments-container .quest-card .complete-quest-btn');
+      const completeBtnExtra = document.querySelector('#active-assignments-container .quest-card .finish-quest-btn, #active-assignments-container .quest-card .complete-quest-btn');
       expect(completeBtnExtra).toBeTruthy();
-      completeBtnExtra.click();
+      finishFromCard(completeBtnExtra);
 
       expect(characterState[STORAGE_KEYS.FUND_BALANCE_CENTS]).toBe(initialFundCents + 1500);
       // The quest itself pays no XP; its linked book completes and pays the 15 XP book reward (#190).
@@ -2670,9 +2684,9 @@ describe('Character Sheet', () => {
     const intOf = (id) => parseInt(document.getElementById(id).value, 10) || 0;
     const books = () => characterState[STORAGE_KEYS.BOOKS];
     const completeFirstActiveQuest = () => {
-      const btn = document.querySelector('#active-assignments-container .quest-card .complete-quest-btn');
+      const btn = document.querySelector('#active-assignments-container .quest-card .finish-quest-btn, #active-assignments-container .quest-card .complete-quest-btn');
       expect(btn).toBeTruthy();
-      btn.click();
+      finishFromCard(btn);
     };
     const linkedQuest = (bookId, title, extra = {}) => ({
       id: `q-${bookId}-${Math.random().toString(36).slice(2)}`,
@@ -2877,9 +2891,11 @@ describe('Character Sheet', () => {
       if (edits.buffs) adapter.updateQuest(STORAGE_KEYS.ACTIVE_ASSIGNMENTS, activeIndexOf(questId), { buffs: edits.buffs });
       ui.renderActiveAssignments();
       const index = activeIndexOf(questId);
-      const button = document.querySelector(`#active-assignments-container .complete-quest-btn[data-index="${index}"]`);
+      // Through the route players use: the card's Finished, then the sheet's Complete (no edits left)
+      const button = document.querySelector(`#active-assignments-container .finish-quest-btn[data-index="${index}"]`);
       expect(button).toBeTruthy();
-      button.click();
+      expect(button.dataset.questId).toBe(questId);
+      finishFromCard(button);
 
       expect(intOf('xp-current') - before.xp).toBe(preview.totals.xp);
       expect(fundInputCents() - before.fund).toBe(preview.totals.dollars * 100);
@@ -3071,7 +3087,7 @@ describe('Character Sheet', () => {
 
     it('a title already counted this month is not paid again', () => {
       addActiveQuestAndRender({ id: 'q-legacy-first', type: GENRE, prompt: 'Fantasy: Read a fantasy book', book: 'The Test Book', bookId: null });
-      document.querySelector('#active-assignments-container .complete-quest-btn').click();
+      finishFromCard(document.querySelector('#active-assignments-container .finish-quest-btn'));
       const q = genreQuest('the-test-book', 'The Test Book');
       addActiveQuestAndRender(q);
       const p = expectPreviewMatches(q.id);

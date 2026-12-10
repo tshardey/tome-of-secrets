@@ -2,8 +2,8 @@
  * TodayController - renders the Today landing section.
  *
  * Thin: shapes data with buildTodayViewModel and draws it. It owns no game logic:
- * - Finished / Link book reuse `.complete-quest-btn` / `.edit-quest-btn`, which the
- *   delegated click handler routes to QuestController.
+ * - Finished (`.finish-quest-btn`, opens the Finished sheet) and Link book (`.edit-quest-btn`)
+ *   are routed by the delegated click handler to QuestController.
  * - Atmosphere steppers are the shared atmosphere rows; BuffController handles their clicks.
  * - The month-end line is computeAtmosphericPayout, the same function End of Month pays with.
  * It re-renders on the state events and form fields it reads.
@@ -181,7 +181,7 @@ export class TodayController extends BaseController {
         }
     }
 
-    readingCard({ index, summary, coverUrl, hasBook, blueprintsShort }) {
+    readingCard({ index, questId, summary, coverUrl, hasBook, blueprintsShort }) {
         const item = el('li', 'today-card');
         item.dataset.cardIndex = String(index);
 
@@ -211,8 +211,10 @@ export class TodayController extends BaseController {
         button.type = 'button';
         button.dataset.index = String(index);
         const name = summary.book || questLine(summary);
-        if (hasBook) {
-            button.classList.add('rpg-btn-primary', 'complete-quest-btn');
+        if (hasBook && questId) {
+            // Opens the Finished sheet for this quest id (QuestController.handleClick)
+            button.classList.add('rpg-btn-primary', 'finish-quest-btn');
+            button.dataset.questId = questId;
             button.textContent = 'Finished';
             button.setAttribute('aria-label', `Finished: ${name}`);
         } else {

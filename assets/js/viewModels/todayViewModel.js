@@ -149,6 +149,7 @@ export function buildTodayViewModel({
         const isRestoration = quest?.type === QUEST_TYPES.RESTORATION;
         return {
             index,
+            questId: quest?.id != null && String(quest.id) ? String(quest.id) : null,
             summary,
             coverUrl: getCoverUrl(quest) || null,
             // Same rule QuestController.handleCompleteQuest uses: a resolvable book title.

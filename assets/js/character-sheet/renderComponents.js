@@ -103,7 +103,7 @@ function renderQuestRowPure(viewModel) {
     actionCell.className = 'action-cell';
     
     if (viewModel.showComplete) {
-        actionCell.appendChild(createActionButton('Complete', 'complete-quest-btn', index));
+        actionCell.appendChild(createCompleteAction(quest, index));
     }
     if (viewModel.showDiscard) {
         actionCell.appendChild(createActionButton('Discard', 'discard-quest-btn', index));
@@ -889,7 +889,7 @@ export function renderQuestCard(quest, index, listType = 'active') {
                      'discardedQuests';
     
     if (listType === 'active') {
-        actions.appendChild(createActionButton('Complete', 'complete-quest-btn', index));
+        actions.appendChild(createCompleteAction(quest, index));
         actions.appendChild(createActionButton('Discard', 'discard-quest-btn', index));
     }
     
@@ -1037,6 +1037,22 @@ function createHelperActionButton(text, className, sourceId, cadence) {
     if (cadence) button.dataset.cadence = cadence;
     button.textContent = text;
     return button;
+}
+
+/**
+ * An active quest's completion button. A quest with a book (and an id) gets "Finished", which
+ * opens the Finished sheet (ui/finishedSheet.js); a quest without a book keeps "Complete", which
+ * shows the link-a-book refusal (QuestController.handleCompleteQuest).
+ * @param {Object} quest
+ * @param {number} index
+ * @returns {HTMLButtonElement}
+ */
+function createCompleteAction(quest, index) {
+    const hasBook = Boolean(quest && (quest.bookId || (typeof quest.book === 'string' && quest.book.trim())));
+    if (hasBook && quest.id != null && String(quest.id)) {
+        return createActionButton('Finished', 'finish-quest-btn', index, { 'data-quest-id': String(quest.id) });
+    }
+    return createActionButton('Complete', 'complete-quest-btn', index);
 }
 
 function createActionButton(text, className, index, extraAttrs = {}) {

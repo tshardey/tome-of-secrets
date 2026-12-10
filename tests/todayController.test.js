@@ -33,6 +33,12 @@ const quest = (overrides = {}) => ({
     ...overrides
 });
 
+/** Today's Finished opens the Finished sheet; its Complete runs the real completion. */
+function finishThrough(button) {
+    button.click();
+    document.querySelector('#finished-sheet [data-finished-complete]').click();
+}
+
 describe('Today section', () => {
     let todayRender;
     let todayController;
@@ -47,6 +53,8 @@ describe('Today section', () => {
         characterState.atmosphericBuffs = {};
         characterState[STORAGE_KEYS.BOOKS] = {};
         loadHTML('character-sheet.md');
+        loadShellSheet('finished-sheet');
+        loadShellSheet('tag-sheet');
         // Capture the controller the sheet builds so tests can re-render after seeding state.
         const original = TodayController.prototype.initialize;
         jest.spyOn(TodayController.prototype, 'initialize').mockImplementation(function patched(...args) {
@@ -94,8 +102,10 @@ describe('Today section', () => {
         const cards = $$('#today-reading .today-card');
         expect(cards).toHaveLength(2);
         const finished = cards[0].querySelector('button');
-        expect(finished.classList.contains('complete-quest-btn')).toBe(true);
+        expect(finished.classList.contains('finish-quest-btn')).toBe(true);
+        expect(finished.classList.contains('complete-quest-btn')).toBe(false);
         expect(finished.dataset.index).toBe('0');
+        expect(finished.dataset.questId).toBe(characterState.activeAssignments[0].id);
         expect(finished.textContent).toBe('Finished');
         expect(cards[0].textContent).toContain('Piranesi');
         expect(cards[0].textContent).toContain('♥ Fantasy');
@@ -135,7 +145,11 @@ describe('Today section', () => {
         characterState.activeAssignments.push(quest({ book: 'Piranesi', bookId: 'b1' }));
         todayRender();
 
-        $('#today-reading .complete-quest-btn').click();
+        $('#today-reading .finish-quest-btn').click();
+        // Today Finished opens the sheet for that quest id
+        expect(document.getElementById('finished-sheet').hidden).toBe(false);
+        expect(document.querySelector('#finished-sheet .finished-sheet__title').textContent).toBe('Piranesi');
+        document.querySelector('#finished-sheet [data-finished-complete]').click();
 
         expect(characterState.activeAssignments).toHaveLength(0);
         expect(characterState.completedQuests).toHaveLength(1);
@@ -152,7 +166,7 @@ describe('Today section', () => {
         const count = () => $('#today-keeper [data-keeper="Books this month"] dd').textContent;
         expect(count()).toBe('0 of 10');
 
-        $('#today-reading .complete-quest-btn').click();
+        finishThrough($('#today-reading .finish-quest-btn'));
         expect(document.getElementById('books-completed-month').value).toBe('1');
         expect(count()).toBe('1 of 10');
 
@@ -168,14 +182,14 @@ describe('Today section', () => {
         );
         todayRender();
 
-        $$('#today-reading .complete-quest-btn')[0].click();
+        finishThrough($$('#today-reading .finish-quest-btn')[0]);
 
-        const remaining = $$('#today-reading .complete-quest-btn');
+        const remaining = $$('#today-reading .finish-quest-btn');
         expect(remaining).toHaveLength(1);
         expect(remaining[0].dataset.index).toBe('0');
         expect(remaining[0].closest('.today-card').textContent).toContain('Second Book');
 
-        remaining[0].click();
+        finishThrough(remaining[0]);
         expect(characterState.activeAssignments).toHaveLength(0);
         expect(characterState.completedQuests.map((q) => q.book)).toEqual(['First Book', 'Second Book']);
     });
@@ -190,11 +204,11 @@ describe('Today section', () => {
         todayRender();
 
         // Complete the first quest from the Quests section's own button
-        const questsButton = $$('[data-tab-panel="quests"] .complete-quest-btn').find((b) => b.dataset.index === '0');
+        const questsButton = $$('[data-tab-panel="quests"] .finish-quest-btn').find((b) => b.dataset.index === '0');
         expect(questsButton).toBeTruthy();
-        questsButton.click();
+        finishThrough(questsButton);
 
-        const todayButtons = $$('#today-reading .complete-quest-btn');
+        const todayButtons = $$('#today-reading .finish-quest-btn');
         expect(todayButtons).toHaveLength(1);
         expect(todayButtons[0].dataset.index).toBe('0');
         expect(todayButtons[0].closest('.today-card').textContent).toContain('Second Book');
@@ -291,13 +305,13 @@ describe('Today section', () => {
             quest({ book: 'Second Book', bookId: 'b2' })
         );
         todayRender();
-        const first = $('#today-reading .complete-quest-btn');
+        const first = $('#today-reading .finish-quest-btn');
         first.focus();
-        first.click();
-        expect(document.activeElement.classList.contains('complete-quest-btn')).toBe(true);
+        finishThrough(first);
+        expect(document.activeElement.classList.contains('finish-quest-btn')).toBe(true);
         expect(document.activeElement.closest('.today-card').textContent).toContain('Second Book');
 
-        document.activeElement.click();
+        finishThrough(document.activeElement);
         expect(document.activeElement.id).toBe('today-reading-title');
     });
 

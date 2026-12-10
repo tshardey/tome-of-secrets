@@ -236,6 +236,11 @@
     color: #d4c8b0;
 }
 
+.finished-sheet__notice:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
 .finished-sheet__section-head {
     display: flex;
     align-items: center;
@@ -395,6 +400,71 @@
     .finished-sheet .tag-chip {
         min-height: 44px;
     }
+}
+
+/* ＋ → I finished a book, with several books on active quests */
+.finish-picker {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.finish-picker__item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    text-align: left;
+    background: #3e352f;
+    color: #d4c8b0;
+    border: 1px solid #54483b;
+    border-radius: 8px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.finish-picker__item:hover {
+    border-color: #b89f62;
+}
+
+.finish-picker__item:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
+.finish-picker__cover {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 60px;
+    object-fit: cover;
+    border-radius: 3px;
+    background: #2a231d;
+}
+
+.finish-picker__cover--empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.finish-picker__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.finish-picker__title {
+    font-weight: 600;
+}
+
+.finish-picker__quest {
+    font-size: 0.9rem;
+    color: #b8ab92;
 }
 
 @keyframes sheet-fade-in {

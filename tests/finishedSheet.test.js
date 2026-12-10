@@ -13,6 +13,8 @@ import * as ui from '../assets/js/character-sheet/ui.js';
 import * as ShelfBookService from '../assets/js/services/ShelfBookService.js';
 import * as LibraryCatalogService from '../assets/js/services/LibraryCatalogService.js';
 import { openFinishedSheet } from '../assets/js/ui/finishedSheet.js';
+import { initializeShellNav, resetShellNavForTests } from '../assets/js/ui/shellNav.js';
+import { toast } from '../assets/js/ui/toast.js';
 import { previewFinish } from '../assets/js/services/finishPreview.js';
 import { readKeeperInputs } from '../assets/js/services/completionCore.js';
 import { readBookPayoutInputs } from '../assets/js/character-sheet/bookCompletionFlow.js';
@@ -79,6 +81,10 @@ describe('Finished sheet', () => {
         loadHTML('character-sheet.md');
         loadShellSheet('finished-sheet');
         loadShellSheet('tag-sheet');
+        loadShellSheet('finish-picker-sheet');
+        loadShellSheet('plus-sheet');
+        resetShellNavForTests();
+        initializeShellNav();
         await initializeCharacterSheet();
         document.getElementById('level').value = '1';
         document.getElementById('books-completed-month').value = '0';
@@ -198,7 +204,14 @@ describe('Finished sheet', () => {
         });
         openFinishedSheet('q2');
         // Another quest completes while the sheet is open (index 0 goes away)
-        document.querySelector('#active-assignments-container .complete-quest-btn[data-index="0"]').click();
+        // Its book is finished from the Library (✓), which completes q1 through the book flow
+        const libraryTick = document.createElement('button');
+        libraryTick.type = 'button';
+        libraryTick.className = 'library-mark-complete-btn';
+        libraryTick.dataset.bookId = 'b1';
+        document.getElementById('character-sheet').appendChild(libraryTick);
+        libraryTick.click();
+        libraryTick.remove();
         expect(characterState.activeAssignments.map((a) => a.id)).toEqual(['q2']);
 
         completeBtn().click();
@@ -333,6 +346,67 @@ describe('Finished sheet', () => {
         const expected = expectedPreview('q1', { tags: ['legacy-unknown-id', 'celestial'] });
         expect(q('[data-finished-total]').textContent).toContain(`+${expected.totals.xp} XP`);
         expect(characterState[STORAGE_KEYS.BOOKS].b1.tags).toEqual(['legacy-unknown-id']);
+    });
+
+    describe('routing', () => {
+        const plusAction = () => document.querySelector('#plus-sheet a[data-quick-action="finish-book"]');
+
+        it('the ＋ sheet lists "I finished a book" first', () => {
+            const first = document.querySelector('#plus-sheet .quick-action');
+            expect(first.dataset.quickAction).toBe('finish-book');
+            expect(first.textContent).toContain('I finished a book');
+            expect(first.textContent).toContain('Check tags and see your rewards');
+        });
+
+        it('Quests card Finished opens the sheet for that quest id', () => {
+            seed({ books: { b1: book('b1'), b2: book('b2', { title: 'Second' }) }, active: [quest('q1', 'b1'), quest('q2', 'b2')] });
+            const button = document.querySelector('#active-assignments-container .finish-quest-btn[data-quest-id="q2"]');
+            expect(button.textContent).toBe('Finished');
+            button.click();
+            expect(sheetEl().hidden).toBe(false);
+            expect(q('.finished-sheet__title').textContent).toBe('Second');
+            expect(characterState.activeAssignments).toHaveLength(2); // nothing completed yet
+        });
+
+        it('a quest without a book keeps Complete (the link-a-book refusal)', () => {
+            seed({ books: {}, active: [quest('q1', null, { book: '' })] });
+            expect(document.querySelector('#active-assignments-container .finish-quest-btn')).toBeNull();
+            const toastSpy = jest.spyOn(toast, 'error').mockImplementation(() => {});
+            document.querySelector('#active-assignments-container .complete-quest-btn').click();
+            expect(toastSpy).toHaveBeenCalledWith(expect.stringContaining('link a book'));
+            expect(sheetEl().hidden).toBe(true);
+            toastSpy.mockRestore();
+        });
+
+        it('＋ I finished a book with no books on active quests goes to Today with a note', () => {
+            seed({ books: {}, active: [quest('q1', null, { book: '' })] });
+            const info = jest.spyOn(toast, 'info').mockImplementation(() => {});
+            plusAction().click();
+            expect(info).toHaveBeenCalledWith('No books on active quests');
+            expect(sheetEl().hidden).toBe(true);
+            info.mockRestore();
+        });
+
+        it('＋ I finished a book with one book opens its sheet', () => {
+            seed({ books: { b1: book('b1') }, active: [quest('q1', 'b1'), quest('q2', null, { book: '' })] });
+            plusAction().click();
+            expect(sheetEl().hidden).toBe(false);
+            expect(q('.finished-sheet__title').textContent).toBe('Book b1');
+        });
+
+        it('＋ I finished a book with several books shows the picker, then the chosen sheet', () => {
+            seed({ books: { b1: book('b1'), b2: book('b2', { title: '<i>Second</i>' }) }, active: [quest('q1', 'b1'), quest('q2', 'b2')] });
+            plusAction().click();
+            const pickerEl = document.getElementById('finish-picker-sheet');
+            expect(pickerEl.hidden).toBe(false);
+            const items = pickerEl.querySelectorAll('.finish-picker__item');
+            expect(Array.from(items).map((i) => i.dataset.questId)).toEqual(['q1', 'q2']);
+            expect(pickerEl.querySelector('i')).toBeNull();
+            items[1].click();
+            expect(pickerEl.hidden).toBe(true);
+            expect(sheetEl().hidden).toBe(false);
+            expect(q('.finished-sheet__title').textContent).toBe('<i>Second</i>');
+        });
     });
 
     it('book, quest and tag strings go in as text', () => {

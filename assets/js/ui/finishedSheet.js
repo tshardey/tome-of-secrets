@@ -32,6 +32,7 @@ import { isShelfRecord, syncShelfTags } from '../services/ShelfBookService.js';
 import { describeQuest } from '../viewModels/questSummary.js';
 import { getEffectiveQuestCoverUrl } from '../character-sheet/ui.js';
 import { formatCents } from '../services/FundLedgerService.js';
+import { questBookName } from '../services/completionCore.js';
 
 const REFRESH_EVENTS = [
     STATE_EVENTS.ACTIVE_ASSIGNMENTS_CHANGED,
@@ -42,6 +43,26 @@ const REFRESH_EVENTS = [
 ];
 
 let instance = null;
+let finishBookListener = null;
+
+/** Same name as shellNav.FINISH_BOOK_EVENT (not imported: shellNav loads on every page). */
+const FINISH_BOOK_EVENT = 'tos:finishBook';
+
+/**
+ * ＋ → "I finished a book": one active quest with a book opens its Finished sheet; several open
+ * a picker (#finish-picker-sheet) first.
+ * @param {HTMLElement} [trigger]
+ * @returns {'none'|'opened'|null} 'none' when no active quest has a book; null when the sheet
+ *   isn't on this page (the caller navigates instead)
+ */
+export function startFinishBook(trigger) {
+    if (!instance) return null;
+    const quests = instance.finishableQuests();
+    if (quests.length === 0) return 'none';
+    if (quests.length === 1) instance.open(String(quests[0].id), trigger);
+    else instance.openPicker(quests, trigger);
+    return 'opened';
+}
 
 /**
  * Open the Finished sheet for an active quest.
@@ -365,18 +386,24 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
      */
     function refresh({ focusSelector = null } = {}) {
         if (!session) return;
-        // A background re-render rebuilds the chips: keep focus on the same chip if it had it
-        if (!focusSelector) {
-            const active = document.activeElement;
-            if (active && root.contains(active) && active.matches('.tag-chip, .bonus-chip')) {
-                if (active.dataset.tag) focusSelector = `[data-finished-tags] .tag-chip[data-tag="${active.dataset.tag}"]`;
-                else if (active.dataset.index) focusSelector = `.bonus-chip[data-index="${active.dataset.index}"]`;
-            }
+        // A background re-render rebuilds the chips: keep focus on the same chip if it had it.
+        // Looked up by dataset (not a built selector), so any tag id is safe.
+        let restoreFocus = null;
+        const active = document.activeElement;
+        const hadFocus = Boolean(active && root.contains(active));
+        if (!focusSelector && hadFocus && active.matches('.tag-chip, .bonus-chip')) {
+            const { tag, index } = active.dataset;
+            restoreFocus = () => Array.from(root.querySelectorAll('[data-finished-tags] .tag-chip, .bonus-chip'))
+                .find((chip) => (tag ? chip.dataset.tag === tag : chip.dataset.index === index));
         }
         const quest = currentQuest();
         renderBook(quest || session.lastQuest);
         if (!quest) {
             showGone();
+            // Focus mustn't be stranded on a control showGone just disabled
+            if (hadFocus && (document.activeElement === document.body || document.activeElement?.disabled)) {
+                noticeEl.focus();
+            }
             return;
         }
         session.lastQuest = quest;
@@ -390,10 +417,8 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
         completeBtn.disabled = session.completing || !p.canComplete;
         // A dirty sheet doesn't close on a stray backdrop tap
         sheet.dismissOnBackdrop = !isDirty();
-        if (focusSelector) {
-            const target = root.querySelector(focusSelector);
-            if (target) target.focus();
-        }
+        const target = focusSelector ? root.querySelector(focusSelector) : restoreFocus?.();
+        if (target) target.focus();
     }
 
     function open(questId, trigger) {
@@ -486,6 +511,64 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
         if (index >= 0) questController.handleCompleteQuest(index);
     });
 
-    instance = { open, close: () => sheet.close(), sheet, refresh };
+    /** Active quests the Finished sheet can take: they have a book (and an id). */
+    function finishableQuests() {
+        return activeQuests().filter(quest => quest && quest.id != null && String(quest.id)
+            && questBookName(quest, (id) => stateAdapter.getBook(id)));
+    }
+
+    const pickerRoot = document.getElementById('finish-picker-sheet');
+    const picker = pickerRoot ? new Sheet(pickerRoot) : null;
+
+    function openPicker(quests, trigger) {
+        if (!picker) {
+            open(String(quests[0].id), trigger);
+            return;
+        }
+        const list = pickerRoot.querySelector('[data-finish-picker-list]');
+        list.textContent = '';
+        for (const quest of quests) {
+            const summary = describeQuest(quest, { getBook: (id) => stateAdapter.getBook(id) });
+            const item = el('li');
+            const button = el('button', 'finish-picker__item');
+            button.type = 'button';
+            button.dataset.questId = String(quest.id);
+            const cover = getEffectiveQuestCoverUrl(quest);
+            if (cover) {
+                const img = el('img', 'finish-picker__cover');
+                img.src = cover;
+                img.alt = '';
+                img.loading = 'lazy';
+                button.appendChild(img);
+            } else {
+                const placeholder = el('span', 'finish-picker__cover finish-picker__cover--empty', summary.typeIcon || '📖');
+                placeholder.setAttribute('aria-hidden', 'true');
+                button.appendChild(placeholder);
+            }
+            const text = el('span', 'finish-picker__text');
+            text.appendChild(el('span', 'finish-picker__title', summary.book || 'Untitled book'));
+            const questLine = [summary.typeIcon, summary.specific || summary.typeLabel].filter(Boolean).join(' ');
+            if (questLine) text.appendChild(el('span', 'finish-picker__quest', questLine));
+            button.appendChild(text);
+            button.addEventListener('click', () => {
+                picker.close();
+                // The Finished sheet returns focus to whatever opened the picker
+                open(String(quest.id), trigger);
+            });
+            item.appendChild(button);
+            list.appendChild(item);
+        }
+        picker.open(trigger);
+    }
+
+    instance = { open, close: () => sheet.close(), sheet, refresh, finishableQuests, openPicker };
+    // ＋ → "I finished a book" (shellNav.js) asks through a window event, so the site-wide shell
+    // doesn't import the character sheet's modules
+    if (!finishBookListener) {
+        finishBookListener = (event) => {
+            if (event.detail) event.detail.outcome = startFinishBook(event.detail.trigger || undefined);
+        };
+        window.addEventListener(FINISH_BOOK_EVENT, finishBookListener);
+    }
     return instance;
 }
