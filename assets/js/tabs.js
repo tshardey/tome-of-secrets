@@ -46,7 +46,8 @@ function onNavClick(event) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const target = event.target instanceof Element ? event.target : null;
     const link = target?.closest('a[data-nav-section]');
-    if (!link || !panelFor(link.dataset.navSection)) return;
+    if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
+    if (!panelFor(link.dataset.navSection)) return;
     event.preventDefault();
     switchToTab(link.dataset.navSection);
 }
@@ -82,16 +83,17 @@ export function initializeTabs() {
     const stored = readStoredTab();
     const initial = [fromHash, stored, panels[0].dataset.tabPanel].find((id) => panelFor(id));
     // Only keep a hash that names a real panel; a stale one is replaced.
-    switchToTab(initial, { updateHash: Boolean(fromHash) && initial !== fromHash });
+    switchToTab(initial, { updateHash: Boolean(fromHash) && initial !== fromHash, scroll: false });
 }
 
 /**
  * Switch to a panel by id, marking every control for it active.
  * @param {string} tabId
- * @param {{ updateHash?: boolean }} [options]
+ * @param {{ updateHash?: boolean, scroll?: boolean }} [options] scroll: false on first load,
+ *   so the browser's own scroll restoration isn't fought
  * @returns {boolean} true when the panel exists (unknown ids change nothing)
  */
-export function switchToTab(tabId, { updateHash = true } = {}) {
+export function switchToTab(tabId, { updateHash = true, scroll = true } = {}) {
     const targetPanel = panelFor(tabId);
     if (!targetPanel) return false;
 
@@ -103,7 +105,10 @@ export function switchToTab(tabId, { updateHash = true } = {}) {
         const id = control.dataset.tabTarget ?? control.dataset.navSection;
         const isActive = id === tabId;
         control.classList.toggle('active', isActive);
-        if (isActive) {
+        if (control.getAttribute('role') === 'tab') {
+            // A tab widget reports selection, not location.
+            control.setAttribute('aria-selected', String(isActive));
+        } else if (isActive) {
             control.setAttribute('aria-current', 'page');
         } else {
             control.removeAttribute('aria-current');
@@ -123,7 +128,7 @@ export function switchToTab(tabId, { updateHash = true } = {}) {
     // Drawers are modal to one tab; DrawerManager closes them on this (#169).
     window.dispatchEvent(new CustomEvent('tos:tabChanged', { detail: { tabId } }));
 
-    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    if (scroll) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     return true;
 }
 

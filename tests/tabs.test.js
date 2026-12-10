@@ -281,6 +281,7 @@ describe('Hash routing and shared nav state', () => {
         Storage.prototype.clear = jest.fn(() => { store = {}; });
         history.replaceState(null, '', '/character-sheet.html');
         jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        window.scrollTo.mockClear();
         document.body.innerHTML = '';
     });
 
@@ -393,6 +394,51 @@ describe('Hash routing and shared nav state', () => {
         history.replaceState(null, '', '#tab2');
         window.dispatchEvent(new HashChangeEvent('hashchange'));
         expect(activeId()).toBe('tab2');
+    });
+
+    test('hashchange to an unknown id is ignored', () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        history.replaceState(null, '', '#nope');
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        expect(activeId()).toBe('tab1');
+    });
+
+    test('a percent-encoded hash is decoded; a malformed one falls back', () => {
+        document.body.innerHTML = '<div data-tab-panel="a b">A</div><div data-tab-panel="c">C</div>';
+        history.replaceState(null, '', '#a%20b');
+        initializeTabs();
+        expect(activeId()).toBe('a b');
+
+        history.replaceState(null, '', '#%E0%A4%A');
+        document.body.innerHTML = '<div data-tab-panel="a b">A</div><div data-tab-panel="c">C</div>';
+        localStorage.clear();
+        expect(() => initializeTabs()).not.toThrow();
+        expect(activeId()).toBe('a b');
+    });
+
+    test('legacy role=tab buttons switch via delegation and get aria-selected, not aria-current', () => {
+        document.body.innerHTML = `
+            <button id="b1" data-tab-target="tab1" role="tab" aria-selected="true">1</button>
+            <button id="b2" data-tab-target="tab2" role="tab" aria-selected="false">2</button>
+            <a id="l1" data-nav-section="tab1" href="#tab1">1</a>
+            ${PANELS}`;
+        initializeTabs();
+        expect(document.getElementById('l1').getAttribute('aria-current')).toBe('page');
+        document.getElementById('b2').click();
+        expect(activeId()).toBe('tab2');
+        expect(document.getElementById('b2').getAttribute('aria-selected')).toBe('true');
+        expect(document.getElementById('b1').getAttribute('aria-selected')).toBe('false');
+        expect(document.getElementById('b2').hasAttribute('aria-current')).toBe(false);
+        expect(document.getElementById('l1').hasAttribute('aria-current')).toBe(false);
+    });
+
+    test('the initial selection does not scroll; later switches do', () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        expect(window.scrollTo).not.toHaveBeenCalled();
+        switchToTab('tab2');
+        expect(window.scrollTo).toHaveBeenCalledTimes(1);
     });
 
     test('switchToTab updates the hash unless told not to', () => {
