@@ -127,6 +127,13 @@
     overscroll-behavior: contain;
 }
 
+/* Dark Academia scrollbars inside sheets (as the sidebar's, stage 2) */
+.sheet__body,
+.sheet__body .library-tag-picker {
+    scrollbar-width: thin;
+    scrollbar-color: #54483b #2a231d;
+}
+
 .sheet__footer {
     flex: 0 0 auto;
     display: flex;
