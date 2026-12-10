@@ -252,6 +252,89 @@ describe('Finished sheet', () => {
         expect(warning.textContent).toBe(`You need ${project.cost - 10} more Dusty Blueprints. (Cost: ${project.cost}, You have: 10)`);
     });
 
+    it('a quest with no library book keeps its bonus cards when another is toggled', () => {
+        seed({
+            books: {},
+            active: [quest('q1', null, { book: 'Legacy Title', buffs: ['[Item] Scatter Brain Scarab'] })],
+            equipped: ['Scatter Brain Scarab']
+        });
+        characterState.temporaryBuffs = [{ name: 'Long Read Focus', status: 'active', description: '+$3', usesLeft: 1 }];
+        openFinishedSheet('q1');
+        expect(q('[data-finished-tags]').textContent).toContain('no library book');
+        expect(bonusChip('[Item] Scatter Brain Scarab').getAttribute('aria-pressed')).toBe('true');
+        bonusChip('[Buff] Long Read Focus').click();
+        const expected = expectedPreview('q1', { buffs: ['[Buff] Long Read Focus', '[Item] Scatter Brain Scarab'] });
+
+        completeBtn().click();
+
+        const done = characterState.completedQuests.find((c) => c.id === 'q1');
+        expect([...done.buffs].sort()).toEqual(['[Buff] Long Read Focus', '[Item] Scatter Brain Scarab']);
+        expect(done.rewards).toEqual(expected.quests[0].rewards);
+    });
+
+    it('Complete with no edits writes no tags or buffs and never syncs', () => {
+        seed({
+            books: { b1: book('b1', { tags: ['fantasy'], type: 'shelf', libraryBookId: 'lib-1' }) },
+            active: [quest('q1', 'b1', { buffs: ['[Item] Scatter Brain Scarab'] })],
+            equipped: ['Scatter Brain Scarab']
+        });
+        openFinishedSheet('q1');
+        expect(q('.finished-sheet__household')).toBeTruthy();
+        completeBtn().click();
+        expect(syncSpy).not.toHaveBeenCalled();
+        expect(characterState.completedQuests.find((c) => c.id === 'q1').buffs).toEqual(['[Item] Scatter Brain Scarab']);
+        expect(characterState[STORAGE_KEYS.BOOKS].b1.tags).toEqual(['fantasy']);
+    });
+
+    it('a tag edit on a non-shelf book does not sync; untouched bonuses keep the stored cards', () => {
+        seed({
+            books: { b1: book('b1', { tags: ['fantasy'] }) },
+            active: [quest('q1', 'b1', { buffs: ['[Item] Scatter Brain Scarab'] })],
+            equipped: ['Scatter Brain Scarab']
+        });
+        openFinishedSheet('q1');
+        expect(q('.finished-sheet__household')).toBeNull();
+        tagChip('fantasy').click();
+        completeBtn().click();
+        expect(syncSpy).not.toHaveBeenCalled();
+        expect(characterState[STORAGE_KEYS.BOOKS].b1.tags).toEqual([]);
+        expect(characterState.completedQuests.find((c) => c.id === 'q1').buffs).toEqual(['[Item] Scatter Brain Scarab']);
+    });
+
+    it('type-derived tags show as fixed chips that are not removable', () => {
+        seed({ books: { b1: book('b1', { type: 'audiobook', tags: ['fantasy'] }) }, active: [quest('q1', 'b1')] });
+        openFinishedSheet('q1');
+        const audio = tagChip('audio');
+        expect(audio.disabled).toBe(true);
+        expect(audio.hasAttribute('aria-pressed')).toBe(false);
+        audio.click();
+        expect(tagChip('audio')).toBeTruthy();
+        expect(tagChip('fantasy').getAttribute('aria-label')).toMatch(/^Remove tag /);
+    });
+
+    it("no player's-choice bonuses shows the line", () => {
+        seed({ books: { b1: book('b1') }, active: [quest('q1', 'b1')] });
+        openFinishedSheet('q1');
+        expect(q('[data-finished-bonuses]').textContent).toBe("No player's-choice bonuses right now.");
+    });
+
+    it('Edit adds a tag through the tag sheet; Done feeds the preview, nothing saved', async () => {
+        seed({ books: { b1: book('b1', { tags: ['legacy-unknown-id'] }) }, active: [quest('q1', 'b1')], equipped: ['Celestial Koi Fish'] });
+        openFinishedSheet('q1');
+        q('[data-finished-edit-tags]').click();
+        const tagSheet = document.getElementById('tag-sheet');
+        expect(tagSheet.hidden).toBe(false);
+        tagSheet.querySelector('.tag-chip[data-tag="celestial"]').click();
+        tagSheet.querySelector('[data-tag-sheet-done]').click();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(tagChip('celestial')).toBeTruthy();
+        expect(tagChip('legacy-unknown-id')).toBeTruthy();
+        const expected = expectedPreview('q1', { tags: ['legacy-unknown-id', 'celestial'] });
+        expect(q('[data-finished-total]').textContent).toContain(`+${expected.totals.xp} XP`);
+        expect(characterState[STORAGE_KEYS.BOOKS].b1.tags).toEqual(['legacy-unknown-id']);
+    });
+
     it('book, quest and tag strings go in as text', () => {
         seed({
             books: { b1: book('b1', { title: '<img src=x onerror="window.__xss=1">', tags: ['<b>bad</b>'] }) },

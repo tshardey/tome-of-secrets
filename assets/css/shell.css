@@ -175,8 +175,10 @@
 /* --------------------------------------------------------------------------
    Finished sheet (assets/js/ui/finishedSheet.js)
    -------------------------------------------------------------------------- */
-.sheet--finished .sheet__panel {
-    max-width: 560px;
+@media (min-width: 769px) {
+    .sheet--finished .sheet__panel {
+        max-width: 560px;
+    }
 }
 
 .finished-sheet {
@@ -325,7 +327,7 @@
 .finished-sheet__block-note {
     margin: 0;
     font-size: 0.9rem;
-    color: #e0b872;
+    color: #b89f62;
 }
 
 .finished-sheet__rows {
@@ -378,8 +380,8 @@
 .finished-sheet__warning {
     margin-top: 6px;
     padding: 8px 10px;
-    border-left: 3px solid #e0b872;
-    background: rgba(224, 184, 114, 0.08);
+    border-left: 3px solid #b89f62;
+    background: rgba(184, 159, 98, 0.1);
     font-size: 0.9rem;
     color: #d4c8b0;
 }

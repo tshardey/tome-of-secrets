@@ -158,7 +158,9 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
     function nextBuffs() {
         if (!session?.bonusesTouched) return undefined;
         const book = currentBook();
-        return buildQuestBuffs(bonusCards(), [...session.selected], evaluatedTags(), getBookPageCount(book));
+        // No library book: nothing to classify against, so the selected cards are kept as chosen
+        // (the drawer's convention: undefined tags = keep the selection)
+        return buildQuestBuffs(bonusCards(), [...session.selected], evaluatedTags() ?? undefined, getBookPageCount(book));
     }
 
     const isDirty = () => tagsChanged() || Boolean(session?.bonusesTouched && !sameSet(nextBuffs(), currentQuest()?.buffs));
@@ -223,7 +225,7 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
             const chip = createTagChip(def, { pressed: false, rewarding: rewarding.has(id) });
             chip.removeAttribute('aria-pressed');
             chip.classList.add('tag-chip--removable');
-            chip.setAttribute('aria-label', `Remove tag ${def.label || id}`);
+            chip.setAttribute('aria-label', `Remove tag ${def.label || id}${rewarding.has(id) ? ' (rewarded)' : ''}`);
             const x = el('span', 'tag-chip__remove', '×');
             x.setAttribute('aria-hidden', 'true');
             chip.appendChild(x);
@@ -259,7 +261,8 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
             chip.addEventListener('click', () => {
                 if (session.selected.has(card.value)) session.selected.delete(card.value);
                 else session.selected.add(card.value);
-                session.bonusesTouched = true;
+                // Back where it started: untouched again, so the stored cards are kept as they are
+                session.bonusesTouched = !sameSet(session.selected, session.initialSelected);
                 refresh({ focusSelector: `.bonus-chip[data-index="${index}"]` });
             });
             bonusesEl.appendChild(chip);
@@ -345,9 +348,12 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
     }
 
     function showGone() {
+        // The notice region stays in the DOM (role="status"); filling it is what gets announced
         noticeEl.hidden = false;
-        noticeEl.textContent = 'This quest is no longer active';
+        if (noticeEl.textContent !== 'This quest is no longer active') noticeEl.textContent = 'This quest is no longer active';
         completeBtn.disabled = true;
+        editTagsBtn.disabled = true;
+        root.querySelectorAll('[data-finished-tags] button, [data-finished-bonuses] button').forEach((button) => { button.disabled = true; });
         totalEl.textContent = '';
         previewEl.textContent = '';
         warningsEl.textContent = '';
@@ -359,6 +365,14 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
      */
     function refresh({ focusSelector = null } = {}) {
         if (!session) return;
+        // A background re-render rebuilds the chips: keep focus on the same chip if it had it
+        if (!focusSelector) {
+            const active = document.activeElement;
+            if (active && root.contains(active) && active.matches('.tag-chip, .bonus-chip')) {
+                if (active.dataset.tag) focusSelector = `[data-finished-tags] .tag-chip[data-tag="${active.dataset.tag}"]`;
+                else if (active.dataset.index) focusSelector = `.bonus-chip[data-index="${active.dataset.index}"]`;
+            }
+        }
         const quest = currentQuest();
         renderBook(quest || session.lastQuest);
         if (!quest) {
@@ -368,6 +382,7 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
         session.lastQuest = quest;
         noticeEl.hidden = true;
         noticeEl.textContent = '';
+        editTagsBtn.disabled = false;
         renderTags();
         renderBonuses();
         const p = preview();
@@ -400,6 +415,7 @@ export function createFinishedSheet({ questController, stateAdapter, completedBo
             openedTags,
             workingTags: [...openedTags],
             selected,
+            initialSelected: new Set(selected),
             bonusesTouched: false,
             completing: false,
             lastQuest: quest

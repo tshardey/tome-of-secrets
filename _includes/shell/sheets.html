@@ -88,7 +88,7 @@ shellNav.js handles them in place.
         </div>
         <div class="sheet__body finished-sheet">
             <div class="finished-sheet__book" data-finished-book></div>
-            <p class="finished-sheet__notice" data-finished-notice role="status" hidden></p>
+            <p id="finished-sheet-notice" class="finished-sheet__notice" data-finished-notice role="status" hidden></p>
             <section class="finished-sheet__section" aria-labelledby="finished-sheet-tags-title">
                 <div class="finished-sheet__section-head">
                     <h3 id="finished-sheet-tags-title" class="finished-sheet__heading">Tags</h3>
@@ -104,12 +104,12 @@ shellNav.js handles them in place.
                 <h3 id="finished-sheet-get-title" class="finished-sheet__heading">You'll get</h3>
                 <p class="finished-sheet__total" data-finished-total aria-live="polite"></p>
                 <div data-finished-preview></div>
-                <ul class="finished-sheet__warnings" data-finished-warnings></ul>
+                <ul id="finished-sheet-warnings" class="finished-sheet__warnings" data-finished-warnings></ul>
             </section>
         </div>
         <div class="sheet__footer">
             <button type="button" class="rpg-btn rpg-btn-secondary" data-sheet-close>Cancel</button>
-            <button type="button" class="rpg-btn rpg-btn-primary" data-finished-complete>Complete</button>
+            <button type="button" class="rpg-btn rpg-btn-primary" data-finished-complete aria-describedby="finished-sheet-notice finished-sheet-warnings">Complete</button>
         </div>
     </div>
 </div>
