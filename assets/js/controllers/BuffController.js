@@ -153,7 +153,9 @@ export class BuffController extends BaseController {
     handleAtmosphericBuffToggle(buffKey) {
         if (!buffKey) return;
         const { stateAdapter } = this;
-        const buffName = dataModule.getAtmosphericBuff(buffKey)?.name || buffKey;
+        // Only atmospheric buffs have an Active flag; trackable items are active while equipped.
+        const buffName = dataModule.getAtmosphericBuff(buffKey)?.name;
+        if (!buffName) return;
         const ctx = {
             state: stateAdapter.state,
             formData: {

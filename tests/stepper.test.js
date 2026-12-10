@@ -18,6 +18,12 @@ describe('createStepper', () => {
         expect(plus.getAttribute('aria-label')).toBe('One more day: The Cozy Hearth');
         expect(minus.disabled).toBe(false);
         expect(plus.disabled).toBe(false);
+        // Each button is described by the current count
+        const outputId = stepper.querySelector('output').id;
+        expect(outputId).toBeTruthy();
+        expect(minus.getAttribute('aria-describedby')).toBe(outputId);
+        expect(plus.getAttribute('aria-describedby')).toBe(outputId);
+        expect(createStepper({ value: 1, label: 'y' }).querySelector('output').id).not.toBe(outputId);
     });
 
     it('disables − at min and + at max', () => {

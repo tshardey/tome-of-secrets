@@ -10,6 +10,8 @@
 export const STEPPER_MIN = 0;
 export const STEPPER_MAX = 31;
 
+let nextId = 0;
+
 function makeButton(step, text, ariaLabel, disabled, dataset) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -40,11 +42,15 @@ export function createStepper({ value, min = STEPPER_MIN, max = STEPPER_MAX, lab
     output.className = 'stepper__value';
     output.setAttribute('aria-live', 'polite');
     output.textContent = String(current);
+    // Rows re-render on every press, so the live region is a new node each time and may not
+    // be announced. The buttons are described by the count, so focusing them reads it.
+    nextId += 1;
+    output.id = `stepper-value-${nextId}`;
 
-    group.append(
-        makeButton(-1, '−', `One fewer day: ${label}`, current <= min, dataset),
-        output,
-        makeButton(1, '+', `One more day: ${label}`, current >= max, dataset)
-    );
+    const minus = makeButton(-1, '−', `One fewer day: ${label}`, current <= min, dataset);
+    const plus = makeButton(1, '+', `One more day: ${label}`, current >= max, dataset);
+    minus.setAttribute('aria-describedby', output.id);
+    plus.setAttribute('aria-describedby', output.id);
+    group.append(minus, output, plus);
     return group;
 }

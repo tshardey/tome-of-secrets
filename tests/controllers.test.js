@@ -2037,6 +2037,14 @@ describe('Controllers', () => {
             spy.mockRestore();
         });
 
+        it("a trackable item's toggle writes nothing", () => {
+            characterState.equippedItems = [{ name: 'Garden Gnome' }];
+            const spy = jest.spyOn(adapter, 'setAtmosphericBuffActive');
+            controller.handleAtmosphericBuffToggle('Garden Gnome');
+            expect(spy).not.toHaveBeenCalled();
+            spy.mockRestore();
+        });
+
         it('a trackable item steps like a buff', () => {
             characterState.equippedItems = [{ name: 'Garden Gnome' }];
             ui.renderAtmosphericBuffs(document.getElementById('librarySanctum'));
