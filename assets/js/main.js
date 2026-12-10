@@ -1,7 +1,7 @@
 import { initializeCharacterSheet } from './character-sheet.js';
 import { initializeTabs } from './tabs.js';
 import { initializeCloudAuth } from './auth/cloudAuth.js';
-import { initializeStatusWidget } from './components/StatusWidget.js';
+import { initializeHeaderStatus } from './components/HeaderStatus.js';
 import { initializeSchemaChangeBanner } from './components/schemaReloadBanner.js';
 
 /**
@@ -22,7 +22,7 @@ initializeCharacterSheet().catch((error) => {
   console.error('Failed to initialize character sheet:', error);
 });
 
-// Status widget (visible on all pages)
-initializeStatusWidget().catch((error) => {
-  console.error('Failed to initialize status widget:', error);
+// Header stats (level, XP, Fund, Dusty Blueprints, SMP) on every page
+initializeHeaderStatus().catch((error) => {
+  console.error('Failed to initialize header status:', error);
 });

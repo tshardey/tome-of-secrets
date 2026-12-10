@@ -26,6 +26,33 @@ function setText(id, text) {
   if (node) node.textContent = text;
 }
 
+/** Short labels for the header's Cloud Save pill, by state. */
+const CLOUD_PILL_LABELS = {
+  disabled: 'Off',
+  'signed-out': 'Sign in',
+  'signed-in': 'Synced',
+  syncing: 'Syncing…',
+  error: 'Sync error',
+};
+
+/**
+ * The one place cloud-save status is written: the Cloud sheet's `#auth-status` line and
+ * the header pill `#cloud-pill` (its `data-state`, short label and accessible name).
+ * @param {string} text full status, e.g. "Signed in as reader@example.com"
+ * @param {'disabled'|'signed-out'|'signed-in'|'syncing'|'error'} state
+ */
+export function setCloudStatus(text, state) {
+  setText('auth-status', text);
+  const pill = el('cloud-pill');
+  if (!pill) return;
+  const label = CLOUD_PILL_LABELS[state] || CLOUD_PILL_LABELS['signed-out'];
+  pill.dataset.state = state;
+  pill.setAttribute('aria-label', `Cloud save: ${text}`);
+  pill.title = `Cloud save: ${text}`;
+  const labelNode = pill.querySelector('.cloud-pill__label');
+  if (labelNode) labelNode.textContent = label;
+}
+
 function setHint(text) {
   setText('auth-hint', text);
 }
@@ -71,7 +98,7 @@ export async function initializeCloudAuth() {
   const configured = Boolean(url) && Boolean(publishableKey);
 
   if (!configured) {
-    setText('auth-status', 'Cloud save disabled');
+    setCloudStatus('Cloud save disabled', 'disabled');
     setHint('Set Supabase config in _config.yml (supabase_url and supabase_publishable_key), then restart Jekyll to enable cloud save.');
     setEnabled('auth-sign-in', false);
     setEnabled('auth-sync-now', false);
@@ -96,6 +123,14 @@ export async function initializeCloudAuth() {
   let autoSyncLocalStateHandler = null;
   let syncScheduler = null;
   let lastAutoStatus = '';
+  // The full "Signed in as …" line, kept so the pill can show syncing/error and come back.
+  let signedInText = 'Signed in';
+  let signedIn = false;
+  // Sync progress only shows while signed in: a sync that finishes after sign-out must not
+  // flip the pill back to "Synced".
+  function setSyncState(state) {
+    if (signedIn) setCloudStatus(signedInText, state);
+  }
   
   // Allowlist for storage event filtering (localStorage keys that trigger sync)
   const CLOUD_SYNCED_KEYS = new Set([
@@ -122,7 +157,11 @@ export async function initializeCloudAuth() {
     try {
       // Waits for any sync (manual, auto or the book review) in this or another tab, then
       // builds its snapshot from what that one left behind.
-      const result = await runExclusiveSync(() => syncAuto(supabase));
+      const result = await runExclusiveSync(() => {
+        setSyncState('syncing');
+        return syncAuto(supabase);
+      });
+      setSyncState('signed-in');
       // Only surface useful info; avoid spamming.
       if (result.action === 'push') {
         setHint('Auto-synced to cloud.');
@@ -148,6 +187,7 @@ export async function initializeCloudAuth() {
       }
     } catch (e) {
       console.error(e);
+      setSyncState('error');
       // Don't spam errors; just show a gentle message.
       if (lastAutoStatus !== 'error') {
         setHint(`Auto-sync paused: ${formatAuthError(e)}`);
@@ -221,7 +261,8 @@ export async function initializeCloudAuth() {
     const session = data?.session || null;
 
     if (!session) {
-      setText('auth-status', 'Signed out');
+      signedIn = false;
+      setCloudStatus('Signed out', 'signed-out');
       setHint('Enter your email to get a magic link for cloud sync.');
       setMeta('');
       setEnabled('auth-sync-now', false);
@@ -231,7 +272,9 @@ export async function initializeCloudAuth() {
     }
 
     const username = session.user?.user_metadata?.user_name || session.user?.email || 'Signed in';
-    setText('auth-status', `Signed in as ${username}`);
+    signedInText = `Signed in as ${username}`;
+    signedIn = true;
+    setCloudStatus(signedInText, 'signed-in');
     setHint('Sync writes a single “cloud save” per account. Local-first; you can keep playing offline.');
     updateLastSyncedUI();
     setEnabled('auth-sync-now', true);
@@ -283,7 +326,9 @@ export async function initializeCloudAuth() {
       
       // Run manual sync (can prompt for conflicts) once any sync in flight, in this or
       // another tab, has finished.
+      setSyncState('syncing');
       const result = await runExclusiveSync(() => syncNow(supabase));
+      setSyncState('signed-in');
       setHint(result.detail + (result.action === 'pull' ? ' Reload the page to apply UI updates.' : ''));
       updateLastSyncedUI();
       if (result.action === 'pull') {
@@ -293,6 +338,7 @@ export async function initializeCloudAuth() {
       }
     } catch (e) {
       console.error(e);
+      setSyncState('error');
       setHint(`Sync failed: ${formatAuthError(e)}`);
     }
   });
