@@ -49,6 +49,9 @@ describe('buildTodayViewModel', () => {
         const vm = buildTodayViewModel({ activeQuests: [finished(1, { book: '' }), finished(2)] });
         expect(vm.readingNow[0].hasBook).toBe(false);
         expect(vm.readingNow[1].hasBook).toBe(true);
+        // A link to a deleted book with no stored title can't be completed: offer Link book.
+        const gone = buildTodayViewModel({ activeQuests: [finished(1, { book: '', bookId: 'deleted' })] });
+        expect(gone.readingNow[0].hasBook).toBe(false);
     });
 
     it('passes cover urls through getCoverUrl', () => {

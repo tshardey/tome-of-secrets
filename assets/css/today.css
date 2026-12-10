@@ -5,6 +5,10 @@
    the desktop-only boxes (Restoration, Loadout, Keeper) are hidden.
    Desktop: two columns. Left: Reading now, Restoration, Recently finished.
    Right: Atmosphere, Loadout, Keeper.
+   The DOM follows the desktop columns, so on the phone the visual order (Reading →
+   Atmosphere → Recent, via display: contents + order) differs from the DOM order
+   (Reading → Recent → Atmosphere). That is deliberate: each box is a labelled section
+   that stands alone, and a phone-first DOM would break the independent desktop columns.
    ========================================================================== */
 
 .today__grid {

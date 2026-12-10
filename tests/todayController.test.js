@@ -35,6 +35,7 @@ const quest = (overrides = {}) => ({
 
 describe('Today section', () => {
     let todayRender;
+    let todayController;
 
     beforeEach(async () => {
         localStorage.clear();
@@ -50,6 +51,7 @@ describe('Today section', () => {
         const original = TodayController.prototype.initialize;
         jest.spyOn(TodayController.prototype, 'initialize').mockImplementation(function patched(...args) {
             todayRender = () => this.render();
+            todayController = this;
             return original.apply(this, args);
         });
         await initializeCharacterSheet();
@@ -265,6 +267,43 @@ describe('Today section', () => {
         sanctum.dispatchEvent(new Event('change', { bubbles: true }));
         const row = $('#today-keeper [data-keeper="Sanctum"] dd');
         expect(row.textContent).toBe(data.getSanctumBenefit('The Verdant Athenaeum').name);
+    });
+
+    it('focus stays in the list after Finished, then moves to the heading', () => {
+        characterState[STORAGE_KEYS.BOOKS] = { b1: makeBook('b1', 'First Book'), b2: makeBook('b2', 'Second Book') };
+        characterState.activeAssignments.push(
+            quest({ book: 'First Book', bookId: 'b1' }),
+            quest({ book: 'Second Book', bookId: 'b2' })
+        );
+        todayRender();
+        const first = $('#today-reading .complete-quest-btn');
+        first.focus();
+        first.click();
+        expect(document.activeElement.classList.contains('complete-quest-btn')).toBe(true);
+        expect(document.activeElement.closest('.today-card').textContent).toContain('Second Book');
+
+        document.activeElement.click();
+        expect(document.activeElement.id).toBe('today-reading-title');
+    });
+
+    it('loadout lists equipped items and restoration shows its counts', () => {
+        characterState.equippedItems = [{ name: 'Tome-Bound Cat' }];
+        todayRender();
+        expect($$('#today-loadout .today-chip').map((c) => c.textContent)).toEqual(['Tome-Bound Cat']);
+        expect($('#today-loadout .today-loadout__slots').textContent).toMatch(/^1 of \d+ slots equipped$/);
+        expect($('#today-restoration').textContent).toMatch(/Wings restored0 of \d+/);
+    });
+
+    it('re-renders when Today is shown and stops after destroy', () => {
+        characterState.activeAssignments.push(quest({ book: 'Late Book' }));
+        window.dispatchEvent(new CustomEvent('tos:tabChanged', { detail: { tabId: 'today' } }));
+        expect($('#today-reading').textContent).toContain('Late Book');
+
+        todayController.destroy();
+        characterState.activeAssignments.length = 0;
+        window.dispatchEvent(new CustomEvent('tos:tabChanged', { detail: { tabId: 'today' } }));
+        new StateAdapter(characterState).setAtmosphericBuffDaysUsed('the-cozy-hearth', 1);
+        expect($('#today-reading').textContent).toContain('Late Book');
     });
 
     it('state strings are rendered as text', () => {

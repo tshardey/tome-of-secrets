@@ -150,7 +150,8 @@ export function buildTodayViewModel({
             index,
             summary,
             coverUrl: getCoverUrl(quest) || null,
-            hasBook: !!(summary.bookId || summary.book),
+            // Same rule QuestController.handleCompleteQuest uses: a resolvable book title.
+            hasBook: !!summary.book,
             isRestoration,
             blueprintsShort: isRestoration ? Math.max(0, blueprintCost(quest) - blueprintCount) : 0
         };

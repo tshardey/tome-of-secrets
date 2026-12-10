@@ -175,9 +175,8 @@ export class TodayController extends BaseController {
             if (next) {
                 next.focus();
             } else {
-                const heading = this.panel.querySelector('#today-reading-title');
-                heading?.setAttribute('tabindex', '-1');
-                heading?.focus();
+                // The heading carries tabindex="-1" in today.html so it can take focus here.
+                this.panel.querySelector('#today-reading-title')?.focus();
             }
         }
     }
@@ -230,7 +229,9 @@ export class TodayController extends BaseController {
         const container = this.body('atmosphere');
         if (!container) return;
         const total = this.panel.querySelector('[data-today-month-end]');
-        if (total) total.textContent = formatDollars(vm.atmosphere.monthEndDollars);
+        // aria-live: write only on a real change so unrelated re-renders don't re-announce it.
+        const dollars = formatDollars(vm.atmosphere.monthEndDollars);
+        if (total && total.textContent !== dollars) total.textContent = dollars;
 
         let empty = container.previousElementSibling?.classList.contains('today-empty')
             ? container.previousElementSibling
