@@ -70,7 +70,7 @@ describe('computeAtmosphericPayout', () => {
     it('names the forced buffs for a Grove Tender', () => {
         const form = mountForm({ background: 'groveTender' });
         const { forcedBuffNames } = computeAtmosphericPayout(adapterWith(), form);
-        expect(forcedBuffNames.length).toBeGreaterThan(0);
+        expect(forcedBuffNames).toContain('The Soaking in Nature');
     });
 });
 
@@ -106,6 +106,7 @@ describe('End of Month pays exactly the preview', () => {
         // Candlight 4×($2 sanctum + $1 Cat + $1 Focused) + Herbalist 2×($1 + $1 + $1) + Gnome 3×$1 = 25
         expect(preview).toBe(25);
 
+        // Atmospheric payout is the only Fund credit End of Month makes today.
         const before = characterState[STORAGE_KEYS.FUND_BALANCE_CENTS] || 0;
         document.querySelector('.end-of-month-button').click();
         expect(characterState[STORAGE_KEYS.FUND_BALANCE_CENTS] - before).toBe(preview * 100);
