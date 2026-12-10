@@ -346,14 +346,14 @@ export class RewardCalculator {
             }));
     }
 
-    static _appendBuffCardSkips(reward, appliedBuffs = [], quest = {}, temporaryBuffs = null) {
+    static _appendBuffCardSkips(reward, appliedBuffs = [], quest = {}, temporaryBuffs = null, state = null) {
         if (!appliedBuffs.length) {
             return;
         }
         const pageCountEffective = quest.pageCountEffective ?? quest.pageCountRaw ?? null;
         appliedBuffs.forEach(buffName => {
             const { cleanName, isItem, isBackground } = this._parseBuffName(buffName);
-            const result = this._getModifier(cleanName, isItem, isBackground, { pageCountEffective, temporaryBuffs });
+            const result = this._getModifier(cleanName, isItem, isBackground, { pageCountEffective, temporaryBuffs, state });
             if (!result.skipReason) {
                 return;
             }
@@ -367,7 +367,7 @@ export class RewardCalculator {
         });
     }
 
-    static _collectBuffCardPipelineEffects(appliedBuffs = [], quest = {}, temporaryBuffs = null) {
+    static _collectBuffCardPipelineEffects(appliedBuffs = [], quest = {}, temporaryBuffs = null, state = null) {
         const entries = [];
         if (!appliedBuffs.length) {
             return entries;
@@ -380,7 +380,7 @@ export class RewardCalculator {
             if (isBackground) {
                 return;
             }
-            const result = this._getModifier(cleanName, isItem, isBackground, { pageCountEffective, temporaryBuffs });
+            const result = this._getModifier(cleanName, isItem, isBackground, { pageCountEffective, temporaryBuffs, state });
             if (result.skipReason || !result.modifier) {
                 return;
             }
@@ -403,10 +403,12 @@ export class RewardCalculator {
     /**
      * Get modifier data for a buff/item/background. Returns { modifier, skipReason? } for
      * page-condition items when condition is not met; otherwise { modifier } or { modifier: null }.
+     * context.state is the state the equipped / passive-slot check reads (the adapter's state the
+     * calculation runs over, e.g. a read-only preview view); it defaults to the global characterState.
      * @private
      */
     static _getModifier(cleanName, isItem, isBackground, context = {}) {
-        const pageCountEffective = context.pageCountEffective;
+        const state = context.state ?? characterState;
 
         // Background bonuses come from EffectRegistry (keeperBackgrounds.json), not buff cards.
         if (isBackground) {
@@ -418,11 +420,11 @@ export class RewardCalculator {
             const item = data.allItems[cleanName];
 
             // Check if this item is currently in a passive slot (not equipped)
-            const passiveItemSlots = characterState?.[STORAGE_KEYS.PASSIVE_ITEM_SLOTS] || [];
-            const passiveFamiliarSlots = characterState?.[STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS] || [];
+            const passiveItemSlots = state?.[STORAGE_KEYS.PASSIVE_ITEM_SLOTS] || [];
+            const passiveFamiliarSlots = state?.[STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS] || [];
             const isInPassiveSlot = passiveItemSlots.some(slot => slot.itemName === cleanName) ||
                                    passiveFamiliarSlots.some(slot => slot.itemName === cleanName);
-            const equippedItems = characterState?.[STORAGE_KEYS.EQUIPPED_ITEMS] || [];
+            const equippedItems = state?.[STORAGE_KEYS.EQUIPPED_ITEMS] || [];
             const isEquipped = equippedItems.some(equipped => equipped.name === cleanName);
             const forPassive = isInPassiveSlot && !isEquipped;
 
@@ -568,7 +570,7 @@ export class RewardCalculator {
 
         const pipelineState = this._pipelineStateFromAdapter(adapter);
         const temporaryBuffs = temporaryBuffsOverride ?? pipelineState?.[STORAGE_KEYS.TEMPORARY_BUFFS] ?? null;
-        this._appendBuffCardSkips(rewards, appliedBuffs, quest, temporaryBuffs);
+        this._appendBuffCardSkips(rewards, appliedBuffs, quest, temporaryBuffs, pipelineState);
 
         const payload = this._buildQuestCompletedPayload(type, prompt, quest, {
             isEncounter,
@@ -583,7 +585,7 @@ export class RewardCalculator {
             EffectRegistry.getActiveEffects(TRIGGERS.ON_QUEST_COMPLETED, adapter, data),
             adapter
         );
-        const buffEffects = this._collectBuffCardPipelineEffects(appliedBuffs, quest, temporaryBuffs);
+        const buffEffects = this._collectBuffCardPipelineEffects(appliedBuffs, quest, temporaryBuffs, pipelineState);
         const activeEffects = this._mergePipelineEffectOrder(registryEffects, buffEffects);
 
         const finalReward = ModifierPipeline.resolve(
