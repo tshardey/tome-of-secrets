@@ -1,0 +1,12 @@
+{%- comment -%}
+One nav item from _data/navigation.yml. Params: item, class (extra classes).
+Section items carry data-nav-section so tabs.js can switch panels in place and mark
+every control for the active section (aria-current). Page items get aria-current here.
+The aria-label keeps the name when the collapsed sidebar hides the visible label.
+{%- endcomment -%}
+{%- assign nav_item = include.item -%}
+{%- if nav_item.section -%}
+<a class="nav-link {{ include.class }}" href="{{ site.baseurl }}/character-sheet.html#{{ nav_item.section }}" data-nav-section="{{ nav_item.section }}" aria-label="{{ nav_item.label }}"><span class="nav-link__icon" aria-hidden="true">{{ nav_item.icon }}</span><span class="nav-link__label">{{ nav_item.label }}</span></a>
+{%- else -%}
+<a class="nav-link {{ include.class }}{% if page.url == nav_item.url %} active{% endif %}" href="{{ site.baseurl }}{{ nav_item.url }}" aria-label="{{ nav_item.label }}"{% if page.url == nav_item.url %} aria-current="page"{% endif %}><span class="nav-link__icon" aria-hidden="true">{{ nav_item.icon }}</span><span class="nav-link__label">{{ nav_item.label }}</span></a>
+{%- endif -%}

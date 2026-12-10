@@ -306,7 +306,7 @@ describe('reload banner', () => {
         const main = fs.readFileSync(path.resolve(process.cwd(), '..', 'assets', 'js', 'main.js'), 'utf8');
         const install = main.indexOf('initializeSchemaChangeBanner();');
         expect(install).toBeGreaterThan(-1);
-        for (const other of ['initializeTabs();', 'initializeCloudAuth()', 'initializeCharacterSheet()', 'initializeStatusWidget()']) {
+        for (const other of ['initializeTabs();', 'initializeCloudAuth()', 'initializeCharacterSheet()', 'initializeHeaderStatus()']) {
             expect(main.indexOf(other)).toBeGreaterThan(install);
         }
     });

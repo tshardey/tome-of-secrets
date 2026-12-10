@@ -1,0 +1,223 @@
+/**
+ * @jest-environment jsdom
+ */
+
+import fs from 'fs';
+import path from 'path';
+import {
+    initializeShellNav,
+    resetShellNavForTests,
+    SIDEBAR_COLLAPSED_KEY,
+    PHONE_QUERY,
+} from '../assets/js/ui/shellNav.js';
+import { initializeTabs } from '../assets/js/tabs.js';
+import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+// Mirrors _includes/shell/* as rendered (Liquid isn't available in Jest).
+function navLink(section, label, extra = '') {
+    return `<a class="nav-link ${extra}" href="/character-sheet.html#${section}" data-nav-section="${section}" aria-label="${label}"><span class="nav-link__icon" aria-hidden="true">•</span><span class="nav-link__label">${label}</span></a>`;
+}
+
+const SHELL = `
+    <button type="button" id="sidebar-toggle" aria-expanded="true">«</button>
+    <nav id="sidebar">
+        ${navLink('quests', 'Quests')}
+        ${navLink('library', 'Library')}
+        ${navLink('archived', 'Archive')}
+        <a class="nav-link" href="/core-mechanics.html" aria-label="Core Mechanics"><span class="nav-link__label">Core Mechanics</span></a>
+    </nav>
+    <nav class="bottom-bar">
+        ${navLink('quests', 'Quests', 'bottom-bar__item')}
+        <button type="button" id="plus-btn" class="bottom-bar__plus" aria-label="Quick actions" aria-expanded="false" data-sheet-open="plus-sheet">＋</button>
+        <button type="button" id="more-btn" class="nav-link bottom-bar__item" aria-label="More" aria-expanded="false" data-sheet-open="more-sheet">More</button>
+    </nav>
+    <div id="more-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="more-t" hidden>
+        <div class="sheet__backdrop"></div>
+        <div class="sheet__panel">
+            <h2 id="more-t">More</h2>
+            <button type="button" data-sheet-close aria-label="Close">×</button>
+            ${navLink('archived', 'Archive')}
+        </div>
+    </div>
+    <div id="plus-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="plus-t" hidden>
+        <div class="sheet__backdrop"></div>
+        <div class="sheet__panel">
+            <h2 id="plus-t">Quick actions</h2>
+            <button type="button" data-sheet-close aria-label="Close">×</button>
+            <a id="qa-draw" class="quick-action" href="/character-sheet.html#quests" data-quick-action="draw-quest">Draw a quest</a>
+            <a id="qa-book" class="quick-action" href="/character-sheet.html#library" data-quick-action="add-book">Add a book</a>
+        </div>
+    </div>`;
+
+const PANELS = `
+    <div class="tab-panel" data-tab-panel="character">C</div>
+    <div class="tab-panel" data-tab-panel="quests">
+        <div class="rpg-panel rpg-quest-card-draw-panel">Draw</div>
+    </div>
+    <div class="tab-panel" data-tab-panel="library">
+        <div class="rpg-panel rpg-library-add-panel">
+            <button type="button" class="panel-toggle-btn" aria-expanded="false">Show</button>
+        </div>
+    </div>
+    <div class="tab-panel" data-tab-panel="archived">A</div>`;
+
+function click(el, init = {}) {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+    el.dispatchEvent(event);
+    return event;
+}
+
+const storedPanels = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.COLLAPSED_PANELS) || '{}');
+const activePanel = () => document.querySelector('[data-tab-panel].active')?.dataset.tabPanel ?? null;
+
+describe('shellNav', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        history.replaceState(null, '', '/character-sheet.html');
+        document.body.className = '';
+        resetShellNavForTests();
+        Element.prototype.scrollIntoView = jest.fn();
+    });
+
+    afterEach(() => {
+        resetShellNavForTests();
+        document.body.innerHTML = '';
+    });
+
+    function boot(withPanels = true) {
+        document.body.innerHTML = SHELL + (withPanels ? PANELS : '');
+        initializeShellNav();
+        initializeTabs();
+    }
+
+    test('PHONE_QUERY is the one breakpoint the CSS uses', () => {
+        expect(PHONE_QUERY).toBe('(max-width: 768px)');
+        expect(read('assets/css/shell.css')).toContain('@media (max-width: 768px)');
+    });
+
+    describe('sidebar collapse', () => {
+        test('persists, restores on init, and clears when toggled back', () => {
+            boot();
+            const toggle = document.getElementById('sidebar-toggle');
+            toggle.click();
+            expect(document.body.classList.contains('sidebar-collapsed')).toBe(true);
+            expect(toggle.getAttribute('aria-expanded')).toBe('false');
+            expect(storedPanels()[SIDEBAR_COLLAPSED_KEY]).toBe(true);
+
+            // A fresh page load with that storage starts collapsed.
+            document.body.className = '';
+            resetShellNavForTests();
+            boot();
+            const reloaded = document.getElementById('sidebar-toggle');
+            expect(document.body.classList.contains('sidebar-collapsed')).toBe(true);
+            expect(reloaded.getAttribute('aria-expanded')).toBe('false');
+
+            reloaded.click();
+            expect(document.body.classList.contains('sidebar-collapsed')).toBe(false);
+            expect(reloaded.getAttribute('aria-expanded')).toBe('true');
+            expect(SIDEBAR_COLLAPSED_KEY in storedPanels()).toBe(false);
+        });
+
+        test('merging into COLLAPSED_PANELS keeps other panels\' entries', () => {
+            localStorage.setItem(STORAGE_KEYS.COLLAPSED_PANELS, JSON.stringify({ 'library-add-panel-body': true }));
+            boot();
+            const toggle = document.getElementById('sidebar-toggle');
+            toggle.click();
+            expect(storedPanels()).toEqual({ 'library-add-panel-body': true, [SIDEBAR_COLLAPSED_KEY]: true });
+            toggle.click();
+            expect(storedPanels()).toEqual({ 'library-add-panel-body': true });
+        });
+
+        test('the layout restores the collapsed class before first paint with the same key', () => {
+            const layout = read('_layouts/default.html');
+            expect(layout).toContain(`localStorage.getItem('${STORAGE_KEYS.COLLAPSED_PANELS}')`);
+            expect(layout).toContain(`['${SIDEBAR_COLLAPSED_KEY}']`);
+        });
+    });
+
+    test('collapsed links keep accessible names', () => {
+        boot();
+        const links = document.querySelectorAll('.nav-link');
+        expect(links.length).toBeGreaterThan(0);
+        links.forEach((link) => {
+            expect((link.getAttribute('aria-label') || '').trim()).not.toBe('');
+        });
+    });
+
+    test('the real nav-link include always renders an aria-label', () => {
+        const include = read('_includes/shell/nav-link.html');
+        const anchors = include.match(/<a [^>]*>/g);
+        expect(anchors).toHaveLength(2);
+        anchors.forEach((a) => expect(a).toContain('aria-label="{{ nav_item.label }}"'));
+    });
+
+    test('data-sheet-open opens its sheet and focus returns on close', () => {
+        boot();
+        const more = document.getElementById('more-btn');
+        more.focus();
+        click(more);
+        const sheet = document.getElementById('more-sheet');
+        expect(sheet.hidden).toBe(false);
+        expect(more.getAttribute('aria-expanded')).toBe('true');
+        expect(sheet.contains(document.activeElement)).toBe(true);
+
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        expect(sheet.hidden).toBe(true);
+        expect(document.activeElement).toBe(more);
+        expect(more.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    test('a nav link in the More sheet closes the sheet and switches the tab', () => {
+        boot();
+        click(document.getElementById('more-btn'));
+        const link = document.querySelector('#more-sheet a.nav-link');
+        const event = click(link);
+        expect(document.getElementById('more-sheet').hidden).toBe(true);
+        expect(event.defaultPrevented).toBe(true);
+        expect(activePanel()).toBe('archived');
+        expect(location.hash).toBe('#archived');
+        expect(document.body.style.overflow).toBe('');
+    });
+
+    test('the draw-quest quick action switches to quests and closes the ＋ sheet', () => {
+        boot();
+        click(document.getElementById('plus-btn'));
+        const event = click(document.getElementById('qa-draw'));
+        expect(event.defaultPrevented).toBe(true);
+        expect(document.getElementById('plus-sheet').hidden).toBe(true);
+        expect(activePanel()).toBe('quests');
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+        expect(Element.prototype.scrollIntoView.mock.instances[0])
+            .toBe(document.querySelector('.rpg-quest-card-draw-panel'));
+    });
+
+    test('the add-book quick action opens Library and expands a collapsed Add a Book panel', () => {
+        boot();
+        const toggle = document.querySelector('.rpg-library-add-panel .panel-toggle-btn');
+        const toggleClicks = jest.fn(() => toggle.setAttribute('aria-expanded', 'true'));
+        toggle.addEventListener('click', toggleClicks);
+
+        click(document.getElementById('plus-btn'));
+        click(document.getElementById('qa-book'));
+        expect(activePanel()).toBe('library');
+        expect(toggleClicks).toHaveBeenCalledTimes(1);
+        expect(document.getElementById('plus-sheet').hidden).toBe(true);
+
+        // Already expanded: not toggled shut again.
+        click(document.getElementById('plus-btn'));
+        click(document.getElementById('qa-book'));
+        expect(toggleClicks).toHaveBeenCalledTimes(1);
+    });
+
+    test('quick actions and nav links navigate normally on pages without panels', () => {
+        boot(false);
+        click(document.getElementById('plus-btn'));
+        const quick = click(document.getElementById('qa-draw'));
+        expect(quick.defaultPrevented).toBe(false);
+        const nav = click(document.querySelector('#sidebar a[data-nav-section="quests"]'));
+        expect(nav.defaultPrevented).toBe(false);
+    });
+});

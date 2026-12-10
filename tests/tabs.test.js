@@ -4,6 +4,9 @@
 
 import { initializeTabs, switchToTab, getActiveTab } from '../assets/js/tabs.js';
 
+// jsdom does not implement scrolling.
+window.scrollTo = jest.fn();
+
 describe('Tab Navigation System', () => {
     let mockLocalStorage;
 
@@ -153,18 +156,10 @@ describe('Tab Navigation System', () => {
 
         test('should handle switching to non-existent tab gracefully', () => {
             expect(() => switchToTab('nonexistent')).not.toThrow();
-            
-            // All tabs should be deactivated if target doesn't exist
-            const allButtons = document.querySelectorAll('[data-tab-target]');
-            const allPanels = document.querySelectorAll('[data-tab-panel]');
-            
-            allButtons.forEach(btn => {
-                expect(btn.classList.contains('active')).toBe(false);
-            });
-            
-            allPanels.forEach(panel => {
-                expect(panel.classList.contains('active')).toBe(false);
-            });
+
+            // An unknown id changes nothing: the current section stays visible (never a blank sheet).
+            expect(getActiveTab()).toBe('character');
+            expect(document.querySelector('[data-tab-target="character"]').classList.contains('active')).toBe(true);
         });
     });
 
@@ -271,3 +266,214 @@ describe('Tab Navigation System', () => {
     });
 });
 
+describe('Hash routing and shared nav state', () => {
+    const PANELS = `
+        <div data-tab-panel="tab1">Content 1</div>
+        <div data-tab-panel="tab2">Content 2</div>`;
+
+    let store;
+
+    beforeEach(() => {
+        // A fresh in-memory store (the suite above replaces Storage.prototype methods).
+        store = {};
+        Storage.prototype.getItem = jest.fn((key) => (key in store ? store[key] : null));
+        Storage.prototype.setItem = jest.fn((key, value) => { store[key] = String(value); });
+        Storage.prototype.clear = jest.fn(() => { store = {}; });
+        history.replaceState(null, '', '/character-sheet.html');
+        jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        window.scrollTo.mockClear();
+        document.body.innerHTML = '';
+    });
+
+    afterEach(() => {
+        // initializeTabs adds document/window listeners; clear the DOM so stale ones find nothing.
+        document.body.innerHTML = '';
+        history.replaceState(null, '', '/character-sheet.html');
+    });
+
+    const activeId = () => document.querySelector('[data-tab-panel].active')?.dataset.tabPanel ?? null;
+
+    test('initial tab comes from the hash', () => {
+        history.replaceState(null, '', '#tab2');
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        expect(activeId()).toBe('tab2');
+    });
+
+    test('unknown hash falls back to the stored tab, then the first panel', () => {
+        history.replaceState(null, '', '#nope');
+        localStorage.setItem('activeCharacterTab', 'tab2');
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        expect(activeId()).toBe('tab2');
+        // The stale hash was replaced with the real section.
+        expect(location.hash).toBe('#tab2');
+
+        history.replaceState(null, '', '#nope');
+        localStorage.clear();
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        expect(activeId()).toBe('tab1');
+        expect(document.querySelectorAll('[data-tab-panel].active')).toHaveLength(1);
+    });
+
+    test('a stored tab whose panel no longer exists falls back to the first panel', () => {
+        localStorage.setItem('activeCharacterTab', 'removed-section');
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        expect(activeId()).toBe('tab1');
+        expect(localStorage.getItem('activeCharacterTab')).toBe('tab1');
+    });
+
+    test('works with no legacy tab buttons at all', () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        expect(activeId()).toBe('tab1');
+    });
+
+    test('all controls for a tab become active', () => {
+        document.body.innerHTML = `
+            <nav><a id="side1" data-nav-section="tab1" href="x.html#tab1">1</a>
+                 <a id="side2" data-nav-section="tab2" href="x.html#tab2">2</a></nav>
+            <nav><a id="bar2" data-nav-section="tab2" href="x.html#tab2">2</a></nav>
+            <button id="legacy1" data-tab-target="tab1">1</button>
+            <button id="legacy2" data-tab-target="tab2">2</button>
+            ${PANELS}`;
+        initializeTabs();
+        expect(switchToTab('tab2')).toBe(true);
+        for (const id of ['side2', 'bar2', 'legacy2']) {
+            const el = document.getElementById(id);
+            expect(el.classList.contains('active')).toBe(true);
+            expect(el.getAttribute('aria-current')).toBe('page');
+        }
+        for (const id of ['side1', 'legacy1']) {
+            const el = document.getElementById(id);
+            expect(el.classList.contains('active')).toBe(false);
+            expect(el.hasAttribute('aria-current')).toBe(false);
+        }
+    });
+
+    test('clicking a nav link switches in place', () => {
+        document.body.innerHTML = `<a id="link" data-nav-section="tab2" href="x.html#tab2">2</a>${PANELS}`;
+        initializeTabs();
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+        document.getElementById('link').dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(activeId()).toBe('tab2');
+        expect(location.hash).toBe('#tab2');
+    });
+
+    test('clicking a nav link moves focus to the main content', () => {
+        document.body.innerHTML = `<a id="link" data-nav-section="tab2" href="x.html#tab2">2</a><main id="main" tabindex="-1">${PANELS}</main>`;
+        initializeTabs();
+        document.getElementById('link').focus();
+        document.getElementById('link').click();
+        expect(document.activeElement.id).toBe('main');
+    });
+
+    test('a nav link to a section with no panel is left alone', () => {
+        document.body.innerHTML = `<a id="link" data-nav-section="today" href="x.html#today">t</a>${PANELS}`;
+        initializeTabs();
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+        document.getElementById('link').dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+    });
+
+    test('modified clicks (new tab) are left to the browser', () => {
+        document.body.innerHTML = `<a id="link" data-nav-section="tab2" href="x.html#tab2">2</a>${PANELS}`;
+        initializeTabs();
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+        document.getElementById('link').dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+        expect(activeId()).toBe('tab1');
+    });
+
+    test('nav links are left alone on pages without panels', () => {
+        document.body.innerHTML = '<a id="link" data-nav-section="tab2" href="character-sheet.html#tab2">2</a>';
+        initializeTabs();
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+        document.getElementById('link').dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+    });
+
+    test('hashchange switches the panel', () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        history.replaceState(null, '', '#tab2');
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        expect(activeId()).toBe('tab2');
+    });
+
+    test('hashchange to an unknown id is ignored', () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        history.replaceState(null, '', '#nope');
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        expect(activeId()).toBe('tab1');
+    });
+
+    test('a percent-encoded hash is decoded; a malformed one falls back', () => {
+        document.body.innerHTML = '<div data-tab-panel="a b">A</div><div data-tab-panel="c">C</div>';
+        history.replaceState(null, '', '#a%20b');
+        initializeTabs();
+        expect(activeId()).toBe('a b');
+
+        history.replaceState(null, '', '#%E0%A4%A');
+        document.body.innerHTML = '<div data-tab-panel="a b">A</div><div data-tab-panel="c">C</div>';
+        localStorage.clear();
+        expect(() => initializeTabs()).not.toThrow();
+        expect(activeId()).toBe('a b');
+    });
+
+    test('legacy role=tab buttons switch via delegation and get aria-selected, not aria-current', () => {
+        document.body.innerHTML = `
+            <button id="b1" data-tab-target="tab1" role="tab" aria-selected="true">1</button>
+            <button id="b2" data-tab-target="tab2" role="tab" aria-selected="false">2</button>
+            <a id="l1" data-nav-section="tab1" href="#tab1">1</a>
+            ${PANELS}`;
+        initializeTabs();
+        expect(document.getElementById('l1').getAttribute('aria-current')).toBe('page');
+        document.getElementById('b2').click();
+        expect(activeId()).toBe('tab2');
+        expect(document.getElementById('b2').getAttribute('aria-selected')).toBe('true');
+        expect(document.getElementById('b1').getAttribute('aria-selected')).toBe('false');
+        expect(document.getElementById('b2').hasAttribute('aria-current')).toBe(false);
+        expect(document.getElementById('l1').hasAttribute('aria-current')).toBe(false);
+    });
+
+    test('the initial selection does not scroll; later switches do', () => {
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        expect(window.scrollTo).not.toHaveBeenCalled();
+        switchToTab('tab2');
+        expect(window.scrollTo).toHaveBeenCalledTimes(1);
+    });
+
+    test('switchToTab updates the hash unless told not to', () => {
+        document.body.innerHTML = PANELS;
+        expect(switchToTab('tab2')).toBe(true);
+        expect(location.hash).toBe('#tab2');
+        expect(switchToTab('tab1', { updateHash: false })).toBe(true);
+        expect(location.hash).toBe('#tab2');
+    });
+
+    test('switchToTab returns false for an unknown id and still dispatches nothing', () => {
+        document.body.innerHTML = PANELS;
+        const listener = jest.fn();
+        window.addEventListener('tos:tabChanged', listener);
+        expect(switchToTab('nonexistent')).toBe(false);
+        expect(listener).not.toHaveBeenCalled();
+        window.removeEventListener('tos:tabChanged', listener);
+    });
+
+    test('switchToTab dispatches tos:tabChanged and scrolls to the top', () => {
+        document.body.innerHTML = PANELS;
+        const listener = jest.fn();
+        window.addEventListener('tos:tabChanged', listener);
+        switchToTab('tab2');
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener.mock.calls[0][0].detail).toEqual({ tabId: 'tab2' });
+        expect(window.scrollTo).toHaveBeenCalled();
+        window.removeEventListener('tos:tabChanged', listener);
+    });
+});

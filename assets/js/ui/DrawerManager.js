@@ -22,7 +22,7 @@ export class DrawerManager {
 
         // Bound handlers for cleanup
         this._onEscape = (e) => {
-            if (e.key === 'Escape' && this._activeDrawerId) {
+            if (e.key === 'Escape' && !e.defaultPrevented && this._activeDrawerId) {
                 this.close(this._activeDrawerId);
             }
         };

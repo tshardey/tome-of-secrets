@@ -6,6 +6,7 @@ import path from 'path';
  * This function is not implemented in JSDOM and will cause tests to fail if not mocked.
  */
 Element.prototype.scrollIntoView = () => {};
+window.scrollTo = () => {}; // jsdom logs "Not implemented" for window.scrollTo (tabs.js calls it)
 window.alert = () => {}; // Mock the alert function
 window.confirm = () => true; // Mock the confirm function to always return true
 

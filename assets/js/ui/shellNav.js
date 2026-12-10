@@ -1,0 +1,149 @@
+/**
+ * Site shell behaviour: sheet triggers ([data-sheet-open]), the More sheet's nav
+ * links, the desktop sidebar collapse, and the ＋ sheet's quick actions.
+ *
+ * Markup comes from _includes/shell/*; section switching itself is tabs.js's job.
+ */
+
+import { Sheet } from './Sheet.js';
+import { switchToTab } from '../tabs.js';
+import { safeGetJSON, safeSetJSON } from '../utils/storage.js';
+import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+
+/** The one layout breakpoint (matches the `max-width: 768px` rules in the CSS). */
+export const PHONE_QUERY = '(max-width: 768px)';
+
+/** Entry in STORAGE_KEYS.COLLAPSED_PANELS that remembers the collapsed sidebar. */
+export const SIDEBAR_COLLAPSED_KEY = 'shell-sidebar';
+
+/** One Sheet per root element, so repeated opens share focus/scroll-lock state. */
+const sheets = new Map();
+
+function getSheet(id) {
+    if (!sheets.has(id)) {
+        const sheet = Sheet.fromId(id);
+        if (!sheet) return null;
+        sheets.set(id, sheet);
+    }
+    return sheets.get(id);
+}
+
+function closeSheet(id) {
+    const sheet = sheets.get(id);
+    if (sheet?.isOpen) sheet.close();
+}
+
+function prefersReducedMotion() {
+    return typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function scrollToPanel(el) {
+    if (!el) return;
+    el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+
+// --- Sidebar collapse ------------------------------------------------------
+
+function setSidebarCollapsed(collapsed) {
+    document.body.classList.toggle('sidebar-collapsed', collapsed);
+    const toggle = document.getElementById('sidebar-toggle');
+    if (toggle) {
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        toggle.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    }
+}
+
+function saveSidebarCollapsed(collapsed) {
+    // Merge, like collapsiblePanels.js: other panels' entries share this key.
+    const next = { ...safeGetJSON(STORAGE_KEYS.COLLAPSED_PANELS, {}) };
+    if (collapsed) next[SIDEBAR_COLLAPSED_KEY] = true;
+    else delete next[SIDEBAR_COLLAPSED_KEY];
+    safeSetJSON(STORAGE_KEYS.COLLAPSED_PANELS, next);
+}
+
+function initSidebar() {
+    const toggle = document.getElementById('sidebar-toggle');
+    if (!toggle) return;
+    const stored = safeGetJSON(STORAGE_KEYS.COLLAPSED_PANELS, {}) || {};
+    setSidebarCollapsed(Boolean(stored[SIDEBAR_COLLAPSED_KEY]));
+    toggle.addEventListener('click', () => {
+        const collapsed = !document.body.classList.contains('sidebar-collapsed');
+        setSidebarCollapsed(collapsed);
+        saveSidebarCollapsed(collapsed);
+    });
+}
+
+// --- Quick actions (＋ sheet) ----------------------------------------------
+
+const QUICK_ACTIONS = {
+    'draw-quest': () => {
+        // scroll: false: one scroll, to the panel, instead of two smooth scrolls racing.
+        if (!switchToTab('quests', { scroll: false })) return false;
+        scrollToPanel(document.querySelector('.rpg-quest-card-draw-panel'));
+        return true;
+    },
+    'add-book': () => {
+        if (!switchToTab('library', { scroll: false })) return false;
+        const panel = document.querySelector('.rpg-library-add-panel');
+        const toggle = panel?.querySelector('.panel-toggle-btn');
+        // Expand through its own button so collapsiblePanels.js records the change.
+        if (toggle && toggle.getAttribute('aria-expanded') === 'false') toggle.click();
+        scrollToPanel(panel);
+        return true;
+    },
+};
+
+function onQuickAction(event, link) {
+    const action = QUICK_ACTIONS[link.dataset.quickAction];
+    // No panels on this page: let the link navigate to the character sheet.
+    if (!action || !document.querySelector('[data-tab-panel]')) return;
+    event.preventDefault();
+    closeSheet('plus-sheet');
+    // A section that isn't on this page also falls back to navigating.
+    if (!action()) window.location.href = link.href;
+}
+
+// --- Wiring ----------------------------------------------------------------
+
+let clickHandlerInstalled = false;
+
+function onDocumentClick(event) {
+    if (event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+
+    const opener = target.closest('[data-sheet-open]');
+    if (opener) {
+        getSheet(opener.dataset.sheetOpen)?.open(opener);
+        return;
+    }
+
+    const quick = target.closest('a[data-quick-action]');
+    if (quick) {
+        onQuickAction(event, quick);
+        return;
+    }
+
+    // A nav link chosen in the More sheet: close it; tabs.js (or the browser) does the rest.
+    const navLink = target.closest('#more-sheet a.nav-link');
+    if (navLink) closeSheet('more-sheet');
+}
+
+/**
+ * Wire the shell. Call before initializeTabs() so a More-sheet link closes the sheet
+ * before tabs.js switches the panel.
+ */
+export function initializeShellNav() {
+    initSidebar();
+    if (!clickHandlerInstalled) {
+        document.addEventListener('click', onDocumentClick);
+        clickHandlerInstalled = true;
+    }
+}
+
+/** Test hook: forget cached Sheet instances (fixtures replace the DOM). */
+export function resetShellNavForTests() {
+    sheets.forEach((sheet) => { if (sheet.isOpen) sheet.close(); });
+    sheets.clear();
+}

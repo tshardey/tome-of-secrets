@@ -14,11 +14,16 @@ test.describe('site smoke', () => {
 
     await expect(page).toHaveTitle(/Tome of Secrets/);
     await expect(page.locator('.hero-title')).toHaveText('Tome of Secrets');
-    await expect(page.getByRole('link', { name: 'Character Sheet' })).toBeVisible();
 
-    await page.getByRole('link', { name: 'Character Sheet' }).click();
-    await expect(page).toHaveURL(/character-sheet\.html$/);
-    await expect(page.locator('.hero-title')).toBeVisible();
+    // The sidebar on desktop, the bottom bar on the phone: whichever is showing.
+    const characterLink = page.locator('a[data-nav-section="character"]:visible').first();
+    await expect(characterLink).toBeVisible();
+    await characterLink.click();
+    await expect(page).toHaveURL(/character-sheet\.html#character$/);
+    // Only the home page has the hero; other pages title themselves in the content.
+    await expect(page.locator('.hero-title')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: "Keeper's Character Sheet" })).toBeVisible();
+    await expect(page.locator('[data-tab-panel="character"]')).toBeVisible();
   });
 
   test('home page loads without console errors or failed requests', async ({ page }) => {
@@ -26,7 +31,11 @@ test.describe('site smoke', () => {
     const failedRequests = [];
 
     page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+      // The browser's generic "Failed to load resource" line names no URL; HTTP
+      // errors are checked per response below, where the URL is known.
+      if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource')) {
+        consoleErrors.push(msg.text());
+      }
     });
     page.on('pageerror', (err) => consoleErrors.push(`uncaught: ${err.message}`));
     // Only the site's own assets. Third-party CDNs (fonts, the decorative
@@ -35,6 +44,13 @@ test.describe('site smoke', () => {
     page.on('requestfailed', (req) => {
       if (!req.url().startsWith(ORIGIN)) return;
       failedRequests.push(`${req.url()} — ${req.failure()?.errorText}`);
+    });
+    // Scripts, styles and pages must load. Images are exempt: the art lives in
+    // Supabase Storage, not the repo, and this server builds without the CDN config.
+    page.on('response', (res) => {
+      if (!res.url().startsWith(ORIGIN) || res.status() < 400) return;
+      if (res.request().resourceType() === 'image') return;
+      failedRequests.push(`${res.url()} — HTTP ${res.status()}`);
     });
 
     await page.goto('./');

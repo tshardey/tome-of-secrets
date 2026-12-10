@@ -14,13 +14,10 @@ body {
     background-image: url("https://www.transparenttextures.com/patterns/old-paper.png");
 
     margin: 0;
-    padding: 20px;
+    /* The site shell (assets/css/shell.css) owns the page gutters. */
+    padding: 0;
     line-height: 1.7;
     /* Slightly more spacious for readability */
-}
-
-.container {
-    margin: 0 auto;
 }
 
 header {
@@ -53,33 +50,6 @@ h6 {
     /* Muted gold */
 }
 
-.main-content {
-    display: flex;
-}
-
-.sidebar {
-    width: 200px;
-    flex-shrink: 0;
-    margin-right: 20px;
-}
-
-.sidebar nav ul {
-    list-style: none;
-    padding: 0;
-}
-
-.sidebar nav a {
-    text-decoration: none;
-    color: #d4c8b0;
-    /* Parchment text */
-    display: block;
-    padding: 8px 10px;
-    border-radius: 4px;
-    transition: background-color 0.2s;
-    font-family: 'Lora', serif;
-    font-style: italic;
-}
-
 /* ==============================
    Cloud Save (Supabase) panel
    ============================== */
@@ -89,13 +59,6 @@ h6 {
     border: 1px solid rgba(212, 200, 176, 0.22);
     border-radius: 12px;
     background: rgba(0, 0, 0, 0.14);
-}
-
-.auth-panel__title {
-    font-family: 'Lora', serif;
-    font-weight: 700;
-    color: #b89f62;
-    margin-bottom: 6px;
 }
 
 .auth-panel__status {
@@ -192,12 +155,6 @@ h6 {
 .schema-reload-banner__button:hover {
     background-color: #3e352f;
     color: #cca352;
-}
-
-.sidebar nav a:hover {
-    background-color: #3e352f;
-    color: #cca352;
-    /* Brighter gold on hover */
 }
 
 main {
@@ -1548,16 +1505,6 @@ input:checked+.slider:before {
    ========================================================================== */
 
 @media screen and (max-width: 768px) {
-    .main-content {
-        flex-direction: column;
-    }
-
-    .sidebar {
-        width: 100%;
-        margin-right: 0;
-        margin-bottom: 20px;
-    }
-
     article td:first-child,
     article th:first-child,
     .nested-table td:first-child {

@@ -426,6 +426,15 @@ document.dispatchEvent(new CustomEvent('genre-selection-changed'));
 
 ## Adding New UI Features
 
+### Site shell and navigation
+
+Every page shares one shell (`_layouts/default.html`): a sticky header with the character stats and the Cloud Save pill, a collapsible grouped sidebar on desktop, and a bottom bar with ＋ and More sheets on the phone. The only layout breakpoint is `max-width: 768px` (`PHONE_QUERY` in `assets/js/ui/shellNav.js`).
+
+- **Add or move a nav item:** edit `_data/navigation.yml`. A `section` item links to `character-sheet.html#<section>` and must match a `data-tab-panel`; a `url` item links to a page. The sidebar, the More sheet and the bottom bar all render from this file (`_includes/shell/*`), so there is nothing else to update.
+- **Section switching:** `assets/js/tabs.js` routes by hash. On the sheet page it switches panels in place for any `a[data-nav-section]` and marks every control for the active section with `aria-current="page"`; elsewhere the links navigate.
+- **Modal surfaces:** use `assets/js/ui/Sheet.js` (bottom sheet on the phone, dialog on desktop, focus trap, Escape, focus return, counter-based scroll lock) rather than a new overlay.
+- **Header stats:** `assets/js/components/HeaderStatus.js` (`getCharacterData`, `calculateXPNeeded`). Cloud status goes through `setCloudStatus` in `assets/js/auth/cloudAuth.js`.
+
 ### Character Sheet Features (Controller-Based Architecture)
 
 **Architecture Overview:**
