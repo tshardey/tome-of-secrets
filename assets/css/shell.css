@@ -1,0 +1,130 @@
+/* ==========================================================================
+   Site shell (layout overhaul, stage 1)
+   One breakpoint: max-width 768px = phone (PHONE_QUERY in assets/js/ui/shellNav.js).
+   Dark Academia palette: #2a231d background, #d4c8b0 text, #b89f62 gold,
+   #54483b borders, #3e352f raised.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Sheet: a bottom sheet on the phone, a centred dialog on desktop.
+   Stacks above drawers (1000/1001) and below toasts (10000).
+   -------------------------------------------------------------------------- */
+.sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.sheet[hidden] {
+    display: none;
+}
+
+.sheet__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 12, 9, 0.7);
+    animation: sheet-fade-in 160ms ease-out;
+}
+
+.sheet__panel {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    max-height: 85vh;
+    max-height: 85dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #2a231d;
+    color: #d4c8b0;
+    border: 1px solid #54483b;
+    border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+    padding: 20px;
+    box-sizing: border-box;
+    animation: sheet-pop-in 180ms ease-out;
+}
+
+.sheet__panel:focus {
+    outline: none;
+}
+
+.sheet__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.sheet__title {
+    margin: 0;
+    font-family: 'Lora', serif;
+    font-size: 1.25rem;
+    color: #b89f62;
+}
+
+.sheet__close {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid #54483b;
+    border-radius: 8px;
+    color: #d4c8b0;
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.sheet__close:hover {
+    border-color: #b89f62;
+    color: #b89f62;
+}
+
+.sheet__close:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+    .sheet {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    .sheet__panel {
+        max-width: none;
+        border-radius: 16px 16px 0 0;
+        border-bottom: none;
+        padding-bottom: calc(20px + env(safe-area-inset-bottom));
+        animation-name: sheet-slide-up;
+    }
+}
+
+@keyframes sheet-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes sheet-pop-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes sheet-slide-up {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sheet__backdrop,
+    .sheet__panel {
+        animation: none;
+    }
+}
