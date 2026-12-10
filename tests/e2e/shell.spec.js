@@ -144,6 +144,27 @@ test.describe('phone shell', () => {
         await expect(page.locator('[data-tab-panel="quests"]')).toBeVisible();
         await expect(page).toHaveURL(/#quests$/);
     });
+
+    test('Back and Forward move between sections', async ({ page }) => {
+        await page.goto(`${SHEET}#character`);
+        await page.evaluate(() => { window.__sameDocument = true; });
+        const bar = bottomBar(page);
+        await bar.getByRole('link', { name: 'Quests' }).click();
+        await expect(page.locator('[data-tab-panel="quests"]')).toBeVisible();
+        await bar.getByRole('link', { name: 'Library' }).click();
+        await expect(page.locator('[data-tab-panel="library"]')).toBeVisible();
+
+        await page.goBack();
+        await expect(page.locator('[data-tab-panel="quests"]')).toBeVisible();
+        await expect(bar.getByRole('link', { name: 'Quests' })).toHaveAttribute('aria-current', 'page');
+        await page.goBack();
+        await expect(page.locator('[data-tab-panel="character"]')).toBeVisible();
+        await page.goForward();
+        await expect(page.locator('[data-tab-panel="quests"]')).toBeVisible();
+        await expect(visiblePanels(page)).toHaveCount(1);
+        // All of it happened in one document.
+        expect(await page.evaluate(() => window.__sameDocument)).toBe(true);
+    });
 });
 
 test.describe('desktop shell', () => {

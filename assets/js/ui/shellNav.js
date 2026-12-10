@@ -33,6 +33,10 @@ function closeSheet(id) {
     if (sheet?.isOpen) sheet.close();
 }
 
+function closeAllSheets() {
+    sheets.forEach((sheet) => { if (sheet.isOpen) sheet.close(); });
+}
+
 function prefersReducedMotion() {
     return typeof window.matchMedia === 'function'
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -138,12 +142,14 @@ export function initializeShellNav() {
     initSidebar();
     if (!clickHandlerInstalled) {
         document.addEventListener('click', onDocumentClick);
+        // Back/Forward switches sections without a click; don't leave a sheet over the new one.
+        window.addEventListener('tos:tabChanged', closeAllSheets);
         clickHandlerInstalled = true;
     }
 }
 
 /** Test hook: forget cached Sheet instances (fixtures replace the DOM). */
 export function resetShellNavForTests() {
-    sheets.forEach((sheet) => { if (sheet.isOpen) sheet.close(); });
+    closeAllSheets();
     sheets.clear();
 }

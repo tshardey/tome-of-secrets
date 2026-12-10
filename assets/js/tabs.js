@@ -62,9 +62,13 @@ function onLegacyButtonClick(event) {
     switchToTab(button.dataset.tabTarget);
 }
 
+/** Back/Forward (or a typed hash): show that section where the reader left it. */
 function onHashChange() {
     const id = hashTabId();
-    if (panelFor(id)) switchToTab(id, { updateHash: false });
+    if (!panelFor(id)) return;
+    switchToTab(id, { updateHash: false, scroll: false });
+    const savedY = history.state?.tabScrollY;
+    window.scrollTo({ top: typeof savedY === 'number' ? savedY : 0, behavior: 'auto' });
 }
 
 /**
@@ -85,18 +89,26 @@ export function initializeTabs() {
     const fromHash = hashTabId();
     const stored = readStoredTab();
     const initial = [fromHash, stored, panels[0].dataset.tabPanel].find((id) => panelFor(id));
-    // Only keep a hash that names a real panel; a stale one is replaced.
-    switchToTab(initial, { updateHash: Boolean(fromHash) && initial !== fromHash, scroll: false });
+    // The first history entry always names its section (a stale hash is replaced, never
+    // pushed), so Back from a later section lands on a hash the hashchange handler knows.
+    switchToTab(initial, { replaceHistory: true, scroll: false });
 }
 
 /**
  * Switch to a panel by id, marking every control for it active.
+ *
+ * Each switch to a different section adds a history entry, so Back steps between
+ * sections; switching to the section already in the hash adds nothing. An entry whose
+ * hash isn't a section (the skip link's #main, an in-page anchor) is overwritten rather
+ * than kept, so Back never lands on an entry that changes nothing.
  * @param {string} tabId
- * @param {{ updateHash?: boolean, scroll?: boolean }} [options] scroll: false on first load,
- *   so the browser's own scroll restoration isn't fought
+ * @param {{ updateHash?: boolean, replaceHistory?: boolean, scroll?: boolean }} [options]
+ *   updateHash: false when the hash already changed (Back/Forward); replaceHistory: rewrite
+ *   the current entry instead of adding one (first load); scroll: false on first load, so
+ *   the browser's own scroll restoration isn't fought
  * @returns {boolean} true when the panel exists (unknown ids change nothing)
  */
-export function switchToTab(tabId, { updateHash = true, scroll = true } = {}) {
+export function switchToTab(tabId, { updateHash = true, replaceHistory = false, scroll = true } = {}) {
     const targetPanel = panelFor(tabId);
     if (!targetPanel) return false;
 
@@ -125,7 +137,14 @@ export function switchToTab(tabId, { updateHash = true, scroll = true } = {}) {
     }
 
     if (updateHash && hashTabId() !== tabId) {
-        history.replaceState(history.state, '', `#${encodeURIComponent(tabId)}`);
+        const url = `#${encodeURIComponent(tabId)}`;
+        if (replaceHistory || !panelFor(hashTabId())) {
+            history.replaceState(history.state, '', url);
+        } else {
+            // Remember where the reader was, so Back returns them there.
+            history.replaceState({ ...history.state, tabScrollY: window.scrollY }, '');
+            history.pushState(null, '', url);
+        }
     }
 
     // Drawers are modal to one tab; DrawerManager closes them on this (#169).

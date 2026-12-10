@@ -182,6 +182,21 @@ describe('shellNav', () => {
         expect(document.body.style.overflow).toBe('');
     });
 
+    test('Back/Forward to another section closes an open sheet', () => {
+        boot();
+        const more = document.getElementById('more-btn');
+        click(more);
+        expect(document.getElementById('more-sheet').hidden).toBe(false);
+        const target = activePanel() === 'quests' ? 'archived' : 'quests';
+        // What the browser does on Back: the hash changes, then hashchange fires.
+        history.replaceState(null, '', `#${target}`);
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        expect(activePanel()).toBe(target);
+        expect(document.getElementById('more-sheet').hidden).toBe(true);
+        expect(more.getAttribute('aria-expanded')).toBe('false');
+        expect(document.body.style.overflow).toBe('');
+    });
+
     test('the draw-quest quick action switches to quests and closes the ＋ sheet', () => {
         boot();
         click(document.getElementById('plus-btn'));
