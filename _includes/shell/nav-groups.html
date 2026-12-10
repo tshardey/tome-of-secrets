@@ -1,0 +1,15 @@
+{%- comment -%}
+The grouped section list (Play / Keeper / Rules), shared by the desktop sidebar and
+the phone More sheet. Params: prefix (unique id prefix), heading (tag, default h2).
+{%- endcomment -%}
+{%- assign nav_heading = include.heading | default: "h2" -%}
+{%- for group in site.data.navigation.groups %}
+<div class="nav-group" data-nav-group="{{ group.id }}">
+    <{{ nav_heading }} class="nav-group__label" id="{{ include.prefix }}-nav-{{ group.id }}">{{ group.label }}</{{ nav_heading }}>
+    <ul class="nav-group__list" aria-labelledby="{{ include.prefix }}-nav-{{ group.id }}">
+        {%- for item in group.items %}
+        <li>{% include shell/nav-link.html item=item %}</li>
+        {%- endfor %}
+    </ul>
+</div>
+{%- endfor %}

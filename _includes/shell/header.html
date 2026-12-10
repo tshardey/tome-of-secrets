@@ -1,0 +1,18 @@
+<header class="site-header">
+    <a class="site-header__title" href="{{ site.baseurl }}/">{{ site.title }}</a>
+    {%- comment -%} HeaderStatus.js fills the [data-stat] values and the group's aria-label. {%- endcomment %}
+    <div id="header-status" class="header-status" role="group" aria-label="Character status">
+        <span class="header-status__item header-status__level" title="Level">Lv <span data-stat="level">1</span></span>
+        <span class="header-status__item header-status__xp" title="Experience">
+            <span class="header-status__xp-bar" aria-hidden="true"><span class="header-status__xp-fill" data-stat-progress="xp"></span></span>
+            <span data-stat="xp">0/100</span> XP
+        </span>
+        <span class="header-status__item header-status__fund" title="Fund"><span aria-hidden="true">💰</span> <span data-stat="fund">$0</span></span>
+        <span class="header-status__item header-status__blueprints" title="Dusty Blueprints"><span aria-hidden="true">📐</span> <span data-stat="blueprints">0</span></span>
+        <span class="header-status__item header-status__smp" title="School Mastery Points"><span aria-hidden="true">🎓</span> <span data-stat="smp">0</span></span>
+    </div>
+    <button type="button" id="cloud-pill" class="cloud-pill" data-sheet-open="cloud-sheet" data-state="signed-out" aria-haspopup="dialog" aria-expanded="false" aria-label="Cloud save: Sign in">
+        <span class="cloud-pill__icon" aria-hidden="true">☁</span>
+        <span class="cloud-pill__label">Sign in</span>
+    </button>
+</header>

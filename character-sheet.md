@@ -6,9 +6,9 @@ permalink: /character-sheet.html
 
 <form id="character-sheet">
 
-<!-- Tab Navigation -->
+<!-- Sections (navigation lives in the site shell: _includes/shell/) -->
 <div class="tab-container">
-    {% include character-sheet/tabs/tab-nav.html %}
+    {% include character-sheet/tabs/tidy-banner.html %}
 {% include character-sheet/tabs/character.html %}
 {% include character-sheet/tabs/abilities.html %}
 {% include character-sheet/tabs/inventory.html %}

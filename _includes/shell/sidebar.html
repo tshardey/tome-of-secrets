@@ -1,0 +1,8 @@
+<aside class="shell-sidebar" aria-label="Site navigation">
+    <button type="button" id="sidebar-toggle" class="shell-sidebar__toggle" aria-expanded="true" aria-controls="shell-sidebar-nav" aria-label="Menu labels" title="Collapse sidebar">
+        <span class="shell-sidebar__toggle-icon" aria-hidden="true">«</span>
+    </button>
+    <nav id="shell-sidebar-nav" class="shell-sidebar__nav" aria-label="Main">
+        {% include shell/nav-groups.html prefix="sidebar" heading="h2" %}
+    </nav>
+</aside>

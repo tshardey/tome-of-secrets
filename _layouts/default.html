@@ -30,56 +30,42 @@
     <link rel="stylesheet" href="{{ site.baseurl }}/assets/css/shell.css">
 </head>
 <body>
-    <div class="hero">
-        <div class="hero-content">
+    {%- comment -%}
+    Restore the collapsed sidebar before first paint (shellNav.js owns the toggle).
+    The key is STORAGE_KEYS.COLLAPSED_PANELS / SIDEBAR_COLLAPSED_KEY; tests/shellNav.test.js
+    checks they still match.
+    {%- endcomment %}
+    <script>try{if((JSON.parse(localStorage.getItem('characterSheetCollapsedPanels'))||{})['shell-sidebar'])document.body.classList.add('sidebar-collapsed')}catch(e){}</script>
+    <a class="skip-link" href="#main">Skip to content</a>
+    {% include shell/header.html %}
+
+    <div class="shell">
+        {% include shell/sidebar.html %}
+        <main id="main" class="shell-main" tabindex="-1">
             {% if page.url == "/" %}
-            <h1 class="hero-title">{{ site.title }}</h1>
-            <p class="hero-description">{{ site.description }}</p>
-            {% else %}
-            <h1 class="hero-title">{{ page.title }}</h1>
-            {% endif %}
-        </div>
-    </div>
-
-    <div class="container">
-        <div class="main-content">
-            <aside class="sidebar">
-            <nav>
-                <ul>
-                    <li><a href="{{ site.baseurl }}/">Introduction</a></li>
-                    <li><a href="{{ site.baseurl }}/core-mechanics.html">Core Mechanics</a></li>
-                    <li><a href="{{ site.baseurl }}/library.html">Restoration</a></li>
-                    <li><a href="{{ site.baseurl }}/rewards.html">Rewards</a></li>
-                    <li><a href="{{ site.baseurl }}/character-sheet.html">Character Sheet</a></li>
-                </ul>
-            </nav>
-
-            <div class="auth-panel" id="auth-panel">
-                <div class="auth-panel__title">Cloud Save</div>
-                <div class="auth-panel__status" id="auth-status">Signed out</div>
-                <div class="auth-panel__meta" id="auth-last-sync"></div>
-                <div class="auth-panel__buttons">
-                    <input type="email" class="auth-panel__input" id="auth-email" placeholder="Email for magic link" autocomplete="email" inputmode="email" />
-                    <button type="button" class="auth-panel__button" id="auth-sign-in" disabled>Send magic link</button>
-                    <button type="button" class="auth-panel__button" id="auth-sync-now" disabled>Sync now</button>
-                    <button type="button" class="auth-panel__button" id="auth-sign-out" disabled>Sign out</button>
+            <div class="hero">
+                <div class="hero-content">
+                    <h1 class="hero-title">{{ site.title }}</h1>
+                    <p class="hero-description">{{ site.description }}</p>
                 </div>
-                <div class="auth-panel__hint" id="auth-hint"></div>
             </div>
-            </aside>
-            <main>
-                <article>
-                    {% if page.url == "/" %}
-                        <h2 class="page-title">{{ page.title }}</h2>
-                    {% endif %}
-                    {{ content }}
-                </article>
-            </main>
-        </div>
-        <footer>
-            <p>&copy; 2024 tshardey. Built with Jekyll.</p>
-        </footer>
+            {% endif %}
+            <article>
+                {% if page.url == "/" %}
+                <h2 class="page-title">{{ page.title }}</h2>
+                {% else %}
+                <h1 class="page-title">{{ page.title }}</h1>
+                {% endif %}
+                {{ content }}
+            </article>
+            <footer>
+                <p>&copy; 2024 tshardey. Built with Jekyll.</p>
+            </footer>
+        </main>
     </div>
+
+    {% include shell/bottom-bar.html %}
+    {% include shell/sheets.html %}
     <script src="{{ site.baseurl }}/assets/js/anchor.js"></script>
     <script src="{{ site.baseurl }}/assets/js/main.js" type="module"></script>
 </body>

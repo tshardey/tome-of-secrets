@@ -1,0 +1,28 @@
+# Site navigation: rendered by _includes/shell/* into the desktop sidebar, the phone
+# More sheet and the bottom bar. A `section` item is a character-sheet panel
+# (character-sheet.html#<section>; tabs.js switches in place on the sheet page);
+# a `url` item is a page. Stage 2 adds `today`.
+groups:
+  - id: play
+    label: Play
+    items:
+      - { section: quests, label: Quests, icon: "📜" }
+      - { section: inventory, label: Inventory, icon: "🎒" }
+      - { section: library, label: Library, icon: "📚" }
+      - { url: /library.html, label: Restoration, icon: "🔨" }
+      - { section: campaigns, label: Campaigns, icon: "🗺️" }
+      - { section: external-curriculum, label: Curriculum, icon: "🎓" }
+  - id: keeper
+    label: Keeper
+    items:
+      - { section: character, label: Character, icon: "🧙" }
+      - { section: abilities, label: Abilities, icon: "⚡" }
+      - { section: environment, label: Environment, icon: "🕯️" }
+      - { section: archived, label: Archive, icon: "📦" }
+  - id: rules
+    label: Rules
+    items:
+      - { url: /, label: Introduction, icon: "📖" }
+      - { url: /core-mechanics.html, label: Core Mechanics, icon: "📖" }
+      - { url: /rewards.html, label: Rewards, icon: "📖" }
+bottom_bar: [character, quests, plus, library, more]

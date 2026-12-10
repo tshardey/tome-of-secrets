@@ -14,7 +14,8 @@ body {
     background-image: url("https://www.transparenttextures.com/patterns/old-paper.png");
 
     margin: 0;
-    padding: 20px;
+    /* The site shell (assets/css/shell.css) owns the page gutters. */
+    padding: 0;
     line-height: 1.7;
     /* Slightly more spacious for readability */
 }
@@ -51,33 +52,6 @@ h6 {
     font-family: 'Lora', serif;
     color: #b89f62;
     /* Muted gold */
-}
-
-.main-content {
-    display: flex;
-}
-
-.sidebar {
-    width: 200px;
-    flex-shrink: 0;
-    margin-right: 20px;
-}
-
-.sidebar nav ul {
-    list-style: none;
-    padding: 0;
-}
-
-.sidebar nav a {
-    text-decoration: none;
-    color: #d4c8b0;
-    /* Parchment text */
-    display: block;
-    padding: 8px 10px;
-    border-radius: 4px;
-    transition: background-color 0.2s;
-    font-family: 'Lora', serif;
-    font-style: italic;
 }
 
 /* ==============================
@@ -192,12 +166,6 @@ h6 {
 .schema-reload-banner__button:hover {
     background-color: #3e352f;
     color: #cca352;
-}
-
-.sidebar nav a:hover {
-    background-color: #3e352f;
-    color: #cca352;
-    /* Brighter gold on hover */
 }
 
 main {
@@ -1548,16 +1516,6 @@ input:checked+.slider:before {
    ========================================================================== */
 
 @media screen and (max-width: 768px) {
-    .main-content {
-        flex-direction: column;
-    }
-
-    .sidebar {
-        width: 100%;
-        margin-right: 0;
-        margin-bottom: 20px;
-    }
-
     article td:first-child,
     article th:first-child,
     .nested-table td:first-child {

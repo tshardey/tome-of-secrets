@@ -1,0 +1,70 @@
+{%- comment -%}
+Shell sheets (assets/js/ui/Sheet.js): More (phone nav), ＋ quick actions, Cloud Save.
+Quick actions are links so they work from any page; on the character sheet
+shellNav.js handles them in place.
+{%- endcomment -%}
+<div id="more-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="more-sheet-title" hidden>
+    <div class="sheet__backdrop"></div>
+    <div class="sheet__panel">
+        <div class="sheet__header">
+            <h2 id="more-sheet-title" class="sheet__title">More</h2>
+            <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
+        </div>
+        <nav class="sheet-nav" aria-label="All sections">
+            {% include shell/nav-groups.html prefix="more" heading="h3" %}
+        </nav>
+    </div>
+</div>
+
+<div id="plus-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="plus-sheet-title" hidden>
+    <div class="sheet__backdrop"></div>
+    <div class="sheet__panel">
+        <div class="sheet__header">
+            <h2 id="plus-sheet-title" class="sheet__title">Quick actions</h2>
+            <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
+        </div>
+        <ul class="quick-actions">
+            <li>
+                <a class="quick-action" href="{{ site.baseurl }}/character-sheet.html#quests" data-quick-action="draw-quest">
+                    <span class="quick-action__icon" aria-hidden="true">🎴</span>
+                    <span class="quick-action__text">
+                        <span class="quick-action__title">Draw a quest</span>
+                        <span class="quick-action__hint">Go to the quest decks</span>
+                    </span>
+                </a>
+            </li>
+            <li>
+                <a class="quick-action" href="{{ site.baseurl }}/character-sheet.html#library" data-quick-action="add-book">
+                    <span class="quick-action__icon" aria-hidden="true">📚</span>
+                    <span class="quick-action__text">
+                        <span class="quick-action__title">Add a book</span>
+                        <span class="quick-action__hint">Put a new book in your Library</span>
+                    </span>
+                </a>
+            </li>
+        </ul>
+    </div>
+</div>
+
+<div id="cloud-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="cloud-sheet-title" hidden>
+    <div class="sheet__backdrop"></div>
+    <div class="sheet__panel">
+        <div class="sheet__header">
+            <h2 id="cloud-sheet-title" class="sheet__title">Cloud Save</h2>
+            <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
+        </div>
+        {%- comment -%} These IDs are cloudAuth.js's contract; keep them. {%- endcomment %}
+        <div class="auth-panel" id="auth-panel">
+            <div class="auth-panel__status" id="auth-status">Signed out</div>
+            <div class="auth-panel__meta" id="auth-last-sync"></div>
+            <div class="auth-panel__buttons">
+                <label class="visually-hidden" for="auth-email">Email for magic link</label>
+                <input type="email" class="auth-panel__input" id="auth-email" placeholder="Email for magic link" autocomplete="email" inputmode="email" />
+                <button type="button" class="auth-panel__button" id="auth-sign-in" disabled>Send magic link</button>
+                <button type="button" class="auth-panel__button" id="auth-sync-now" disabled>Sync now</button>
+                <button type="button" class="auth-panel__button" id="auth-sign-out" disabled>Sign out</button>
+            </div>
+            <div class="auth-panel__hint" id="auth-hint" aria-live="polite"></div>
+        </div>
+    </div>
+</div>

@@ -1,5 +1,6 @@
 import { initializeCharacterSheet } from './character-sheet.js';
 import { initializeTabs } from './tabs.js';
+import { initializeShellNav } from './ui/shellNav.js';
 import { initializeCloudAuth } from './auth/cloudAuth.js';
 import { initializeHeaderStatus } from './components/HeaderStatus.js';
 import { initializeSchemaChangeBanner } from './components/schemaReloadBanner.js';
@@ -11,6 +12,8 @@ import { initializeSchemaChangeBanner } from './components/schemaReloadBanner.js
 // and the player must be told before any page initializer tries (and is refused) to save.
 initializeSchemaChangeBanner();
 
+// Shell first: its click handler closes the More sheet before tabs.js switches sections.
+initializeShellNav();
 initializeTabs();
 initializeCloudAuth().catch((error) => {
   console.error('Failed to initialize cloud auth:', error);
