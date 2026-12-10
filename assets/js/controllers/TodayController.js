@@ -19,6 +19,7 @@ import { createInventoryViewModel } from '../viewModels/inventoryViewModel.js';
 import { computeAtmosphericPayout } from '../services/atmosphericPayout.js';
 import { renderAtmosphereRows } from '../ui/atmosphereRows.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
+import { questLine, renderFinishedCard } from '../ui/finishedCard.js';
 
 const RERENDER_EVENTS = [
     'ACTIVE_ASSIGNMENTS_CHANGED',
@@ -48,12 +49,6 @@ function el(tag, className, text) {
 function formatDollars(amount) {
     const n = Number(amount) || 0;
     return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
-}
-
-/** "♠ The Glimmering Pools", falling back to the quest type when there's no specific title. */
-function questLine(summary) {
-    const label = summary.specific || summary.typeLabel;
-    return [summary.typeIcon, label].filter(Boolean).join(' ');
 }
 
 function emptyState(message, linkText, linkAttrs = {}) {
@@ -261,14 +256,7 @@ export class TodayController extends BaseController {
             return;
         }
         const list = el('ul', 'today-list');
-        vm.recentlyFinished.forEach((summary) => {
-            const item = el('li', 'today-done');
-            item.appendChild(el('p', 'today-done__book', summary.book || questLine(summary)));
-            if (summary.prompt) item.appendChild(el('p', 'today-done__prompt', summary.prompt));
-            const meta = [questLine(summary), summary.dateLabel].filter(Boolean).join(' · ');
-            item.appendChild(el('p', 'today-done__meta', meta));
-            list.appendChild(item);
-        });
+        vm.recentlyFinished.forEach((summary) => list.appendChild(renderFinishedCard(summary)));
         container.appendChild(list);
     }
 

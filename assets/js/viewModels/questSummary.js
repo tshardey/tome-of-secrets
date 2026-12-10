@@ -1,8 +1,8 @@
 /**
  * questSummary - one description of a quest for compact cards.
  *
- * Today's "Reading now" and "Recently finished" cards use it now; Stage 4's
- * All-finished list reuses it. The specific title ("The Glimmering Pools",
+ * Today's "Reading now" and "Recently finished" cards and the All-finished list
+ * use it. The specific title ("The Glimmering Pools",
  * "Befriended Mysterious Nymph", "Fantasy") comes from the same archive view
  * models the Archived section uses, so there is a single quest-label rule.
  *
@@ -99,6 +99,72 @@ export function describeQuest(quest, { getBook = () => null } = {}) {
         bookId,
         dateCompleted: typeof q.dateCompleted === 'string' && q.dateCompleted ? q.dateCompleted : null
     };
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+const SHORT_MONTHS = MONTHS.map((m) => m.slice(0, 3));
+
+/**
+ * Parse an ISO date or date-time. A bare "2026-12-08" is a calendar day, so it is read
+ * in local time (new Date("2026-12-08") would be UTC midnight, the day before in the Americas).
+ * @returns {Date|null}
+ */
+function parseDate(value) {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    const dayOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+    const date = dayOnly
+        ? new Date(Number(dayOnly[1]), Number(dayOnly[2]) - 1, Number(dayOnly[3]))
+        : new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function monthOf(year, monthIndex) {
+    return {
+        monthKey: `${year}-${String(monthIndex + 1).padStart(2, '0')}`,
+        monthLabel: `${MONTHS[monthIndex]} ${year}`
+    };
+}
+
+/**
+ * When a finished quest happened: dateCompleted, else dateAdded, else its quest month/year.
+ * The one finished-date rule for Today's Recently finished and the All-finished list.
+ * @param {Object} quest
+ * @returns {{ time: number, label: string, monthKey: string, monthLabel: string }}
+ *   label: "Dec 8", or "Dec 2026" for a month-only quest. Undated: time -Infinity, strings ''.
+ */
+export function finishedWhen(quest) {
+    const date = parseDate(quest?.dateCompleted) || parseDate(quest?.dateAdded);
+    if (date) {
+        return {
+            time: date.getTime(),
+            label: `${SHORT_MONTHS[date.getMonth()]} ${date.getDate()}`,
+            ...monthOf(date.getFullYear(), date.getMonth())
+        };
+    }
+    const monthIndex = MONTHS.indexOf(quest?.month);
+    const year = parseInt(quest?.year, 10);
+    if (monthIndex >= 0 && Number.isFinite(year) && year > 0) {
+        return {
+            time: new Date(year, monthIndex, 1).getTime(),
+            label: `${SHORT_MONTHS[monthIndex]} ${year}`,
+            ...monthOf(year, monthIndex)
+        };
+    }
+    return { time: Number.NEGATIVE_INFINITY, label: '', monthKey: '', monthLabel: '' };
+}
+
+/**
+ * Completed quests newest first; ties keep the later list position (the later-completed) first.
+ * @param {Array<Object>} completedQuests
+ * @returns {Array<{ quest: Object, when: ReturnType<typeof finishedWhen> }>}
+ */
+export function sortFinishedNewestFirst(completedQuests) {
+    const list = Array.isArray(completedQuests) ? completedQuests : [];
+    return list
+        .map((quest, order) => ({ quest, order, when: finishedWhen(quest) }))
+        .sort((a, b) => (b.when.time - a.when.time) || (b.order - a.order))
+        .map(({ quest, when }) => ({ quest, when }));
 }
 
 export { QUEST_TYPES };
