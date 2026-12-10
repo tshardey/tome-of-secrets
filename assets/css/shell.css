@@ -799,6 +799,8 @@
     background-color: #3e352f;
     color: #cca352;
     border-color: #b89f62;
+    /* .nav-link:hover drops the bottom border (it is for links); keep this one boxed. */
+    border-bottom: 1px solid #b89f62;
 }
 
 .shell-sidebar__quick .nav-link__icon {
