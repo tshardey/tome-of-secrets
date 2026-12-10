@@ -47,8 +47,11 @@ export function setCloudStatus(text, state) {
   if (!pill) return;
   const label = CLOUD_PILL_LABELS[state] || CLOUD_PILL_LABELS['signed-out'];
   pill.dataset.state = state;
-  pill.setAttribute('aria-label', `Cloud save: ${text}`);
-  pill.title = `Cloud save: ${text}`;
+  // The accessible name leads with the visible label (WCAG 2.5.3) so "Syncing…" and
+  // "Sync error" are announced, then adds the full line when it says more.
+  const name = text && text !== label ? `Cloud save: ${label}. ${text}` : `Cloud save: ${label}`;
+  pill.setAttribute('aria-label', name);
+  pill.title = name;
   const labelNode = pill.querySelector('.cloud-pill__label');
   if (labelNode) labelNode.textContent = label;
 }
@@ -272,9 +275,15 @@ export async function initializeCloudAuth() {
     }
 
     const username = session.user?.user_metadata?.user_name || session.user?.email || 'Signed in';
-    signedInText = `Signed in as ${username}`;
+    const nextText = `Signed in as ${username}`;
+    // onAuthStateChange also fires on token refresh: keep a showing Syncing…/Sync error
+    // for the same account instead of snapping back to Synced.
+    const pillState = el('cloud-pill')?.dataset.state;
+    const keepSyncState = signedIn && nextText === signedInText
+      && (pillState === 'syncing' || pillState === 'error');
+    signedInText = nextText;
     signedIn = true;
-    setCloudStatus(signedInText, 'signed-in');
+    if (!keepSyncState) setCloudStatus(signedInText, 'signed-in');
     setHint('Sync writes a single “cloud save” per account. Local-first; you can keep playing offline.');
     updateLastSyncedUI();
     setEnabled('auth-sync-now', true);

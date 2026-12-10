@@ -110,6 +110,7 @@ export async function initializeHeaderStatus() {
 
     window.addEventListener('tos:localStateChanged', update);
     window.addEventListener('storage', (event) => {
-        if (WATCHED_KEYS.has(event.key)) update();
+        // key === null: another tab cleared storage.
+        if (event.key === null || WATCHED_KEYS.has(event.key)) update();
     });
 }

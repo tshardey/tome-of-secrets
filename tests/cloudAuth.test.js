@@ -67,8 +67,13 @@ describe('setCloudStatus', () => {
         setCloudStatus('Full status text', state);
         expect(pill().dataset.state).toBe(state);
         expect(pillLabel()).toBe(label);
-        expect(pill().getAttribute('aria-label')).toBe('Cloud save: Full status text');
+        expect(pill().getAttribute('aria-label')).toBe(`Cloud save: ${label}. Full status text`);
         expect(document.getElementById('auth-status').textContent).toBe('Full status text');
+    });
+
+    test('the accessible name does not repeat a label that equals the text', () => {
+        setCloudStatus('Off', 'disabled');
+        expect(pill().getAttribute('aria-label')).toBe('Cloud save: Off');
     });
 
     test('works without a pill on the page', () => {
@@ -126,8 +131,46 @@ describe('initializeCloudAuth', () => {
         await flush();
         expect(pill().dataset.state).toBe('error');
         expect(pillLabel()).toBe('Sync error');
+        expect(pill().getAttribute('aria-label')).toBe('Cloud save: Sync error. Signed in as reader@example.com');
         // The full status line keeps the account; only the pill reports the failure.
         expect(document.getElementById('auth-status').textContent).toBe('Signed in as reader@example.com');
+    });
+
+    test('an auth refresh for the same account keeps Sync error showing', async () => {
+        setConfig('https://example.supabase.co', 'key');
+        const client = fakeSupabase({ user: { email: 'reader@example.com' } });
+        getSupabaseClient.mockResolvedValue(client);
+        await initializeCloudAuth();
+        syncNow.mockRejectedValue(new Error('boom'));
+        document.getElementById('auth-sync-now').click();
+        await flush();
+        await flush();
+        expect(pill().dataset.state).toBe('error');
+
+        const onChange = client.auth.onAuthStateChange.mock.calls[0][0];
+        onChange();
+        await flush();
+        expect(pill().dataset.state).toBe('error');
+    });
+
+    test('a sync that fails after sign-out leaves the pill at Sign in', async () => {
+        setConfig('https://example.supabase.co', 'key');
+        const client = fakeSupabase({ user: { email: 'reader@example.com' } });
+        getSupabaseClient.mockResolvedValue(client);
+        await initializeCloudAuth();
+        let rejectSync;
+        syncNow.mockImplementation(() => new Promise((_, reject) => { rejectSync = reject; }));
+        document.getElementById('auth-sync-now').click();
+        await flush();
+
+        client.auth.getSession.mockResolvedValue({ data: { session: null } });
+        document.getElementById('auth-sign-out').click();
+        await flush();
+        expect(pill().dataset.state).toBe('signed-out');
+
+        rejectSync(new Error('boom'));
+        await flush();
+        expect(pill().dataset.state).toBe('signed-out');
     });
 
     test('a successful manual sync returns the pill to Synced', async () => {
