@@ -1,63 +1,130 @@
 /**
- * Tab Navigation System
- * Handles switching between tabs and remembers the last active tab
+ * Section navigation for the character sheet (hash routing).
+ *
+ * Panels are `[data-tab-panel="<id>"]`. Controls that select a panel are either legacy
+ * `[data-tab-target="<id>"]` buttons or shell nav links `a[data-nav-section="<id>"]`
+ * (sidebar, More sheet, bottom bar), which point at `character-sheet.html#<id>`. On the
+ * sheet page those links switch panels in place; on other pages they navigate normally.
  */
 
-export function initializeTabs() {
-    const tabButtons = document.querySelectorAll('[data-tab-target]');
-    const tabPanels = document.querySelectorAll('[data-tab-panel]');
-    
-    if (tabButtons.length === 0 || tabPanels.length === 0) {
-        // No tabs on this page
-        return;
-    }
-    
-    // Load the last active tab from localStorage, or default to first tab
-    const lastActiveTab = localStorage.getItem('activeCharacterTab') || tabPanels[0]?.dataset.tabPanel;
-    
-    // Set up click handlers for all tab buttons
-    tabButtons.forEach(button => {
-        button.addEventListener('click', () => {
-            const targetTabId = button.dataset.tabTarget;
-            switchToTab(targetTabId);
-        });
-    });
-    
-    // Activate the initial tab
-    if (lastActiveTab) {
-        switchToTab(lastActiveTab);
+const STORAGE_KEY = 'activeCharacterTab';
+
+let listenersInstalled = false;
+
+function panelFor(tabId) {
+    if (!tabId) return null;
+    // Compare ids directly: a hash is user input and may not be a safe selector.
+    return Array.from(document.querySelectorAll('[data-tab-panel]'))
+        .find((panel) => panel.dataset.tabPanel === tabId) || null;
+}
+
+function hashTabId() {
+    const raw = window.location.hash.replace(/^#/, '');
+    if (!raw) return '';
+    try {
+        return decodeURIComponent(raw);
+    } catch {
+        return raw;
     }
 }
 
-/**
- * Switch to a specific tab by ID
- * @param {string} tabId - The ID of the tab to switch to
- */
-export function switchToTab(tabId) {
-    const tabButtons = document.querySelectorAll('[data-tab-target]');
-    const tabPanels = document.querySelectorAll('[data-tab-panel]');
-    
-    // Remove active class from all buttons and panels
-    tabButtons.forEach(btn => btn.classList.remove('active'));
-    tabPanels.forEach(panel => panel.classList.remove('active'));
-    
-    // Add active class to the target button and panel
-    const targetButton = document.querySelector(`[data-tab-target="${tabId}"]`);
-    const targetPanel = document.querySelector(`[data-tab-panel="${tabId}"]`);
-    
-    if (targetButton && targetPanel) {
-        targetButton.classList.add('active');
-        targetPanel.classList.add('active');
-        
-        // Save the active tab to localStorage
-        localStorage.setItem('activeCharacterTab', tabId);
-
-        // Drawers are modal to one tab; DrawerManager closes them on this (#169).
-        window.dispatchEvent(new CustomEvent('tos:tabChanged', { detail: { tabId } }));
-
-        // Scroll to top of the panel
-        targetPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+function readStoredTab() {
+    try {
+        return localStorage.getItem(STORAGE_KEY);
+    } catch {
+        return null;
     }
+}
+
+function prefersReducedMotion() {
+    return typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function onNavClick(event) {
+    if (event.defaultPrevented || event.button > 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const link = target?.closest('a[data-nav-section]');
+    if (!link || !panelFor(link.dataset.navSection)) return;
+    event.preventDefault();
+    switchToTab(link.dataset.navSection);
+}
+
+function onLegacyButtonClick(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    const button = target?.closest('[data-tab-target]');
+    if (!button || button.tagName === 'A') return;
+    switchToTab(button.dataset.tabTarget);
+}
+
+function onHashChange() {
+    const id = hashTabId();
+    if (panelFor(id)) switchToTab(id, { updateHash: false });
+}
+
+/**
+ * Pick the initial panel (hash, then last-used, then the first panel) and wire the
+ * controls. Does nothing on pages without panels, so nav links navigate.
+ */
+export function initializeTabs() {
+    const panels = document.querySelectorAll('[data-tab-panel]');
+    if (panels.length === 0) return;
+
+    if (!listenersInstalled) {
+        document.addEventListener('click', onNavClick);
+        document.addEventListener('click', onLegacyButtonClick);
+        window.addEventListener('hashchange', onHashChange);
+        listenersInstalled = true;
+    }
+
+    const fromHash = hashTabId();
+    const stored = readStoredTab();
+    const initial = [fromHash, stored, panels[0].dataset.tabPanel].find((id) => panelFor(id));
+    // Only keep a hash that names a real panel; a stale one is replaced.
+    switchToTab(initial, { updateHash: Boolean(fromHash) && initial !== fromHash });
+}
+
+/**
+ * Switch to a panel by id, marking every control for it active.
+ * @param {string} tabId
+ * @param {{ updateHash?: boolean }} [options]
+ * @returns {boolean} true when the panel exists (unknown ids change nothing)
+ */
+export function switchToTab(tabId, { updateHash = true } = {}) {
+    const targetPanel = panelFor(tabId);
+    if (!targetPanel) return false;
+
+    document.querySelectorAll('[data-tab-panel]').forEach((panel) => {
+        panel.classList.toggle('active', panel === targetPanel);
+    });
+
+    document.querySelectorAll('[data-tab-target], a[data-nav-section]').forEach((control) => {
+        const id = control.dataset.tabTarget ?? control.dataset.navSection;
+        const isActive = id === tabId;
+        control.classList.toggle('active', isActive);
+        if (isActive) {
+            control.setAttribute('aria-current', 'page');
+        } else {
+            control.removeAttribute('aria-current');
+        }
+    });
+
+    try {
+        localStorage.setItem(STORAGE_KEY, tabId);
+    } catch {
+        // Storage can be unavailable (private mode); the hash still carries the section.
+    }
+
+    if (updateHash && hashTabId() !== tabId) {
+        history.replaceState(history.state, '', `#${encodeURIComponent(tabId)}`);
+    }
+
+    // Drawers are modal to one tab; DrawerManager closes them on this (#169).
+    window.dispatchEvent(new CustomEvent('tos:tabChanged', { detail: { tabId } }));
+
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    return true;
 }
 
 /**
@@ -68,4 +135,3 @@ export function getActiveTab() {
     const activePanel = document.querySelector('[data-tab-panel].active');
     return activePanel ? activePanel.dataset.tabPanel : null;
 }
-
