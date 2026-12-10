@@ -40,9 +40,10 @@ export function unlockScroll() {
     if (scrollLocks === 0) document.body.style.overflow = '';
 }
 
-function isVisible(el) {
-    // jsdom has no layout, so only the `hidden` attribute on the element or an ancestor counts.
-    return !el.closest('[hidden]');
+function isTabbable(el) {
+    if (el.getAttribute('tabindex') === '-1') return false;
+    // jsdom has no layout, so the `hidden`/`inert` attributes are the portable check.
+    return !el.closest('[hidden], [inert]');
 }
 
 export class Sheet {
@@ -62,6 +63,8 @@ export class Sheet {
         this._onKeydown = (event) => {
             if (openStack[openStack.length - 1] !== this) return;
             if (event.key === 'Escape') {
+                // Captured on document before DrawerManager's bubble listener sees it;
+                // preventDefault tells it this Escape is taken, so a drawer under the sheet stays open.
                 event.preventDefault();
                 this.close();
             } else if (event.key === 'Tab') {
@@ -102,7 +105,7 @@ export class Sheet {
         this.root.hidden = false;
         openStack.push(this);
         lockScroll();
-        document.addEventListener('keydown', this._onKeydown);
+        document.addEventListener('keydown', this._onKeydown, true);
         if (this._trigger && this._trigger.hasAttribute('aria-expanded')) {
             this._trigger.setAttribute('aria-expanded', 'true');
         }
@@ -115,7 +118,7 @@ export class Sheet {
         if (index === -1) return;
         openStack.splice(index, 1);
         this.root.hidden = true;
-        document.removeEventListener('keydown', this._onKeydown);
+        document.removeEventListener('keydown', this._onKeydown, true);
         unlockScroll();
 
         const trigger = this._trigger;
@@ -130,7 +133,7 @@ export class Sheet {
     }
 
     _focusables() {
-        return Array.from(this.panel.querySelectorAll(FOCUSABLE)).filter(isVisible);
+        return Array.from(this.panel.querySelectorAll(FOCUSABLE)).filter(isTabbable);
     }
 
     _trapTab(event) {

@@ -129,6 +129,49 @@ describe('Sheet', () => {
         expect(document.body.style.overflow).toBe('');
     });
 
+    test('Escape on a sheet over a drawer leaves the drawer open', () => {
+        const { DrawerManager } = require('../assets/js/ui/DrawerManager.js');
+        document.body.insertAdjacentHTML('beforeend', '<div id="bd"></div><div id="dr"><button id="in-drawer">x</button></div>');
+        const drawers = new DrawerManager({ d: { backdrop: 'bd', drawer: 'dr' } });
+        drawers.open('d');
+        const sheet = make('s');
+        sheet.open(document.getElementById('in-drawer'));
+        press('Escape');
+        expect(sheet.isOpen).toBe(false);
+        expect(drawers.isOpen('d')).toBe(true);
+        press('Escape');
+        expect(drawers.isOpen('d')).toBe(false);
+        drawers.destroy();
+    });
+
+    test('skips tabindex=-1 and hidden controls when trapping Tab', () => {
+        const panel = document.querySelector('#s .sheet__panel');
+        panel.insertAdjacentHTML('beforeend', '<button id="s-skip" tabindex="-1">skip</button><div hidden><button>gone</button></div>');
+        const sheet = make('s');
+        sheet.open();
+        document.getElementById('s-b').focus();
+        press('Tab');
+        expect(document.activeElement.id).toBe('s-a');
+        press('Tab', { shiftKey: true });
+        expect(document.activeElement.id).toBe('s-b');
+    });
+
+    test('close when not open is a no-op', () => {
+        const onClose = jest.fn();
+        const sheet = make('s', { onClose });
+        sheet.close();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(document.body.style.overflow).toBe('');
+    });
+
+    test('a trigger removed before close does not throw', () => {
+        const sheet = make('s');
+        const trigger = document.getElementById('trigger');
+        sheet.open(trigger);
+        trigger.remove();
+        expect(() => sheet.close()).not.toThrow();
+    });
+
     test('nested scroll lock', () => {
         const a = make('s');
         const b = make('s2');
