@@ -814,14 +814,6 @@
     font-size: 0.85rem;
 }
 
-.library-tag-note {
-    margin-left: 4px;
-    color: #8a7a61;
-    font-size: 0.7rem;
-    font-style: italic;
-    white-space: nowrap;
-}
-
 .library-add-actions .rpg-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -913,15 +905,10 @@
 }
 
 .library-tag-picker {
-    display: grid;
-    /* Columns are derived from the tag categories, so let them wrap onto new
-       rows instead of overflowing when categories are added. */
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    align-items: start;
-    gap: 16px 20px;
-    /* The vocabulary went from 26 tags in 2 columns to 42 in 5, so the old 300px
-       cap hid roughly half the tags (and the whole Form column in the narrower
-       edit drawer) behind an internal scroll. */
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    /* 42 tags in 5 categories: scroll inside the picker rather than push the form down. */
     max-height: 60vh;
     overflow-y: auto;
     padding: 10px 12px;
@@ -929,21 +916,31 @@
     border: 1px solid #54483b;
     border-radius: 4px;
 }
-@media (max-width: 600px) {
-    .library-tag-picker {
-        grid-template-columns: 1fr;
-    }
+
+/* Tag picker (utils/tagPicker.js): search box + toggle chips grouped by category */
+.tag-picker__search {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 36px;
+    padding: 6px 10px;
+    color: #d4c8b0;
+    background: #2a231d;
+    border: 1px solid #54483b;
+    border-radius: 4px;
+    font: inherit;
 }
-.library-tag-column {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+.tag-picker__search:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 1px;
 }
-.library-tag-category {
+.tag-picker__group[hidden],
+.tag-chip[hidden] {
+    display: none;
+}
+.tag-picker__heading {
     font-size: 0.8em;
     font-weight: 600;
-    margin-top: 0;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
     padding-bottom: 4px;
     color: #b89f62;
     font-family: 'Source Serif Pro', serif;
@@ -951,22 +948,71 @@
     letter-spacing: 0.05em;
     border-bottom: 1px solid rgba(84, 72, 59, 0.6);
 }
-.library-tag-option {
+.tag-picker__chips {
     display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.tag-chip {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
+    min-height: 32px;
+    padding: 4px 12px;
     color: #d4c8b0;
-    cursor: pointer;
+    background: #2a231d;
+    border: 1px solid #54483b;
+    border-radius: 999px;
+    font: inherit;
     font-size: 0.9em;
-    padding: 2px 0;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.library-tag-option:hover {
-    color: #f5f0e6;
+.tag-chip:hover {
+    border-color: #b89f62;
 }
-.library-tag-option.tag--applicable {
-    border-left: 3px solid #c8a44e;
-    padding-left: 5px;
-    background: rgba(200, 164, 78, 0.08);
+.tag-chip:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+.tag-chip[aria-pressed="true"] {
+    color: #2a231d;
+    background: #b89f62;
+    border-color: #b89f62;
+}
+.tag-chip--rewarding {
+    border-color: #c8a44e;
+    box-shadow: inset 0 0 0 1px rgba(200, 164, 78, 0.35);
+}
+.tag-chip__reward {
+    color: #c8a44e;
+    font-size: 0.8em;
+}
+.tag-chip[aria-pressed="true"] .tag-chip__reward {
+    color: #2a231d;
+}
+.tag-chip__note {
+    font-size: 0.75em;
+    font-style: italic;
+    opacity: 0.85;
+    white-space: nowrap;
+}
+.tag-chip:disabled,
+.tag-chip--fixed {
+    cursor: default;
+    opacity: 0.75;
+}
+@media (max-width: 768px) {
+    .tag-chip,
+    .tag-picker__search {
+        min-height: 44px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .tag-chip {
+        transition: none;
+    }
 }
 .library-tag-info-btn {
     width: 20px;

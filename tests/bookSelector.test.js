@@ -781,7 +781,7 @@ describe('bookSelector with the household library', () => {
             const panel = container.querySelector('.book-selector-tags-panel');
             expect(panel).toBeTruthy();
             expect(container.contains(panel)).toBe(true);
-            expect(panel.querySelector('input[value="epistolary"]')).toBeTruthy();
+            expect(panel.querySelector('.tag-chip[data-tag="epistolary"]')).toBeTruthy();
         });
 
         it('saving a tag updates the record, syncs the shelf tags and reports the change', async () => {
@@ -790,7 +790,7 @@ describe('bookSelector with the household library', () => {
             const updateSpy = jest.spyOn(adapter, 'updateBook');
             const record = selectedShelfRecord(catalog, { onBookChanged });
             buttonByText(container, 'Tags & series').click();
-            container.querySelector('.book-selector-tags-panel input[value="epistolary"]').checked = true;
+            container.querySelector('.book-selector-tags-panel .tag-chip[data-tag="epistolary"]').click();
             buttonByText(container.querySelector('.book-selector-tags-panel'), 'Save').click();
 
             expect(updateSpy).toHaveBeenCalledWith(record.id, expect.objectContaining({ tags: ['epistolary'] }));
@@ -822,7 +822,7 @@ describe('bookSelector with the household library', () => {
             const record = adapter.addBook({ title: 'Glass Orchard', type: 'ebook', tags: ['legacy-unknown-id'] });
             api = createBookSelector(container, adapter, { libraryCatalog: catalog, selectedBookId: record.id });
             buttonByText(container, 'Tags & series').click();
-            container.querySelector('.book-selector-tags-panel input[value="epistolary"]').checked = true;
+            container.querySelector('.book-selector-tags-panel .tag-chip[data-tag="epistolary"]').click();
             buttonByText(container.querySelector('.book-selector-tags-panel'), 'Save').click();
             expect(adapter.getBook(record.id).tags).toEqual(['legacy-unknown-id', 'epistolary']);
             // Not a shelf record: nothing goes to the library
@@ -842,7 +842,7 @@ describe('bookSelector with the household library', () => {
             lib.add('cozy');
             adapter.updateBook(record.id, { tags: ['fantasy', 'cozy'], libraryTagsBase: ['fantasy', 'cozy'] });
 
-            container.querySelector('.book-selector-tags-panel input[value="epistolary"]').checked = true;
+            container.querySelector('.book-selector-tags-panel .tag-chip[data-tag="epistolary"]').click();
             buttonByText(container.querySelector('.book-selector-tags-panel'), 'Save').click();
             await flush();
 

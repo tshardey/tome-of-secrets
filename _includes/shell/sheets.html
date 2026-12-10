@@ -1,5 +1,6 @@
 {%- comment -%}
-Shell sheets (assets/js/ui/Sheet.js): More (phone nav), ＋ quick actions, Cloud Save.
+Shell sheets (assets/js/ui/Sheet.js): More (phone nav), ＋ quick actions, Cloud Save, and the
+book tag sheet (assets/js/ui/tagSheet.js).
 Quick actions are links so they work from any page; on the character sheet
 shellNav.js handles them in place.
 {%- endcomment -%}
@@ -74,6 +75,23 @@ shellNav.js handles them in place.
                 <button type="button" class="auth-panel__button" id="auth-sign-out" disabled>Sign out</button>
             </div>
             <div class="auth-panel__hint" id="auth-hint" aria-live="polite"></div>
+        </div>
+    </div>
+</div>
+
+<div id="tag-sheet" class="sheet sheet--tall" role="dialog" aria-modal="true" aria-labelledby="tag-sheet-title" hidden>
+    <div class="sheet__backdrop"></div>
+    <div class="sheet__panel sheet__panel--footer">
+        <div class="sheet__header">
+            <h2 id="tag-sheet-title" class="sheet__title">Book tags</h2>
+            <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
+        </div>
+        <div class="sheet__body">
+            <div class="library-tag-picker tag-sheet__picker" role="group" aria-label="Book tags"></div>
+        </div>
+        <div class="sheet__footer">
+            <button type="button" class="rpg-btn rpg-btn-secondary" data-sheet-close>Cancel</button>
+            <button type="button" class="rpg-btn rpg-btn-primary" data-tag-sheet-done>Done</button>
         </div>
     </div>
 </div>

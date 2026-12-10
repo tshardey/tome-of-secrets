@@ -107,6 +107,71 @@
     }
 }
 
+/* A sheet with a sticky footer: the panel is a flex column, only .sheet__body scrolls,
+   so the footer's actions stay in reach (Finished sheet, tag sheet). */
+.sheet__panel--footer {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 0;
+}
+
+.sheet__panel--footer .sheet__header {
+    flex: 0 0 auto;
+}
+
+.sheet__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.sheet__footer {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin: 0 -20px;
+    padding: 12px 20px 16px;
+    border-top: 1px solid #54483b;
+    background: #2a231d;
+}
+
+.sheet__footer .rpg-btn {
+    min-height: 44px;
+}
+
+/* Near full height (the tag sheet holds every tag) */
+.sheet--tall .sheet__panel {
+    height: 85vh;
+    height: 85dvh;
+}
+
+.tag-sheet__picker.library-tag-picker {
+    max-height: none;
+    overflow: visible;
+}
+
+@media (max-width: 768px) {
+    .sheet__panel--footer {
+        padding-bottom: 0;
+    }
+
+    .sheet__footer {
+        padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    }
+
+    .sheet__footer .rpg-btn {
+        flex: 1 1 0;
+    }
+
+    .sheet--tall .sheet__panel {
+        height: 92vh;
+        height: 92dvh;
+    }
+}
+
 @keyframes sheet-fade-in {
     from { opacity: 0; }
     to { opacity: 1; }
