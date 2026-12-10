@@ -10,7 +10,7 @@ import {
     SIDEBAR_COLLAPSED_KEY,
     PHONE_QUERY,
 } from '../assets/js/ui/shellNav.js';
-import { createPurchaseSheet } from '../assets/js/ui/purchaseSheet.js';
+import { createPurchaseSheet, resetPurchaseSheetForTests } from '../assets/js/ui/purchaseSheet.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState } from '../assets/js/character-sheet/storageKeys.js';
 import { initializeTabs } from '../assets/js/tabs.js';
@@ -307,7 +307,8 @@ describe('shellNav', () => {
             return link;
         }
 
-        // Runs before the test below registers the purchase sheet's (module-level) listener.
+        afterEach(() => resetPurchaseSheetForTests());
+
         test('with no purchase sheet it falls back to the link (the Fund form on #character)', () => {
             const link = bootWithPurchaseAction();
             click(document.getElementById('plus-btn'));

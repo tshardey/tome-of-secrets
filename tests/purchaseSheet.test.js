@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { createPurchaseSheet } from '../assets/js/ui/purchaseSheet.js';
+import { createPurchaseSheet, resetPurchaseSheetForTests } from '../assets/js/ui/purchaseSheet.js';
 import { LOG_PURCHASE_EVENT } from '../assets/js/ui/shellNav.js';
 import { INVALID_AMOUNT_MESSAGE } from '../assets/js/services/fundPurchase.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
@@ -49,6 +49,7 @@ describe('Log a purchase sheet', () => {
 
     afterEach(() => {
         instance?.close();
+        resetPurchaseSheetForTests();
         successToast.mockRestore();
         confirmSpy.mockRestore();
     });
@@ -106,6 +107,7 @@ describe('Log a purchase sheet', () => {
         $('[data-purchase-submit]').click();
         expect(errorEl().hidden).toBe(false);
         expect(errorEl().textContent).toBe(INVALID_AMOUNT_MESSAGE);
+        expect(amount().getAttribute('aria-invalid')).toBe('true');
         expect(sheetEl().hidden).toBe(false);
         expect(document.activeElement).toBe(amount());
         expect(ledger()).toEqual([]);
@@ -212,5 +214,26 @@ describe('Log a purchase sheet', () => {
         window.dispatchEvent(request);
         expect(request.detail.handled).toBe(true);
         expect(sheetEl().hidden).toBe(false);
+    });
+
+    it('a second createPurchaseSheet leaves one request listener and one write', () => {
+        instance = createPurchaseSheet({ stateAdapter: adapter, saveState });
+        const request = new CustomEvent(LOG_PURCHASE_EVENT, { detail: { trigger, handled: false } });
+        window.dispatchEvent(request);
+        type(amount(), '3');
+        $('[data-purchase-submit]').click();
+        expect(ledger()).toHaveLength(1);
+        expect(saveState).toHaveBeenCalledTimes(1);
+        expect(sheetEl().hidden).toBe(true);
+    });
+
+    it('a fixed amount clears the error and aria-invalid on the next open', () => {
+        openSheet();
+        $('[data-purchase-submit]').click();
+        expect(amount().getAttribute('aria-invalid')).toBe('true');
+        instance.close();
+        openSheet();
+        expect(errorEl().hidden).toBe(true);
+        expect(amount().hasAttribute('aria-invalid')).toBe(false);
     });
 });

@@ -42,6 +42,8 @@ export function createPurchaseSheet({ stateAdapter, saveState, form = null }) {
         if (!errorEl) return;
         errorEl.textContent = message;
         errorEl.hidden = !message;
+        if (message) amountInput?.setAttribute('aria-invalid', 'true');
+        else amountInput?.removeAttribute('aria-invalid');
     }
 
     function renderBalance() {
@@ -121,4 +123,14 @@ export function createPurchaseSheet({ stateAdapter, saveState, form = null }) {
     window.addEventListener('tos:tabChanged', tabListener);
 
     return { open, close: () => sheet.close(), sheet };
+}
+
+/** Test hook: drop the window listeners and the Fund subscription (fixtures replace the DOM). */
+export function resetPurchaseSheetForTests() {
+    if (requestListener) window.removeEventListener(LOG_PURCHASE_EVENT, requestListener);
+    if (tabListener) window.removeEventListener('tos:tabChanged', tabListener);
+    if (unsubscribeFund) unsubscribeFund();
+    requestListener = null;
+    tabListener = null;
+    unsubscribeFund = null;
 }
