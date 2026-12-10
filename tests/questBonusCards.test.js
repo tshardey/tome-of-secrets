@@ -67,6 +67,11 @@ describe('listQuestBonusCards', () => {
 });
 
 describe('buildQuestBuffs', () => {
+    afterEach(() => {
+        Object.assign(characterState, createEmptyCharacterState());
+        document.body.innerHTML = '';
+    });
+
     const cards = listQuestBonusCards(fixtureState());
     const compass = cards.find(card => card.value === "[Item] Librarian's Compass");
 
@@ -99,7 +104,30 @@ describe('buildQuestBuffs', () => {
         ui.updateEditQuestBuffsDropdown(['[Item] Scatter Brain Scarab'], ['new-author'], null);
         const written = JSON.parse(document.getElementById('edit-quest-buffs-select').value);
         expect(written).toEqual(buildQuestBuffs(cards, ['[Item] Scatter Brain Scarab'], ['new-author'], null));
-        Object.assign(characterState, createEmptyCharacterState());
-        document.body.innerHTML = '';
+    });
+
+    test('clicking a Your Choice card re-serialises through the same rule', () => {
+        Object.assign(characterState, fixtureState());
+        document.body.innerHTML = `
+            <div id="edit-quest-bonus-selection-container"></div>
+            <input id="edit-quest-buffs-select" type="hidden" />`;
+        ui.updateEditQuestBuffsDropdown([], ['new-author'], null);
+        const scarab = document.querySelector('.quest-bonus-card[data-value="[Item] Scatter Brain Scarab"]');
+        scarab.click();
+        const written = JSON.parse(document.getElementById('edit-quest-buffs-select').value);
+        expect(written).toEqual(["[Item] Librarian's Compass", '[Item] Scatter Brain Scarab']);
+    });
+
+    test('the same item equipped and in a passive slot is one bonus', () => {
+        const state = createEmptyCharacterState();
+        state[STORAGE_KEYS.EQUIPPED_ITEMS] = [{ name: 'Scatter Brain Scarab' }];
+        state[STORAGE_KEYS.PASSIVE_ITEM_SLOTS] = [{ slotId: 's1', itemName: 'Scatter Brain Scarab' }];
+        const twin = listQuestBonusCards(state);
+        expect(twin.map(card => card.value)).toEqual(['[Item] Scatter Brain Scarab', '[Item] Scatter Brain Scarab']);
+        expect(buildQuestBuffs(twin, ['[Item] Scatter Brain Scarab'], [])).toEqual(['[Item] Scatter Brain Scarab']);
+    });
+
+    test('a background without a card gives none', () => {
+        expect(listQuestBonusCards(createEmptyCharacterState(), { background: 'toString' })).toEqual([]);
     });
 });

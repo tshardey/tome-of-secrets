@@ -94,7 +94,9 @@ export function listQuestBonusCards(state, { background = '' } = {}) {
     const cards = [];
     const s = state || {};
 
-    const backgroundCard = background ? BACKGROUND_CARDS[background] : null;
+    const backgroundCard = background && Object.prototype.hasOwnProperty.call(BACKGROUND_CARDS, background)
+        ? BACKGROUND_CARDS[background]
+        : null;
     if (backgroundCard) {
         cards.push({
             value: `[Background] ${backgroundCard.name}`,
