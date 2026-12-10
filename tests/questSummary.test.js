@@ -155,6 +155,16 @@ describe('finishedWhen', () => {
         expect(finishedWhen({})).toEqual({ time: -Infinity, monthKey: '', monthLabel: '', label: '' });
         expect(finishedWhen(null)).toEqual({ time: -Infinity, monthKey: '', monthLabel: '', label: '' });
         expect(finishedWhen({ dateCompleted: 'not a date', month: 'Smarch', year: '2026' }).label).toBe('');
+        expect(finishedWhen({ month: 'March', year: 'abc' }).monthKey).toBe('');
+        expect(finishedWhen({ month: 'March', year: '0' }).monthKey).toBe('');
+    });
+
+    it('reads a date-time in local time', () => {
+        const instant = '2026-12-08T23:30:00-07:00';
+        const local = new Date(instant);
+        const when = finishedWhen({ dateCompleted: instant });
+        expect(when.time).toBe(local.getTime());
+        expect(when.label).toBe(`${local.toLocaleString('en-US', { month: 'short' })} ${local.getDate()}`);
     });
 });
 
