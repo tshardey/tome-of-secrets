@@ -343,7 +343,8 @@
     color: #b89f62;
 }
 
-.nav-group + .nav-group {
+.nav-group + .nav-group,
+.nav-top + .nav-group {
     margin-top: 14px;
 }
 
@@ -428,7 +429,8 @@ body.sidebar-collapsed .shell-sidebar .nav-link__label {
     white-space: nowrap;
 }
 
-body.sidebar-collapsed .shell-sidebar .nav-group + .nav-group {
+body.sidebar-collapsed .shell-sidebar .nav-group + .nav-group,
+body.sidebar-collapsed .shell-sidebar .nav-top + .nav-group {
     border-top: 1px solid #54483b;
     padding-top: 10px;
 }

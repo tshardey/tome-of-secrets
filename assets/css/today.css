@@ -65,7 +65,7 @@
     outline-offset: 2px;
 }
 
-.today-box h2[tabindex="-1"]:focus {
+.today-box h2[tabindex="-1"]:focus:not(:focus-visible) {
     outline: none;
 }
 

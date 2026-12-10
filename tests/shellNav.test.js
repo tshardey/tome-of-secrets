@@ -250,6 +250,21 @@ describe('shellNav', () => {
         expect(document.activeElement.id).toBe('fold');
     });
 
+    test('log-atmosphere falls back to the box heading when no + can take focus', () => {
+        document.body.innerHTML = SHELL + PANELS + `
+            <div class="tab-panel" data-tab-panel="today">
+                <section id="today-atmosphere">
+                    <h2 id="today-atmosphere-title" tabindex="-1">Today's atmosphere</h2>
+                    <div class="atmo-row"><button class="stepper__btn" data-step="1" disabled>+</button></div>
+                </section>
+            </div>`;
+        initializeShellNav();
+        initializeTabs();
+        click(document.getElementById('plus-btn'));
+        click(document.getElementById('qa-atmo'));
+        expect(document.activeElement.id).toBe('today-atmosphere-title');
+    });
+
     test('the add-book quick action opens Library and expands a collapsed Add a Book panel', () => {
         boot();
         const toggle = document.querySelector('.rpg-library-add-panel .panel-toggle-btn');
