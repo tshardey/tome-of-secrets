@@ -1,0 +1,108 @@
+import { describeQuest } from '../assets/js/viewModels/questSummary.js';
+import * as data from '../assets/js/character-sheet/data.js';
+
+describe('describeQuest', () => {
+    it('a dungeon room uses the room name', () => {
+        const room = data.dungeonRooms['2'];
+        const summary = describeQuest({
+            type: '♠ Dungeon Crawl',
+            roomNumber: '2',
+            isEncounter: false,
+            prompt: room.challenge,
+            book: 'Piranesi'
+        });
+        expect(summary.typeIcon).toBe('♠');
+        expect(summary.typeLabel).toBe('Dungeon Crawl');
+        expect(summary.specific).toBe(room.name);
+        expect(summary.prompt).toBe(room.challenge);
+        expect(summary.book).toBe('Piranesi');
+        expect(summary.bookId).toBeNull();
+        expect(summary.dateCompleted).toBeNull();
+    });
+
+    it('a befriended encounter is prefixed', () => {
+        const encounterName = Object.keys(data.dungeonRooms['2'].encounters)[0];
+        const befriended = describeQuest({
+            type: '♠ Dungeon Crawl',
+            roomNumber: '2',
+            isEncounter: true,
+            encounterName,
+            isBefriend: true,
+            prompt: data.dungeonRooms['2'].encounters[encounterName].befriend
+        });
+        expect(befriended.specific).toBe(`Befriended ${encounterName}`);
+
+        const defeated = describeQuest({
+            type: '♠ Dungeon Crawl', roomNumber: '2', isEncounter: true, encounterName, isBefriend: false, prompt: 'x'
+        });
+        expect(defeated.specific).toBe(`Defeated ${encounterName}`);
+    });
+
+    it('a genre quest uses the genre', () => {
+        const summary = describeQuest({ type: '♥ Organize the Stacks', prompt: 'Fantasy: Read a fantasy book.' });
+        expect(summary.typeIcon).toBe('♥');
+        expect(summary.typeLabel).toBe('Organize the Stacks');
+        expect(summary.specific).toBe('Fantasy');
+        expect(summary.prompt).toBe('Fantasy: Read a fantasy book.');
+    });
+
+    it('a side quest includes its branch', () => {
+        const summary = describeQuest({
+            type: '♣ Side Quest',
+            prompt: 'The Arcane Grimoire: Read the book on your TBR the longest.',
+            branchName: 'The Long Road'
+        });
+        expect(summary.typeIcon).toBe('♣');
+        expect(summary.specific).toBe('The Arcane Grimoire · The Long Road');
+    });
+
+    it('a side quest whose prompt is only its name does not repeat it', () => {
+        const summary = describeQuest({ type: '♣ Side Quest', prompt: 'The Arcane Grimoire' });
+        expect(summary.specific).toBe('The Arcane Grimoire');
+        expect(summary.prompt).toBe('');
+    });
+
+    it('a restoration project uses the project name', () => {
+        const summary = describeQuest({
+            type: '🔨 Restoration Project',
+            prompt: 'Read a non-fiction book.',
+            restorationData: { projectName: 'Restore the Card Catalog System', cost: 25 }
+        });
+        expect(summary.typeIcon).toBe('🔨');
+        expect(summary.typeLabel).toBe('Restoration Project');
+        expect(summary.specific).toBe('Restore the Card Catalog System');
+        expect(summary.prompt).toBe('Read a non-fiction book.');
+    });
+
+    it('extra credit has no specific and no prompt', () => {
+        const summary = describeQuest({ type: '⭐ Extra Credit', prompt: 'anything', book: 'Dune' });
+        expect(summary.typeIcon).toBe('⭐');
+        expect(summary.typeLabel).toBe('Extra Credit');
+        expect(summary.specific).toBe('');
+        expect(summary.prompt).toBe('');
+        expect(summary.book).toBe('Dune');
+    });
+
+    it('a book title from getBook overrides a stale quest.book', () => {
+        const getBook = (id) => (id === 'b1' ? { id: 'b1', title: 'The Left Hand of Darkness' } : null);
+        const summary = describeQuest(
+            { type: '⭐ Extra Credit', bookId: 'b1', book: 'old title', dateCompleted: '2026-12-08' },
+            { getBook }
+        );
+        expect(summary.book).toBe('The Left Hand of Darkness');
+        expect(summary.bookId).toBe('b1');
+        expect(summary.dateCompleted).toBe('2026-12-08');
+    });
+
+    it('falls back to quest.book when the record is gone', () => {
+        const summary = describeQuest({ type: '⭐ Extra Credit', bookId: 'gone', book: 'Kept' }, { getBook: () => null });
+        expect(summary.book).toBe('Kept');
+    });
+
+    it('an unknown type or a missing quest does not throw', () => {
+        expect(describeQuest({ type: 'Mystery', prompt: 'p' })).toMatchObject({ typeIcon: '', typeLabel: 'Mystery', specific: '', prompt: 'p' });
+        expect(describeQuest(null)).toEqual({
+            typeIcon: '', typeLabel: '', specific: '', prompt: '', book: '', bookId: null, dateCompleted: null
+        });
+    });
+});

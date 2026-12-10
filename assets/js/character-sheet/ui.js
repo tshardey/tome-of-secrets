@@ -42,7 +42,7 @@ import { formatCents } from '../services/FundLedgerService.js';
  * Effective cover URL for a quest: from linked library book when quest.bookId is set, else quest.coverUrl.
  * Ensures archive cards show the current book cover after linking/unlinking in the edit drawer.
  */
-function getEffectiveQuestCoverUrl(quest) {
+export function getEffectiveQuestCoverUrl(quest) {
     if (!quest) return null;
     const books = characterState[STORAGE_KEYS.BOOKS];
     if (quest.bookId && books && typeof books === 'object' && books[quest.bookId]) {
