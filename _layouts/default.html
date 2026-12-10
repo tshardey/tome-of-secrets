@@ -37,6 +37,13 @@
     checks they still match.
     {%- endcomment %}
     <script>try{if((JSON.parse(localStorage.getItem('characterSheetCollapsedPanels'))||{})['shell-sidebar'])document.body.classList.add('sidebar-collapsed')}catch(e){}</script>
+    {%- if page.url == "/character-sheet.html" %}
+    {%- comment -%}
+    Guess the section before first paint so the phone's Today layout (title hidden, shell.css)
+    doesn't jump on load. tabs.js switchToTab sets the real value: the hash, else Today.
+    {%- endcomment %}
+    <script>try{document.body.dataset.section=decodeURIComponent(location.hash.slice(1))||'today'}catch(e){}</script>
+    {%- endif %}
     <a class="skip-link" href="#main">Skip to content</a>
     {% include shell/header.html %}
 
