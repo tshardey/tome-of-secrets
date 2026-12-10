@@ -51,6 +51,7 @@ import { getSupabaseClient } from './services/supabaseClient.js';
 import { startLibrarySync } from './services/ShelfBookService.js';
 import { startReadStatusSync } from './services/ReadStatusSync.js';
 import { createFinishedSheet } from './ui/finishedSheet.js';
+import { createPurchaseSheet } from './ui/purchaseSheet.js';
 import { resolveLibraryCatalog } from './services/LibraryCatalogService.js';
 
 // Track unique books completed for XP calculation
@@ -154,6 +155,9 @@ export async function initializeCharacterSheet() {
         getLibraryCatalog: () => resolveLibraryCatalog(dependencies),
         form
     });
+
+    // ＋ Log a purchase (stage 4): the Fund form's deduction, from any section
+    createPurchaseSheet({ stateAdapter, saveState, form });
 
     // Today reads what the other controllers write, so it is built and initialized last.
     const todayController = new TodayController(stateAdapter, form, dependencies);

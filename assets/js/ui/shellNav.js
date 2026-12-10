@@ -17,6 +17,9 @@ export const PHONE_QUERY = '(max-width: 768px)';
 /** ＋ → "I finished a book" asks the Finished sheet through this window event. */
 export const FINISH_BOOK_EVENT = 'tos:finishBook';
 
+/** ＋ → "Log a purchase" asks the purchase sheet (ui/purchaseSheet.js) through this window event. */
+export const LOG_PURCHASE_EVENT = 'tos:logPurchase';
+
 /** Entry in STORAGE_KEYS.COLLAPSED_PANELS that remembers the collapsed sidebar. */
 export const SIDEBAR_COLLAPSED_KEY = 'shell-sidebar';
 
@@ -128,6 +131,15 @@ const QUICK_ACTIONS = {
         if (toggle && toggle.getAttribute('aria-expanded') === 'false') toggle.click();
         scrollToPanel(panel);
         return true;
+    },
+    'log-purchase': () => {
+        // The purchase sheet answers on the character sheet; elsewhere the link goes to the
+        // Character tab's Fund form.
+        const request = new CustomEvent(LOG_PURCHASE_EVENT, {
+            detail: { trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null, handled: false }
+        });
+        window.dispatchEvent(request);
+        return request.detail.handled;
     },
 };
 
