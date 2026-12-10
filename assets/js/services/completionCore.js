@@ -30,6 +30,23 @@ export function generateQuestId() {
 }
 
 /**
+ * The book title a quest is completed for: its linked book record's title, else its own `book`.
+ * A quest without one can't be completed (QuestController.handleCompleteQuest refuses it).
+ * @param {Object} quest
+ * @param {(id: string) => Object|null} getBook
+ * @returns {string} trimmed title, or ''
+ */
+export function questBookName(quest, getBook) {
+    const title = quest?.bookId ? (getBook(quest.bookId)?.title ?? quest.book) : quest?.book;
+    return typeof title === 'string' ? title.trim() : '';
+}
+
+/** Catalog use count of a temporary buff (0 when it has none). */
+export function catalogUseCount(name) {
+    return data.getTemporaryBuffData(name)?.useCount || 0;
+}
+
+/**
  * The keeper background and wizard school the reward calculation reads (character form fields).
  * @param {Document} [doc]
  * @returns {{ background: string, wizardSchool: string }}

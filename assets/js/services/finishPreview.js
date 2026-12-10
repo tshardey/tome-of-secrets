@@ -26,6 +26,8 @@ import {
     detectTemporaryBuffsInText,
     temporaryBuffEntry,
     wingCompletedBy,
+    questBookName,
+    catalogUseCount,
     RESTORATION_QUEST_TYPE
 } from './completionCore.js';
 import { spendUseCountBuffs } from '../utils/useCountBuffs.js';
@@ -39,12 +41,6 @@ function list(state, key) {
     if (!Array.isArray(state[key])) state[key] = [];
     return state[key];
 }
-
-function trimmed(value) {
-    return typeof value === 'string' ? value.trim() : '';
-}
-
-const catalogUseCount = (name) => data.getTemporaryBuffData(name)?.useCount || 0;
 
 function questLabel(summary) {
     return summary?.specific || summary?.label || 'a Restoration quest';
@@ -189,7 +185,7 @@ export function previewFinish(stateAdapter, questId, edits = {}, inputs = {}) {
     const stored = active.splice(index, 1)[0];
     const quest = { ...stored, buffs: Array.isArray(edits.buffs) ? [...edits.buffs] : stored.buffs };
 
-    const bookName = trimmed(quest.bookId ? (getBook(quest.bookId)?.title ?? quest.book) : quest.book);
+    const bookName = questBookName(quest, getBook);
     if (!bookName) {
         // handleCompleteQuest refuses a quest without a book
         result.warnings.push({ kind: 'no-book', text: 'Link a book to this quest before finishing it.' });

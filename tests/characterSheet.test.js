@@ -3048,6 +3048,59 @@ describe('Character Sheet', () => {
       expect(books()['the-test-book'].status).toBe('completed');
     });
 
+    it('a cascaded quest found only by its bookId (not in the links)', () => {
+      const q1 = genreQuest('the-test-book', 'The Test Book', { prompt: 'First' });
+      const q2 = genreQuest('the-test-book', 'The Test Book', { prompt: 'Second' });
+      addActiveQuestAndRender(q1);
+      addActiveQuestAndRender(q2);
+      const p = expectPreviewMatches(q1.id);
+      expect(p.quests.map((q) => q.questId)).toEqual([q1.id, q2.id]);
+    });
+
+    it('a reward item that grants a temporary buff pays on the cascaded quest', () => {
+      // The Arcane Grimoire side quest rewards Long Read Focus; the second quest carries its card.
+      const q1 = linkedQuest('the-test-book', 'The Test Book', { prompt: 'The Arcane Grimoire' });
+      const q2 = genreQuest('the-test-book', 'The Test Book', { prompt: 'Second', buffs: ['[Buff] Long Read Focus'] });
+      addActiveQuestAndRender(q1);
+      addActiveQuestAndRender(q2);
+      linkAll('the-test-book', q1, q2);
+      const p = expectPreviewMatches(q1.id);
+      expect(p.quests[0].rewards.items).toContain('Long Read Focus');
+      expect(p.quests[1].receipt.modifiers.some((m) => m.source === 'Long Read Focus' && m.value === 3)).toBe(true);
+    });
+
+    it('a title already counted this month is not paid again', () => {
+      addActiveQuestAndRender({ id: 'q-legacy-first', type: GENRE, prompt: 'Fantasy: Read a fantasy book', book: 'The Test Book', bookId: null });
+      document.querySelector('#active-assignments-container .complete-quest-btn').click();
+      const q = genreQuest('the-test-book', 'The Test Book');
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id);
+      expect(p.book.isNewBook).toBe(false);
+      expect(p.book.reward).toBeNull();
+    });
+
+    it('edited tags pay on the cascaded quest too', () => {
+      equip('Celestial Koi Fish');
+      const q1 = genreQuest('the-test-book', 'The Test Book', { prompt: 'First' });
+      const q2 = genreQuest('the-test-book', 'The Test Book', { prompt: 'Second' });
+      addActiveQuestAndRender(q1);
+      addActiveQuestAndRender(q2);
+      linkAll('the-test-book', q1, q2);
+      const p = expectPreviewMatches(q1.id, { tags: ['celestial'] });
+      expect(p.quests.every((q) => q.receipt.modifiers.some((m) => m.source === 'Celestial Koi Fish'))).toBe(true);
+    });
+
+    it('edited buffs that drop a use-count card do not spend it', () => {
+      characterState[STORAGE_KEYS.TEMPORARY_BUFFS] = [{
+        name: 'Enchanted Focus', description: '', duration: 'one-time', monthsRemaining: 0, status: 'active', usesLeft: 1
+      }];
+      const q = genreQuest('the-test-book', 'The Test Book', { buffs: ['[Buff] Enchanted Focus'] });
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id, { buffs: [] });
+      expect(p.warnings.map((w) => w.kind)).not.toContain('last-use');
+      expect(characterState[STORAGE_KEYS.TEMPORARY_BUFFS][0].usesLeft).toBe(1);
+    });
+
     it("two quests on one book where the first quest's notes name a temp buff that pays on the second", () => {
       books()['the-test-book'].pageCount = 420;
       const q1 = genreQuest('the-test-book', 'The Test Book', { prompt: 'First', notes: 'Earned Unwavering Resolve!' });

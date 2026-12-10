@@ -38,7 +38,9 @@ import {
     generateQuestId,
     detectTemporaryBuffsInText,
     temporaryBuffEntry,
-    wingCompletedBy
+    wingCompletedBy,
+    questBookName,
+    catalogUseCount
 } from '../services/completionCore.js';
 
 export class QuestController extends BaseController {
@@ -1132,9 +1134,7 @@ export class QuestController extends BaseController {
         if (!questToMove) return;
 
         // Validate that quest has a book (linked or legacy title) before completing
-        const bookName = trimOrEmpty(
-            questToMove.bookId ? (stateAdapter.getBook(questToMove.bookId)?.title ?? questToMove.book) : questToMove.book
-        );
+        const bookName = questBookName(questToMove, (id) => stateAdapter.getBook(id));
         if (!bookName) {
             // Restore quest to active assignments
             stateAdapter.addActiveQuests(questToMove, { skipQuestDraftedEffects: true });
@@ -1290,7 +1290,7 @@ export class QuestController extends BaseController {
         if (typeof stateAdapter.consumeUseCountBuffsForQuest !== 'function') return;
         const { changed } = stateAdapter.consumeUseCountBuffsForQuest(
             quest?.buffs || [],
-            name => data.getTemporaryBuffData(name)?.useCount || 0
+            catalogUseCount
         );
         if (!changed) return;
         const { ui: uiModule } = this.dependencies;
