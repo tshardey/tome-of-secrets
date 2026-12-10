@@ -6,6 +6,12 @@ const { defineConfig, devices } = require('@playwright/test');
 // path with URL semantics, and dropping it would strip the last segment.
 const BASE_URL = 'http://127.0.0.1:4000/tome-of-secrets/';
 
+// Ubuntu noble blocks the unprivileged user namespaces Chrome's
+// sandbox needs; /dev/shm is small in containers.
+const CHROME_LAUNCH_OPTIONS = {
+  args: ['--no-sandbox', '--disable-dev-shm-usage'],
+};
+
 module.exports = defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -27,11 +33,19 @@ module.exports = defineConfig({
         // Use the Chrome installed by docker/install-chrome.sh
         // rather than downloading a second Chromium.
         channel: 'chrome',
-        launchOptions: {
-          // Ubuntu noble blocks the unprivileged user namespaces Chrome's
-          // sandbox needs; /dev/shm is small in containers.
-          args: ['--no-sandbox', '--disable-dev-shm-usage'],
-        },
+        launchOptions: CHROME_LAUNCH_OPTIONS,
+      },
+    },
+    {
+      // Phone layout (max-width: 768px): bottom bar, sheets, no sidebar.
+      name: 'phone',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        channel: 'chrome',
+        launchOptions: CHROME_LAUNCH_OPTIONS,
       },
     },
   ],
