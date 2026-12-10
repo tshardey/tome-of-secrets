@@ -107,3 +107,84 @@ export function computeQuestCompletion(quest, { stateAdapter, background, wizard
     const blocked = restorationBlock(completedQuest, stateAdapter.getDustyBlueprints());
     return { completedQuest, receipt: completedQuest.receipt, blocked };
 }
+
+/**
+ * The temporary-buff state entry a buff gets when it is granted (reward item, quest notes).
+ * @param {string} name
+ * @param {Object} buffData - catalog entry (temporaryBuffs / temporaryBuffsFromRewards)
+ * @returns {{ name: string, description: string, duration: string, monthsRemaining: number, status: 'active' }}
+ */
+export function temporaryBuffEntry(name, buffData) {
+    let monthsRemaining = 0;
+    if (buffData?.duration === 'two-months') {
+        monthsRemaining = 2;
+    } else if (buffData?.duration === 'until-end-month') {
+        monthsRemaining = 1;
+    }
+    return {
+        name,
+        description: buffData?.description,
+        duration: buffData?.duration,
+        monthsRemaining,
+        status: 'active'
+    };
+}
+
+/**
+ * Temporary buffs named in free text (quest notes, reward item names), case-insensitive, in
+ * catalog order, skipping buffs already active. Pure: the caller adds them.
+ * @param {string} text
+ * @param {Object[]} existingBuffs - current temporaryBuffs state entries
+ * @param {Object} [catalog] - buff name → catalog entry (default data.temporaryBuffs)
+ * @returns {string[]} buff names to add
+ */
+export function detectTemporaryBuffsInText(text, existingBuffs = [], catalog = data.temporaryBuffs) {
+    if (!text || !catalog) return [];
+    const lower = String(text).toLowerCase();
+    const active = new Set((Array.isArray(existingBuffs) ? existingBuffs : [])
+        .filter(buff => buff && buff.status === 'active')
+        .map(buff => buff.name));
+    const found = [];
+    for (const buffName of Object.keys(catalog)) {
+        if (!lower.includes(buffName.toLowerCase())) continue;
+        if (active.has(buffName)) continue;
+        active.add(buffName);
+        found.push(buffName);
+    }
+    return found;
+}
+
+/**
+ * Where a reward item goes when updateCurrency applies it: a temporary buff, an inventory item,
+ * or nowhere (unknown name).
+ * @param {string} itemName
+ * @param {Object} [dataModule] - catalogs (default data.js)
+ * @returns {{ kind: 'buff', entry: Object } | { kind: 'item', item: Object } | null}
+ */
+export function classifyRewardItem(itemName, dataModule = data) {
+    // temporaryBuffs first (new source), then temporaryBuffsFromRewards (legacy)
+    const buffData = dataModule.temporaryBuffs?.[itemName] || dataModule.temporaryBuffsFromRewards?.[itemName];
+    if (buffData) return { kind: 'buff', entry: temporaryBuffEntry(itemName, buffData) };
+    if (dataModule.allItems?.[itemName]) return { kind: 'item', item: { name: itemName, ...dataModule.allItems[itemName] } };
+    return null;
+}
+
+/**
+ * The wing a just-completed restoration project finishes, if every project of that wing is now
+ * in completedProjects. Pure: the caller checks the wing isn't already completed and records it.
+ * @param {string} projectId
+ * @param {string[]} completedProjects - completed project ids, including projectId
+ * @param {string} [fallbackWingId] - the quest's restorationData.wingId when the project has none
+ * @returns {string|null}
+ */
+export function wingCompletedBy(projectId, completedProjects, fallbackWingId = '') {
+    const project = data.restorationProjects?.[projectId];
+    const wingId = String(project?.wingId || fallbackWingId || '');
+    if (!wingId) return null;
+    const done = new Set(Array.isArray(completedProjects) ? completedProjects : []);
+    const wingProjectIds = Object.entries(data.restorationProjects || {})
+        .filter(([_, p]) => String(p.wingId) === wingId)
+        .map(([id]) => id);
+    const complete = wingProjectIds.length > 0 && wingProjectIds.every(id => done.has(id));
+    return complete ? wingId : null;
+}

@@ -9,6 +9,9 @@ import { initializeCharacterSheet } from '../assets/js/character-sheet.js';
 import { characterState, loadState, saveState } from '../assets/js/character-sheet/state.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import * as ui from '../assets/js/character-sheet/ui.js';
+import { previewFinish } from '../assets/js/services/finishPreview.js';
+import { readKeeperInputs } from '../assets/js/services/completionCore.js';
+import { readBookPayoutInputs } from '../assets/js/character-sheet/bookCompletionFlow.js';
 
 // The Fund balance input shows dollars; compare it in cents.
 const fundInputCents = () => Math.round(Number(document.getElementById('fund-balance').value) * 100);
@@ -2800,6 +2803,262 @@ describe('Character Sheet', () => {
       completeFirstActiveQuest();
       expect(intOf('xp-current')).toBe(xp0 + 15);
       expect(intOf('books-completed-month')).toBe(1);
+    });
+  });
+
+  describe('Finished preview equals completion', () => {
+    const intOf = (id) => parseInt(document.getElementById(id).value, 10) || 0;
+    const books = () => characterState[STORAGE_KEYS.BOOKS];
+    const GENRE = '♥ Organize the Stacks';
+    const linkedQuest = (bookId, title, extra = {}) => ({
+      id: `q-${bookId}-${Math.random().toString(36).slice(2)}`,
+      book: title,
+      bookId,
+      ...extra
+    });
+    const genreQuest = (bookId, title, extra = {}) => linkedQuest(bookId, title, {
+      type: GENRE, prompt: 'Fantasy: Read a fantasy book', ...extra
+    });
+    const restorationQuest = (bookId, title, projectId) => {
+      const project = restorationProjects[projectId];
+      return linkedQuest(bookId, title, {
+        type: '🔨 Restoration Project',
+        prompt: `${project.name}: ${project.completionPrompt}`,
+        restorationData: {
+          wingId: String(project.wingId || ''), wingName: 'Wing', projectId,
+          projectName: project.name, cost: project.cost,
+          rewardType: project.reward?.type || null, rewardSuggestedItems: []
+        }
+      });
+    };
+    const equip = (name) => {
+      characterState[STORAGE_KEYS.EQUIPPED_ITEMS] = [
+        ...(characterState[STORAGE_KEYS.EQUIPPED_ITEMS] || []),
+        { name, ...allItems[name] }
+      ];
+    };
+    const linkAll = (bookId, ...quests) => {
+      books()[bookId].links = { questIds: quests.map((q) => q.id), curriculumPromptIds: [] };
+    };
+    const inputs = () => ({
+      ...readKeeperInputs(document),
+      ...readBookPayoutInputs(document),
+      completedBooksSet: new Set(safeGetJSON(STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS, []))
+    });
+    const activeIndexOf = (questId) => characterState.activeAssignments.findIndex((q) => q.id === questId);
+
+    beforeEach(() => {
+      document.getElementById('level').value = '1';
+      document.getElementById('books-completed-month').value = '0';
+      characterState[STORAGE_KEYS.EQUIPPED_ITEMS] = [];
+      characterState[STORAGE_KEYS.TEMPORARY_BUFFS] = [];
+      characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS] = 0;
+      characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = [];
+      characterState[STORAGE_KEYS.COMPLETED_WINGS] = [];
+    });
+
+    /**
+     * Preview, then apply the edits as the sheet's Complete will and complete through the real
+     * controller (the quest card's Complete button), then compare.
+     */
+    function expectPreviewMatches(questId, edits = {}) {
+      const adapter = new StateAdapter(characterState);
+      const before = {
+        xp: intOf('xp-current'),
+        fund: fundInputCents(),
+        blueprints: characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS] || 0,
+        books: intOf('books-completed-month')
+      };
+      const preview = previewFinish(adapter, questId, edits, inputs());
+      expect(preview.canComplete).toBe(true);
+
+      const quest = characterState.activeAssignments.find((q) => q.id === questId);
+      if (edits.tags && quest.bookId) adapter.updateBook(quest.bookId, { tags: edits.tags });
+      if (edits.buffs) adapter.updateQuest(STORAGE_KEYS.ACTIVE_ASSIGNMENTS, activeIndexOf(questId), { buffs: edits.buffs });
+      ui.renderActiveAssignments();
+      const index = activeIndexOf(questId);
+      const button = document.querySelector(`#active-assignments-container .complete-quest-btn[data-index="${index}"]`);
+      expect(button).toBeTruthy();
+      button.click();
+
+      expect(intOf('xp-current') - before.xp).toBe(preview.totals.xp);
+      expect(fundInputCents() - before.fund).toBe(preview.totals.dollars * 100);
+      expect((characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS] || 0) - before.blueprints)
+        .toBe(preview.totals.blueprints - preview.totals.blueprintCost);
+      expect(intOf('books-completed-month') - before.books).toBe(preview.book?.reward ? 1 : 0);
+
+      const paid = preview.quests.filter((q) => !q.blocked);
+      expect(paid.length).toBeGreaterThan(0);
+      for (const previewed of paid) {
+        const stored = characterState.completedQuests.find((q) => q.id === previewed.questId);
+        expect(stored).toBeTruthy();
+        expect(stored.rewards).toEqual(previewed.rewards);
+        expect(stored.receipt).toEqual(previewed.receipt);
+      }
+      // Quests the preview said stay active really do
+      for (const blocked of preview.quests.filter((q) => q.blocked)) {
+        expect(activeIndexOf(blocked.questId)).toBeGreaterThanOrEqual(0);
+      }
+      return preview;
+    }
+
+    it('single linked quest', () => {
+      const q = linkedQuest('the-test-book', 'The Test Book');
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id);
+      expect(p.quests).toHaveLength(1);
+      expect(p.book.reward.xp).toBe(15);
+    });
+
+    it('two quests on one book, clicked from the first-linked', () => {
+      const q1 = genreQuest('the-test-book', 'The Test Book', { prompt: 'First' });
+      const q2 = genreQuest('the-test-book', 'The Test Book', { prompt: 'Second' });
+      addActiveQuestAndRender(q1);
+      addActiveQuestAndRender(q2);
+      linkAll('the-test-book', q1, q2);
+      const p = expectPreviewMatches(q1.id);
+      expect(p.quests.map((q) => q.questId)).toEqual([q1.id, q2.id]);
+      expect(p.book.reward.xp).toBe(15); // the book pays once
+    });
+
+    it('two quests on one book, clicked from the second-linked ($10 secondary base)', () => {
+      const q1 = genreQuest('the-test-book', 'The Test Book', { prompt: 'First' });
+      const q2 = genreQuest('the-test-book', 'The Test Book', { prompt: 'Second' });
+      addActiveQuestAndRender(q1);
+      addActiveQuestAndRender(q2);
+      linkAll('the-test-book', q1, q2);
+      const p = expectPreviewMatches(q2.id);
+      expect(p.quests.map((q) => q.questId)).toEqual([q2.id, q1.id]);
+      expect(p.quests[0].rewards.dollars).toBe(10);
+      expect(p.quests[1].rewards.dollars).toBe(15);
+    });
+
+    it('edited unsaved tags that trigger a tag-matched item (Celestial Koi Fish + celestial)', () => {
+      equip('Celestial Koi Fish');
+      const q = genreQuest('the-test-book', 'The Test Book');
+      addActiveQuestAndRender(q);
+      const adapter = new StateAdapter(characterState);
+      const without = previewFinish(adapter, q.id, {}, inputs());
+      const p = expectPreviewMatches(q.id, { tags: ['celestial'] });
+      expect(p.totals.xp).toBe(without.totals.xp + 10);
+      expect(books()['the-test-book'].tags).toEqual(['celestial']);
+    });
+
+    it('a removed tag stops a tag bonus', () => {
+      equip('Celestial Koi Fish');
+      books()['the-test-book'].tags = ['celestial'];
+      const q = genreQuest('the-test-book', 'The Test Book');
+      addActiveQuestAndRender(q);
+      const withTag = previewFinish(new StateAdapter(characterState), q.id, {}, inputs());
+      const p = expectPreviewMatches(q.id, { tags: [] });
+      expect(p.totals.xp).toBe(withTag.totals.xp - 10);
+    });
+
+    it("a selected player's-choice buff (Scatter Brain Scarab)", () => {
+      equip('Scatter Brain Scarab');
+      const q = genreQuest('the-test-book', 'The Test Book', { buffs: [] });
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id, { buffs: ['[Item] Scatter Brain Scarab'] });
+      expect(p.quests[0].rewards.dollars).toBe(20);
+    });
+
+    it("a use-count buff's last charge across two quests", () => {
+      characterState[STORAGE_KEYS.TEMPORARY_BUFFS] = [{
+        name: 'Long Read Focus', description: '', duration: 'one-time', monthsRemaining: 0, status: 'active', usesLeft: 1
+      }];
+      const buffs = ['[Buff] Long Read Focus'];
+      const q1 = genreQuest('the-test-book', 'The Test Book', { prompt: 'First', buffs });
+      const q2 = genreQuest('the-test-book', 'The Test Book', { prompt: 'Second', buffs });
+      addActiveQuestAndRender(q1);
+      addActiveQuestAndRender(q2);
+      linkAll('the-test-book', q1, q2);
+      const p = expectPreviewMatches(q1.id);
+      const skipped = (receipt) => receipt.modifiers.some((m) => /Long Read Focus: skipped \(no uses left\)/.test(m.description));
+      expect(skipped(p.quests[0].receipt)).toBe(false);
+      expect(skipped(p.quests[1].receipt)).toBe(true);
+      expect(skipped(characterState.completedQuests.find((q) => q.id === q2.id).receipt)).toBe(true);
+      expect(p.warnings).toContainEqual({ kind: 'last-use', text: 'Uses your last Long Read Focus' });
+    });
+
+    it("Novice's Focus at level 6 with 320 pages", () => {
+      document.getElementById('level').value = '6';
+      books()['the-test-book'].pageCount = 320;
+      const q = genreQuest('the-test-book', 'The Test Book');
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id);
+      expect(p.book.reward.receipt.modifiers.some((m) => /Novice's Focus/.test(m.source))).toBe(true);
+    });
+
+    it('the 11th book this month pays no book XP', () => {
+      document.getElementById('books-completed-month').value = '10';
+      const q = genreQuest('the-test-book', 'The Test Book');
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id);
+      expect(p.book.capped).toBe(true);
+      expect(p.book.reward).toBeNull();
+      expect(p.warnings.map((w) => w.kind)).toContain('cap');
+    });
+
+    it('an already-completed book', () => {
+      books()['the-test-book'].status = 'completed';
+      const q = genreQuest('the-test-book', 'The Test Book');
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id);
+      expect(p.book.alreadyCompleted).toBe(true);
+      expect(p.warnings.map((w) => w.kind)).toContain('already-completed');
+    });
+
+    it('a legacy title-only quest', () => {
+      const q = { id: 'q-legacy', type: GENRE, prompt: 'Fantasy: Read a fantasy book', book: 'Legacy Title', bookId: null };
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id);
+      expect(p.book.reward.xp).toBe(15);
+      expect(p.marksHouseholdRead).toBe(false);
+    });
+
+    it('a restoration quest with enough blueprints', () => {
+      characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS] = 40;
+      const q = restorationQuest('the-test-book', 'The Test Book', 'restore-card-catalog');
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id);
+      expect(p.totals.blueprintCost).toBe(25);
+      expect(p.extras).toEqual([]);
+    });
+
+    it('a restoration quest that completes its wing (the wing reward is in both)', () => {
+      characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS] = 40;
+      characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = ['repair-reading-desks', 'polish-globe-collection'];
+      const q = restorationQuest('the-test-book', 'The Test Book', 'restore-card-catalog');
+      addActiveQuestAndRender(q);
+      const p = expectPreviewMatches(q.id);
+      expect(p.extras).toHaveLength(1);
+      expect(p.extras[0].label).toMatch(/^Wing restored: /);
+      expect(characterState[STORAGE_KEYS.COMPLETED_WINGS]).toContain('1');
+    });
+
+    it('a cascaded restoration quest short of blueprints stays active and pays nothing', () => {
+      const q1 = genreQuest('the-test-book', 'The Test Book', { prompt: 'First' });
+      const q2 = restorationQuest('the-test-book', 'The Test Book', 'restore-telescope-array');
+      addActiveQuestAndRender(q1);
+      addActiveQuestAndRender(q2);
+      linkAll('the-test-book', q1, q2);
+      const p = expectPreviewMatches(q1.id);
+      expect(p.quests[1].blocked).toBeTruthy();
+      expect(p.warnings.map((w) => w.kind)).toContain('cascade-restoration');
+      expect(books()['the-test-book'].status).toBe('completed');
+    });
+
+    it("two quests on one book where the first quest's notes name a temp buff that pays on the second", () => {
+      books()['the-test-book'].pageCount = 420;
+      const q1 = genreQuest('the-test-book', 'The Test Book', { prompt: 'First', notes: 'Earned Unwavering Resolve!' });
+      const q2 = genreQuest('the-test-book', 'The Test Book', { prompt: 'Second' });
+      addActiveQuestAndRender(q1);
+      addActiveQuestAndRender(q2);
+      linkAll('the-test-book', q1, q2);
+      const p = expectPreviewMatches(q1.id);
+      const resolve = (receipt) => receipt.modifiers.some((m) => m.source === 'Unwavering Resolve');
+      expect(resolve(p.quests[0].receipt)).toBe(false);
+      expect(resolve(p.quests[1].receipt)).toBe(true);
     });
   });
 

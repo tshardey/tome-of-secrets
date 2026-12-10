@@ -31,7 +31,15 @@ import { searchBooks } from '../services/BookMetadataService.js';
 import { getApplicableTagIds } from '../utils/applicableTagIds.js';
 import { buildEffectContext } from '../services/effectContext.js';
 import { DrawerManager } from '../ui/DrawerManager.js';
-import { computeQuestCompletion, readKeeperInputs, restorationBlock, generateQuestId } from '../services/completionCore.js';
+import {
+    computeQuestCompletion,
+    readKeeperInputs,
+    restorationBlock,
+    generateQuestId,
+    detectTemporaryBuffsInText,
+    temporaryBuffEntry,
+    wingCompletedBy
+} from '../services/completionCore.js';
 
 export class QuestController extends BaseController {
     constructor(stateAdapter, form, dependencies) {
@@ -1448,12 +1456,12 @@ export class QuestController extends BaseController {
         // Determine wingId (prefer project data, fall back to quest restorationData)
         const wingId = String(project.wingId || quest.restorationData?.wingId || '');
         if (wingId && !stateAdapter.isWingCompleted(wingId)) {
-            const wingProjectIds = Object.entries(data.restorationProjects || {})
-                .filter(([_, p]) => String(p.wingId) === wingId)
-                .map(([id]) => id);
-
-            const allWingProjectsComplete = wingProjectIds.length > 0 &&
-                wingProjectIds.every(id => stateAdapter.isRestorationProjectCompleted(id));
+            // completionCore.wingCompletedBy: the rule the Finished sheet's preview shares
+            const allWingProjectsComplete = wingCompletedBy(
+                projectId,
+                stateAdapter.getCompletedRestorationProjects(),
+                quest.restorationData?.wingId
+            ) === wingId;
 
             if (allWingProjectsComplete) {
                 stateAdapter.completeWing(wingId);
@@ -1573,39 +1581,19 @@ export class QuestController extends BaseController {
         const { ui: uiModule } = this.dependencies;
         
         if (!text || !data.temporaryBuffs) return;
-        
-        for (const [buffName, buffData] of Object.entries(data.temporaryBuffs)) {
-            // Check if text contains the buff name (case-insensitive)
-            if (text.toLowerCase().includes(buffName.toLowerCase())) {
-                // Check if buff is already added
-                const existingBuffs = stateAdapter.getTemporaryBuffs();
-                const alreadyAdded = existingBuffs.some(buff => buff.name === buffName && buff.status === 'active');
-                if (!alreadyAdded) {
-                    let monthsRemaining = 0;
-                    if (buffData.duration === 'two-months') {
-                        monthsRemaining = 2;
-                    } else if (buffData.duration === 'until-end-month') {
-                        monthsRemaining = 1;
-                    }
 
-                    stateAdapter.addTemporaryBuff({
-                        name: buffName,
-                        description: buffData.description,
-                        duration: buffData.duration,
-                        monthsRemaining,
-                        status: 'active'
-                    });
+        // The same scan the Finished sheet's preview runs (completionCore.detectTemporaryBuffsInText)
+        for (const buffName of detectTemporaryBuffsInText(text, stateAdapter.getTemporaryBuffs())) {
+            stateAdapter.addTemporaryBuff(temporaryBuffEntry(buffName, data.temporaryBuffs[buffName]));
 
-                    if (uiModule) {
-                        uiModule.renderTemporaryBuffs();
-                        const wearableSlotsInput = document.getElementById('wearable-slots');
-                        const nonWearableSlotsInput = document.getElementById('non-wearable-slots');
-                        const familiarSlotsInput = document.getElementById('familiar-slots');
-                        uiModule.updateQuestBuffsDropdown(wearableSlotsInput, nonWearableSlotsInput, familiarSlotsInput);
-                    }
-                    this.saveState();
-                }
+            if (uiModule) {
+                uiModule.renderTemporaryBuffs();
+                const wearableSlotsInput = document.getElementById('wearable-slots');
+                const nonWearableSlotsInput = document.getElementById('non-wearable-slots');
+                const familiarSlotsInput = document.getElementById('familiar-slots');
+                uiModule.updateQuestBuffsDropdown(wearableSlotsInput, nonWearableSlotsInput, familiarSlotsInput);
             }
+            this.saveState();
         }
     }
 
