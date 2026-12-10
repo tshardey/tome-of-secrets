@@ -779,6 +779,32 @@
     color: #b89f62;
 }
 
+/* Desktop ＋: a sidebar row (it shares .nav-link) that opens the quick actions sheet. */
+.shell-sidebar .shell-sidebar__quick {
+    width: 100%;
+    min-height: 44px;
+    margin: 0 0 10px;
+    background: transparent;
+    border: 1px solid #54483b;
+    border-left: 3px solid #b89f62;
+    color: #b89f62;
+    font-size: 1rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+
+.shell-sidebar .shell-sidebar__quick:hover,
+.shell-sidebar .shell-sidebar__quick[aria-expanded="true"] {
+    background-color: #3e352f;
+    color: #cca352;
+    border-color: #b89f62;
+}
+
+.shell-sidebar__quick .nav-link__icon {
+    font-size: 1.15rem;
+}
+
 .nav-group + .nav-group,
 .nav-top + .nav-group {
     margin-top: 14px;
@@ -1030,10 +1056,11 @@ body.sidebar-collapsed .shell-sidebar .nav-link:focus-visible .nav-link__label {
         font-size: 1.8em;
     }
 
-    /* Today is the landing section: give its first card the first screen. The title stays
-       for screen readers (same declarations as .visually-hidden). body[data-section] is
-       written by tabs.js switchToTab. */
-    body[data-section="today"] .shell-main .page-title {
+    /* Today (the landing section) and All finished: give the first card the first screen.
+       The title stays for screen readers (same declarations as .visually-hidden).
+       body[data-section] is written by tabs.js switchToTab. */
+    body[data-section="today"] .shell-main .page-title,
+    body[data-section="finished"] .shell-main .page-title {
         position: absolute !important;
         width: 1px;
         height: 1px;

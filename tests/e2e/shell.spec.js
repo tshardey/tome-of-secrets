@@ -145,6 +145,26 @@ test.describe('phone shell', () => {
         await expect(page).toHaveURL(/#quests$/);
     });
 
+    test('page title is hidden on All finished, kept for screen readers', async ({ page }) => {
+        await page.goto(`${SHEET}#finished`);
+        await expect(page.locator('[data-tab-panel="finished"]')).toBeVisible();
+        const title = page.locator('.shell-main .page-title');
+        // Visually hidden: a 1px clipped box, still a heading in the accessibility tree.
+        const box = await title.boundingBox();
+        expect(box.width).toBeLessThanOrEqual(1);
+        expect(box.height).toBeLessThanOrEqual(1);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+
+        await bottomBar(page).getByRole('link', { name: 'Quests' }).click();
+        await expect(page.locator('[data-tab-panel="quests"]')).toBeVisible();
+        expect((await title.boundingBox()).height).toBeGreaterThan(1);
+    });
+
+    test('sidebar Quick actions button is hidden on the phone', async ({ page }) => {
+        await page.goto(SHEET);
+        await expect(page.locator('.shell-sidebar__quick')).toBeHidden();
+    });
+
     test('Back and Forward move between sections', async ({ page }) => {
         await page.goto(`${SHEET}#character`);
         await page.evaluate(() => { window.__sameDocument = true; });
@@ -219,6 +239,55 @@ test.describe('desktop shell', () => {
         await page.waitForLoadState('networkidle');
 
         expect(errors, `errors:\n${errors.join('\n')}`).toEqual([]);
+    });
+
+    test('sidebar Quick actions opens the ＋ sheet as a centred dialog', async ({ page }) => {
+        await page.goto(`${SHEET}#character`);
+        const quick = page.locator('.shell-sidebar').getByRole('button', { name: 'Quick actions' });
+        const box = await quick.boundingBox();
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        await quick.click();
+
+        const sheet = page.getByRole('dialog', { name: 'Quick actions' });
+        await expect(sheet).toBeVisible();
+        const panel = await sheet.locator('.sheet__panel').boundingBox();
+        const viewport = page.viewportSize();
+        // Centred: equal margins left and right (within a couple of px).
+        expect(Math.abs(panel.x - (viewport.width - panel.x - panel.width))).toBeLessThan(3);
+
+        await page.keyboard.press('Escape');
+        await expect(sheet).toBeHidden();
+        await expect(quick).toBeFocused();
+
+        await quick.click();
+        await sheet.getByRole('link', { name: /Log a purchase/ }).click();
+        await expect(sheet).toBeHidden();
+        await expect(page.getByRole('dialog', { name: /purchase/i })).toBeVisible();
+    });
+
+    test('collapsed rail keeps Quick actions reachable by Tab', async ({ page }) => {
+        await page.goto(SHEET);
+        await page.locator('#sidebar-toggle').click();
+        await expect(page.locator('body')).toHaveClass(/sidebar-collapsed/);
+        const quick = page.locator('.shell-sidebar__quick');
+        await expect(quick).toHaveAccessibleName('Quick actions');
+        await page.locator('#sidebar-toggle').focus();
+        await page.keyboard.press('Tab');
+        await expect(quick).toBeFocused();
+        // Width fits the rail.
+        const box = await quick.boundingBox();
+        expect(box.width).toBeLessThanOrEqual(56);
+        await page.locator('#sidebar-toggle').click();
+    });
+
+    test('Quick actions on a rules page navigates to the character sheet', async ({ page }) => {
+        await page.goto('core-mechanics.html');
+        await page.locator('.shell-sidebar').getByRole('button', { name: 'Quick actions' }).click();
+        const sheet = page.getByRole('dialog', { name: 'Quick actions' });
+        await expect(sheet).toBeVisible();
+        await sheet.getByRole('link', { name: /Log a purchase/ }).click();
+        await expect(page).toHaveURL(/character-sheet\.html#character$/);
+        await expect(page.locator('[data-tab-panel="character"]')).toBeVisible();
     });
 
     test('sidebar nav switches sections in place', async ({ page }) => {
