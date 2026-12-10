@@ -99,6 +99,17 @@ describe('Sheet', () => {
         expect(document.activeElement.id).toBe('s-b');
     });
 
+    test('dismissOnBackdrop is read at click time (a live property)', () => {
+        const sheet = make('s');
+        sheet.open();
+        sheet.dismissOnBackdrop = false;
+        document.querySelector('#s .sheet__backdrop').click();
+        expect(sheet.isOpen).toBe(true);
+        sheet.dismissOnBackdrop = true;
+        document.querySelector('#s .sheet__backdrop').click();
+        expect(sheet.isOpen).toBe(false);
+    });
+
     test('backdrop click closes unless dismissOnBackdrop is false', () => {
         const dismissable = make('s');
         const sticky = make('s2', { dismissOnBackdrop: false });
