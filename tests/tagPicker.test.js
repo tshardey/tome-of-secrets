@@ -4,7 +4,7 @@
  * The chip tag picker (utils/tagPicker.js) and the tag sheet (ui/tagSheet.js).
  */
 import * as data from '../assets/js/character-sheet/data.js';
-import { renderTagPicker, readTagPicker, applyTagPickerChanges } from '../assets/js/utils/tagPicker.js';
+import { renderTagPicker, readTagPicker, applyTagPickerChanges, TAG_PICKER_CHANGE } from '../assets/js/utils/tagPicker.js';
 import { openTagSheet } from '../assets/js/ui/tagSheet.js';
 
 const chip = (root, id) => root.querySelector(`.tag-chip[data-tag="${id}"]`);
@@ -24,12 +24,16 @@ describe('renderTagPicker (chips)', () => {
         expect(chip(container, 'epistolary').type).toBe('button');
 
         const changes = jest.fn();
-        container.addEventListener('change', changes);
+        const plainChange = jest.fn();
+        container.addEventListener(TAG_PICKER_CHANGE, changes);
+        container.addEventListener('change', plainChange);
         chip(container, 'epistolary').click();
         chip(container, 'fantasy').click();
         expect(chip(container, 'epistolary').getAttribute('aria-pressed')).toBe('true');
         expect(readTagPicker(container)).toEqual(['epistolary']);
         expect(changes).toHaveBeenCalledTimes(2);
+        // Not a form `change`: the character sheet's form persistence must not see chip toggles
+        expect(plainChange).not.toHaveBeenCalled();
     });
 
     test('re-rendering the same container keeps one toggle per click', () => {
@@ -115,7 +119,7 @@ describe('openTagSheet', () => {
             expect(root.hidden).toBe(false);
             chip(root, 'series').click();
             root.querySelector('[data-tag-sheet-done]').click();
-            await expect(done).resolves.toEqual(['fantasy', 'series'].filter(id => readOrder(root).includes(id)));
+            expect((await done).sort()).toEqual(['fantasy', 'series']);
             expect(root.hidden).toBe(true);
 
             const cancelled = openTagSheet({ selected: ['fantasy'], trigger });
@@ -134,6 +138,23 @@ describe('openTagSheet', () => {
         }
     });
 
+    test('a second open resolves the first with null', async () => {
+        const first = openTagSheet({ selected: ['fantasy'] });
+        const second = openTagSheet({ selected: ['cozy'] });
+        await expect(first).resolves.toBeNull();
+        document.querySelector('#tag-sheet [data-tag-sheet-done]').click();
+        await expect(second).resolves.toEqual(['cozy']);
+    });
+
+    test('Enter in the search box does not submit a surrounding form', () => {
+        openTagSheet({ selected: [] });
+        const search = document.querySelector('#tag-sheet .tag-picker__search');
+        const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        search.dispatchEvent(enter);
+        expect(enter.defaultPrevented).toBe(true);
+        document.querySelector('#tag-sheet [data-sheet-close]').click();
+    });
+
     test('read-only chips are shown but never returned', async () => {
         const root = document.getElementById('tag-sheet');
         const picked = openTagSheet({ selected: ['fantasy'], readOnly: new Set(['audio']) });
@@ -143,7 +164,3 @@ describe('openTagSheet', () => {
     });
 });
 
-/** Ids in the order the picker renders them. */
-function readOrder(root) {
-    return Array.from(root.querySelectorAll('.tag-chip')).map(el => el.dataset.tag);
-}

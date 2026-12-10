@@ -30,6 +30,9 @@ function tagCategoryLabel(category) {
         .join(' ');
 }
 
+/** Event the picker container dispatches (bubbling) when a chip is toggled. */
+export const TAG_PICKER_CHANGE = 'tagpicker:change';
+
 /**
  * Ids the picker offers (every known tag except type-derived ones).
  * @returns {string[]}
@@ -40,8 +43,9 @@ export function pickerTagIds() {
 
 /**
  * Render the picker into `container` (cleared first): a search box, then one group of chips per
- * category. Each chip is a toggle button (`aria-pressed`); the container gets a bubbling `change`
- * event whenever a chip is toggled.
+ * category. Each chip is a toggle button (`aria-pressed`); the container gets a bubbling
+ * `tagpicker:change` event whenever a chip is toggled (not `change`, which the character sheet's
+ * form persistence would take for an edited field).
  * @param {HTMLElement} container
  * @param {string[]} [selectedTags]
  * @param {Set<string>} [applicableTags] - tags an equipped item or ability rewards (marked)
@@ -108,12 +112,17 @@ export function renderTagPicker(container, selectedTags = [], applicableTags = n
         const chip = event.target.closest('.tag-chip');
         if (!chip || !container.contains(chip) || chip.disabled) return;
         chip.setAttribute('aria-pressed', chip.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
-        container.dispatchEvent(new Event('change', { bubbles: true }));
+        filterTagPicker(groupsEl, search.value);
+        container.dispatchEvent(new CustomEvent(TAG_PICKER_CHANGE, { bubbles: true }));
     };
     container.addEventListener('click', container._tagPickerClick);
     // The search box is not part of the picked value; keep its events to itself
     search.addEventListener('change', (event) => event.stopPropagation());
     search.addEventListener('input', () => filterTagPicker(groupsEl, search.value));
+    // Enter would submit the surrounding character-sheet form
+    search.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') event.preventDefault();
+    });
 }
 
 /**
