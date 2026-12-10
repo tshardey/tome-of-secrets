@@ -114,6 +114,12 @@ function createLibraryFormHTML() {
     `;
 }
 
+/** Press or release a tag chip in a picker (utils/tagPicker.js). */
+function setChip(picker, id, pressed) {
+    const chip = picker.querySelector(`.tag-chip[data-tag="${id}"]`);
+    if ((chip.getAttribute('aria-pressed') === 'true') !== pressed) chip.click();
+}
+
 describe('LibraryController', () => {
     let stateAdapter;
     let form;
@@ -589,26 +595,20 @@ describe('LibraryController', () => {
             controller.initialize();
 
             const tagContainer = document.getElementById('library-add-tags');
-            const tagLabels = tagContainer.querySelectorAll('.library-tag-option');
+            const seriesChip = tagContainer.querySelector('.tag-chip[data-tag="series"]');
+            const fantasyChip = tagContainer.querySelector('.tag-chip[data-tag="fantasy"]');
 
-            const seriesLabel = Array.from(tagLabels).find(
-                (label) => label.querySelector('input[value="series"]')
-            );
-            const fantasyLabel = Array.from(tagLabels).find(
-                (label) => label.querySelector('input[value="fantasy"]')
-            );
+            expect(seriesChip).toBeTruthy();
+            expect(seriesChip.classList.contains('tag-chip--rewarding')).toBe(true);
 
-            expect(seriesLabel).toBeTruthy();
-            expect(seriesLabel.classList.contains('tag--applicable')).toBe(true);
-
-            expect(fantasyLabel).toBeTruthy();
-            expect(fantasyLabel.classList.contains('tag--applicable')).toBe(false);
+            expect(fantasyChip).toBeTruthy();
+            expect(fantasyChip.classList.contains('tag-chip--rewarding')).toBe(false);
         });
     });
 
     describe('tag picker "just you" note', () => {
         function labelFor(container, id) {
-            return container.querySelector(`input[value="${id}"]`).closest('label');
+            return container.querySelector(`.tag-chip[data-tag="${id}"]`);
         }
 
         it('marks reader-scoped tags "just you" and leaves shared tags unmarked', () => {
@@ -623,10 +623,10 @@ describe('LibraryController', () => {
             expect(labelFor(container, sharedTag.id).textContent).not.toContain('just you');
         });
 
-        it('never renders a type-derived tag, so there is no audio checkbox', () => {
+        it('never renders a type-derived tag, so there is no audio chip', () => {
             new LibraryController(stateAdapter, form, dependencies).initialize();
             const container = document.getElementById('library-add-tags');
-            expect(container.querySelector('input[value="audio"]')).toBeNull();
+            expect(container.querySelector('.tag-chip[data-tag="audio"]')).toBeNull();
         });
 
         it('uses the tag list it is given, not a hard-coded id', () => {
@@ -653,20 +653,20 @@ describe('LibraryController', () => {
 
             const tagContainer = document.getElementById('library-add-tags');
             const headings = Array.from(
-                tagContainer.querySelectorAll('.library-tag-category')
+                tagContainer.querySelectorAll('.tag-picker__heading')
             ).map((el) => el.textContent);
 
             expect(headings).toEqual(['Genre', 'Content', 'Provenance', 'Agency', 'Form']);
         });
 
-        it('should render a checkbox for every tag in the tag data except type-derived ones', () => {
+        it('should render a chip for every tag in the tag data except type-derived ones', () => {
             const controller = new LibraryController(stateAdapter, form, dependencies);
             controller.initialize();
 
             const tagContainer = document.getElementById('library-add-tags');
             const renderedIds = Array.from(
-                tagContainer.querySelectorAll('input[type="checkbox"]')
-            ).map((cb) => cb.value);
+                tagContainer.querySelectorAll('.tag-chip')
+            ).map((chip) => chip.dataset.tag);
 
             // Schema 20: a type-derived tag (Audio) comes from the book type, never the picker
             const pickable = data.bookTags.filter((tag) => !tag.derivedFromType);
@@ -686,16 +686,16 @@ describe('LibraryController', () => {
             controller.initialize();
 
             const tagContainer = document.getElementById('library-add-tags');
-            const borrowedCheckbox = tagContainer.querySelector('input[value="borrowed"]');
+            const borrowedChip = tagContainer.querySelector('.tag-chip[data-tag="borrowed"]');
 
-            expect(borrowedCheckbox).toBeTruthy();
-            expect(borrowedCheckbox.type).toBe('checkbox');
-            expect(borrowedCheckbox.checked).toBe(false);
+            expect(borrowedChip).toBeTruthy();
+            expect(borrowedChip.type).toBe('button');
+            expect(borrowedChip.getAttribute('aria-pressed')).toBe('false');
 
-            const provenanceColumn = borrowedCheckbox.closest('.library-tag-column');
-            expect(provenanceColumn.querySelector('.library-tag-category').textContent).toBe('Provenance');
+            const provenanceGroup = borrowedChip.closest('.tag-picker__group');
+            expect(provenanceGroup.querySelector('.tag-picker__heading').textContent).toBe('Provenance');
 
-            borrowedCheckbox.checked = true;
+            borrowedChip.click();
             expect(readTagPicker(tagContainer)).toContain('borrowed');
         });
     });
@@ -862,7 +862,7 @@ describe('LibraryController and the household library', () => {
         const series = adapter.addSeries({ name: 'The Lantern Cycle' });
         const controller = start();
         controller.handleEditBook(record.id);
-        document.querySelector('#book-edit-tags input[value="epistolary"]').checked = true;
+        setChip(document.getElementById('book-edit-tags'), 'epistolary', true);
         document.getElementById('book-edit-series').value = series.id;
         document.getElementById('save-book-edit-btn').click();
 
@@ -946,7 +946,7 @@ describe('LibraryController and the household library', () => {
             });
             const controller = start();
             controller.handleEditBook(record.id);
-            document.querySelector('#book-edit-tags input[value="epistolary"]').checked = true;
+            setChip(document.getElementById('book-edit-tags'), 'epistolary', true);
             document.getElementById('save-book-edit-btn').click();
             await flush();
 
@@ -969,7 +969,7 @@ describe('LibraryController and the household library', () => {
             lib.get(L1).add('cozy');
             adapter.updateBook(record.id, { tags: ['fantasy', 'cozy'], libraryTagsBase: ['fantasy', 'cozy'] });
 
-            document.querySelector('#book-edit-tags input[value="epistolary"]').checked = true;
+            setChip(document.getElementById('book-edit-tags'), 'epistolary', true);
             document.getElementById('save-book-edit-btn').click();
             await flush();
 
@@ -986,7 +986,7 @@ describe('LibraryController and the household library', () => {
             });
             const controller = start();
             controller.handleEditBook(record.id);
-            document.querySelector('#book-edit-tags input[value="cozy"]').checked = false;
+            setChip(document.getElementById('book-edit-tags'), 'cozy', false);
             document.getElementById('save-book-edit-btn').click();
             await flush();
             expect(adapter.getBook(record.id).tags).toEqual(['fantasy']);
@@ -997,7 +997,7 @@ describe('LibraryController and the household library', () => {
             const own = adapter.addBook({ title: 'Glass Orchard', type: 'ebook', tags: ['legacy-unknown-id', 'fantasy'] });
             const controller = start();
             controller.handleEditBook(own.id);
-            document.querySelector('#book-edit-tags input[value="epistolary"]').checked = true;
+            setChip(document.getElementById('book-edit-tags'), 'epistolary', true);
             document.getElementById('save-book-edit-btn').click();
             expect(adapter.getBook(own.id).tags).toEqual(['legacy-unknown-id', 'fantasy', 'epistolary']);
         });

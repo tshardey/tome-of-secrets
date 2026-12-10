@@ -10,6 +10,7 @@ import * as data from '../character-sheet/data.js';
 import { describeQuest, QUEST_TYPES } from './questSummary.js';
 import { getOverallProgress } from '../restoration/wingProgress.js';
 import { MAX_REWARDED_BOOKS_PER_MONTH } from '../character-sheet/bookCompletion.js';
+import { restorationBlock } from '../services/completionCore.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
@@ -148,12 +149,15 @@ export function buildTodayViewModel({
         const isRestoration = quest?.type === QUEST_TYPES.RESTORATION;
         return {
             index,
+            questId: quest?.id != null && String(quest.id) ? String(quest.id) : null,
             summary,
             coverUrl: getCoverUrl(quest) || null,
-            // Same rule QuestController.handleCompleteQuest uses: a resolvable book title.
+            // A resolvable book title (describeQuest; completion's questBookName also accepts a record with
+            // an empty title and refuses then, which the Finished sheet shows).
             hasBook: !!summary.book,
             isRestoration,
-            blueprintsShort: isRestoration ? Math.max(0, blueprintCost(quest) - blueprintCount) : 0
+            // Same refusal rule completion uses (completionCore.restorationBlock)
+            blueprintsShort: restorationBlock(quest, blueprintCount)?.needed ?? 0
         };
     });
 

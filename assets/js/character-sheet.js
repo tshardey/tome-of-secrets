@@ -49,6 +49,8 @@ import { TodayController } from './controllers/TodayController.js';
 import { getSupabaseClient } from './services/supabaseClient.js';
 import { startLibrarySync } from './services/ShelfBookService.js';
 import { startReadStatusSync } from './services/ReadStatusSync.js';
+import { createFinishedSheet } from './ui/finishedSheet.js';
+import { resolveLibraryCatalog } from './services/LibraryCatalogService.js';
 
 // Track unique books completed for XP calculation
 let completedBooksSet = new Set();
@@ -142,6 +144,15 @@ export async function initializeCharacterSheet() {
     dependencies.onBookMarkedComplete = bookCompletionFlow.onBookMarkedComplete;
     dependencies.completeBook = bookCompletionFlow.completeBook;
     dependencies.payBookCompletion = bookCompletionFlow.payBookCompletion;
+
+    // The Finished sheet (stage 3): preview and complete a book from Today, Quests or ＋
+    createFinishedSheet({
+        questController,
+        stateAdapter,
+        completedBooksSet,
+        getLibraryCatalog: () => resolveLibraryCatalog(dependencies),
+        form
+    });
 
     // Today reads what the other controllers write, so it is built and initialized last.
     const todayController = new TodayController(stateAdapter, form, dependencies);

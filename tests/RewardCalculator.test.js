@@ -860,3 +860,42 @@ describe('RewardCalculator - book types at the reward seam (schema 20, D3)', () 
         expect(classifyBonusCardState(bonus, audiobook.tags)).toBe('unmatched');
     });
 });
+
+describe('RewardCalculator - state passed through the adapter', () => {
+    const NAME = 'Test Preview Lens';
+
+    beforeEach(() => {
+        data.allItems[NAME] = {
+            name: NAME,
+            type: 'Wearable',
+            rewardModifier: { dollars: 2 },
+            passiveRewardModifier: { dollars: 7 }
+        };
+    });
+
+    afterEach(() => {
+        delete data.allItems[NAME];
+        characterState[STORAGE_KEYS.PASSIVE_ITEM_SLOTS] = [];
+        characterState[STORAGE_KEYS.EQUIPPED_ITEMS] = [];
+    });
+
+    test("_getModifier honours the adapter's state", async () => {
+        const { StateAdapter } = await import('../assets/js/character-sheet/stateAdapter.js');
+        const { createEmptyCharacterState } = await import('../assets/js/character-sheet/storageKeys.js');
+        const { createStateView } = await import('../assets/js/services/stateView.js');
+        // Globally the item sits in a passive slot only (would pay its passive $7)...
+        characterState[STORAGE_KEYS.PASSIVE_ITEM_SLOTS] = [{ slotId: 's1', itemName: NAME }];
+        characterState[STORAGE_KEYS.EQUIPPED_ITEMS] = [];
+        // ...but in the view's state it is equipped, so the active $2 modifier applies.
+        const viewState = createEmptyCharacterState();
+        viewState[STORAGE_KEYS.PASSIVE_ITEM_SLOTS] = [{ slotId: 's1', itemName: NAME }];
+        viewState[STORAGE_KEYS.EQUIPPED_ITEMS] = [{ name: NAME }];
+        const view = createStateView(new StateAdapter(createEmptyCharacterState()), { state: viewState });
+        const final = RewardCalculator.calculateFinalRewards('♥ Organize the Stacks', 'Fantasy', {
+            stateAdapter: view,
+            appliedBuffs: [`[Item] ${NAME}`],
+            quest: { type: '♥ Organize the Stacks' }
+        });
+        expect(final.dollars).toBe(15 + 2);
+    });
+});

@@ -29,3 +29,22 @@ global.loadHTML = (filePath) => {
   });
   document.body.innerHTML = html;
 };
+/**
+ * Append one shell sheet from _includes/shell/sheets.html (the layout include the Markdown pages
+ * don't inline) to the body, with its Liquid tags stripped.
+ * @param {string} id - the sheet's element id (e.g. 'tag-sheet')
+ * @returns {HTMLElement}
+ */
+global.loadShellSheet = (id) => {
+  const projectRoot = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.resolve(projectRoot, '_includes/shell/sheets.html'), 'utf8')
+    .replace(/\{%-?[\s\S]*?-?%\}/g, '')
+    .replace(/\{\{[\s\S]*?\}\}/g, '');
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const el = template.content.getElementById(id);
+  if (!el) throw new Error(`No shell sheet #${id}`);
+  document.getElementById(id)?.remove();
+  document.body.appendChild(el);
+  return el;
+};

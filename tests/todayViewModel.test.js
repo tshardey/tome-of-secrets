@@ -67,7 +67,7 @@ describe('buildTodayViewModel', () => {
             type: '🔨 Restoration Project',
             prompt: 'Read a non-fiction book.',
             book: 'Index',
-            restorationData: { projectName: 'Restore the Card Catalog System', wingName: 'Wing 1', cost: 25 }
+            restorationData: { projectId: 'restore-card-catalog', projectName: 'Restore the Card Catalog System', wingName: 'Wing 1', cost: 25 }
         };
         const vm = buildTodayViewModel({ activeQuests: [restoration, finished(2)], blueprints: 10 });
         expect(vm.readingNow[0].isRestoration).toBe(true);

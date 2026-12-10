@@ -10,8 +10,12 @@
  *
  * Behaviour: focus moves to the first focusable control on open and returns to the
  * trigger on close; Tab is trapped inside the panel; Escape closes the topmost open
- * sheet only; the backdrop closes unless `dismissOnBackdrop` is false; page scroll is
+ * sheet only; the backdrop closes unless `dismissOnBackdrop` is false (a live property, read
+ * at click time: the Finished sheet turns it off while it has unsaved edits); page scroll is
  * locked while any sheet is open (counter-based, so nested sheets don't unlock early).
+ *
+ * Sticky footer variant: `.sheet__panel--footer` holding `.sheet__header`, a scrolling
+ * `.sheet__body` and a `.sheet__footer` of actions (shell.css).
  */
 
 const FOCUSABLE = [

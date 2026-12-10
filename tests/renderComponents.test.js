@@ -110,8 +110,11 @@ describe('Render Components', () => {
             const row = renderQuestRow(quest, 0, 'active');
             const actionCell = row.querySelector('.action-cell');
             
-            expect(actionCell).toBeDefined();
-            expect(actionCell.querySelector('.complete-quest-btn')).toBeDefined();
+            expect(actionCell).not.toBeNull();
+            // A quest with a book (and an id) finishes through the Finished sheet; without, Complete
+            const action = actionCell.querySelector('.finish-quest-btn, .complete-quest-btn');
+            expect(action).not.toBeNull();
+            expect(action.textContent).toBe(quest.id && quest.book ? 'Finished' : 'Complete');
             expect(actionCell.querySelector('.edit-quest-btn')).toBeDefined();
         });
     });
@@ -384,8 +387,10 @@ describe('Render Components', () => {
             const card = renderQuestCard(quest, 0, 'active');
             const actions = card.querySelector('.quest-card-actions');
             
-            expect(actions).toBeDefined();
-            expect(actions.querySelector('.complete-quest-btn')).toBeDefined();
+            expect(actions).not.toBeNull();
+            const action = actions.querySelector('.finish-quest-btn, .complete-quest-btn');
+            expect(action).not.toBeNull();
+            expect(action.textContent).toBe(quest.id && quest.book ? 'Finished' : 'Complete');
             expect(actions.querySelector('.edit-quest-btn')).toBeDefined();
         });
 

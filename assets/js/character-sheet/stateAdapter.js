@@ -7,7 +7,7 @@ import { withoutTypeDerivedTags } from '../utils/bookTagRules.js';
 import { buildSourceId } from './helperDiscoveryShared.js';
 import { buildQuestDrawHelperList } from './questDrawHelperDiscovery.js';
 import { isIsoDate, todayIsoDate } from '../services/FundLedgerService.js';
-import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isSameBook, isSecondaryQuestOnBook } from '../utils/questLinkRules.js';
+import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isBookQuest, isSameBook, isSecondaryQuestOnBook } from '../utils/questLinkRules.js';
 import { spendUseCountBuffs } from '../utils/useCountBuffs.js';
 
 const EVENTS = Object.freeze({
@@ -1572,16 +1572,31 @@ export class StateAdapter {
      * @returns {boolean} true if linked (or already linked)
      */
     linkQuestToBook(bookId, questId, options = {}) {
-        if (!bookId || !questId || typeof bookId !== 'string' || typeof questId !== 'string') return false;
+        const plan = this.planQuestLink(bookId, questId, options);
+        if (!plan) return false;
+        if (plan.changed) this.updateBook(bookId, { links: plan.links });
+        return true;
+    }
+
+    /**
+     * What linkQuestToBook would store, without storing it (read-only; the Finished sheet's
+     * preview applies it to its scratch state).
+     * @param {string} bookId
+     * @param {string} questId
+     * @param {{ allowSecondLink?: boolean }} [options] - see canLinkQuestToBook
+     * @returns {{ changed: boolean, links: { questIds: string[], curriculumPromptIds: string[] } } | null}
+     *   null when refused (or the book is unknown); changed false when already linked
+     */
+    planQuestLink(bookId, questId, options = {}) {
+        if (!bookId || !questId || typeof bookId !== 'string' || typeof questId !== 'string') return null;
         const book = this.getBook(bookId);
-        if (!book) return false;
+        if (!book) return null;
         const links = book.links && typeof book.links === 'object' ? book.links : { questIds: [], curriculumPromptIds: [] };
         const questIds = [...(links.questIds || [])];
-        if (questIds.includes(questId)) return true;
-        if (!this.canLinkQuestToBook(bookId, questId, options).ok) return false;
+        if (questIds.includes(questId)) return { changed: false, links: { questIds, curriculumPromptIds: links.curriculumPromptIds || [] } };
+        if (!this.canLinkQuestToBook(bookId, questId, options).ok) return null;
         questIds.push(questId);
-        this.updateBook(bookId, { links: { questIds, curriculumPromptIds: links.curriculumPromptIds || [] } });
-        return true;
+        return { changed: true, links: { questIds, curriculumPromptIds: links.curriculumPromptIds || [] } };
     }
 
     /**
@@ -1922,11 +1937,8 @@ export class StateAdapter {
 
         const movedQuests = [];
         const questIdsSet = new Set(questIds.map(id => String(id)));
-        const isLinked = (q) => {
-            if (!q) return false;
-            const idStr = q.id != null ? String(q.id) : '';
-            return (idStr && questIdsSet.has(idStr)) || q.bookId === bookId;
-        };
+        // The same set completionCore.findBookQuests (the Finished sheet's preview) lists
+        const isLinked = isBookQuest({ id: bookId, links: { questIds } });
         for (;;) {
             const active = this.getActiveAssignments() || [];
             const idx = active.findIndex(isLinked);

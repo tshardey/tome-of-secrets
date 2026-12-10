@@ -32,7 +32,7 @@ import { createAtmosphericBuffViewModel } from '../viewModels/atmosphericBuffVie
 import { renderAtmosphereRows } from '../ui/atmosphereRows.js';
 import { createPermanentBonusesViewModel, createBenefitsViewModel } from '../viewModels/generalInfoViewModel.js';
 import { getExpeditionPassiveBonuses } from '../services/SeriesCompletionService.js';
-import { shouldExcludeFromQuestBonuses } from '../services/AtmosphericBuffService.js';
+import { classifyBonusCardState, extractPageCountCondition, listQuestBonusCards, buildQuestBuffs } from '../services/questBonusCards.js';
 import { EffectRegistry } from '../services/EffectRegistry.js';
 import { ModifierPipeline } from '../services/ModifierPipeline.js';
 import { TRIGGERS } from '../services/effectSchema.js';
@@ -1144,58 +1144,8 @@ export function renderTemporaryBuffs() {
     });
 }
 
-/**
- * Extract the first pageCount condition from an item's effects.
- * @param {Object} item - item or background data object with effects array
- * @returns {{ min?: number, max?: number } | null}
- */
-function extractPageCountCondition(item) {
-    if (!item || !Array.isArray(item.effects)) return null;
-    for (const effect of item.effects) {
-        const pc = effect?.condition?.pageCount;
-        if (pc && (typeof pc.min === 'number' || typeof pc.max === 'number')) {
-            return pc;
-        }
-    }
-    return null;
-}
-
-/**
- * Classify a bonus card as 'auto-applied', 'unmatched', or 'subjective'.
- * @param {Object} bonus - bonus object with type, itemData, or backgroundData
- * @param {string[]|null} bookTags - array of tag IDs from the linked book, or null if no book
- * @param {number|null} bookPageCount - page count of the linked book, or null if unknown
- * @returns {'auto-applied'|'unmatched'|'subjective'}
- */
-export function classifyBonusCardState(bonus, bookTags, bookPageCount = null) {
-    if (bookTags == null) return 'unmatched';
-
-    const effectSource = bonus.type === 'background' ? bonus.backgroundData : bonus.itemData;
-    const tagGroups = extractItemTagGroups(effectSource);
-    const pageCountCondition = extractPageCountCondition(effectSource);
-
-    // No conditions at all → subjective (always applies, user's choice)
-    if (tagGroups.length === 0 && !pageCountCondition) return 'subjective';
-
-    // Check if any tagMatch condition is satisfied
-    if (tagGroups.length > 0) {
-        const tagMatched = tagGroups.some(group =>
-            group.every(tag => bookTags.includes(tag))
-        );
-        if (tagMatched) return 'auto-applied';
-    }
-
-    // Check if pageCount condition is satisfied
-    if (pageCountCondition) {
-        if (bookPageCount == null) return 'subjective'; // can't determine without page count
-        let pageMatched = true;
-        if (typeof pageCountCondition.min === 'number' && bookPageCount < pageCountCondition.min) pageMatched = false;
-        if (typeof pageCountCondition.max === 'number' && bookPageCount > pageCountCondition.max) pageMatched = false;
-        if (pageMatched) return 'auto-applied';
-    }
-
-    return 'unmatched';
-}
+// Bonus card rules live in services/questBonusCards.js (shared with the Finished sheet).
+export { classifyBonusCardState };
 
 /**
  * Render a bonus card element
@@ -1307,8 +1257,11 @@ function createBonusCard(bonus, value, containerId, state = null, bookTags = und
     return card;
 }
 
+/** containerId → the cards and book the grid was last rendered with (for updateBonusSelection). */
+const bonusCardContexts = new Map();
+
 /**
- * Update the hidden input with selected bonus values
+ * Update the hidden input with selected bonus values (questBonusCards.buildQuestBuffs)
  */
 function updateBonusSelection(containerId) {
     const container = document.getElementById(containerId);
@@ -1317,14 +1270,10 @@ function updateBonusSelection(containerId) {
         : document.getElementById('edit-quest-buffs-select');
     
     if (!container || !hiddenInput) return;
-    
-    const selectedCards = container.querySelectorAll('.quest-bonus-card.selected');
-    const autoAppliedCards = container.querySelectorAll('.quest-bonus-card.auto-applied');
-    const selectedValues = [
-        ...Array.from(autoAppliedCards).map(card => card.dataset.value),
-        ...Array.from(selectedCards).map(card => card.dataset.value)
-    ];
-    hiddenInput.value = JSON.stringify(selectedValues);
+
+    const context = bonusCardContexts.get(containerId) || { cards: [], bookTags: undefined, bookPageCount: null };
+    const selectedValues = Array.from(container.querySelectorAll('.quest-bonus-card.selected')).map(card => card.dataset.value);
+    hiddenInput.value = JSON.stringify(buildQuestBuffs(context.cards, selectedValues, context.bookTags, context.bookPageCount));
 }
 
 /**
@@ -1337,121 +1286,11 @@ function renderBonusCards(containerId, hiddenInputId, selectedValues = [], bookT
     
     container.innerHTML = '';
     
-    const bonuses = [];
-    const baseurl = (window.__BASEURL || '').replace(/\/+$/, '');
-    
     // Add keeper background bonuses
     const keeperBackgroundSelect = document.getElementById('keeperBackground');
     const background = keeperBackgroundSelect ? keeperBackgroundSelect.value : '';
-    
-    if (background) {
-        if (background === 'archivist') {
-            bonuses.push({
-                value: '[Background] Archivist Bonus',
-                name: 'Archivist Bonus',
-                description: '+$2 (Non-Fiction/Historical Fiction)',
-                type: 'background',
-                typeLabel: 'Background Bonus',
-                backgroundData: keeperBackgrounds.archivist
-            });
-        }
-
-        if (background === 'prophet') {
-            bonuses.push({
-                value: '[Background] Prophet Bonus',
-                name: 'Prophet Bonus',
-                description: '+$3 (Spiritual/Mythological/Celestial)',
-                type: 'background',
-                typeLabel: 'Background Bonus',
-                backgroundData: keeperBackgrounds.prophet
-            });
-        }
-
-        if (background === 'cartographer') {
-            bonuses.push({
-                value: '[Background] Cartographer Bonus',
-                name: 'Cartographer Bonus',
-                description: '+$3 (each Dungeon Crawl drafted)',
-                type: 'background',
-                typeLabel: 'Background Bonus',
-                backgroundData: keeperBackgrounds.cartographer
-            });
-        }
-    }
-    
-    // Add active temporary buffs (exclude utility-only buffs that don't affect quest rewards)
-    const TEMP_BUFFS_EXCLUDED_FROM_QUEST_BONUSES = new Set([
-        "The Librarian's Hoard",
-        "Unwavering Resolve",
-        "The Archivist's Favor",
-        // Pays its +$3 once, when marked used (BuffController), so it is not also a quest bonus card.
-        "Disjointed Perception"
-    ]);
-    const activeBuffs = characterState.temporaryBuffs.filter(buff => buff.status === 'active');
-    activeBuffs.forEach((buff) => {
-        if (TEMP_BUFFS_EXCLUDED_FROM_QUEST_BONUSES.has(buff.name)) return;
-        bonuses.push({
-            value: `[Buff] ${buff.name}`,
-            name: buff.name,
-            description: buff.description || 'Temporary buff',
-            type: 'buff',
-            typeLabel: 'Temporary Buff'
-        });
-    });
-    
-    // Add equipped items (filter out excluded items)
-    if (characterState.equippedItems && characterState.equippedItems.length > 0) {
-        characterState.equippedItems.forEach((item) => {
-            const itemData = allItems[item.name];
-            // Skip items that should be excluded from quest bonuses
-            if (itemData && !shouldExcludeFromQuestBonuses(itemData)) {
-                bonuses.push({
-                    value: `[Item] ${item.name}`,
-                    name: item.name,
-                    // Same catalog-hydrated text the Inventory shows; the saved copy of `bonus`
-                    // can be stale (e.g. still Ink Drops from before the dollar economy).
-                    description: hydrateItem(item).bonus || 'Equipped item',
-                    type: 'item',
-                    typeLabel: 'Equipped Item',
-                    itemData: itemData
-                });
-            }
-        });
-    }
-    
-    // Add passive item slot items (filter out excluded items)
-    const passiveItemSlots = characterState[STORAGE_KEYS.PASSIVE_ITEM_SLOTS] || [];
-    const passiveItemsWithNames = passiveItemSlots.filter(slot => slot.itemName);
-    passiveItemsWithNames.forEach((slot) => {
-        const itemData = allItems[slot.itemName];
-        if (itemData && itemData.passiveBonus && !shouldExcludeFromQuestBonuses(itemData)) {
-            bonuses.push({
-                value: `[Item] ${slot.itemName}`,
-                name: slot.itemName,
-                description: itemData.passiveBonus,
-                type: 'item',
-                typeLabel: 'Passive Item',
-                itemData: itemData
-            });
-        }
-    });
-    
-    // Add passive familiar slot familiars (filter out excluded items)
-    const passiveFamiliarSlots = characterState[STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS] || [];
-    const passiveFamiliarsWithNames = passiveFamiliarSlots.filter(slot => slot.itemName);
-    passiveFamiliarsWithNames.forEach((slot) => {
-        const itemData = allItems[slot.itemName];
-        if (itemData && itemData.passiveBonus && !shouldExcludeFromQuestBonuses(itemData)) {
-            bonuses.push({
-                value: `[Item] ${slot.itemName}`,
-                name: slot.itemName,
-                description: itemData.passiveBonus,
-                type: 'item',
-                typeLabel: 'Passive Familiar',
-                itemData: itemData
-            });
-        }
-    });
+    const bonuses = listQuestBonusCards(characterState, { background });
+    bonusCardContexts.set(containerId, { cards: bonuses, bookTags, bookPageCount });
     
     if (bonuses.length === 0) {
         const message = document.createElement('p');

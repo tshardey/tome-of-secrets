@@ -14,6 +14,19 @@ import { parseIntOr } from '../utils/helpers.js';
 import { resolveLibraryBookCompletion, MAX_REWARDED_BOOKS_PER_MONTH } from './bookCompletion.js';
 
 /**
+ * The form values the book payout reads when it runs: the character's level (Novice's Focus) and
+ * the books already paid this month (the monthly cap).
+ * @param {Document} [doc]
+ * @returns {{ level: number, booksThisMonth: number }}
+ */
+export function readBookPayoutInputs(doc = document) {
+    return {
+        level: Math.max(1, parseIntOr(doc?.getElementById('level')?.value, 1)),
+        booksThisMonth: parseIntOr(doc?.getElementById('books-completed-month')?.value, 0)
+    };
+}
+
+/**
  * @param {Object} deps
  * @param {import('./stateAdapter.js').StateAdapter} deps.stateAdapter
  * @param {Object} deps.ui - character-sheet ui module (renders, shelf colors)
@@ -39,13 +52,13 @@ export function createBookCompletionFlow({
      */
     function payBookCompletion(book) {
         const booksCompletedInput = document.getElementById('books-completed-month');
-        const current = parseIntOr(booksCompletedInput?.value, 0);
+        // Level when the book is completed (Novice's Focus reads it)
+        const { level, booksThisMonth: current } = readBookPayoutInputs(document);
         const { isNewBook, reward } = resolveLibraryBookCompletion({
             book,
             completedBooksSet,
             booksCompletedThisMonth: current,
-            // Level when the book is completed (Novice's Focus reads it)
-            level: Math.max(1, parseIntOr(document.getElementById('level')?.value, 1))
+            level
         });
         if (!isNewBook) return;
         if (saveCompletedBooksSet) saveCompletedBooksSet();

@@ -31,14 +31,18 @@ import { searchBooks } from '../services/BookMetadataService.js';
 import { getApplicableTagIds } from '../utils/applicableTagIds.js';
 import { buildEffectContext } from '../services/effectContext.js';
 import { DrawerManager } from '../ui/DrawerManager.js';
-
-function generateQuestId() {
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        const v = c === 'x' ? r : (r & 0x3) | 0x8;
-        return v.toString(16);
-    });
-}
+import { openFinishedSheet } from '../ui/finishedSheet.js';
+import {
+    computeQuestCompletion,
+    readKeeperInputs,
+    restorationBlock,
+    generateQuestId,
+    detectTemporaryBuffsInText,
+    temporaryBuffEntry,
+    wingCompletedBy,
+    questBookName,
+    catalogUseCount
+} from '../services/completionCore.js';
 
 export class QuestController extends BaseController {
     constructor(stateAdapter, form, dependencies) {
@@ -805,6 +809,12 @@ export class QuestController extends BaseController {
             }
         }
 
+        // "Finished" (Quests cards, Today): the Finished sheet, keyed by quest id
+        if (target.classList.contains('finish-quest-btn') && target.dataset.questId) {
+            openFinishedSheet(target.dataset.questId, target);
+            return true;
+        }
+
         if (!target.dataset.index) return false;
 
         const index = parseInt(target.dataset.index || '0', 10);
@@ -1114,6 +1124,15 @@ export class QuestController extends BaseController {
         this.saveState();
     }
 
+    /**
+     * Keeper background and wizard school for the reward calculation (completionCore.readKeeperInputs);
+     * the background comes from the select this controller was constructed with (#keeperBackground).
+     * @returns {{ background: string, wizardSchool: string }}
+     */
+    readKeeperInputs() {
+        return { ...readKeeperInputs(document), background: this.keeperBackgroundSelect?.value || '' };
+    }
+
     handleCompleteQuest(index) {
         const { stateAdapter } = this;
         const { ui: uiModule } = this.dependencies;
@@ -1122,9 +1141,7 @@ export class QuestController extends BaseController {
         if (!questToMove) return;
 
         // Validate that quest has a book (linked or legacy title) before completing
-        const bookName = trimOrEmpty(
-            questToMove.bookId ? (stateAdapter.getBook(questToMove.bookId)?.title ?? questToMove.book) : questToMove.book
-        );
+        const bookName = questBookName(questToMove, (id) => stateAdapter.getBook(id));
         if (!bookName) {
             // Restore quest to active assignments
             stateAdapter.addActiveQuests(questToMove, { skipQuestDraftedEffects: true });
@@ -1134,41 +1151,13 @@ export class QuestController extends BaseController {
             return;
         }
 
-        // Propagate book page count to quest so page-count-aware buffs (e.g. Bookwyrm's Scale) apply correctly
-        BaseQuestHandler.enrichQuestWithBookPageCount(questToMove, (id) => stateAdapter.getBook(id));
-
-        // Use the BaseQuestHandler helper to finalize rewards
-        const background = this.keeperBackgroundSelect?.value || '';
-        const wizardSchoolSelect = document.getElementById('wizardSchool');
-        const wizardSchool = wizardSchoolSelect?.value || '';
-        const completedQuest = BaseQuestHandler.completeActiveQuest(questToMove, background, wizardSchool, stateAdapter);
-        
-        // Set dateCompleted (Schema v3)
-        completedQuest.dateCompleted = new Date().toISOString();
-        // Ensure dateAdded is set if it wasn't already (for quests created before Schema v3)
-        if (!completedQuest.dateAdded) {
-            completedQuest.dateAdded = completedQuest.dateCompleted; // Use completion date as fallback
-        }
-        
-        // Preserve the quest's original reading period when already set.
-        const existingMonth = typeof completedQuest.month === 'string' ? completedQuest.month.trim() : '';
-        const existingYear = typeof completedQuest.year === 'string' ? completedQuest.year.trim() : '';
-        if (existingMonth && existingYear) {
-            completedQuest.month = existingMonth;
-            completedQuest.year = existingYear;
-        } else {
-            const assignedQuest = assignQuestToPeriod(completedQuest, PERIOD_TYPES.MONTHLY);
-            completedQuest.month = assignedQuest.month;
-            completedQuest.year = assignedQuest.year;
-        }
-
-        // Ensure quest has an id so book link can be stored (e.g. legacy or addActiveQuests-added quests)
-        if (!completedQuest.id) {
-            completedQuest.id = generateQuestId();
-        }
-
-        // Calculate and add blueprints to rewards BEFORE storing the quest
-        applyBlueprintRewardToQuest(completedQuest);
+        // The shared completion core (completionCore.js, also behind the Finished sheet's preview):
+        // page count, final rewards and receipt, dateCompleted (now), period, id and blueprints.
+        const { background, wizardSchool } = this.readKeeperInputs();
+        const { completedQuest } = computeQuestCompletion(
+            { ...questToMove, dateCompleted: undefined },
+            { stateAdapter, background, wizardSchool }
+        );
 
         // Handle restoration project completion BEFORE moving quest to completed history.
         // This prevents inconsistent state if blueprint spend fails (e.g., player spent blueprints elsewhere).
@@ -1308,7 +1297,7 @@ export class QuestController extends BaseController {
         if (typeof stateAdapter.consumeUseCountBuffsForQuest !== 'function') return;
         const { changed } = stateAdapter.consumeUseCountBuffsForQuest(
             quest?.buffs || [],
-            name => data.getTemporaryBuffData(name)?.useCount || 0
+            catalogUseCount
         );
         if (!changed) return;
         const { ui: uiModule } = this.dependencies;
@@ -1362,33 +1351,9 @@ export class QuestController extends BaseController {
             return completedList.findIndex(q => getQuestSignature(q) === signature);
         };
 
-        // Propagate book page count to quest so page-count-aware buffs apply correctly
-        BaseQuestHandler.enrichQuestWithBookPageCount(quest, (id) => stateAdapter.getBook(id));
-
-        const background = this.keeperBackgroundSelect?.value || '';
-        const wizardSchoolSelect = document.getElementById('wizardSchool');
-        const wizardSchool = wizardSchoolSelect?.value || '';
-        const completedQuest = BaseQuestHandler.completeActiveQuest(quest, background, wizardSchool, stateAdapter);
-
-        completedQuest.dateCompleted = quest.dateCompleted || new Date().toISOString();
-        if (!completedQuest.dateAdded) {
-            completedQuest.dateAdded = completedQuest.dateCompleted;
-        }
-        const existingMonth = typeof completedQuest.month === 'string' ? completedQuest.month.trim() : '';
-        const existingYear = typeof completedQuest.year === 'string' ? completedQuest.year.trim() : '';
-        if (existingMonth && existingYear) {
-            completedQuest.month = existingMonth;
-            completedQuest.year = existingYear;
-        } else {
-            const assignedQuest = assignQuestToPeriod(completedQuest, PERIOD_TYPES.MONTHLY);
-            completedQuest.month = assignedQuest.month;
-            completedQuest.year = assignedQuest.year;
-        }
-        if (!completedQuest.id) {
-            completedQuest.id = generateQuestId();
-        }
-
-        applyBlueprintRewardToQuest(completedQuest);
+        // The shared completion core; keeps the dateCompleted markBookComplete set.
+        const { background, wizardSchool } = this.readKeeperInputs();
+        const { completedQuest } = computeQuestCompletion(quest, { stateAdapter, background, wizardSchool });
 
         const restorationSuccess = this.handleRestorationProjectCompletion(completedQuest);
         if (!restorationSuccess) {
@@ -1465,15 +1430,13 @@ export class QuestController extends BaseController {
         const project = data.restorationProjects?.[projectId];
         if (!project) return true;
         
-        // Check if player has enough blueprints BEFORE processing completion
+        // Check if player has enough blueprints BEFORE processing completion (completionCore.restorationBlock)
+        const blocked = restorationBlock(quest, stateAdapter.getDustyBlueprints());
+        if (blocked) {
+            toast.error(`Cannot complete restoration project: You need ${blocked.needed} more Dusty Blueprints. (Cost: ${blocked.cost}, You have: ${blocked.have})`);
+            return false;
+        }
         if (cost > 0) {
-            const currentBlueprints = stateAdapter.getDustyBlueprints();
-            if (currentBlueprints < cost) {
-                // Don't complete the project if player doesn't have enough blueprints
-                const needed = cost - currentBlueprints;
-                toast.error(`Cannot complete restoration project: You need ${needed} more Dusty Blueprints. (Cost: ${cost}, You have: ${currentBlueprints})`);
-                return false;
-            }
             
             // Spend blueprints for the project cost
             const success = stateAdapter.spendDustyBlueprints(cost);
@@ -1500,12 +1463,12 @@ export class QuestController extends BaseController {
         // Determine wingId (prefer project data, fall back to quest restorationData)
         const wingId = String(project.wingId || quest.restorationData?.wingId || '');
         if (wingId && !stateAdapter.isWingCompleted(wingId)) {
-            const wingProjectIds = Object.entries(data.restorationProjects || {})
-                .filter(([_, p]) => String(p.wingId) === wingId)
-                .map(([id]) => id);
-
-            const allWingProjectsComplete = wingProjectIds.length > 0 &&
-                wingProjectIds.every(id => stateAdapter.isRestorationProjectCompleted(id));
+            // completionCore.wingCompletedBy: the rule the Finished sheet's preview shares
+            const allWingProjectsComplete = wingCompletedBy(
+                projectId,
+                stateAdapter.getCompletedRestorationProjects(),
+                quest.restorationData?.wingId
+            ) === wingId;
 
             if (allWingProjectsComplete) {
                 stateAdapter.completeWing(wingId);
@@ -1625,39 +1588,19 @@ export class QuestController extends BaseController {
         const { ui: uiModule } = this.dependencies;
         
         if (!text || !data.temporaryBuffs) return;
-        
-        for (const [buffName, buffData] of Object.entries(data.temporaryBuffs)) {
-            // Check if text contains the buff name (case-insensitive)
-            if (text.toLowerCase().includes(buffName.toLowerCase())) {
-                // Check if buff is already added
-                const existingBuffs = stateAdapter.getTemporaryBuffs();
-                const alreadyAdded = existingBuffs.some(buff => buff.name === buffName && buff.status === 'active');
-                if (!alreadyAdded) {
-                    let monthsRemaining = 0;
-                    if (buffData.duration === 'two-months') {
-                        monthsRemaining = 2;
-                    } else if (buffData.duration === 'until-end-month') {
-                        monthsRemaining = 1;
-                    }
 
-                    stateAdapter.addTemporaryBuff({
-                        name: buffName,
-                        description: buffData.description,
-                        duration: buffData.duration,
-                        monthsRemaining,
-                        status: 'active'
-                    });
+        // The same scan the Finished sheet's preview runs (completionCore.detectTemporaryBuffsInText)
+        for (const buffName of detectTemporaryBuffsInText(text, stateAdapter.getTemporaryBuffs())) {
+            stateAdapter.addTemporaryBuff(temporaryBuffEntry(buffName, data.temporaryBuffs[buffName]));
 
-                    if (uiModule) {
-                        uiModule.renderTemporaryBuffs();
-                        const wearableSlotsInput = document.getElementById('wearable-slots');
-                        const nonWearableSlotsInput = document.getElementById('non-wearable-slots');
-                        const familiarSlotsInput = document.getElementById('familiar-slots');
-                        uiModule.updateQuestBuffsDropdown(wearableSlotsInput, nonWearableSlotsInput, familiarSlotsInput);
-                    }
-                    this.saveState();
-                }
+            if (uiModule) {
+                uiModule.renderTemporaryBuffs();
+                const wearableSlotsInput = document.getElementById('wearable-slots');
+                const nonWearableSlotsInput = document.getElementById('non-wearable-slots');
+                const familiarSlotsInput = document.getElementById('familiar-slots');
+                uiModule.updateQuestBuffsDropdown(wearableSlotsInput, nonWearableSlotsInput, familiarSlotsInput);
             }
+            this.saveState();
         }
     }
 

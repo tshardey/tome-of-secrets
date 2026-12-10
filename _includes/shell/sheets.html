@@ -1,5 +1,6 @@
 {%- comment -%}
-Shell sheets (assets/js/ui/Sheet.js): More (phone nav), ＋ quick actions, Cloud Save.
+Shell sheets (assets/js/ui/Sheet.js): More (phone nav), ＋ quick actions, Cloud Save, the
+Finished sheet (assets/js/ui/finishedSheet.js) and the book tag sheet (assets/js/ui/tagSheet.js).
 Quick actions are links so they work from any page; on the character sheet
 shellNav.js handles them in place.
 {%- endcomment -%}
@@ -24,6 +25,15 @@ shellNav.js handles them in place.
             <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
         </div>
         <ul class="quick-actions">
+            <li>
+                <a class="quick-action" href="{{ site.baseurl }}/character-sheet.html#today" data-quick-action="finish-book">
+                    <span class="quick-action__icon" aria-hidden="true">📖</span>
+                    <span class="quick-action__text">
+                        <span class="quick-action__title">I finished a book</span>
+                        <span class="quick-action__hint">Check tags and see your rewards</span>
+                    </span>
+                </a>
+            </li>
             <li>
                 <a class="quick-action" href="{{ site.baseurl }}/character-sheet.html#today" data-quick-action="log-atmosphere">
                     <span class="quick-action__icon" aria-hidden="true">🕯️</span>
@@ -74,6 +84,69 @@ shellNav.js handles them in place.
                 <button type="button" class="auth-panel__button" id="auth-sign-out" disabled>Sign out</button>
             </div>
             <div class="auth-panel__hint" id="auth-hint" aria-live="polite"></div>
+        </div>
+    </div>
+</div>
+
+<div id="finish-picker-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="finish-picker-sheet-title" hidden>
+    <div class="sheet__backdrop"></div>
+    <div class="sheet__panel">
+        <div class="sheet__header">
+            <h2 id="finish-picker-sheet-title" class="sheet__title">Which book did you finish?</h2>
+            <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
+        </div>
+        <ul class="finish-picker" data-finish-picker-list></ul>
+    </div>
+</div>
+
+<div id="finished-sheet" class="sheet sheet--finished" role="dialog" aria-modal="true" aria-labelledby="finished-sheet-title" hidden>
+    <div class="sheet__backdrop"></div>
+    <div class="sheet__panel sheet__panel--footer">
+        <div class="sheet__header">
+            <h2 id="finished-sheet-title" class="sheet__title">Finished a book</h2>
+            <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
+        </div>
+        <div class="sheet__body finished-sheet">
+            <div class="finished-sheet__book" data-finished-book></div>
+            <p id="finished-sheet-notice" class="finished-sheet__notice" data-finished-notice role="status" tabindex="-1" hidden></p>
+            <section class="finished-sheet__section" aria-labelledby="finished-sheet-tags-title">
+                <div class="finished-sheet__section-head">
+                    <h3 id="finished-sheet-tags-title" class="finished-sheet__heading">Tags</h3>
+                    <button type="button" class="finished-sheet__edit" data-finished-edit-tags>Edit ›</button>
+                </div>
+                <div class="finished-sheet__chips" data-finished-tags></div>
+            </section>
+            <section class="finished-sheet__section" aria-labelledby="finished-sheet-bonuses-title">
+                <h3 id="finished-sheet-bonuses-title" class="finished-sheet__heading">Bonuses</h3>
+                <div class="finished-sheet__chips" data-finished-bonuses></div>
+            </section>
+            <section class="finished-sheet__section finished-sheet__get" aria-labelledby="finished-sheet-get-title">
+                <h3 id="finished-sheet-get-title" class="finished-sheet__heading">You'll get</h3>
+                <p class="finished-sheet__total" data-finished-total aria-live="polite"></p>
+                <div data-finished-preview></div>
+                <ul id="finished-sheet-warnings" class="finished-sheet__warnings" data-finished-warnings></ul>
+            </section>
+        </div>
+        <div class="sheet__footer">
+            <button type="button" class="rpg-btn rpg-btn-secondary" data-sheet-close>Cancel</button>
+            <button type="button" class="rpg-btn rpg-btn-primary" data-finished-complete aria-describedby="finished-sheet-notice finished-sheet-warnings">Complete</button>
+        </div>
+    </div>
+</div>
+
+<div id="tag-sheet" class="sheet sheet--tall" role="dialog" aria-modal="true" aria-labelledby="tag-sheet-title" hidden>
+    <div class="sheet__backdrop"></div>
+    <div class="sheet__panel sheet__panel--footer">
+        <div class="sheet__header">
+            <h2 id="tag-sheet-title" class="sheet__title">Book tags</h2>
+            <button type="button" class="sheet__close" data-sheet-close aria-label="Close">×</button>
+        </div>
+        <div class="sheet__body">
+            <div class="library-tag-picker tag-sheet__picker" role="group" aria-label="Book tags"></div>
+        </div>
+        <div class="sheet__footer">
+            <button type="button" class="rpg-btn rpg-btn-secondary" data-sheet-close>Cancel</button>
+            <button type="button" class="rpg-btn rpg-btn-primary" data-tag-sheet-done>Done</button>
         </div>
     </div>
 </div>

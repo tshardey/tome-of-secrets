@@ -1,6 +1,7 @@
 import { characterState } from './state.js';
 import { STORAGE_KEYS } from './storageKeys.js';
 import { parseIntOr } from '../utils/helpers.js';
+import { classifyRewardItem, detectTemporaryBuffsInText, temporaryBuffEntry } from '../services/completionCore.js';
 
 /**
  * Factory that returns the updateCurrency(rewards) function with dependencies bound via closure.
@@ -26,79 +27,33 @@ export function createUpdateCurrency(stateAdapter, ui, dataModule) {
             dustyBlueprints.value = characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS] || 0;
         }
 
-        // Handle items and temp buffs from rewards
-        if (rewards.items && rewards.items.length > 0) {
-            rewards.items.forEach(itemName => {
-                // Check temporaryBuffs first (new source), then temporaryBuffsFromRewards (legacy)
-                let buffData = dataModule.temporaryBuffs?.[itemName] || dataModule.temporaryBuffsFromRewards?.[itemName];
-                if (buffData) {
-                    let monthsRemaining = 0;
-                    if (buffData.duration === 'two-months') {
-                        monthsRemaining = 2;
-                    } else if (buffData.duration === 'until-end-month') {
-                        monthsRemaining = 1;
-                    }
-
-                    stateAdapter.addTemporaryBuff({
-                        name: itemName,
-                        description: buffData.description,
-                        duration: buffData.duration,
-                        monthsRemaining,
-                        status: 'active'
-                    });
-
-                    ui.renderTemporaryBuffs();
-                    const wearableSlotsInput = document.getElementById('wearable-slots');
-                    const nonWearableSlotsInput = document.getElementById('non-wearable-slots');
-                    const familiarSlotsInput = document.getElementById('familiar-slots');
-                    ui.updateQuestBuffsDropdown(wearableSlotsInput, nonWearableSlotsInput, familiarSlotsInput);
-                } else if (dataModule.allItems[itemName]) {
-                    stateAdapter.addInventoryItem({ name: itemName, ...dataModule.allItems[itemName] });
-                }
-            });
-        }
-
-        // Auto-detect temporary buffs from reward text
-        // Check if any reward text contains temporary buff names
-        const checkRewardTextForBuffs = (rewardText) => {
-            if (!rewardText || !dataModule.temporaryBuffs) return;
-
-            for (const [buffName, buffData] of Object.entries(dataModule.temporaryBuffs)) {
-                // Check if reward text contains the buff name (case-insensitive)
-                if (rewardText.toLowerCase().includes(buffName.toLowerCase())) {
-                    // Check if buff is already added
-                    const existingBuffs = stateAdapter.getTemporaryBuffs();
-                    const alreadyAdded = existingBuffs.some(buff => buff.name === buffName && buff.status === 'active');
-                    if (!alreadyAdded) {
-                        let monthsRemaining = 0;
-                        if (buffData.duration === 'two-months') {
-                            monthsRemaining = 2;
-                        } else if (buffData.duration === 'until-end-month') {
-                            monthsRemaining = 1;
-                        }
-
-                        stateAdapter.addTemporaryBuff({
-                            name: buffName,
-                            description: buffData.description,
-                            duration: buffData.duration,
-                            monthsRemaining,
-                            status: 'active'
-                        });
-
-                        ui.renderTemporaryBuffs();
-                        const wearableSlotsInput = document.getElementById('wearable-slots');
-                        const nonWearableSlotsInput = document.getElementById('non-wearable-slots');
-                        const familiarSlotsInput = document.getElementById('familiar-slots');
-                        ui.updateQuestBuffsDropdown(wearableSlotsInput, nonWearableSlotsInput, familiarSlotsInput);
-                    }
-                }
-            }
+        const refreshBuffViews = () => {
+            ui.renderTemporaryBuffs();
+            const wearableSlotsInput = document.getElementById('wearable-slots');
+            const nonWearableSlotsInput = document.getElementById('non-wearable-slots');
+            const familiarSlotsInput = document.getElementById('familiar-slots');
+            ui.updateQuestBuffsDropdown(wearableSlotsInput, nonWearableSlotsInput, familiarSlotsInput);
         };
 
-        // Check items array for buff names
+        // Items and temp buffs from rewards (completionCore.classifyRewardItem, shared with the
+        // Finished sheet's preview)
         if (rewards.items && rewards.items.length > 0) {
+            rewards.items.forEach(itemName => {
+                const target = classifyRewardItem(itemName, dataModule);
+                if (target?.kind === 'buff') {
+                    stateAdapter.addTemporaryBuff(target.entry);
+                    refreshBuffViews();
+                } else if (target?.kind === 'item') {
+                    stateAdapter.addInventoryItem(target.item);
+                }
+            });
+
+            // Temporary buffs named in the reward text (completionCore.detectTemporaryBuffsInText)
             const rewardText = rewards.items.join(' ');
-            checkRewardTextForBuffs(rewardText);
+            for (const buffName of detectTemporaryBuffsInText(rewardText, stateAdapter.getTemporaryBuffs(), dataModule.temporaryBuffs)) {
+                stateAdapter.addTemporaryBuff(temporaryBuffEntry(buffName, dataModule.temporaryBuffs[buffName]));
+                refreshBuffViews();
+            }
         }
     };
 }

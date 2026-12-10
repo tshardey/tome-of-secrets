@@ -747,6 +747,8 @@ describe('Quest Edit Drawer', () => {
 });
 
 describe('Quest Edit Drawer: Tags & series on the linked book (D7)', () => {
+    const pickTag = (root, id) => root.querySelector(`.tag-chip[data-tag="${id}"]`).click();
+    const pickedTags = (root) => Array.from(root.querySelectorAll('.tag-chip[aria-pressed="true"]')).map((c) => c.dataset.tag);
     beforeEach(async () => {
         localStorage.clear();
         characterState.inventoryItems = [];
@@ -806,12 +808,51 @@ describe('Quest Edit Drawer: Tags & series on the linked book (D7)', () => {
         tagsBtn.click();
         const panel = selectorEl.querySelector('.book-selector-tags-panel');
         expect(panel).toBeTruthy();
-        panel.querySelector('input[value="epistolary"]').checked = true;
+        panel.querySelector('.tag-chip[data-tag="epistolary"]').click();
         Array.from(panel.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Save').click();
 
         expect(characterState[STORAGE_KEYS.BOOKS]['shelf-1'].tags).toContain('epistolary');
         expect(raven().classList.contains('auto-applied')).toBe(true);
         // The drawer stays open: tagging happens where the player already is
         expect(document.getElementById('quest-edit-drawer').style.display).toBe('flex');
+    });
+
+    // Spec §3 "verify first": the tags the quest drawer saves are the ones the Library's Edit Book drawer shows.
+    it('tags saved from the quest drawer appear in the Edit Book drawer', () => {
+        characterState[STORAGE_KEYS.BOOKS] = {
+            'book-1': {
+                id: 'book-1', title: 'Paper Lanterns', author: 'Someone', cover: null, pageCount: null,
+                status: 'reading', type: 'physical', tags: [],
+                dateAdded: new Date().toISOString(), dateCompleted: null,
+                links: { questIds: ['q-1'], curriculumPromptIds: [] }
+            }
+        };
+        characterState.activeAssignments = [{
+            id: 'q-1', type: '♥ Organize the Stacks', prompt: 'Fantasy', book: 'Paper Lanterns', bookId: 'book-1',
+            month: 'January', year: '2024', notes: '', buffs: [], rewards: { xp: 15, dollars: 10, items: [] }
+        }];
+        ui.renderActiveAssignments();
+
+        // 1. open the quest's edit drawer; 2. in Tags & series, pick a tag and save the panel
+        document.querySelector('.edit-quest-btn[data-index="0"]').click();
+        const selectorEl = document.getElementById('edit-quest-book-selector-container');
+        Array.from(selectorEl.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Tags & series').click();
+        const panel = selectorEl.querySelector('.book-selector-tags-panel');
+        pickTag(panel, 'epistolary');
+        Array.from(panel.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Save').click();
+        document.getElementById('cancel-quest-edit-btn')?.click();
+
+        // 3. open the Library Edit Book drawer for that book
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'library-edit-book-btn';
+        edit.dataset.bookId = 'book-1';
+        document.getElementById('character-sheet').appendChild(edit);
+        edit.click();
+        edit.remove();
+
+        // 4. the tag is picked there
+        expect(document.getElementById('book-edit-drawer').style.display).not.toBe('none');
+        expect(pickedTags(document.getElementById('book-edit-tags'))).toContain('epistolary');
     });
 });

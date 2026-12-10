@@ -47,7 +47,8 @@ function sameList(a, b) {
     return left.length === right.length && left.every((item, i) => item === right[i]);
 }
 
-function isShelfRecord(book) {
+/** A household-library (shelf) record: type 'shelf' with a libraryBookId. */
+export function isShelfRecord(book) {
     return Boolean(book) && book.type === 'shelf'
         && typeof book.libraryBookId === 'string' && book.libraryBookId.trim().length > 0;
 }
