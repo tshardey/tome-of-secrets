@@ -317,14 +317,20 @@
     position: absolute;
     top: 1rem;
     right: 1rem;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border: none;
     background: rgba(0, 0, 0, 0.1);
     border-radius: 50%;
     font-size: 1.5rem;
     cursor: pointer;
     transition: background 0.2s;
+}
+
+.close-panel-btn:focus-visible,
+.wing-card[role="button"]:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
 }
 
 .close-panel-btn:hover {
@@ -667,34 +673,6 @@
 }
 
 /* ========================================
-   Notifications
-   ======================================== */
-
-.library-notification {
-    position: fixed;
-    bottom: 2rem;
-    right: 2rem;
-    padding: 1rem 2rem;
-    background: #4CAF50;
-    color: #fff;
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    opacity: 0;
-    transform: translateY(20px);
-    transition: opacity 0.3s, transform 0.3s;
-    z-index: 2000;
-}
-
-.library-notification.visible {
-    opacity: 1;
-    transform: translateY(0);
-}
-
-.library-notification.error {
-    background: #f44336;
-}
-
-/* ========================================
    Responsive Design
    ======================================== */
 
@@ -712,6 +690,9 @@
     .wing-detail-panel {
         width: 100%;
         max-width: none;
+        /* Padding inside the 100% width, or the panel runs off the left edge. */
+        box-sizing: border-box;
+        padding: 3.5rem 1rem 1.5rem;
     }
 
     .wing-grid {

@@ -11,7 +11,7 @@ Your journey through the Grand Library unfolds in a steady rhythm of discovery, 
 3.  **Determine Your Loadout:** Select the magical items and companions you will equip for this cycle to best meet the quests ahead.
 4.  **Pick Your Books:** Choose the books you will read for each prompt. Each book counts toward **one** quest. A few mastery abilities (Quick Shot, Irresistible Charm, and Concussive Blast) let a single book clear a second quest.
 5.  **Read and Earn:** Read the books to complete your quests, earning real dollars for your Fund, XP, magical rewards, and Dusty Blueprints.
-6.  **Restore the Library (Optional but Recommended):** Spend Dusty Blueprints on **Restoration Projects** in the [Library Restoration]({{ site.baseurl }}/library.html) page to unlock Display/Adoption slots and permanent wing bonuses.
+6.  **Restore the Library (Optional but Recommended):** Spend Dusty Blueprints on **Restoration Projects** in the [Library Restoration]({{ site.baseurl }}/character-sheet.html#restoration) section to unlock Display/Adoption slots and permanent wing bonuses.
 7.  **Spend Your Fund:** When you buy a book (or anything else for your reading life), deduct it from your Fund in the Character Sheet's Resources panel.
 
 This loop forms the beating heart of your adventure, carrying you from month to month as you preserve the magic of the Grand Library.
@@ -70,7 +70,7 @@ Your progress is measured in XP and Dusty Blueprints, but the currency you spend
     * Completing certain **Side Quests** outside the Library (at the Bazaar, the Festival, the Exchange, and the Open Road)
 
     **Spend Dusty Blueprints on:**
-    * Restoration Projects in [Library Restoration]({{ site.baseurl }}/library.html)
+    * Restoration Projects in [Library Restoration]({{ site.baseurl }}/character-sheet.html#restoration)
 
 ## Keeper's Loadout
 As a Keeper, you have three starting item slots: one Wearable, one Non-Wearable, and one Familiar. You can only equip one item per slot at a time. The Familiar slot is filled when you befriend a familiar in a dungeon. As you level up, you can unlock more item slots. This loadout lets you tailor your approach each month, adding strategy to how you tackle quests and challenges.

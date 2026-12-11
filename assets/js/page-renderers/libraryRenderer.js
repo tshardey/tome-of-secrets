@@ -1,24 +1,30 @@
 /**
- * Library Page Renderer
- * 
- * Renders the Library Restoration page including:
- * - Library map with 6 wings
- * - Wing detail panels with rooms and restoration projects
- * - Passive slot management
- * - Blueprint counter
+ * Library Restoration section renderer (character sheet, section `restoration`).
+ *
+ * Renders the wing map, the overall progress bar and a wing's detail panel (rooms and
+ * restoration projects), and starts a restoration project as an active quest. It runs
+ * on the sheet's own StateAdapter and saveState; markup is
+ * _includes/character-sheet/tabs/restoration.html (elements found by data-restoration).
  */
 
-import { wings, restorationProjects, allItems, dungeonRooms } from '../character-sheet/data.js';
-import { characterState, loadState } from '../character-sheet/state.js';
-import { StateAdapter } from '../character-sheet/stateAdapter.js';
+import { wings, restorationProjects, allItems } from '../character-sheet/data.js';
+import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { RestorationController } from '../controllers/RestorationController.js';
-import { RestorationQuestHandler } from '../quest-handlers/RestorationQuestHandler.js';
-import { slugifyId } from '../utils/slug.js';
-import { safeGetJSON } from '../utils/storage.js';
-import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { questBookName } from '../utils/questLinkRules.js';
 import { escapeHtml } from '../utils/sanitize.js';
+import { toast } from '../ui/toast.js';
 
-let restorationController = null;
+/** State changes that alter the map, the progress bar or an open wing's projects. */
+const RERENDER_EVENTS = [
+    STATE_EVENTS.DUSTY_BLUEPRINTS_CHANGED,
+    STATE_EVENTS.COMPLETED_RESTORATION_PROJECTS_CHANGED,
+    STATE_EVENTS.COMPLETED_WINGS_CHANGED,
+    STATE_EVENTS.ACTIVE_ASSIGNMENTS_CHANGED,
+];
+
+const WING_ORDER = ['1', '2', '3', '4', '5', '6'];
+
+export const RESTORATION_QUEST_TYPE = '🔨 Restoration Project';
 
 /**
  * Safe percent for wing progress bars.
@@ -33,112 +39,6 @@ export function calculateWingProgressPercent(progress) {
     return Math.max(0, Math.min(100, (completed / total) * 100));
 }
 
-/**
- * Initialize the library page
- */
-export function initializeLibraryPage() {
-    // Load state and create controller (may be async due to IndexedDB-backed storage)
-    void initializeLibraryPageAsync();
-}
-
-async function initializeLibraryPageAsync() {
-    await loadState();
-    const stateAdapter = new StateAdapter(characterState);
-    restorationController = new RestorationController(stateAdapter, null, { 
-        data: { allItems },
-        saveState: () => {} // Library page doesn't have form to save
-    });
-
-    // Render all components
-    renderLibraryMap();
-    renderProgressBar();
-
-    // Set up event listeners
-    setupEventListeners();
-}
-
-/**
- * Render the overall progress bar
- */
-function renderProgressBar() {
-    const state = restorationController.getLibraryState();
-    const progressBar = document.getElementById('overall-progress-bar');
-    const progressProjects = document.getElementById('progress-projects');
-    const progressWings = document.getElementById('progress-wings');
-
-    if (progressBar) {
-        progressBar.style.width = `${state.overallProgress.percentComplete}%`;
-    }
-    if (progressProjects) {
-        progressProjects.textContent = `${state.overallProgress.completedProjectCount}/${state.overallProgress.totalProjects}`;
-    }
-    if (progressWings) {
-        progressWings.textContent = `${state.overallProgress.completedWingCount}/${state.overallProgress.totalWings}`;
-    }
-}
-
-/**
- * Render the library map with wing cards
- */
-function renderLibraryMap() {
-    const mapContainer = document.getElementById('library-map');
-    if (!mapContainer) return;
-
-    const state = restorationController.getLibraryState();
-    
-    // Create wing cards in a specific layout
-    const wingOrder = ['1', '2', '3', '4', '5', '6'];
-    
-    let html = '<div class="wing-grid">';
-    
-    for (const wingId of wingOrder) {
-        const wingData = state.wingsData[wingId];
-        if (!wingData) continue;
-
-        // Wings with alwaysAccessible=true are open by default
-        // Other wings are locked until all dungeon rooms in that wing are completed
-        const isLocked = !wingData.alwaysAccessible && !wingData.isReadyForRestoration;
-        const statusClass = wingData.isComplete ? 'completed' : 
-                           wingData.isReadyForRestoration ? 'ready' : 
-                           isLocked ? 'locked' : 'in-progress';
-        
-        const progress = wingData.progress;
-        const roomsText = `${progress.completedCount}/${progress.totalRooms} rooms`;
-        const projectsCompleted = wingData.projects.filter(p => p.isCompleted).length;
-        const projectsTotal = wingData.projects.length;
-        const projectsText = `${projectsCompleted}/${projectsTotal} projects`;
-
-        html += `
-            <div class="wing-card ${statusClass}" 
-                 data-wing-id="${wingId}"
-                 style="--wing-primary: ${wingData.colorPalette.primary}; --wing-secondary: ${wingData.colorPalette.secondary}; --wing-accent: ${wingData.colorPalette.accent}">
-                <div class="wing-card-header">
-                    <span class="wing-number">${wingId}</span>
-                    <span class="wing-status-icon">${getStatusIcon(statusClass)}</span>
-                </div>
-                <h3 class="wing-name">${wingData.name}</h3>
-                <p class="wing-genres">${wingData.genres.slice(0, 3).join(' • ')}</p>
-                <div class="wing-progress">
-                    <div class="wing-progress-bar">
-                        <div class="wing-progress-fill" style="width: ${calculateWingProgressPercent(progress)}%"></div>
-                    </div>
-                    <span class="wing-progress-text">${roomsText}</span>
-                </div>
-                <div class="wing-projects-status">
-                    <span class="projects-text">${projectsText}</span>
-                </div>
-                ${isLocked ? '<div class="wing-locked-overlay"><span>🔒 Complete all dungeon rooms to unlock</span></div>' : ''}
-            </div>
-        `;
-    }
-    
-    html += '</div>';
-    mapContainer.innerHTML = html;
-}
-
-/**
- * Get status icon for wing status
- */
 function getStatusIcon(status) {
     switch (status) {
         case 'completed': return '✨';
@@ -148,66 +48,26 @@ function getStatusIcon(status) {
     }
 }
 
-/**
- * Render wing detail panel
- */
-function renderWingDetail(wingId) {
-    const panel = document.getElementById('wing-detail-panel');
-    const content = document.getElementById('wing-detail-content');
-    if (!panel || !content) return;
-
-    const state = restorationController.getLibraryState();
-    const wingData = state.wingsData[wingId];
-    if (!wingData) return;
-
-    const progress = wingData.progress;
-    
-    let html = `
-        <div class="wing-detail-header" style="--wing-primary: ${wingData.colorPalette.primary}; --wing-accent: ${wingData.colorPalette.accent}">
-            <h2>${wingData.name}</h2>
-            <p class="wing-theme">${wingData.theme}</p>
-            <div class="wing-genres-list">
-                ${wingData.genres.map(g => `<span class="genre-tag">${g}</span>`).join('')}
-            </div>
-        </div>
-
-        <div class="wing-rooms-section">
-            <h3>Dungeon Rooms</h3>
-            <div class="rooms-grid">
-                ${progress.rooms.map(room => renderRoomCard(room)).join('')}
-            </div>
-        </div>
-
-        <div class="wing-projects-section">
-            <h3>Restoration Projects</h3>
-            ${wingData.isReadyForRestoration 
-                ? '<p class="projects-available">All rooms complete! Restoration projects are available.</p>'
-                : wingData.alwaysAccessible
-                ? '<p class="projects-available">Restoration projects are available.</p>'
-                : '<p class="projects-locked">Complete all dungeon rooms in this wing to unlock restoration projects.</p>'
-            }
-            <div class="projects-grid">
-                ${wingData.projects.map(project => renderProjectCard(project, wingData.isReadyForRestoration, state.blueprints)).join('')}
-            </div>
-        </div>
-    `;
-
-    content.innerHTML = html;
-    panel.style.display = 'block';
-    
-    // Add project click handlers
-    setupProjectHandlers();
+function getRewardText(reward) {
+    if (!reward) return 'Unknown reward';
+    switch (reward.type) {
+        case 'passiveItemSlot':
+            return 'Unlock a display slot';
+        case 'passiveFamiliarSlot':
+            return 'Unlock an adoption slot';
+        case 'special':
+            return reward.description || 'Special reward';
+        default:
+            return reward.type ? `Unlock ${reward.type}` : 'Special reward';
+    }
 }
 
-/**
- * Render a room card
- */
 function renderRoomCard(room) {
-    const statusClass = room.completion.isCompleted ? 'completed' : 
-                       room.completion.challengeCompleted ? 'partial' : 'locked';
-    const statusIcon = room.completion.isCompleted ? '✓' : 
-                      room.completion.challengeCompleted ? '◐' : '○';
-    
+    const statusClass = room.completion.isCompleted ? 'completed' :
+        room.completion.challengeCompleted ? 'partial' : 'locked';
+    const statusIcon = room.completion.isCompleted ? '✓' :
+        room.completion.challengeCompleted ? '◐' : '○';
+
     return `
         <div class="room-card ${statusClass}">
             <div class="room-number">${room.roomNumber}</div>
@@ -222,197 +82,19 @@ function renderRoomCard(room) {
 }
 
 /**
- * Render a restoration project card
+ * Build a restoration project's active quest (the shape the quest system expects).
+ * @returns {Object|null}
  */
-function renderProjectCard(project, isWingReady, blueprints) {
-    const canAfford = blueprints >= project.cost;
-    const statusClass = project.isCompleted ? 'completed' : 
-                       !isWingReady ? 'locked' :
-                       canAfford ? 'available' : 'unaffordable';
-    
-    const rewardText = getRewardText(project.reward);
-    
-    // Find completed quest for this project to show book info
-    const completedBookInfo = getCompletedBookInfo(project.id);
-    
-    return `
-        <div class="project-card ${statusClass}" data-project-id="${project.id}">
-            <div class="project-header">
-                <h4>${project.name}</h4>
-                <span class="project-cost">
-                    <span class="blueprint-icon">📜</span> ${project.cost}
-                </span>
-            </div>
-            <p class="project-description">${project.description}</p>
-            <div class="project-prompt">
-                <strong>To Complete:</strong> ${project.completionPrompt}
-            </div>
-            <div class="project-reward">
-                <strong>Reward:</strong> ${rewardText}
-            </div>
-            ${!project.isCompleted && isWingReady ? `
-                <button class="add-to-quest-tracker-btn" 
-                        data-project-id="${project.id}"
-                        data-wing-id="${project.wingId}">
-                    Add to Quest Tracker
-                </button>
-            ` : ''}
-            ${project.isCompleted ? `
-                <div class="completed-badge">✓ Completed</div>
-                ${completedBookInfo ? `
-                    <div class="completed-book-info">
-                        <strong>Completed with:</strong> ${completedBookInfo}
-                    </div>
-                ` : ''}
-            ` : ''}
-        </div>
-    `;
-}
-
-/**
- * Get completed book info for a restoration project
- */
-function getCompletedBookInfo(projectId) {
-    const completedQuests = safeGetJSON(STORAGE_KEYS.COMPLETED_QUESTS, []);
-    
-    // Find quests that match this restoration project
-    const matchingQuest = completedQuests.find(quest => 
-        quest.type === '🔨 Restoration Project' &&
-        quest.restorationData?.projectId === projectId &&
-        quest.book
-    );
-    
-    if (!matchingQuest) return null;
-    
-    const bookTitle = matchingQuest.book;
-    const bookAuthor = matchingQuest.bookAuthor;
-    
-    if (bookAuthor) {
-        return `<em>${bookTitle}</em> by ${bookAuthor}`;
-    }
-    return `<em>${bookTitle}</em>`;
-}
-
-/**
- * Get reward text for a project
- */
-function getRewardText(reward) {
-    if (!reward) return 'Unknown reward';
-    
-    switch (reward.type) {
-        case 'passiveItemSlot':
-            return 'Unlock a display slot';
-        case 'passiveFamiliarSlot':
-            return 'Unlock an adoption slot';
-        case 'special':
-            return reward.description || 'Special reward';
-        default:
-            return reward.type ? `Unlock ${reward.type}` : 'Special reward';
-    }
-}
-
-
-/**
- * Set up event listeners
- */
-function setupEventListeners() {
-    // Wing card clicks
-    document.querySelectorAll('.wing-card').forEach(card => {
-        card.addEventListener('click', (e) => {
-            const wingId = card.dataset.wingId;
-            if (!card.classList.contains('locked')) {
-                renderWingDetail(wingId);
-            }
-        });
-    });
-
-    // Close panel button
-    const closeBtn = document.getElementById('close-wing-panel');
-    if (closeBtn) {
-        closeBtn.addEventListener('click', () => {
-            const panel = document.getElementById('wing-detail-panel');
-            if (panel) panel.style.display = 'none';
-        });
-    }
-
-    // Passive slot selects
-    setupPassiveSlotHandlers();
-}
-
-/**
- * Set up project completion handlers
- */
-function setupProjectHandlers() {
-    // Handle "Add to Quest Tracker" buttons
-    document.querySelectorAll('.add-to-quest-tracker-btn').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            const projectId = btn.dataset.projectId;
-            const wingId = btn.dataset.wingId;
-            
-            // Check if player has enough blueprints
-            const state = restorationController.getLibraryState();
-            const project = restorationProjects[projectId];
-            const currentBlueprints = state.blueprints;
-            const cost = project?.cost || 0;
-            
-            if (currentBlueprints < cost) {
-                const needed = cost - currentBlueprints;
-                showNotification(`You need ${needed} more Dusty Blueprints to start this project. (Cost: ${cost}, You have: ${currentBlueprints})`, 'error');
-                return;
-            }
-            
-            // Create a quest for this restoration project
-            const quest = createRestorationQuest(projectId, wingId);
-            
-            if (quest) {
-                // Add to active quests
-                const stateAdapter = new StateAdapter(characterState);
-                stateAdapter.addActiveQuests([quest]);
-                
-                // Save state
-                if (restorationController && restorationController.saveState) {
-                    restorationController.saveState();
-                }
-                
-                showNotification('Quest added to tracker! Complete it in the Character Sheet.', 'success');
-                
-                // Optionally redirect to character sheet
-                const shouldRedirect = confirm('Quest added! Open Character Sheet to complete it?');
-                if (shouldRedirect) {
-                    const baseUrl = window.location.origin + window.location.pathname.split('/library.html')[0];
-                    window.location.href = baseUrl + '/character-sheet.html';
-                }
-            } else {
-                showNotification('Failed to create quest. Please try again.', 'error');
-            }
-        });
-    });
-}
-
-/**
- * Create a quest object for a restoration project
- */
-function createRestorationQuest(projectId, wingId) {
+export function createRestorationQuest(projectId, wingId, now = new Date()) {
     const project = restorationProjects[projectId];
     const wing = wings[wingId];
-    
     if (!project || !wing) return null;
-    
-    // Get current date for month/year
-    const now = new Date();
-    const month = now.getMonth() + 1;
-    const year = now.getFullYear();
-    
-    // Build the prompt from the project's completion prompt
-    const prompt = `${project.name}: ${project.completionPrompt}`;
-    
-    // Create quest object matching the format expected by the quest system
-    const quest = {
-        month: String(month),
-        year: String(year),
-        type: '🔨 Restoration Project',
-        prompt: prompt,
+
+    return {
+        month: String(now.getMonth() + 1),
+        year: String(now.getFullYear()),
+        type: RESTORATION_QUEST_TYPE,
+        prompt: `${project.name}: ${project.completionPrompt}`,
         book: '',
         bookAuthor: '',
         notes: '',
@@ -425,44 +107,274 @@ function createRestorationQuest(projectId, wingId) {
         },
         buffs: [],
         restorationData: {
-            wingId: wingId,
+            wingId,
             wingName: wing?.name || '',
-            projectId: projectId,
+            projectId,
             projectName: project.name,
             cost: project.cost || 0,
             rewardType: project.reward?.type || null,
             rewardSuggestedItems: project.reward?.suggestedItems || []
         }
     };
-    
-    return quest;
 }
 
 /**
- * Set up passive slot handlers
+ * Mount the Restoration section.
+ * @param {Object} options
+ * @param {HTMLElement} options.root - The section element (`[data-tab-panel="restoration"]`).
+ * @param {import('../character-sheet/stateAdapter.js').StateAdapter} options.stateAdapter - The sheet's adapter.
+ * @param {() => void} options.saveState - Persist the sheet (already bound to its form).
+ * @param {() => void} [options.onQuestStarted] - Called after a project's quest is added and saved.
+ * @returns {{ destroy(): void }}
  */
-function setupPassiveSlotHandlers() {
-    // Passive slot management removed - handled in character sheet now
-}
+export function initializeRestorationSection({ root, stateAdapter, saveState, onQuestStarted } = {}) {
+    if (!root || !stateAdapter) return { destroy() {} };
 
-/**
- * Show a notification
- */
-function showNotification(message, type = 'success') {
-    // Create notification element
-    const notification = document.createElement('div');
-    notification.className = `library-notification ${type}`;
-    notification.textContent = message;
-    
-    document.body.appendChild(notification);
-    
-    // Animate in
-    setTimeout(() => notification.classList.add('visible'), 10);
-    
-    // Remove after delay
-    setTimeout(() => {
-        notification.classList.remove('visible');
-        setTimeout(() => notification.remove(), 300);
-    }, 3000);
-}
+    const controller = new RestorationController(stateAdapter, null, {
+        data: { allItems },
+        // BaseController passes its (null) form; the sheet's saveState is already bound.
+        saveState: () => saveState?.()
+    });
 
+    const part = (name) => root.querySelector(`[data-restoration="${name}"]`);
+    let openWingId = null;
+    let lastWingCard = null;
+
+    function getCompletedBookInfo(projectId) {
+        const completed = stateAdapter.getCompletedQuests() || [];
+        const quest = completed.find((q) =>
+            q.type === RESTORATION_QUEST_TYPE && q.restorationData?.projectId === projectId);
+        if (!quest) return null;
+        const title = questBookName(quest, (id) => stateAdapter.getBook?.(id));
+        if (!title) return null;
+        const author = quest.bookAuthor ? ` by ${escapeHtml(quest.bookAuthor)}` : '';
+        return `<em>${escapeHtml(title)}</em>${author}`;
+    }
+
+    function renderProjectCard(project, isWingReady, blueprints) {
+        const canAfford = blueprints >= project.cost;
+        const statusClass = project.isCompleted ? 'completed' :
+            !isWingReady ? 'locked' :
+            canAfford ? 'available' : 'unaffordable';
+        const completedBookInfo = project.isCompleted ? getCompletedBookInfo(project.id) : null;
+
+        return `
+            <div class="project-card ${statusClass}" data-project-id="${project.id}">
+                <div class="project-header">
+                    <h4>${project.name}</h4>
+                    <span class="project-cost">
+                        <span class="blueprint-icon" aria-hidden="true">📜</span> ${project.cost}
+                    </span>
+                </div>
+                <p class="project-description">${project.description}</p>
+                <div class="project-prompt">
+                    <strong>To Complete:</strong> ${project.completionPrompt}
+                </div>
+                <div class="project-reward">
+                    <strong>Reward:</strong> ${getRewardText(project.reward)}
+                </div>
+                ${!project.isCompleted && isWingReady ? `
+                    <button type="button" class="add-to-quest-tracker-btn"
+                            data-project-id="${project.id}"
+                            data-wing-id="${project.wingId}">
+                        Add to Quest Tracker
+                    </button>
+                ` : ''}
+                ${project.isCompleted ? `
+                    <div class="completed-badge">✓ Completed</div>
+                    ${completedBookInfo ? `
+                        <div class="completed-book-info">
+                            <strong>Completed with:</strong> ${completedBookInfo}
+                        </div>
+                    ` : ''}
+                ` : ''}
+            </div>
+        `;
+    }
+
+    function renderProgressBar(state) {
+        const { overallProgress } = state;
+        const bar = part('progress-bar');
+        if (bar) bar.style.width = `${overallProgress.percentComplete}%`;
+        const projects = part('progress-projects');
+        if (projects) projects.textContent = `${overallProgress.completedProjectCount}/${overallProgress.totalProjects}`;
+        const wingsText = part('progress-wings');
+        if (wingsText) wingsText.textContent = `${overallProgress.completedWingCount}/${overallProgress.totalWings}`;
+    }
+
+    function renderMap(state) {
+        const map = part('map');
+        if (!map) return;
+
+        let html = '<div class="wing-grid">';
+        for (const wingId of WING_ORDER) {
+            const wingData = state.wingsData[wingId];
+            if (!wingData) continue;
+
+            // Wings with alwaysAccessible=true are open by default; the others unlock
+            // once every dungeon room in the wing is complete.
+            const isLocked = !wingData.alwaysAccessible && !wingData.isReadyForRestoration;
+            const statusClass = wingData.isComplete ? 'completed' :
+                wingData.isReadyForRestoration ? 'ready' :
+                isLocked ? 'locked' : 'in-progress';
+
+            const progress = wingData.progress;
+            const projectsCompleted = wingData.projects.filter((p) => p.isCompleted).length;
+            // Unlocked wings open their details: a keyboard-operable control.
+            const control = isLocked
+                ? 'aria-disabled="true"'
+                : `role="button" tabindex="0" aria-label="${escapeHtml(wingData.name)}: open wing details"`;
+
+            html += `
+                <div class="wing-card ${statusClass}" data-wing-id="${wingId}" ${control}
+                     style="--wing-primary: ${wingData.colorPalette.primary}; --wing-secondary: ${wingData.colorPalette.secondary}; --wing-accent: ${wingData.colorPalette.accent}">
+                    <div class="wing-card-header">
+                        <span class="wing-number">${wingId}</span>
+                        <span class="wing-status-icon" aria-hidden="true">${getStatusIcon(statusClass)}</span>
+                    </div>
+                    <h3 class="wing-name">${wingData.name}</h3>
+                    <p class="wing-genres">${wingData.genres.slice(0, 3).join(' • ')}</p>
+                    <div class="wing-progress">
+                        <div class="wing-progress-bar">
+                            <div class="wing-progress-fill" style="width: ${calculateWingProgressPercent(progress)}%"></div>
+                        </div>
+                        <span class="wing-progress-text">${progress.completedCount}/${progress.totalRooms} rooms</span>
+                    </div>
+                    <div class="wing-projects-status">
+                        <span class="projects-text">${projectsCompleted}/${wingData.projects.length} projects</span>
+                    </div>
+                    ${isLocked ? '<div class="wing-locked-overlay"><span>🔒 Complete all dungeon rooms to unlock</span></div>' : ''}
+                </div>
+            `;
+        }
+        html += '</div>';
+        map.innerHTML = html;
+    }
+
+    function renderWingDetail(wingId, state) {
+        const panel = part('detail');
+        const content = part('detail-content');
+        const wingData = state.wingsData[wingId];
+        if (!panel || !content || !wingData) return false;
+
+        const progress = wingData.progress;
+        content.innerHTML = `
+            <div class="wing-detail-header" style="--wing-primary: ${wingData.colorPalette.primary}; --wing-accent: ${wingData.colorPalette.accent}">
+                <h2 id="wing-detail-title">${wingData.name}</h2>
+                <p class="wing-theme">${wingData.theme}</p>
+                <div class="wing-genres-list">
+                    ${wingData.genres.map((g) => `<span class="genre-tag">${g}</span>`).join('')}
+                </div>
+            </div>
+
+            <div class="wing-rooms-section">
+                <h3>Dungeon Rooms</h3>
+                <div class="rooms-grid">
+                    ${progress.rooms.map(renderRoomCard).join('')}
+                </div>
+            </div>
+
+            <div class="wing-projects-section">
+                <h3>Restoration Projects</h3>
+                ${wingData.isReadyForRestoration
+                    ? '<p class="projects-available">All rooms complete! Restoration projects are available.</p>'
+                    : wingData.alwaysAccessible
+                    ? '<p class="projects-available">Restoration projects are available.</p>'
+                    : '<p class="projects-locked">Complete all dungeon rooms in this wing to unlock restoration projects.</p>'
+                }
+                <div class="projects-grid">
+                    ${wingData.projects.map((project) => renderProjectCard(project, wingData.isReadyForRestoration, state.blueprints)).join('')}
+                </div>
+            </div>
+        `;
+        panel.hidden = false;
+        return true;
+    }
+
+    function render() {
+        const state = controller.getLibraryState();
+        renderMap(state);
+        renderProgressBar(state);
+        if (openWingId !== null) renderWingDetail(openWingId, state);
+    }
+
+    function openWing(card) {
+        if (card.classList.contains('locked')) return;
+        if (!renderWingDetail(card.dataset.wingId, controller.getLibraryState())) return;
+        openWingId = card.dataset.wingId;
+        lastWingCard = card.dataset.wingId;
+        part('detail')?.focus();
+    }
+
+    function closeWing() {
+        const panel = part('detail');
+        if (!panel || panel.hidden) return;
+        panel.hidden = true;
+        openWingId = null;
+        // The map re-renders, so return focus to the current card for that wing.
+        root.querySelector(`.wing-card[data-wing-id="${lastWingCard}"]`)?.focus();
+    }
+
+    function startProject(button) {
+        const { projectId, wingId } = button.dataset;
+        const blueprints = controller.getLibraryState().blueprints;
+        const cost = restorationProjects[projectId]?.cost || 0;
+        if (blueprints < cost) {
+            toast.error(`You need ${cost - blueprints} more Dusty Blueprints to start this project. (Cost: ${cost}, You have: ${blueprints})`);
+            return;
+        }
+
+        const quest = createRestorationQuest(projectId, wingId);
+        if (!quest) {
+            toast.error('Failed to create quest. Please try again.');
+            return;
+        }
+        stateAdapter.addActiveQuests([quest]);
+        saveState?.();
+        if (onQuestStarted) onQuestStarted(quest);
+        else toast.success('Restoration quest added to your active quests');
+    }
+
+    function onClick(event) {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        const start = target.closest('.add-to-quest-tracker-btn');
+        if (start) {
+            startProject(start);
+            return;
+        }
+        if (target.closest('[data-restoration="close"]')) {
+            closeWing();
+            return;
+        }
+        const card = target.closest('.wing-card');
+        if (card) openWing(card);
+    }
+
+    function onKeydown(event) {
+        if (event.key === 'Escape' && !part('detail')?.hidden) {
+            event.preventDefault();
+            closeWing();
+            return;
+        }
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const card = event.target instanceof Element ? event.target.closest('.wing-card[role="button"]') : null;
+        if (!card || event.target !== card) return;
+        event.preventDefault();
+        openWing(card);
+    }
+
+    root.addEventListener('click', onClick);
+    root.addEventListener('keydown', onKeydown);
+    const unsubscribers = RERENDER_EVENTS.map((name) => stateAdapter.on(name, render));
+
+    render();
+
+    return {
+        destroy() {
+            root.removeEventListener('click', onClick);
+            root.removeEventListener('keydown', onKeydown);
+            unsubscribers.forEach((off) => off());
+        }
+    };
+}
