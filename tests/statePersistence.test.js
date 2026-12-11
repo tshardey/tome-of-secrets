@@ -117,6 +117,21 @@ describe('state persistence compatibility', () => {
         });
     });
 
+    it('a partly used use-count buff keeps its usesLeft across save and reload (#204)', async () => {
+        const form = setupForm();
+        characterState[STORAGE_KEYS.TEMPORARY_BUFFS] = [
+            { name: 'Story Surge', description: 'Test', duration: 'one-time', monthsRemaining: 0, status: 'active', usesLeft: 2 }
+        ];
+
+        await saveState(form);
+        resetCharacterState();
+        await loadState(form);
+
+        expect(characterState[STORAGE_KEYS.TEMPORARY_BUFFS]).toEqual([
+            expect.objectContaining({ name: 'Story Surge', status: 'active', usesLeft: 2 })
+        ]);
+    });
+
     it('saveState excludes file inputs', async () => {
         document.body.innerHTML = `
             <form id="character-sheet">
