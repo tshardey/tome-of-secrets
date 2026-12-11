@@ -75,7 +75,7 @@ describe('buildTodayViewModel', () => {
         expect(vm.readingNow[1].blueprintsShort).toBe(0);
         expect(vm.restoration.blueprints).toBe(10);
         expect(vm.restoration.projects).toEqual([
-            { name: 'Restore the Card Catalog System', wingName: 'Wing 1', cost: 25, short: 15 }
+            { name: 'Restore the Card Catalog System', wingName: 'Wing 1', cost: 25, short: 15, onHand: 10 }
         ]);
 
         const enough = buildTodayViewModel({ activeQuests: [restoration], blueprints: 30 });
@@ -119,7 +119,7 @@ describe('buildTodayViewModel', () => {
             },
             keeper: { school: 'Divination', background: backgroundKey, sanctum: sanctumKey, booksThisMonth: '4' }
         });
-        expect(vm.loadout).toEqual({ items: [{ name: 'Tome-Bound Cat', type: 'Familiar', img: 'cat.png' }], used: 1, total: 3 });
+        expect(vm.loadout).toEqual({ items: [{ name: 'Tome-Bound Cat', type: 'Familiar', img: 'cat.png' }], used: 1, total: 3, emptySlots: 2 });
         expect(vm.keeper).toEqual({
             school: 'Divination',
             background: data.keeperBackgrounds[backgroundKey].name,
@@ -130,12 +130,33 @@ describe('buildTodayViewModel', () => {
         expect(vm.isEmpty.loadout).toBe(false);
     });
 
+    it('restoration projects carry the blueprints on hand, capped at each cost', () => {
+        const project = (name, cost) => ({
+            type: '🔨 Restoration Project',
+            restorationData: { projectId: name, projectName: name, cost }
+        });
+        const vm = buildTodayViewModel({ activeQuests: [project('Nook', 60), project('Lamp', 30)], blueprints: 40 });
+        expect(vm.restoration.projects.map((p) => [p.name, p.onHand, p.cost])).toEqual([
+            ['Nook', 40, 60],
+            ['Lamp', 30, 30]
+        ]);
+    });
+
+    it('loadout counts empty slots, never negative', () => {
+        const emptySlots = (used, total) => buildTodayViewModel({
+            inventoryVm: { equippedItems: [], totalEquippedSlots: used, expectedTotalSlots: total }
+        }).loadout.emptySlots;
+        expect(emptySlots(2, 4)).toBe(2);
+        expect(emptySlots(5, 3)).toBe(0);
+        expect(emptySlots(0, 0)).toBe(0);
+    });
+
     it('empty everything', () => {
         const vm = buildTodayViewModel({});
         expect(vm.isEmpty).toEqual({ readingNow: true, recentlyFinished: true, atmosphere: true, loadout: true });
         expect(vm.atmosphere.monthEndDollars).toBe(0);
         expect(vm.keeper).toEqual({ school: '', background: '', sanctum: '', booksThisMonth: 0, booksCap: 10 });
-        expect(vm.loadout).toEqual({ items: [], used: 0, total: 0 });
+        expect(vm.loadout).toEqual({ items: [], used: 0, total: 0, emptySlots: 0 });
         const json = JSON.stringify(vm);
         expect(json).not.toMatch(/undefined|NaN/);
         expect(json).not.toMatch(/null,"used"/);

@@ -1006,6 +1006,76 @@ body.sidebar-collapsed .shell-sidebar .nav-link:focus-visible .nav-link__label {
     min-height: 44px;
 }
 
+/* Today (the landing section) and All finished, at every width: give the first card the
+   first screen. The title stays for screen readers (same declarations as .visually-hidden).
+   body[data-section] is written by tabs.js switchToTab (only the character sheet has it). */
+body[data-section="today"] .shell-main .page-title,
+body[data-section="finished"] .shell-main .page-title {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Desktop frame (min-width: 769px, the complement of PHONE_QUERY): content capped
+   and centred, a compact sheet title, and a sidebar that fits 1280x800 unscrolled.
+   Desktop controls may be under 44px (at least 32px); the focus rings above stay.
+   -------------------------------------------------------------------------- */
+@media (min-width: 769px) {
+    .shell-main > article {
+        max-width: 1240px;
+        margin-inline: auto;
+        box-sizing: border-box;
+    }
+
+    /* Character sheet sections (body[data-section]); Rules pages keep the full title. */
+    body[data-section] .shell-main > article {
+        padding-top: 16px;
+    }
+
+    /* Not Today or All finished: their title is visually hidden above (same specificity). */
+    body[data-section]:not([data-section="today"]):not([data-section="finished"]) .shell-main .page-title {
+        font-size: 1.6rem;
+        margin: 0 0 14px;
+        padding-bottom: 8px;
+    }
+
+    .shell-sidebar__toggle {
+        margin-bottom: 6px;
+    }
+
+    .shell-sidebar .shell-sidebar__quick {
+        margin-bottom: 6px;
+    }
+
+    /* Quick actions keeps its 44px row (the sidebar's primary action, shell.spec.js). */
+    .shell-sidebar .nav-link:not(.shell-sidebar__quick) {
+        min-height: 34px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+    }
+
+    .shell-sidebar .nav-group + .nav-group,
+    .shell-sidebar .nav-top + .nav-group {
+        margin-top: 8px;
+    }
+
+    .shell-sidebar .nav-group__label {
+        margin-bottom: 2px;
+    }
+
+    body.sidebar-collapsed .shell-sidebar .nav-group + .nav-group,
+    body.sidebar-collapsed .shell-sidebar .nav-top + .nav-group {
+        padding-top: 6px;
+    }
+}
+
 /* --------------------------------------------------------------------------
    Phone (max-width: 768px): compact header, no sidebar, fixed bottom bar
    -------------------------------------------------------------------------- */
@@ -1056,22 +1126,6 @@ body.sidebar-collapsed .shell-sidebar .nav-link:focus-visible .nav-link__label {
 
     .shell-main .page-title {
         font-size: 1.8em;
-    }
-
-    /* Today (the landing section) and All finished: give the first card the first screen.
-       The title stays for screen readers (same declarations as .visually-hidden).
-       body[data-section] is written by tabs.js switchToTab. */
-    body[data-section="today"] .shell-main .page-title,
-    body[data-section="finished"] .shell-main .page-title {
-        position: absolute !important;
-        width: 1px;
-        height: 1px;
-        margin: -1px;
-        padding: 0;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-        white-space: nowrap;
-        border: 0;
     }
 
     .bottom-bar {

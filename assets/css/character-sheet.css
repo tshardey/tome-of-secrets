@@ -2734,6 +2734,15 @@
     }
 }
 
+/* Desktop: an active quest card also takes card-draw.css's .quest-card (300px, 2:3), and its
+   padding and border used to sit outside those 300px, so at 1024px (sidebar expanded) the
+   334px card overran its 310px grid track. Count them inside the 300px. */
+@media (min-width: 769px) {
+    .quest-cards-container > .quest-card {
+        box-sizing: border-box;
+    }
+}
+
 /* ==========================================================================
    Completed Reads Shelf Visualization (SVG)
    ========================================================================== */
@@ -4172,6 +4181,23 @@
 .atmo-rows__summary:focus-visible {
     outline: 2px solid #b89f62;
     outline-offset: 2px;
+}
+
+/* Desktop: in a narrow column (Today's right column at 1024px) the controls drop under the
+   name once it has less than 6rem, instead of squeezing it to a letter per line. */
+@media (min-width: 769px) {
+    .atmo-row {
+        flex-wrap: wrap;
+        row-gap: 8px;
+    }
+
+    .atmo-row__info {
+        flex: 1 1 6rem;
+    }
+
+    .atmo-row__controls {
+        margin-left: auto;
+    }
 }
 
 @media (max-width: 768px) {

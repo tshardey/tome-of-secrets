@@ -302,6 +302,108 @@ test.describe('desktop shell', () => {
     });
 });
 
+/** A visible keyboard focus ring: an outline, or a box-shadow ring. */
+async function hasFocusRing(locator) {
+    return locator.evaluate((node) => {
+        const style = getComputedStyle(node);
+        const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+        return outline || (style.boxShadow && style.boxShadow !== 'none');
+    });
+}
+
+test.describe('desktop frame (layout stage 6)', () => {
+    test.beforeEach(({}, testInfo) => onlyOn(testInfo, 'chrome'));
+
+    test('Today hides the page title and starts the dashboard near the top', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(`${SHEET}#today`);
+        await expect(page.locator('[data-tab-panel="today"]')).toBeVisible();
+        const title = page.locator('.shell-main .page-title');
+        const box = await title.boundingBox();
+        expect(box.width).toBeLessThanOrEqual(1);
+        expect(box.height).toBeLessThanOrEqual(1);
+        // Still the page's heading for assistive tech.
+        await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+        const reading = await page.locator('#today-reading').boundingBox();
+        expect(reading.y).toBeLessThan(140);
+    });
+
+    test('other sheet sections keep a compact title', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(`${SHEET}#quests`);
+        await expect(page.locator('[data-tab-panel="quests"]')).toBeVisible();
+        const title = page.locator('.shell-main .page-title');
+        await expect(title).toBeVisible();
+        const box = await title.boundingBox();
+        expect(box.height).toBeGreaterThan(1);
+        expect(box.height).toBeLessThanOrEqual(48);
+    });
+
+    test('the expanded sidebar fits 1280x800 without scrolling', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(`${SHEET}#today`);
+        const fits = await page.evaluate(() => {
+            const sidebar = document.querySelector('.shell-sidebar');
+            const nav = document.querySelector('#shell-sidebar-nav');
+            return {
+                sidebar: sidebar.scrollHeight <= sidebar.clientHeight + 1,
+                nav: nav.scrollHeight <= nav.clientHeight + 1
+            };
+        });
+        expect(fits).toEqual({ sidebar: true, nav: true });
+        const rewards = page.locator('.shell-sidebar').getByRole('link', { name: 'Rewards' });
+        await expect(rewards).toBeInViewport({ ratio: 1 });
+    });
+
+    test('content is capped at 1240px and centred at 1920x1080', async ({ page }) => {
+        await page.setViewportSize({ width: 1920, height: 1080 });
+        await page.goto(`${SHEET}#quests`);
+        await expect(page.locator('[data-tab-panel="quests"]')).toBeVisible();
+        const article = await page.locator('.shell-main > article').boundingBox();
+        const main = await page.locator('.shell-main').boundingBox();
+        expect(article.width).toBeLessThanOrEqual(1240);
+        const articleCentre = article.x + article.width / 2;
+        const mainCentre = main.x + main.width / 2;
+        expect(Math.abs(articleCentre - mainCentre)).toBeLessThanOrEqual(2);
+        const header = await page.locator('.site-header').boundingBox();
+        expect(header.x).toBeLessThanOrEqual(0);
+        expect(header.width).toBeGreaterThanOrEqual(1920 - 1);
+    });
+
+    test('collapsed rail: Tab reaches Quick actions then Today with a visible focus ring', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(`${SHEET}#character`);
+        await page.locator('#sidebar-toggle').click();
+        await expect(page.locator('body')).toHaveClass(/sidebar-collapsed/);
+
+        await page.locator('#sidebar-toggle').focus();
+        await page.keyboard.press('Tab');
+        const quick = page.locator('.shell-sidebar__quick');
+        await expect(quick).toBeFocused();
+        expect(await hasFocusRing(quick)).toBe(true);
+
+        await page.keyboard.press('Tab');
+        const today = page.locator('.shell-sidebar a[data-nav-section="today"]');
+        await expect(today).toBeFocused();
+        expect(await hasFocusRing(today)).toBe(true);
+
+        // The freed width goes to the content (up to the cap).
+        const article = await page.locator('.shell-main > article').boundingBox();
+        expect(article.width).toBeGreaterThan(1100);
+        expect(article.width).toBeLessThanOrEqual(1240);
+
+        await page.locator('#sidebar-toggle').click();
+    });
+
+    test('rules pages keep their title', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('core-mechanics.html');
+        const title = page.locator('.shell-main .page-title');
+        await expect(title).toBeVisible();
+        expect((await title.boundingBox()).height).toBeGreaterThan(20);
+    });
+});
+
 test.describe('both layouts', () => {
     test('unknown hash falls back to one visible section', async ({ page }) => {
         await page.goto(`${SHEET}#nonsense`);
