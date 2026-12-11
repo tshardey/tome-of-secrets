@@ -287,6 +287,27 @@ describe('Data Validation', () => {
             expect(validated[STORAGE_KEYS.TEMPORARY_BUFFS][1].monthsRemaining).toBe(0); // Negative becomes 0
         });
 
+        test('keeps a use-count buff\'s usesLeft, clamped to a whole number of 0 or more (#204)', () => {
+            const buff = (extra) => ({ name: 'Story Surge', duration: 'one-time', monthsRemaining: 0, status: 'active', ...extra });
+            const validated = validateCharacterState({
+                [STORAGE_KEYS.TEMPORARY_BUFFS]: [
+                    buff({ usesLeft: 2 }),
+                    buff({ usesLeft: 0, status: 'used' }),
+                    buff({ usesLeft: -3 }),
+                    buff({ usesLeft: 1.7 }),
+                    buff({ usesLeft: 'two' }),
+                    buff({ usesLeft: NaN }),
+                    buff({ usesLeft: Infinity }),
+                    buff({})
+                ]
+            })[STORAGE_KEYS.TEMPORARY_BUFFS];
+
+            expect(validated.map(b => b.usesLeft)).toEqual([2, 0, 0, 1, undefined, undefined, undefined, undefined]);
+            // A buff without a valid counter has no usesLeft key at all, so remainingUses falls back to the catalog.
+            expect(validated[4]).not.toHaveProperty('usesLeft');
+            expect(validated[7]).not.toHaveProperty('usesLeft');
+        });
+
         test('should validate atmospheric buffs', () => {
             const state = {
                 [STORAGE_KEYS.ATMOSPHERIC_BUFFS]: {

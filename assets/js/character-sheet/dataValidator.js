@@ -288,15 +288,21 @@ function validateTemporaryBuff(buff, context = 'temporaryBuff') {
         return null;
     }
 
-    return {
+    const validated = {
         name: buff.name.trim(),
         description: typeof buff.description === 'string' ? buff.description : '',
         duration: typeof buff.duration === 'string' ? buff.duration : 'two-months',
-        monthsRemaining: typeof buff.monthsRemaining === 'number' && !isNaN(buff.monthsRemaining) 
-            ? Math.max(0, Math.floor(buff.monthsRemaining)) 
+        monthsRemaining: typeof buff.monthsRemaining === 'number' && !isNaN(buff.monthsRemaining)
+            ? Math.max(0, Math.floor(buff.monthsRemaining))
             : 0,
         status: typeof buff.status === 'string' ? buff.status : 'active'
     };
+    // Use-count buffs track their remaining charges (utils/useCountBuffs.js). Without a valid
+    // counter the key stays absent, so remainingUses falls back to the catalog useCount.
+    if (Number.isFinite(buff.usesLeft)) {
+        validated.usesLeft = Math.max(0, Math.floor(buff.usesLeft));
+    }
+    return validated;
 }
 
 /**
