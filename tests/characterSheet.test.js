@@ -10,6 +10,7 @@ import { characterState, loadState, saveState } from '../assets/js/character-she
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import * as ui from '../assets/js/character-sheet/ui.js';
 import { previewFinish } from '../assets/js/services/finishPreview.js';
+import { formatReceiptTooltip, hasReceiptModifiers } from '../assets/js/services/QuestService.js';
 import { readKeeperInputs } from '../assets/js/services/completionCore.js';
 import { readBookPayoutInputs } from '../assets/js/character-sheet/bookCompletionFlow.js';
 
@@ -2860,6 +2861,8 @@ describe('Character Sheet', () => {
       completedBooksSet: new Set(safeGetJSON(STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS, []))
     });
     const activeIndexOf = (questId) => characterState.activeAssignments.findIndex((q) => q.id === questId);
+    // The clicked quest card's reward tooltip, read just before it was finished (#208)
+    let lastCardTooltip = null;
 
     beforeEach(() => {
       document.getElementById('level').value = '1';
@@ -2895,6 +2898,8 @@ describe('Character Sheet', () => {
       const button = document.querySelector(`#active-assignments-container .finish-quest-btn[data-index="${index}"]`);
       expect(button).toBeTruthy();
       expect(button.dataset.questId).toBe(questId);
+      lastCardTooltip = button.closest('.quest-card')?.querySelector('.reward-indicator')?.getAttribute('title') ?? null;
+      const hadBonusCards = (characterState.activeAssignments[index].buffs || []).length > 0;
       finishFromCard(button);
 
       expect(intOf('xp-current') - before.xp).toBe(preview.totals.xp);
@@ -2910,6 +2915,11 @@ describe('Character Sheet', () => {
         expect(stored).toBeTruthy();
         expect(stored.rewards).toEqual(previewed.rewards);
         expect(stored.receipt).toEqual(previewed.receipt);
+      }
+      // The card's tooltip previewed exactly the receipt completion stored for the clicked quest (#208)
+      const clickedStored = characterState.completedQuests.find((q) => q.id === questId);
+      if (clickedStored && (hadBonusCards || hasReceiptModifiers(clickedStored.receipt))) {
+        expect(lastCardTooltip).toBe(formatReceiptTooltip(clickedStored.receipt, 'active'));
       }
       // Quests the preview said stay active really do
       for (const blocked of preview.quests.filter((q) => q.blocked)) {
@@ -2957,6 +2967,8 @@ describe('Character Sheet', () => {
       const without = previewFinish(adapter, q.id, {}, inputs());
       const p = expectPreviewMatches(q.id, { tags: ['celestial'] });
       expect(p.totals.xp).toBe(without.totals.xp + 10);
+      // No bonus cards, but the automatic tag bonus still shows on the card (#208)
+      expect(lastCardTooltip).toMatch(/Celestial Koi Fish/);
       expect(books()['the-test-book'].tags).toEqual(['celestial']);
     });
 
@@ -2968,6 +2980,17 @@ describe('Character Sheet', () => {
       const withTag = previewFinish(new StateAdapter(characterState), q.id, {}, inputs());
       const p = expectPreviewMatches(q.id, { tags: [] });
       expect(p.totals.xp).toBe(withTag.totals.xp - 10);
+    });
+
+    it("a page-count item on a long book shows on the card (Bookwyrm's Scale, #208)", () => {
+      equip("The Bookwyrm's Scale");
+      books()['the-test-book'].pageCount = 600;
+      const q = genreQuest('the-test-book', 'The Test Book', { buffs: ["[Item] The Bookwyrm's Scale"] });
+      addActiveQuestAndRender(q);
+      expectPreviewMatches(q.id);
+      const stored = characterState.completedQuests.find((c) => c.id === q.id);
+      expect(stored.receipt.modifiers.some((m) => /Bookwyrm's Scale/.test(`${m.source} ${m.description}`))).toBe(true);
+      expect(lastCardTooltip).toMatch(/Bookwyrm's Scale/);
     });
 
     it("a selected player's-choice buff (Scatter Brain Scarab)", () => {

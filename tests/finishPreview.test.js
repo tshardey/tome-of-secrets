@@ -7,7 +7,7 @@
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { STORAGE_KEYS, createEmptyCharacterState } from '../assets/js/character-sheet/storageKeys.js';
 import { restorationProjects } from '../assets/js/character-sheet/data.js';
-import { previewFinish } from '../assets/js/services/finishPreview.js';
+import { previewFinish, previewActiveQuestReceipts } from '../assets/js/services/finishPreview.js';
 import { restorationBlock } from '../assets/js/services/completionCore.js';
 
 const GENRE = '♥ Organize the Stacks';
@@ -131,5 +131,46 @@ describe('previewFinish', () => {
         expect(previewFinish(adapter, 'q1', {}, { completedBooksSet: new Set() }).marksHouseholdRead).toBe(true);
         const done = setup({ books: { b1: { ...shelf, status: 'completed' } }, active: [genre('q1', 'b1')] });
         expect(previewFinish(done.adapter, 'q1', {}, { completedBooksSet: new Set() }).marksHouseholdRead).toBe(false);
+    });
+});
+
+describe('previewActiveQuestReceipts (#208)', () => {
+    const twoOnOneBook = () => setup({
+        books: { b1: book('b1', { links: { questIds: ['q1', 'q2'], curriculumPromptIds: [] } }) },
+        active: [genre('q1', 'b1'), genre('q2', 'b1'), genre('q3', 'b2')]
+    });
+
+    test('never writes', () => {
+        const { adapter, state } = twoOnOneBook();
+        const snapshot = JSON.stringify(state);
+        const setItem = jest.spyOn(Storage.prototype, 'setItem');
+        const emit = jest.spyOn(adapter, 'emit');
+        try {
+            expect(previewActiveQuestReceipts(adapter)).toHaveLength(3);
+            expect(setItem).not.toHaveBeenCalled();
+            expect(emit).not.toHaveBeenCalled();
+            expect(JSON.stringify(state)).toBe(snapshot);
+        } finally {
+            setItem.mockRestore();
+            emit.mockRestore();
+        }
+    });
+
+    test("each quest's receipt is the Finished sheet's first line for that quest", () => {
+        const { adapter } = twoOnOneBook();
+        const receipts = previewActiveQuestReceipts(adapter);
+        ['q1', 'q2', 'q3'].forEach((id, i) => {
+            const sheet = previewFinish(adapter, id, {}, { completedBooksSet: new Set() });
+            expect(sheet.quests[0].questId).toBe(id);
+            expect(receipts[i]).toEqual(sheet.quests[0].receipt);
+        });
+        // Finished from the second-linked quest, it pays the $10 secondary base, not its own $15
+        expect(receipts[1].final.dollars).toBe(10);
+        expect(receipts[0].final.dollars).toBe(15);
+    });
+
+    test('an empty active list gives no receipts', () => {
+        const { adapter } = setup();
+        expect(previewActiveQuestReceipts(adapter)).toEqual([]);
     });
 });

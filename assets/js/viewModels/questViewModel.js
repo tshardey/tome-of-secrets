@@ -6,7 +6,6 @@
  */
 
 import { 
-    calculateActiveQuestReceipt, 
     formatBuffsForDisplay, 
     formatQuestPrompt,
     getQuestRewardIndicator 
@@ -26,11 +25,10 @@ import { decodeHtmlEntities, escapeHtml } from '../utils/sanitize.js';
 export function createQuestRowViewModel(quest, index, listType = 'active', background = '', wizardSchool = '') {
     const rewards = quest.rewards || {};
     
-    // Calculate receipt if needed
+    // Completed quests show their stored receipt. Active quests' previews come from
+    // finishPreview.previewActiveQuestReceipts, which needs the StateAdapter (renderActiveAssignments).
     let receipt = null;
-    if (listType === 'active' && quest.buffs && quest.buffs.length > 0) {
-        receipt = calculateActiveQuestReceipt(quest, background, wizardSchool);
-    } else if (listType === 'completed' && quest.receipt) {
+    if (listType === 'completed' && quest.receipt) {
         receipt = quest.receipt;
     }
     

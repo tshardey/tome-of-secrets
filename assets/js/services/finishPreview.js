@@ -47,6 +47,46 @@ function questLabel(summary) {
 }
 
 /**
+ * The quest the player finishes, completed over a view whose active list no longer holds it
+ * (handleCompleteQuest takes it off the list first). previewFinish's step 2 and
+ * previewActiveQuestReceipts share this, so the card tooltip and the sheet's first line agree.
+ */
+function completeClickedQuest(view, quest, { background, wizardSchool, now }) {
+    return computeQuestCompletion({ ...quest, dateCompleted: undefined }, { stateAdapter: view, background, wizardSchool, now });
+}
+
+/**
+ * What each active quest pays if the player finishes its book from that quest now: the receipt
+ * the Finished sheet shows for it (and completion stores). For the active quest cards' tooltip.
+ *
+ * One deep copy of the state per call; each quest gets a view over that copy with its own active
+ * list, as previewFinish's step 2 builds it. The core only reads the rest of the copy.
+ *
+ * @param {Object} stateAdapter - the live StateAdapter (never written)
+ * @param {{ background?: string, wizardSchool?: string, now?: Date }} [inputs] - readKeeperInputs()
+ * @returns {Array<Object|null>} receipts, aligned with getActiveAssignments(); null where the core threw
+ */
+export function previewActiveQuestReceipts(stateAdapter, inputs = {}) {
+    const { background = '', wizardSchool = '', now = new Date() } = inputs;
+    const active = stateAdapter.getActiveAssignments() || [];
+    if (active.length === 0) return [];
+    const shared = createStateView(stateAdapter).state;
+    const copies = list(shared, K.ACTIVE_ASSIGNMENTS);
+    return copies.map((quest) => {
+        if (!quest) return null;
+        try {
+            const view = createStateView(stateAdapter, {
+                state: { ...shared, [K.ACTIVE_ASSIGNMENTS]: copies.filter(q => q !== quest) }
+            });
+            return completeClickedQuest(view, quest, { background, wizardSchool, now }).receipt || null;
+        } catch (error) {
+            console.warn('Failed to preview quest reward:', error);
+            return null;
+        }
+    });
+}
+
+/**
  * @typedef {Object} FinishPreview
  * @property {Array<{ questId: string, summary: Object, rewards: Object, receipt: Object, blocked: Object|null }>} quests
  * @property {{ id: string|null, title: string, reward: Object|null, isNewBook: boolean, capped: boolean, alreadyCompleted: boolean }|null} book
@@ -192,7 +232,7 @@ export function previewFinish(stateAdapter, questId, edits = {}, inputs = {}) {
         return result;
     }
 
-    const clicked = computeQuestCompletion({ ...quest, dateCompleted: undefined }, { stateAdapter: view, background, wizardSchool, now });
+    const clicked = completeClickedQuest(view, quest, { background, wizardSchool, now });
     const clickedQuest = clicked.completedQuest;
     if (clicked.blocked) {
         const { needed, cost, have } = clicked.blocked;

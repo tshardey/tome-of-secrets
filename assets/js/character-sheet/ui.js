@@ -23,6 +23,8 @@ import { createInventoryViewModel } from '../viewModels/inventoryViewModel.js';
 import { hydrateItem } from '../services/InventoryService.js';
 import { getSlotLimits as slotServiceGetSlotLimits } from '../services/SlotService.js';
 import { createQuestListViewModel } from '../viewModels/questViewModel.js';
+import { previewActiveQuestReceipts } from '../services/finishPreview.js';
+import { StateAdapter } from './stateAdapter.js';
 import { createDungeonArchiveCardsViewModel } from '../viewModels/dungeonArchiveCardsViewModel.js';
 import { renderDungeonArchiveCard, renderQuestArchiveCard, renderTomeArchiveCard } from './cardRenderer.js';
 import { createGenreQuestArchiveCardsViewModel, createSideQuestArchiveCardsViewModel } from '../viewModels/questArchiveCardsViewModel.js';
@@ -411,10 +413,14 @@ export function renderActiveAssignments() {
     
     // Create view models for all active quests
     const viewModels = createQuestListViewModel(activeQuests, 'active', background, wizardSchool);
+    // Each card's reward tooltip is what the Finished sheet would show for it (one shared core)
+    const previewReceipts = previewActiveQuestReceipts(new StateAdapter(characterState), { background, wizardSchool });
     
     // Render using view models (renderQuestCard still accepts quest directly for now)
     viewModels.forEach((viewModel) => {
-        const card = renderQuestCard(viewModel.quest, viewModel.index, 'active');
+        const card = renderQuestCard(viewModel.quest, viewModel.index, 'active', {
+            previewReceipt: previewReceipts[viewModel.index] ?? null
+        });
         cardsContainer.appendChild(card);
     });
     
