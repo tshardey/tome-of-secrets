@@ -2734,6 +2734,15 @@
     }
 }
 
+/* Desktop: an active quest card also takes card-draw.css's .quest-card (300px, 2:3), and its
+   padding and border used to sit outside those 300px, so at 1024px (sidebar expanded) the
+   334px card overran its 310px grid track. Count them inside the 300px. */
+@media (min-width: 769px) {
+    .quest-cards-container > .quest-card {
+        box-sizing: border-box;
+    }
+}
+
 /* ==========================================================================
    Completed Reads Shelf Visualization (SVG)
    ========================================================================== */

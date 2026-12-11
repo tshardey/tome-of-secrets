@@ -783,6 +783,14 @@
     line-height: 1.2;
 }
 
+/* Desktop: the fallback's padding sat outside its 100% width (274px in a 250px card), so
+   its centred title was off-centre and clipped. */
+@media (min-width: 769px) {
+    .tome-card-fallback {
+        box-sizing: border-box;
+    }
+}
+
 /* Stat block (back of Tome Card) */
 .tome-card-stat-header {
     margin-bottom: 6px;
