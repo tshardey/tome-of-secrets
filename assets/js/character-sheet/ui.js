@@ -1605,208 +1605,107 @@ export function displayCalculationReceipt(receipt, questType = '', questPrompt =
         return; // No receipt to display
     }
 
-    // Create receipt container
-    const receiptContainer = document.createElement('div');
-    receiptContainer.className = 'calculation-receipt';
-    receiptContainer.style.cssText = `
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        background: #2C1810;
-        border: 2px solid #8B7355;
-        border-radius: 8px;
-        padding: 20px;
-        max-width: 600px;
-        max-height: 80vh;
-        overflow-y: auto;
-        z-index: 10000;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-        font-family: 'Crimson Text', serif;
-        color: #E8DCC6;
-    `;
+    // Styles live in character-sheet.css (.calculation-receipt*).
+    const el = (tag, className, text) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    };
+    const rewardList = (lines, emptyText) => {
+        const list = el('ul', 'calculation-receipt__list');
+        lines.filter(Boolean).forEach(([text, extraClass]) => {
+            list.appendChild(el('li', `calculation-receipt__line${extraClass ? ` ${extraClass}` : ''}`, text));
+        });
+        if (list.children.length === 0 && emptyText) {
+            list.appendChild(el('li', 'calculation-receipt__line calculation-receipt__line--empty', emptyText));
+        }
+        return list;
+    };
+    const currencyLines = (values, extraClass) => [
+        values.xp > 0 && [`XP: +${values.xp}`, extraClass],
+        values.dollars > 0 && [`Fund: +${formatCents(values.dollars * 100)}`, extraClass],
+        values.blueprints > 0 && [`Dusty Blueprints: +${values.blueprints}`, extraClass],
+    ];
+
+    const receiptContainer = el('div', 'calculation-receipt');
+    receiptContainer.setAttribute('role', 'dialog');
+    receiptContainer.setAttribute('aria-labelledby', 'calculation-receipt-title');
+    const backdrop = el('div', 'calculation-receipt-backdrop');
+
+    let closed = false;
+    let autoClose = null;
+    function close() {
+        if (closed) return;
+        closed = true;
+        clearTimeout(autoClose);
+        document.removeEventListener('keydown', onKeydown);
+        backdrop.remove();
+        receiptContainer.remove();
+    }
+    function onKeydown(event) {
+        if (event.key === 'Escape') close();
+    }
 
     // Header
-    const header = document.createElement('div');
-    header.style.cssText = 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid #8B7355; padding-bottom: 10px;';
-    
-    const title = document.createElement('h3');
-    title.textContent = 'Reward Calculation Breakdown';
-    title.style.cssText = 'margin: 0; color: #D4A574; font-size: 1.2em;';
+    const header = el('div', 'calculation-receipt__header');
+    const title = el('h3', 'calculation-receipt__title', 'Reward Calculation Breakdown');
+    title.id = 'calculation-receipt-title';
     header.appendChild(title);
 
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '×';
-    closeBtn.style.cssText = `
-        background: transparent;
-        border: 1px solid #8B7355;
-        color: #E8DCC6;
-        width: 30px;
-        height: 30px;
-        border-radius: 4px;
-        cursor: pointer;
-        font-size: 1.5em;
-        line-height: 1;
-    `;
-    closeBtn.onclick = () => receiptContainer.remove();
-    closeBtn.onmouseover = () => closeBtn.style.background = '#8B7355';
-    closeBtn.onmouseout = () => closeBtn.style.background = 'transparent';
+    const closeBtn = el('button', 'calculation-receipt__close', '×');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', 'Close reward breakdown');
+    closeBtn.addEventListener('click', close);
     header.appendChild(closeBtn);
-
     receiptContainer.appendChild(header);
 
     // Quest info (if provided)
     if (questType || questPrompt) {
-        const questInfo = document.createElement('div');
-        questInfo.style.cssText = 'margin-bottom: 15px; padding: 10px; background: rgba(139, 115, 85, 0.2); border-radius: 4px;';
-        if (questType) {
-            const typeEl = document.createElement('div');
-            typeEl.textContent = `Quest: ${questType}`;
-            typeEl.style.cssText = 'font-weight: bold; margin-bottom: 5px;';
-            questInfo.appendChild(typeEl);
-        }
-        if (questPrompt) {
-            const promptEl = document.createElement('div');
-            promptEl.textContent = `Prompt: ${questPrompt}`;
-            promptEl.style.cssText = 'font-style: italic; color: #D4A574;';
-            questInfo.appendChild(promptEl);
-        }
+        const questInfo = el('div', 'calculation-receipt__quest');
+        if (questType) questInfo.appendChild(el('div', 'calculation-receipt__quest-type', `Quest: ${questType}`));
+        if (questPrompt) questInfo.appendChild(el('div', 'calculation-receipt__quest-prompt', `Prompt: ${questPrompt}`));
         receiptContainer.appendChild(questInfo);
     }
 
     // Base rewards
-    const baseSection = document.createElement('div');
-    baseSection.style.cssText = 'margin-bottom: 15px;';
-    const baseTitle = document.createElement('h4');
-    baseTitle.textContent = 'Base Rewards';
-    baseTitle.style.cssText = 'margin: 0 0 10px 0; color: #D4A574; font-size: 1em;';
-    baseSection.appendChild(baseTitle);
-
-    const baseList = document.createElement('ul');
-    baseList.style.cssText = 'list-style: none; padding: 0; margin: 0;';
-    
-    if (receipt.base.xp > 0) {
-        const li = document.createElement('li');
-        li.textContent = `XP: +${receipt.base.xp}`;
-        li.style.cssText = 'padding: 5px 0;';
-        baseList.appendChild(li);
-    }
-    if (receipt.base.dollars > 0) {
-        const li = document.createElement('li');
-        li.textContent = `Fund: +${formatCents(receipt.base.dollars * 100)}`;
-        li.style.cssText = 'padding: 5px 0;';
-        baseList.appendChild(li);
-    }
-    if (receipt.base.blueprints > 0) {
-        const li = document.createElement('li');
-        li.textContent = `Dusty Blueprints: +${receipt.base.blueprints}`;
-        li.style.cssText = 'padding: 5px 0;';
-        baseList.appendChild(li);
-    }
-    if (baseList.children.length === 0) {
-        const li = document.createElement('li');
-        li.textContent = 'No base rewards';
-        li.style.cssText = 'padding: 5px 0; color: #8B7355; font-style: italic;';
-        baseList.appendChild(li);
-    }
-
-    baseSection.appendChild(baseList);
+    const baseSection = el('div', 'calculation-receipt__section');
+    baseSection.appendChild(el('h4', 'calculation-receipt__heading', 'Base Rewards'));
+    baseSection.appendChild(rewardList(currencyLines(receipt.base), 'No base rewards'));
     receiptContainer.appendChild(baseSection);
 
     // Modifiers
     if (receipt.modifiers && receipt.modifiers.length > 0) {
-        const modifiersSection = document.createElement('div');
-        modifiersSection.style.cssText = 'margin-bottom: 15px;';
-        const modifiersTitle = document.createElement('h4');
-        modifiersTitle.textContent = 'Applied Modifiers';
-        modifiersTitle.style.cssText = 'margin: 0 0 10px 0; color: #D4A574; font-size: 1em;';
-        modifiersSection.appendChild(modifiersTitle);
-
-        const modifiersList = document.createElement('ul');
-        modifiersList.style.cssText = 'list-style: none; padding: 0; margin: 0;';
-
+        const modifiersSection = el('div', 'calculation-receipt__section');
+        modifiersSection.appendChild(el('h4', 'calculation-receipt__heading', 'Applied Modifiers'));
+        const modifiersList = el('ul', 'calculation-receipt__list');
         receipt.modifiers.forEach(modifier => {
-            const li = document.createElement('li');
-            li.style.cssText = 'padding: 8px; margin-bottom: 5px; background: rgba(139, 115, 85, 0.15); border-left: 3px solid #D4A574; border-radius: 4px;';
-            
-            const source = document.createElement('div');
-            source.textContent = modifier.source;
-            source.style.cssText = 'font-weight: bold; color: #D4A574; margin-bottom: 3px;';
-            li.appendChild(source);
-
-            const description = document.createElement('div');
-            description.textContent = modifier.description;
-            description.style.cssText = 'font-size: 0.9em; color: #E8DCC6;';
-            li.appendChild(description);
-
+            const li = el('li', 'calculation-receipt__modifier');
+            li.appendChild(el('div', 'calculation-receipt__modifier-source', modifier.source));
+            li.appendChild(el('div', 'calculation-receipt__modifier-description', modifier.description));
             modifiersList.appendChild(li);
         });
-
         modifiersSection.appendChild(modifiersList);
         receiptContainer.appendChild(modifiersSection);
     }
 
     // Final rewards
-    const finalSection = document.createElement('div');
-    finalSection.style.cssText = 'margin-top: 15px; padding: 15px; background: rgba(212, 165, 116, 0.1); border-radius: 4px; border: 1px solid #D4A574;';
-    const finalTitle = document.createElement('h4');
-    finalTitle.textContent = 'Final Rewards';
-    finalTitle.style.cssText = 'margin: 0 0 10px 0; color: #D4A574; font-size: 1.1em;';
-    finalSection.appendChild(finalTitle);
-
-    const finalList = document.createElement('ul');
-    finalList.style.cssText = 'list-style: none; padding: 0; margin: 0;';
-
-    if (receipt.final.xp > 0) {
-        const li = document.createElement('li');
-        li.textContent = `XP: +${receipt.final.xp}`;
-        li.style.cssText = 'padding: 5px 0; font-weight: bold;';
-        finalList.appendChild(li);
-    }
-    if (receipt.final.dollars > 0) {
-        const li = document.createElement('li');
-        li.textContent = `Fund: +${formatCents(receipt.final.dollars * 100)}`;
-        li.style.cssText = 'padding: 5px 0; font-weight: bold;';
-        finalList.appendChild(li);
-    }
-    if (receipt.final.blueprints > 0) {
-        const li = document.createElement('li');
-        li.textContent = `Dusty Blueprints: +${receipt.final.blueprints}`;
-        li.style.cssText = 'padding: 5px 0; font-weight: bold;';
-        finalList.appendChild(li);
-    }
-    if (receipt.items && receipt.items.length > 0) {
-        const li = document.createElement('li');
-        li.textContent = `Items: ${receipt.items.join(', ')}`;
-        li.style.cssText = 'padding: 5px 0; font-weight: bold; color: #D4A574;';
-        finalList.appendChild(li);
-    }
-
-    finalSection.appendChild(finalList);
+    const finalSection = el('div', 'calculation-receipt__final');
+    finalSection.appendChild(el('h4', 'calculation-receipt__heading calculation-receipt__heading--final', 'Final Rewards'));
+    finalSection.appendChild(rewardList([
+        ...currencyLines(receipt.final, 'calculation-receipt__line--final'),
+        receipt.items && receipt.items.length > 0
+            && [`Items: ${receipt.items.join(', ')}`, 'calculation-receipt__line--final calculation-receipt__line--items'],
+    ]));
     receiptContainer.appendChild(finalSection);
 
-    // Add backdrop
-    const backdrop = document.createElement('div');
-    backdrop.style.cssText = `
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0, 0, 0, 0.7);
-        z-index: 9999;
-    `;
-    backdrop.onclick = () => {
-        backdrop.remove();
-        receiptContainer.remove();
-    };
-
+    backdrop.addEventListener('click', close);
+    document.addEventListener('keydown', onKeydown);
     document.body.appendChild(backdrop);
     document.body.appendChild(receiptContainer);
+    // Focus stays where the completing flow put it (Today moves it to the next book), so
+    // this is a non-modal dialog: Escape, the close button or the backdrop dismiss it.
 
-    // Auto-close after 10 seconds (optional)
-    setTimeout(() => {
-        if (backdrop.parentNode) backdrop.remove();
-        if (receiptContainer.parentNode) receiptContainer.remove();
-    }, 10000);
+    // Auto-close after 10 seconds
+    autoClose = setTimeout(close, 10000);
 }

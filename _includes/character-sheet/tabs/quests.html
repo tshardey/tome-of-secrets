@@ -1,6 +1,16 @@
 <!-- TAB 6: QUESTS -->
 <div class="tab-panel" data-tab-panel="quests">
 <div class="rpg-tab-content">
+    <!-- Active quests first (stage 5): the most-used content on Quests, above the tracker and decks -->
+    <div class="rpg-panel rpg-active-quests-panel" id="active-assignments-container">
+        <div class="rpg-panel-header">
+            <h3 class="rpg-panel-title" id="active-summary">⚡ Active Book Assignments</h3>
+        </div>
+        <div class="rpg-panel-body">
+            <div class="quest-cards-container"></div>
+        </div>
+    </div>
+
     <div class="rpg-panel rpg-monthly-tracker-panel">
         <div class="rpg-panel-header">
             <h2 class="rpg-panel-title">📅 Monthly Tracker</h2>
@@ -232,15 +242,6 @@
                     <button type="button" id="clear-drawn-cards-btn" class="rpg-btn rpg-btn-secondary">Clear draw</button>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <div class="rpg-panel rpg-active-quests-panel" id="active-assignments-container">
-        <div class="rpg-panel-header">
-            <h3 class="rpg-panel-title" id="active-summary">⚡ Active Book Assignments</h3>
-        </div>
-        <div class="rpg-panel-body">
-            <div class="quest-cards-container"></div>
         </div>
     </div>
 </div>
