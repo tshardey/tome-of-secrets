@@ -47,6 +47,10 @@ test.describe('Restoration on the phone', () => {
     test('starting a project switches to Quests with the quest active, and Back returns', async ({ page }) => {
         await seedBlueprints(page, 50);
         await page.goto(`${SHEET}#restoration`);
+        // The phone header hides the blueprint count; the section shows it.
+        const blueprints = panel(page).locator('[data-restoration="blueprints"]');
+        await expect(blueprints).toBeVisible();
+        await expect(blueprints).toHaveText('📜 50 Dusty Blueprints');
         await panel(page).locator('.wing-card[data-wing-id="6"]').click();
         const detail = panel(page).locator('[data-restoration="detail"]');
         await expect(detail).toBeVisible();

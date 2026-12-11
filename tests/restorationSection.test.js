@@ -63,6 +63,20 @@ describe('initializeRestorationSection', () => {
         expect(wingCard('1').hasAttribute('role')).toBe(false);
     });
 
+    test('shows the blueprint count from the adapter and updates it without re-initializing', () => {
+        const count = () => $('[data-restoration="blueprints"]').textContent;
+        expect(count()).toBe('📜 25 Dusty Blueprints');
+
+        stateAdapter.addDustyBlueprints(5);
+        expect(count()).toBe('📜 30 Dusty Blueprints');
+
+        stateAdapter.spendDustyBlueprints(29);
+        expect(count()).toBe('📜 1 Dusty Blueprint');
+
+        stateAdapter.spendDustyBlueprints(1);
+        expect(count()).toBe('📜 0 Dusty Blueprints');
+    });
+
     test('clicking a wing opens its detail panel and the close button hides it', () => {
         const panel = $('[data-restoration="detail"]');
         expect(panel.hidden).toBe(true);

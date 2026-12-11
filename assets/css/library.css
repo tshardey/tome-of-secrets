@@ -118,6 +118,15 @@
     transition: width 0.5s ease;
 }
 
+/* Blueprint count (the phone header hides it): gold, like the section heading. */
+.library-page .restoration-blueprints {
+    margin: 0 0 0.75rem;
+    font-family: 'Lora', serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #b89f62;
+}
+
 .library-page .progress-text {
     font-size: 0.9rem;
     color: #d4c8b0;

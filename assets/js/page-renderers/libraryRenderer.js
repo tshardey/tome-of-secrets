@@ -44,6 +44,12 @@ export function calculateWingProgressPercent(progress) {
     return Math.max(0, Math.min(100, (completed / total) * 100));
 }
 
+/** "📜 42 Dusty Blueprints" (📜 as on Today's Restoration box; singular for 1). */
+export function blueprintCountText(count) {
+    const n = Math.max(0, Number(count) || 0);
+    return `📜 ${n} Dusty Blueprint${n === 1 ? '' : 's'}`;
+}
+
 function getStatusIcon(status) {
     switch (status) {
         case 'completed': return '✨';
@@ -199,6 +205,8 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
 
     function renderProgressBar(state) {
         const { overallProgress } = state;
+        const blueprints = part('blueprints');
+        if (blueprints) blueprints.textContent = blueprintCountText(stateAdapter.getDustyBlueprints?.() || 0);
         const bar = part('progress-bar');
         if (bar) bar.style.width = `${overallProgress.percentComplete}%`;
         const projects = part('progress-projects');
