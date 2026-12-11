@@ -318,9 +318,76 @@ describe('Today section', () => {
     it('loadout lists equipped items and restoration shows its counts', () => {
         characterState.equippedItems = [{ name: 'Tome-Bound Cat' }];
         todayRender();
-        expect($$('#today-loadout .today-chip').map((c) => c.textContent)).toEqual(['Tome-Bound Cat']);
+        expect($$('#today-loadout .today-slot:not(.today-slot--empty)').map((c) => c.textContent)).toEqual(['Tome-Bound Cat']);
         expect($('#today-loadout .today-loadout__slots').textContent).toMatch(/^1 of \d+ slots equipped$/);
         expect($('#today-restoration').textContent).toMatch(/Wings restored0 of \d+/);
+    });
+
+    it('restoration draws one labelled progress bar per active project', () => {
+        const project = (name, cost) => quest({
+            type: '🔨 Restoration Project',
+            restorationData: { projectId: name, projectName: name, cost }
+        });
+        characterState.activeAssignments.push(project('Reading Nook', 60), project('Lamp Room', 30));
+        characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS] = 40;
+        try {
+            todayRender();
+        } finally {
+            delete characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS];
+        }
+        const bars = $$('#today-restoration [role="progressbar"]');
+        expect(bars.map((b) => b.getAttribute('aria-valuenow'))).toEqual(['40', '30']);
+        expect(bars.map((b) => b.getAttribute('aria-valuemax'))).toEqual(['60', '30']);
+        expect(bars.map((b) => b.getAttribute('aria-valuemin'))).toEqual(['0', '0']);
+        expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual(['Reading Nook blueprints', 'Lamp Room blueprints']);
+        // The Restoration section's bar classes (library.css), not a second bar style.
+        expect(bars[0].classList.contains('progress-bar-container')).toBe(true);
+        expect(bars[0].querySelector('.progress-bar').style.width).toBe(`${(40 / 60) * 100}%`);
+        expect(bars[1].querySelector('.progress-bar').style.width).toBe('100%');
+        expect($('#today-restoration').textContent).toContain('needs 20 more');
+        expect($('#today-restoration').textContent).toContain('ready');
+    });
+
+    it('a project with no cost draws an empty bar', () => {
+        characterState.activeAssignments.push(quest({
+            type: '🔨 Restoration Project',
+            restorationData: { projectId: 'free', projectName: 'Free Project', cost: 0 }
+        }));
+        todayRender();
+        const bar = $('#today-restoration [role="progressbar"]');
+        expect(bar.getAttribute('aria-valuemax')).toBe('0');
+        expect(bar.querySelector('.progress-bar').style.width).toBe('0%');
+    });
+
+    it('loadout draws a tile per item and a hidden dashed tile per empty slot', () => {
+        characterState.equippedItems = [{ name: '<img src=x>', type: 'Wearable' }, { name: 'Tome-Bound Cat', type: 'Familiar' }];
+        // Pin the slot counts (the form's slot fields decide them in the real sheet).
+        const original = todayController.buildViewModel.bind(todayController);
+        todayController.buildViewModel = () => {
+            const vm = original();
+            vm.loadout = { ...vm.loadout, used: 2, total: 4, emptySlots: 2 };
+            return vm;
+        };
+        todayRender();
+        const tiles = $$('#today-loadout .today-slot');
+        expect(tiles).toHaveLength(4);
+        const empty = $$('#today-loadout .today-slot--empty');
+        expect(empty).toHaveLength(2);
+        empty.forEach((tile) => {
+            expect(tile.getAttribute('aria-hidden')).toBe('true');
+            expect(tile.textContent).toBe('empty');
+        });
+        expect($('#today-loadout img')).toBeNull();
+        expect(tiles[0].textContent).toBe('<img src=x>');
+        expect(tiles[0].title).toBe('Wearable');
+        expect($('#today-loadout .today-loadout__slots').textContent).toBe('2 of 4 slots equipped');
+    });
+
+    it('an empty loadout keeps the empty state and draws no tiles', () => {
+        characterState.equippedItems = [];
+        todayRender();
+        expect($('#today-loadout').textContent).toContain('Nothing equipped. Open inventory ›');
+        expect($$('#today-loadout .today-slot')).toHaveLength(0);
     });
 
     it('re-renders when Today is shown and stops after destroy', () => {

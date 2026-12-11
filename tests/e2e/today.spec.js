@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { seedDesktopState } = require('./helpers/desktopState');
 
 /**
  * The Today landing section (layout overhaul stage 2) in a real browser, at phone width
@@ -143,6 +144,89 @@ test.describe('Today on desktop', () => {
         expect(restoration.y).toBeGreaterThan(reading.y);
 
         await expect(page.locator('.shell-sidebar a[data-nav-section="today"]')).toHaveAttribute('aria-current', 'page');
+    });
+});
+
+/** Layout overhaul stage 6: the seeded dashboard at desktop sizes, and the phone unchanged. */
+test.describe('Today desktop polish', () => {
+    test.beforeEach(async ({ page }) => seedDesktopState(page));
+
+    const box = (page, id) => page.locator(id).boundingBox();
+    const noSidewaysScroll = (page) => page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    );
+
+    test('1280x800: every box starts on the first screen', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'chrome');
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(`${SHEET}#today`);
+        await expect(page.locator('#today-restoration [role="progressbar"]')).toHaveCount(2);
+        for (const id of BOXES) {
+            expect((await box(page, id)).y, `${id} top`).toBeLessThan(800);
+        }
+        for (const id of ['#today-reading', '#today-restoration', '#today-atmosphere']) {
+            await expect(page.locator(id), `${id} fully on screen`).toBeInViewport({ ratio: 1 });
+        }
+    });
+
+    test('restoration bars and loadout tiles show the seeded state', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'chrome');
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(`${SHEET}#today`);
+        const bars = page.locator('#today-restoration [role="progressbar"]');
+        await expect(bars).toHaveCount(2);
+        // 42 blueprints: Card Catalog (25) is ready, Protective Wards (45) is 3 short.
+        await expect(bars.nth(0)).toHaveAttribute('aria-valuenow', '25');
+        await expect(bars.nth(1)).toHaveAttribute('aria-valuenow', '42');
+        await expect(bars.nth(1)).toHaveAttribute('aria-valuemax', '45');
+        await expect(bars.nth(1)).toHaveAccessibleName('Restore the Protective Wards blueprints');
+        await expect(page.locator('#today-restoration')).toContainText('needs 3 more');
+
+        // Level 1: three slots, two equipped, one dashed empty tile.
+        await expect(page.locator('#today-loadout .today-slot')).toHaveCount(3);
+        const empty = page.locator('#today-loadout .today-slot--empty');
+        await expect(empty).toHaveCount(1);
+        expect(await empty.evaluate((node) => getComputedStyle(node).borderTopStyle)).toBe('dashed');
+        await expect(page.locator('#today-loadout .today-loadout__slots')).toHaveText('2 of 3 slots equipped');
+    });
+
+    test('1024x768: two columns, no sideways scroll', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'chrome');
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await page.goto(`${SHEET}#today`);
+        await expect(page.locator('#today-reading')).toBeVisible();
+        const reading = await box(page, '#today-reading');
+        const atmosphere = await box(page, '#today-atmosphere');
+        expect(atmosphere.x).toBeGreaterThan(reading.x + reading.width);
+        expect(await noSidewaysScroll(page)).toBe(true);
+    });
+
+    test('900x800: one column, main boxes first, no sideways scroll', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'chrome');
+        await page.setViewportSize({ width: 900, height: 800 });
+        await page.goto(`${SHEET}#today`);
+        for (const id of BOXES) await expect(page.locator(id)).toBeVisible();
+        const tops = [];
+        for (const id of ['#today-reading', '#today-atmosphere', '#today-recent', '#today-restoration', '#today-loadout', '#today-keeper']) {
+            const b = await box(page, id);
+            tops.push(b.y);
+            expect(Math.abs(b.x - (await box(page, '#today-reading')).x), `${id} in the one column`).toBeLessThan(2);
+        }
+        expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+        expect(await noSidewaysScroll(page)).toBe(true);
+    });
+
+    test('phone: box order and visibility unchanged', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'phone');
+        await page.goto(`${SHEET}#today`);
+        await expect(page.locator('#today-reading')).toBeVisible();
+        for (const id of DESKTOP_ONLY) await expect(page.locator(id)).toBeHidden();
+        const reading = await box(page, '#today-reading');
+        const atmosphere = await box(page, '#today-atmosphere');
+        const recent = await box(page, '#today-recent');
+        expect(reading.y).toBeLessThan(atmosphere.y);
+        expect(atmosphere.y).toBeLessThan(recent.y);
+        expect(await noSidewaysScroll(page)).toBe(true);
     });
 });
 

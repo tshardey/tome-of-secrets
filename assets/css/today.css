@@ -3,8 +3,9 @@
    rendered by assets/js/controllers/TodayController.js).
    Phone (max-width: 768px): one column, Reading now → Today's atmosphere → Recently finished;
    the desktop-only boxes (Restoration, Loadout, Keeper) are hidden.
-   Desktop: two columns. Left: Reading now, Restoration, Recently finished.
-   Right: Atmosphere, Loadout, Keeper.
+   Desktop from 1024px: two columns. Left: Reading now, Restoration, Recently finished.
+   Right: Atmosphere, Loadout, Keeper. From 769px to 1023px: one column, the main boxes
+   first, then the desktop-only ones.
    The DOM follows the desktop columns, so on the phone the visual order (Reading →
    Atmosphere → Recent, via display: contents + order) differs from the DOM order
    (Reading → Recent → Atmosphere). That is deliberate: each box is a labelled section
@@ -247,7 +248,9 @@
 }
 
 .today-project__name {
+    min-width: 0;
     color: #d4c8b0;
+    overflow-wrap: anywhere;
 }
 
 .today-project__cost {
@@ -255,28 +258,50 @@
     font-size: 0.85em;
 }
 
-/* Loadout */
-.today-loadout__slots {
-    margin: 0 0 10px;
-    color: #b8ab92;
+/* Restoration: each project's bar is the Restoration section's .progress-bar-container
+   (library.css); this only spaces it under the project line. */
+.today-project__bar {
+    margin: 4px 0 0;
 }
 
-.today-chips {
+/* Loadout: one tile per equipped item, then a dashed tile per empty slot. */
+.today-loadout__slots {
+    margin: 0 0 8px;
+    color: #b8ab92;
+    font-size: 0.85em;
+}
+
+.today-slots {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 8px;
 }
 
-.today-chip {
-    padding: 4px 10px;
+.today-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 52px;
+    padding: 4px 6px;
+    box-sizing: border-box;
+    background: rgba(62, 53, 47, 0.6);
     border: 1px solid #54483b;
-    border-radius: 999px;
-    background: #2a231d;
+    border-radius: 8px;
     color: #d4c8b0;
-    font-size: 0.85em;
+    font-size: 0.8em;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.today-slot--empty {
+    background: transparent;
+    border-style: dashed;
+    color: #a89b84;
+    font-style: italic;
 }
 
 /* All finished (_includes/character-sheet/tabs/finished.html, FinishedListController.js):
@@ -340,6 +365,105 @@
 .finished-list__footer {
     margin: 16px 0 0;
     text-align: right;
+}
+
+/* Desktop (min-width: 769px): denser boxes so the dashboard fits 1280x800.
+   Desktop links may be 32px tall (44px is the phone's rule); focus rings stay. */
+@media (min-width: 769px) {
+    .today__grid {
+        gap: 16px;
+    }
+
+    .today-box {
+        margin-bottom: 16px;
+    }
+
+    .today-box__header {
+        padding: 6px 16px;
+        gap: 8px;
+    }
+
+    .today-box__header .rpg-panel-title {
+        font-size: 1.05rem;
+    }
+
+    .today-box__more {
+        min-height: 32px;
+    }
+
+    .today-box__body {
+        padding: 12px 16px;
+    }
+
+    .today-list {
+        gap: 8px;
+    }
+
+    .today-card {
+        padding: 8px 10px;
+    }
+
+    .today-card__cover {
+        width: 32px;
+        height: 48px;
+    }
+
+    .today-card__action {
+        min-height: 36px;
+        padding: 6px 12px;
+    }
+
+    .today-empty__link {
+        min-height: 32px;
+    }
+
+    .today-month-end {
+        margin-bottom: 8px;
+    }
+
+    /* Restoration and Keeper stats: tighter rows. */
+    .today-stats {
+        gap: 4px;
+        font-size: 0.92em;
+    }
+
+    .today-stats__row {
+        padding-bottom: 4px;
+    }
+
+    /* A project: name and cost on one line, its bar under them (the mockup's row). */
+    .today-project {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        column-gap: 8px;
+    }
+
+    .today-project__bar {
+        flex: 1 0 100%;
+    }
+}
+
+/* Narrow desktop: one column. The main boxes come first in the phone's reading order,
+   then the desktop-only boxes (same display: contents + order as the phone). */
+@media (min-width: 769px) and (max-width: 1023px) {
+    .today__grid {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .today__col {
+        display: contents;
+    }
+
+    .today-box--reading { order: 1; }
+    .today-box--atmosphere { order: 2; }
+    .today-box--recent { order: 3; }
+    .today-box--restoration { order: 4; }
+    .today-box--loadout { order: 5; }
+    .today-box--keeper { order: 6; }
 }
 
 /* Phone: one column in reading order; desktop-only boxes hidden. */

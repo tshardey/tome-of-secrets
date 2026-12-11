@@ -37,7 +37,9 @@ function buildRestoration(activeQuests, blueprints, completedProjects, completed
                 name: q.restorationData?.projectName || 'Restoration project',
                 wingName: q.restorationData?.wingName || '',
                 cost,
-                short: Math.max(0, cost - blueprints)
+                short: Math.max(0, cost - blueprints),
+                // Blueprints toward this project (its progress bar), never past its cost
+                onHand: Math.min(blueprints, cost)
             };
         });
     return {
@@ -52,14 +54,18 @@ function buildRestoration(activeQuests, blueprints, completedProjects, completed
 
 function buildLoadout(inventoryVm) {
     const equipped = Array.isArray(inventoryVm?.equippedItems) ? inventoryVm.equippedItems : [];
+    const used = toInt(inventoryVm?.totalEquippedSlots);
+    const total = toInt(inventoryVm?.expectedTotalSlots);
     return {
         items: equipped.map((item) => ({
             name: item?.name || '',
             type: item?.type || '',
             img: item?.img || ''
         })),
-        used: toInt(inventoryVm?.totalEquippedSlots),
-        total: toInt(inventoryVm?.expectedTotalSlots)
+        used,
+        total,
+        // Dashed tiles; legacy state can equip more than the slots allow
+        emptySlots: Math.max(0, total - used)
     };
 }
 
