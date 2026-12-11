@@ -69,6 +69,8 @@ export function restorationBlock(quest, blueprintBalance) {
  * Compute a quest's completion: final rewards, receipt, period, id and blueprints, and whether a
  * Restoration cost blocks it. Pure: works on a shallow clone and writes nothing; the caller does
  * the writes (or, for the preview, mirrors them into a scratch state).
+ * Keep it read-only on `stateAdapter.state` too, nested objects included: the active quest cards'
+ * preview (finishPreview.previewActiveQuestReceipts) shares one state copy across every card.
  * @param {Object} quest
  * @param {Object} options
  * @param {Object} options.stateAdapter - the live adapter, or a read-only state view

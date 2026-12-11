@@ -11,7 +11,7 @@ import * as data from './data.js';
 import { characterState } from './state.js';
 import { STORAGE_KEYS } from './storageKeys.js';
 import { questBookName } from '../utils/questLinkRules.js';
-import { formatReceiptTooltip, calculateActiveQuestReceipt } from '../services/QuestService.js';
+import { formatReceiptTooltip, hasReceiptModifiers } from '../services/QuestService.js';
 import { calculateBlueprintReward } from '../services/QuestRewardService.js';
 import { createQuestRowViewModel } from '../viewModels/questViewModel.js';
 import { getEncounterImageFilename } from '../utils/encounterImageMap.js';
@@ -548,9 +548,11 @@ export function getEncounterAction(quest) {
  * @param {Object} quest - Quest object
  * @param {number} index - Quest index
  * @param {string} listType - Type of list ('active', 'completed', 'discarded')
+ * @param {{ previewReceipt?: Object|null }} [options] - previewReceipt: an active quest's reward
+ *   preview (finishPreview.previewActiveQuestReceipts), shown as the reward tooltip
  * @returns {HTMLElement} The rendered card element
  */
-export function renderQuestCard(quest, index, listType = 'active') {
+export function renderQuestCard(quest, index, listType = 'active', { previewReceipt = null } = {}) {
     const card = createElement('div', { class: 'quest-card' });
     let rewards = quest.rewards ? { ...quest.rewards } : {};
     // Quest types whose blueprints are paid at completion from the catalog (genre quests,
@@ -572,11 +574,10 @@ export function renderQuestCard(quest, index, listType = 'active') {
         }).join(', ') 
         : null;
     
-    // Calculate receipt for tooltip
+    // Receipt for the tooltip: the caller's preview for active quests, the stored one for completed
     let receipt = null;
-    if (listType === 'active' && (quest.buffs && quest.buffs.length > 0)) {
-        // Calculate preview receipt for active quests with buffs
-        receipt = calculateActiveQuestReceipt(quest);
+    if (listType === 'active') {
+        receipt = previewReceipt;
     } else if (listType === 'completed' && quest.receipt) {
         // Use stored receipt for completed quests
         receipt = quest.receipt;
@@ -587,7 +588,7 @@ export function renderQuestCard(quest, index, listType = 'active') {
     
     // Add indicator if quest will receive buffs (for active) or was modified (for completed)
     let rewardIndicator = '';
-    if (listType === 'active' && quest.buffs && quest.buffs.length > 0) {
+    if (listType === 'active' && (quest.buffs?.length > 0 || hasReceiptModifiers(receipt))) {
         const tooltip = tooltipText || 'Will receive buffs';
         rewardIndicator = ` <span class="reward-indicator" style="cursor: help;" title="${escapeHtml(tooltip)}">*</span>`;
     } else if (listType === 'completed' && (rewards.modifiedBy && rewards.modifiedBy.length > 0 || receipt)) {

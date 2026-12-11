@@ -2,73 +2,7 @@
  * QuestService - Handles quest-related calculations and transformations
  */
 
-import { RewardCalculator } from './RewardCalculator.js';
 import { decodeHtmlEntities } from '../utils/sanitize.js';
-import { calculateBlueprintReward } from './QuestRewardService.js';
-import { characterState } from '../character-sheet/state.js';
-import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
-
-/**
- * Calculate receipt preview for an active quest
- * @param {Object} quest - Quest object
- * @param {string} background - Background key (optional, will read from DOM if not provided)
- * @param {string} wizardSchool - Wizard school key (optional, will read from DOM if not provided)
- * @returns {Object|null} Receipt object or null if calculation fails
- */
-export function calculateActiveQuestReceipt(quest, background = '', wizardSchool = '') {
-    try {
-        // Get background from DOM if not provided
-        if (!background) {
-            const bgSelect = document.getElementById('keeperBackground');
-            background = bgSelect ? bgSelect.value : '';
-        }
-        
-        // Get wizard school from DOM if not provided
-        if (!wizardSchool) {
-            const schoolSelect = document.getElementById('wizardSchool');
-            wizardSchool = schoolSelect ? schoolSelect.value : '';
-        }
-        
-        const stateAdapter = {
-            state: characterState,
-            formData: {
-                keeperBackground: background,
-                wizardSchool: wizardSchool
-            }
-        };
-        const getBook = bookId => {
-            const books = characterState[STORAGE_KEYS.BOOKS] || {};
-            const b = books[bookId];
-            return b ? { ...b } : null;
-        };
-
-        const reward = RewardCalculator.calculateFinalRewards(quest.type, quest.prompt || '', {
-            appliedBuffs: quest.buffs || [],
-            background: background,
-            wizardSchool: wizardSchool,
-            quest: quest,
-            isEncounter: quest.isEncounter || false,
-            roomNumber: quest.roomNumber || null,
-            encounterName: quest.encounterName || null,
-            isBefriend: quest.isBefriend !== undefined ? quest.isBefriend : true,
-            stateAdapter,
-            getBook
-        });
-        
-        // Add blueprint rewards for quest types that award them (Organize the Stacks, Extra Credit)
-        const blueprintReward = calculateBlueprintReward(quest);
-        if (blueprintReward > 0) {
-            reward.blueprints = blueprintReward;
-            reward.receipt.base.blueprints = blueprintReward;
-            reward.receipt.final.blueprints = blueprintReward;
-        }
-        
-        return reward.getReceipt();
-    } catch (error) {
-        console.warn('Failed to calculate receipt preview:', error);
-        return null;
-    }
-}
 
 /**
  * Format buffs array for display (removes prefixes)
@@ -109,10 +43,8 @@ export function formatQuestPrompt(quest) {
 export function getQuestRewardIndicator(quest, listType, receipt = null) {
     const rewards = quest.rewards || {};
     
-    // Calculate receipt if needed
-    if (!receipt && listType === 'active' && quest.buffs && quest.buffs.length > 0) {
-        receipt = calculateActiveQuestReceipt(quest);
-    } else if (!receipt && listType === 'completed' && quest.receipt) {
+    // Active quests use the receipt the caller previewed (finishPreview.previewActiveQuestReceipts)
+    if (!receipt && listType === 'completed' && quest.receipt) {
         receipt = quest.receipt;
         // Ensure receipt has blueprints if quest rewards do (for quests completed before blueprint fix)
         if (rewards.blueprints && rewards.blueprints > 0) {
@@ -134,7 +66,7 @@ export function getQuestRewardIndicator(quest, listType, receipt = null) {
     let indicator = '';
     let tooltip = '';
     
-    if (listType === 'active' && quest.buffs && quest.buffs.length > 0) {
+    if (listType === 'active' && (quest.buffs?.length > 0 || hasReceiptModifiers(receipt))) {
         tooltip = tooltipText || 'Will receive buffs';
         indicator = '*';
     } else if (listType === 'completed' && (rewards.modifiedBy && rewards.modifiedBy.length > 0 || receipt)) {
@@ -164,6 +96,15 @@ export function isRetiredCurrencyReceiptLine(mod) {
     if (!mod || typeof mod !== 'object') return false;
     if (RETIRED_CURRENCIES.has(mod.currency)) return true;
     return RETIRED_CURRENCY_TEXT.test(String(mod.description ?? ''));
+}
+
+/**
+ * True when a receipt has a modifier line the tooltip would show (retired-currency lines are hidden).
+ * @param {Object|null} receipt
+ * @returns {boolean}
+ */
+export function hasReceiptModifiers(receipt) {
+    return Array.isArray(receipt?.modifiers) && receipt.modifiers.some(mod => !isRetiredCurrencyReceiptLine(mod));
 }
 
 /**
