@@ -29,10 +29,11 @@
     border-bottom: 2px solid rgba(139, 69, 19, 0.3);
 }
 
+/* Restoration sits on the character sheet's dark panels: gold heading, parchment text. */
 .library-header h2 {
     font-family: 'Cinzel', serif;
     font-size: 2.5rem;
-    color: #2c1810;
+    color: #b89f62;
     margin: 0;
 }
 
@@ -117,9 +118,9 @@
     transition: width 0.5s ease;
 }
 
-.progress-text {
+.library-page .progress-text {
     font-size: 0.9rem;
-    color: #5a3d2b;
+    color: #d4c8b0;
 }
 
 /* ========================================
