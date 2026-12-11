@@ -188,6 +188,16 @@ test.describe('Today desktop polish', () => {
         await expect(empty).toHaveCount(1);
         expect(await empty.evaluate((node) => getComputedStyle(node).borderTopStyle)).toBe('dashed');
         await expect(page.locator('#today-loadout .today-loadout__slots')).toHaveText('2 of 3 slots equipped');
+
+        // A 40+ character name wraps inside its tile (the CSS; catalog names are shorter).
+        const tile = page.locator('#today-loadout .today-slot').first();
+        const before = await tile.boundingBox();
+        const fits = await tile.evaluate((node) => {
+            node.textContent = 'Extraordinarilylongunbrokenitemnamewithoutspaces';
+            return node.scrollWidth <= node.clientWidth;
+        });
+        expect(fits).toBe(true);
+        expect((await tile.boundingBox()).width).toBeCloseTo(before.width, 0);
     });
 
     test('1024x768: two columns, no sideways scroll', async ({ page }, testInfo) => {
