@@ -370,12 +370,13 @@
 /* Desktop (min-width: 769px): denser boxes so the dashboard fits 1280x800.
    Desktop links may be 32px tall (44px is the phone's rule); focus rings stay. */
 @media (min-width: 769px) {
+    /* The mockup's 12px rhythm between boxes */
     .today__grid {
-        gap: 16px;
+        gap: 12px;
     }
 
     .today-box {
-        margin-bottom: 16px;
+        margin-bottom: 12px;
     }
 
     .today-box__header {

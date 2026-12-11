@@ -199,6 +199,12 @@ test.describe('Today desktop polish', () => {
         const atmosphere = await box(page, '#today-atmosphere');
         expect(atmosphere.x).toBeGreaterThan(reading.x + reading.width);
         expect(await noSidewaysScroll(page)).toBe(true);
+        // The narrow right column wraps a buff's controls under its name, not the name to a letter per line.
+        const titles = page.locator('#today-atmosphere .atmo-row:visible .atmo-row__title');
+        await expect(titles.first()).toBeVisible();
+        const titleWidths = await titles.evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().width));
+        expect(titleWidths.length).toBeGreaterThan(0);
+        for (const width of titleWidths) expect(width).toBeGreaterThan(120);
     });
 
     test('900x800: one column, main boxes first, no sideways scroll', async ({ page }, testInfo) => {

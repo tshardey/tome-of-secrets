@@ -4183,6 +4183,23 @@
     outline-offset: 2px;
 }
 
+/* Desktop: in a narrow column (Today's right column at 1024px) the controls drop under the
+   name once it has less than 6rem, instead of squeezing it to a letter per line. */
+@media (min-width: 769px) {
+    .atmo-row {
+        flex-wrap: wrap;
+        row-gap: 8px;
+    }
+
+    .atmo-row__info {
+        flex: 1 1 6rem;
+    }
+
+    .atmo-row__controls {
+        margin-left: auto;
+    }
+}
+
 @media (max-width: 768px) {
     .atmo-row {
         flex-wrap: wrap;
