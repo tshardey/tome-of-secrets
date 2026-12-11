@@ -140,6 +140,20 @@ describe('initializeRestorationSection', () => {
         expect(info.textContent).toContain('by A & B');
     });
 
+    test('a newly completed quest re-renders room progress and the book line', () => {
+        characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = [PROJECT];
+        stateAdapter.emit('completedRestorationProjectsChanged', [PROJECT]);
+        click(wingCard(HEART));
+        expect(projectCard().querySelector('.completed-book-info')).toBeNull();
+
+        // Completing the quest emits COMPLETED_QUESTS_CHANGED only.
+        characterState[STORAGE_KEYS.COMPLETED_QUESTS] = [{
+            type: RESTORATION_QUEST_TYPE, book: 'Piranesi', restorationData: { projectId: PROJECT }
+        }];
+        stateAdapter.emit('completedQuestsChanged', characterState[STORAGE_KEYS.COMPLETED_QUESTS]);
+        expect(projectCard().querySelector('.completed-book-info').textContent).toContain('Piranesi');
+    });
+
     test('destroy() removes the listeners: a second init does not double-handle a click', () => {
         section.destroy();
         section = mount();

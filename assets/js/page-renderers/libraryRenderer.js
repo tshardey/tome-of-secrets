@@ -14,8 +14,13 @@ import { questBookName } from '../utils/questLinkRules.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { toast } from '../ui/toast.js';
 
-/** State changes that alter the map, the progress bar or an open wing's projects. */
+/**
+ * State changes that alter the map, the progress bar or an open wing's projects.
+ * Completed quests drive room progress (restoration/wingProgress.js) and the
+ * "Completed with" book line.
+ */
 const RERENDER_EVENTS = [
+    STATE_EVENTS.COMPLETED_QUESTS_CHANGED,
     STATE_EVENTS.DUSTY_BLUEPRINTS_CHANGED,
     STATE_EVENTS.COMPLETED_RESTORATION_PROJECTS_CHANGED,
     STATE_EVENTS.COMPLETED_WINGS_CHANGED,
