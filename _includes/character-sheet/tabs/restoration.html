@@ -1,0 +1,39 @@
+<!-- RESTORATION: the Library Restoration map (page-renderers/libraryRenderer.js initializeRestorationSection) -->
+<div class="tab-panel" data-tab-panel="restoration">
+<div class="library-page">
+    <div class="library-map-banner">
+        {% if site.images_cdn_base and site.images_cdn_base != "" %}
+        <img src="{{ site.images_cdn_base }}/library-renovation-wo-room-labels.png" alt="Library Restoration Map" class="library-map-image" loading="lazy">
+        {% else %}
+        <img src="{{ site.baseurl }}/assets/images/library-renovation-wo-room-labels.png" alt="Library Restoration Map" class="library-map-image" loading="lazy">
+        {% endif %}
+    </div>
+
+    <div class="library-header">
+        <h2>🔨 Library Restoration</h2>
+    </div>
+
+    <div class="restoration-progress">
+        <!-- The phone header hides the blueprint count, so the section shows it (libraryRenderer.js). -->
+        <p class="restoration-blueprints" data-restoration="blueprints">📜 0 Dusty Blueprints</p>
+        <div class="progress-bar-container">
+            <div class="progress-bar" data-restoration="progress-bar"></div>
+        </div>
+        <div class="progress-text">
+            <span data-restoration="progress-projects">0/0</span> Projects Complete •
+            <span data-restoration="progress-wings">0/6</span> Wings Restored
+        </div>
+    </div>
+
+    <div class="library-map" data-restoration="map">
+        <!-- Wing cards are rendered here -->
+    </div>
+
+    <div class="wing-detail-panel" data-restoration="detail" role="dialog" aria-modal="false" aria-labelledby="wing-detail-title" tabindex="-1" hidden>
+        <button type="button" class="close-panel-btn" data-restoration="close" aria-label="Close wing details">&times;</button>
+        <div data-restoration="detail-content">
+            <!-- Wing detail content is rendered here -->
+        </div>
+    </div>
+</div>
+</div>

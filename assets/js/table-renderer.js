@@ -239,8 +239,9 @@ export function renderDungeonRoomsTable() {
     
     const claimedRoomRewards = getClaimedRoomRewards();
 
+    // stack-on-phone: rows become cards at phone width, labelled by each cell's data-label.
     let html = `
-<table>
+<table class="stack-on-phone">
   <thead>
     <tr>
       <th>Roll</th>
@@ -275,9 +276,9 @@ export function renderDungeonRoomsTable() {
         
         html += `
     <tr ${rowClass} ${rowStyle}>
-      <td><strong>${i}</strong></td>
-      <td style="color: ${wing ? wing.colorPalette.primary : 'inherit'}; font-weight: 600;">${wingName}</td>
-      <td>
+      <td data-label="Roll"><strong>${i}</strong></td>
+      <td data-label="Wing" style="color: ${wing ? wing.colorPalette.primary : 'inherit'}; font-weight: 600;">${wingName}</td>
+      <td data-label="Room">
         <strong>${room.name}:</strong> ${room.description}
         <br><strong>Challenge:</strong> ${room.challenge}${roomCompletion.challengeCompleted ? ' ✓' : ''}`;
         
@@ -359,7 +360,7 @@ export function renderDungeonRoomsTable() {
         
         html += `
       </td>
-      <td class="room-reward-cell">`;
+      <td class="room-reward-cell" data-label="Reward">`;
         // Claim Reward button (Phase 3.1): show when room is completed and not yet claimed
         const roomStr = i.toString();
         const alreadyClaimed = claimedRoomRewards.includes(roomStr);

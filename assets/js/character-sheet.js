@@ -8,6 +8,9 @@
 import * as dataModule from './character-sheet/data.js';
 import { initializeKeeperPage } from './page-renderers/keeperRenderer.js';
 import { initializeSanctumPage } from './page-renderers/sanctumRenderer.js';
+import { initializeRestorationSection } from './page-renderers/libraryRenderer.js';
+import { switchToTab } from './tabs.js';
+import { toast } from './ui/toast.js';
 import * as ui from './character-sheet/ui.js';
 import { characterState, loadState, saveState } from './character-sheet/state.js';
 import { STORAGE_KEYS } from './character-sheet/storageKeys.js';
@@ -158,6 +161,19 @@ export async function initializeCharacterSheet() {
 
     // ＋ Log a purchase (stage 4): the Fund form's deduction, from any section
     createPurchaseSheet({ stateAdapter, saveState, form });
+
+    // Library Restoration (stage 5): a section on the sheet's own adapter and save.
+    initializeRestorationSection({
+        root: document.querySelector('[data-tab-panel="restoration"]'),
+        stateAdapter,
+        saveState: () => saveState(form),
+        onQuestStarted: () => {
+            // Same refresh the deck controllers do after addActiveQuests.
+            ui.renderActiveAssignments();
+            switchToTab('quests');
+            toast.success('Restoration quest added to your active quests');
+        }
+    });
 
     // Today reads what the other controllers write, so it is built and initialized last.
     const todayController = new TodayController(stateAdapter, form, dependencies);

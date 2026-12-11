@@ -11,7 +11,7 @@ groups:
       - { section: quests, label: Quests, icon: "📜" }
       - { section: inventory, label: Inventory, icon: "🎒" }
       - { section: library, label: Library, icon: "📚" }
-      - { url: /library.html, label: Restoration, icon: "🔨" }
+      - { section: restoration, label: Restoration, icon: "🔨" }
       - { section: campaigns, label: Campaigns, icon: "🗺️" }
       - { section: external-curriculum, label: Curriculum, icon: "🎓" }
   - id: keeper

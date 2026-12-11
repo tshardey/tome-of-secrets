@@ -187,6 +187,29 @@ describe('ui.renderCompletedQuests dungeon archive sections', () => {
     expect(text).not.toMatch(/Ink|Paper|undefined|NaN/);
   });
 
+  test('receipt is styled by classes and its labelled close button removes the backdrop too', () => {
+    const receipt = { base: { xp: 15, dollars: 0, blueprints: 0 }, modifiers: [], final: { xp: 15, dollars: 0, blueprints: 0 }, items: [] };
+    ui.displayCalculationReceipt(receipt, '♥ Organize the Stacks', 'Fantasy');
+
+    const box = document.querySelector('.calculation-receipt');
+    expect(box.getAttribute('role')).toBe('dialog');
+    expect(document.getElementById(box.getAttribute('aria-labelledby')).textContent).toBe('Reward Calculation Breakdown');
+    expect(box.getAttribute('style')).toBeNull();
+    expect(box.querySelector('[style]')).toBeNull();
+    const close = box.querySelector('.calculation-receipt__close');
+    expect(close.getAttribute('aria-label')).toBe('Close reward breakdown');
+    expect(close.type).toBe('button');
+
+    close.click();
+    expect(document.querySelector('.calculation-receipt')).toBeNull();
+    expect(document.querySelector('.calculation-receipt-backdrop')).toBeNull();
+
+    ui.displayCalculationReceipt(receipt);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('.calculation-receipt')).toBeNull();
+    expect(document.querySelector('.calculation-receipt-backdrop')).toBeNull();
+  });
+
   test('legacy receipt with only Ink/Paper base values shows no currency line', () => {
     ui.displayCalculationReceipt({
       base: { xp: 0, inkDrops: 10, paperScraps: 5, blueprints: 0 },

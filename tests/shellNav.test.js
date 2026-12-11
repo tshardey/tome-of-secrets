@@ -158,6 +158,26 @@ describe('shellNav', () => {
         anchors.forEach((a) => expect(a).toContain('aria-label="{{ nav_item.label }}"'));
     });
 
+    test('the sidebar Quick actions button opens the ＋ sheet through data-sheet-open', () => {
+        const sidebar = read('_includes/shell/sidebar.html');
+        const button = sidebar.match(/<button[^>]*shell-sidebar__quick[^>]*>[\s\S]*?<\/button>/);
+        expect(button).not.toBeNull();
+        expect(button[0]).toContain('data-sheet-open="plus-sheet"');
+        // Its name is the label text, which the collapsed rail clips but never removes.
+        expect(button[0]).toMatch(/<span class="nav-link__label">Quick actions<\/span>/);
+
+        // The same opener path, mounted in the fixture.
+        boot();
+        const quick = document.createElement('div');
+        quick.innerHTML = button[0];
+        document.body.prepend(quick);
+        const opener = quick.querySelector('button');
+        opener.focus();
+        click(opener);
+        expect(document.getElementById('plus-sheet').hidden).toBe(false);
+        expect(opener.getAttribute('aria-expanded')).toBe('true');
+    });
+
     test('data-sheet-open opens its sheet and focus returns on close', () => {
         boot();
         const more = document.getElementById('more-btn');

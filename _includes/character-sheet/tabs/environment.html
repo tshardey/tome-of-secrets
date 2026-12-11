@@ -30,8 +30,8 @@
         </div>
         <div class="rpg-panel-body" id="temporary-buffs-panel-body">
             <div class="rpg-add-buff-form">
-                <div class="form-row" style="gap: 12px; align-items: center;">
-                    <select id="temp-buff-select" class="rpg-select" style="flex: 1;">
+                <div class="form-row">
+                    <select id="temp-buff-select" class="rpg-select" aria-label="Predefined temporary buff">
                         <option value="">-- Select a predefined buff --</option>
                     </select>
                     <button type="button" id="add-temp-buff-from-dropdown-button" class="rpg-btn rpg-btn-primary">Add Buff</button>
@@ -39,7 +39,7 @@
             </div>
 
             <div id="active-temp-buffs-list">
-                <table class="tracker-table">
+                <table class="tracker-table stack-on-phone">
                     <thead>
                         <tr>
                             <th>Buff Name</th>

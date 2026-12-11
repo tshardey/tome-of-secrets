@@ -2114,18 +2114,30 @@
 
 /* Mobile Responsiveness for Quest Edit Drawer */
 @media (max-width: 768px) {
-    .info-drawer {
+    /* Full width including the 2px left border, so nothing runs off the left edge. */
+    .info-drawer,
+    .quest-edit-drawer {
         width: 100%;
         max-width: none;
+        box-sizing: border-box;
     }
-    
+
     .info-drawer-body {
         padding: 15px;
     }
 
-    .quest-edit-drawer {
-        width: 100%;
-        max-width: none;
+    /* 44px close targets; the title wraps instead of squeezing the button. */
+    .close-info-drawer-btn,
+    .close-quest-edit-btn {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+    }
+
+    .info-drawer-header h2,
+    .quest-edit-header h2 {
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
     
     .quest-edit-body {
@@ -3940,6 +3952,13 @@
     align-items: center;
 }
 
+/* Long buff names must not widen the select past its panel (min-width: auto would). */
+#temp-buff-select {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+}
+
 /* Temporary Buff Table Styling */
 .rpg-temporary-buffs-panel .tracker-table {
     margin-top: 0;
@@ -5362,4 +5381,283 @@
     border: 1px solid #54483b;
     border-radius: 4px;
     padding: 4px;
+}
+
+/* ==========================================================================
+   Calculation receipt (ui.js displayCalculationReceipt): the breakdown shown after a
+   quest is completed. Shrink-wraps its content up to 600px; never wider than the
+   viewport less 16px each side.
+   ========================================================================== */
+.calculation-receipt-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    z-index: 9999;
+}
+
+.calculation-receipt {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: max-content;
+    max-width: min(600px, calc(100vw - 32px - 44px));
+    max-height: 80vh;
+    overflow-y: auto;
+    padding: 20px;
+    background: #2C1810;
+    border: 2px solid #8B7355;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    z-index: 10000;
+    font-family: 'Crimson Text', serif;
+    color: #E8DCC6;
+}
+
+.calculation-receipt__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #8B7355;
+}
+
+.calculation-receipt__title {
+    margin: 0;
+    color: #D4A574;
+    font-size: 1.2em;
+}
+
+.calculation-receipt__close {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid #8B7355;
+    border-radius: 4px;
+    color: #E8DCC6;
+    font-size: 1.5em;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.calculation-receipt__close:hover {
+    background: #8B7355;
+}
+
+.calculation-receipt__close:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
+.calculation-receipt__quest {
+    margin-bottom: 15px;
+    padding: 10px;
+    background: rgba(139, 115, 85, 0.2);
+    border-radius: 4px;
+}
+
+.calculation-receipt__quest-type {
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+
+.calculation-receipt__quest-prompt {
+    font-style: italic;
+    color: #D4A574;
+}
+
+.calculation-receipt__section {
+    margin-bottom: 15px;
+}
+
+.calculation-receipt__heading {
+    margin: 0 0 10px 0;
+    color: #D4A574;
+    font-size: 1em;
+}
+
+.calculation-receipt__heading--final {
+    font-size: 1.1em;
+}
+
+.calculation-receipt__list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.calculation-receipt__line {
+    padding: 5px 0;
+}
+
+.calculation-receipt__line--empty {
+    color: #8B7355;
+    font-style: italic;
+}
+
+.calculation-receipt__line--final {
+    font-weight: bold;
+}
+
+.calculation-receipt__line--items {
+    color: #D4A574;
+}
+
+.calculation-receipt__modifier {
+    padding: 8px;
+    margin-bottom: 5px;
+    background: rgba(139, 115, 85, 0.15);
+    border-left: 3px solid #D4A574;
+    border-radius: 4px;
+}
+
+.calculation-receipt__modifier-source {
+    font-weight: bold;
+    color: #D4A574;
+    margin-bottom: 3px;
+}
+
+.calculation-receipt__modifier-description {
+    font-size: 0.9em;
+    color: #E8DCC6;
+}
+
+.calculation-receipt__final {
+    margin-top: 15px;
+    padding: 15px;
+    background: rgba(212, 165, 116, 0.1);
+    border: 1px solid #D4A574;
+    border-radius: 4px;
+}
+
+@media (max-width: 768px) {
+    /* Phone: full usable width (16px gutters) and a 44px close target. */
+    .calculation-receipt {
+        /* Never wider than on desktop (600px content + padding + border). */
+        width: min(calc(100vw - 32px), 644px);
+        max-width: none;
+        box-sizing: border-box;
+        padding: 16px;
+        overflow-wrap: anywhere;
+    }
+
+    .calculation-receipt__close {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+/* Phone tap targets (stage 5): every control in a section is at least 44px tall, and
+   icon-only buttons at least 44px wide. Measured by tests/e2e/phone-sections.spec.js.
+   Inline text links (heading anchors, links in a sentence) are exempt. */
+@media (max-width: 768px) {
+    [data-tab-panel] button,
+    [data-tab-panel] select,
+    [data-tab-panel] summary,
+    [data-tab-panel] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+    [data-tab-panel] .archive-jump-link,
+    .info-drawer button,
+    .info-drawer select,
+    .info-drawer input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+    .quest-edit-drawer button,
+    .quest-edit-drawer select,
+    .quest-edit-drawer textarea,
+    .quest-edit-drawer input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) {
+        min-height: 44px;
+        box-sizing: border-box;
+    }
+
+    [data-tab-panel] button,
+    .info-drawer button,
+    .quest-edit-drawer button {
+        min-width: 44px;
+    }
+
+    /* Active quest cards: the card-draw size (300px) and a long unbroken title must not
+       push a card past its single column (the list hides sideways overflow). */
+    .quest-cards-container > .quest-card {
+        width: auto;
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    .quest-cards-container .quest-book-title,
+    .quest-cards-container .quest-book-author,
+    .quest-cards-container .quest-card-prompt {
+        overflow-wrap: anywhere;
+    }
+
+    /* Expedition stops near the map's edge stay whole: the map no longer clips them
+       (the image keeps the rounded corners instead). */
+    .expedition-map-container {
+        overflow: visible;
+    }
+
+    .expedition-map-image {
+        border-radius: 8px;
+    }
+
+    [data-tab-panel] .archive-jump-link {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    /* A long unbroken book title wraps inside its row instead of widening the list. */
+    .library-tidy-title,
+    .library-tidy-author,
+    .book-selector-selected-text,
+    .book-selector-selected-title {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .book-selector-selected {
+        max-width: 100%;
+    }
+
+    /* Wide tables (table-renderer.js marks them .stack-on-phone): each row becomes a card
+       and each cell is labelled from its data-label. Nested tables stay tables. */
+    table.stack-on-phone,
+    table.stack-on-phone > tbody,
+    table.stack-on-phone > tbody > tr,
+    table.stack-on-phone > tbody > tr > td {
+        display: block;
+        width: auto;
+    }
+
+    table.stack-on-phone > thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    table.stack-on-phone > tbody > tr {
+        margin-bottom: 12px;
+        border: 1px solid #54483b;
+        border-radius: 6px;
+    }
+
+    table.stack-on-phone > tbody > tr > td {
+        border: none;
+        overflow-wrap: anywhere;
+    }
+
+    table.stack-on-phone > tbody > tr > td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 2px;
+        font-family: 'Lora', serif;
+        font-size: 0.8em;
+        font-variant: small-caps;
+        letter-spacing: 0.05em;
+        color: #a8977a;
+    }
 }

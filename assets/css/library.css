@@ -29,10 +29,11 @@
     border-bottom: 2px solid rgba(139, 69, 19, 0.3);
 }
 
+/* Restoration sits on the character sheet's dark panels: gold heading, parchment text. */
 .library-header h2 {
     font-family: 'Cinzel', serif;
     font-size: 2.5rem;
-    color: #2c1810;
+    color: #b89f62;
     margin: 0;
 }
 
@@ -117,9 +118,18 @@
     transition: width 0.5s ease;
 }
 
-.progress-text {
+/* Blueprint count (the phone header hides it): gold, like the section heading. */
+.library-page .restoration-blueprints {
+    margin: 0 0 0.75rem;
+    font-family: 'Lora', serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #b89f62;
+}
+
+.library-page .progress-text {
     font-size: 0.9rem;
-    color: #5a3d2b;
+    color: #d4c8b0;
 }
 
 /* ========================================
@@ -317,14 +327,20 @@
     position: absolute;
     top: 1rem;
     right: 1rem;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border: none;
     background: rgba(0, 0, 0, 0.1);
     border-radius: 50%;
     font-size: 1.5rem;
     cursor: pointer;
     transition: background 0.2s;
+}
+
+.close-panel-btn:focus-visible,
+.wing-card[role="button"]:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
 }
 
 .close-panel-btn:hover {
@@ -667,34 +683,6 @@
 }
 
 /* ========================================
-   Notifications
-   ======================================== */
-
-.library-notification {
-    position: fixed;
-    bottom: 2rem;
-    right: 2rem;
-    padding: 1rem 2rem;
-    background: #4CAF50;
-    color: #fff;
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    opacity: 0;
-    transform: translateY(20px);
-    transition: opacity 0.3s, transform 0.3s;
-    z-index: 2000;
-}
-
-.library-notification.visible {
-    opacity: 1;
-    transform: translateY(0);
-}
-
-.library-notification.error {
-    background: #f44336;
-}
-
-/* ========================================
    Responsive Design
    ======================================== */
 
@@ -712,6 +700,9 @@
     .wing-detail-panel {
         width: 100%;
         max-width: none;
+        /* Padding inside the 100% width, or the panel runs off the left edge. */
+        box-sizing: border-box;
+        padding: 3.5rem 1rem 1.5rem;
     }
 
     .wing-grid {

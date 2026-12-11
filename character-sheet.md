@@ -16,6 +16,7 @@ permalink: /character-sheet.html
 {% include character-sheet/tabs/inventory.html %}
 {% include character-sheet/tabs/environment.html %}
 {% include character-sheet/tabs/library.html %}
+{% include character-sheet/tabs/restoration.html %}
 {% include character-sheet/tabs/campaigns.html %}
 {% include character-sheet/tabs/quests.html %}
 {% include character-sheet/tabs/external-curriculum.html %}

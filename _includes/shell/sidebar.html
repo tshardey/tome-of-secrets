@@ -2,6 +2,11 @@
     <button type="button" id="sidebar-toggle" class="shell-sidebar__toggle" aria-expanded="true" aria-controls="shell-sidebar-nav" aria-label="Menu labels" title="Collapse sidebar">
         <span class="shell-sidebar__toggle-icon" aria-hidden="true">«</span>
     </button>
+    {%- comment -%} Desktop route to the ＋ sheet (the phone has the bottom bar's ＋; hidden there by shell.css). {%- endcomment %}
+    <button type="button" class="nav-link shell-sidebar__quick" aria-haspopup="dialog" aria-expanded="false" data-sheet-open="plus-sheet">
+        <span class="nav-link__icon" aria-hidden="true">＋</span>
+        <span class="nav-link__label">Quick actions</span>
+    </button>
     <nav id="shell-sidebar-nav" class="shell-sidebar__nav" aria-label="Main">
         {% include shell/nav-groups.html prefix="sidebar" heading="p" %}
     </nav>
