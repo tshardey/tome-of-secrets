@@ -266,18 +266,6 @@ export class TodayController extends BaseController {
         const r = vm.restoration;
         container.replaceChildren();
 
-        const stats = el('dl', 'today-stats');
-        [
-            ['Blueprints', `📜 ${r.blueprints}`],
-            ['Wings restored', `${r.wingsRestored} of ${r.totalWings}`],
-            ['Projects done', `${r.projectsDone} of ${r.totalProjects}`]
-        ].forEach(([label, value]) => {
-            const row = el('div', 'today-stats__row');
-            row.append(el('dt', '', label), el('dd', '', value));
-            stats.appendChild(row);
-        });
-        container.appendChild(stats);
-
         if (r.projects.length > 0) {
             const list = el('ul', 'today-list today-list--compact');
             r.projects.forEach((p) => {
@@ -290,11 +278,16 @@ export class TodayController extends BaseController {
             });
             container.appendChild(list);
         }
+
+        // The mockup's one summary line under the bars (this box is desktop-only).
+        container.appendChild(el('p', 'today-restoration__meta',
+            `${r.wingsRestored} of ${r.totalWings} wings restored · `
+            + `${r.projectsDone} of ${r.totalProjects} projects · 📜 ${r.blueprints} on hand`));
     }
 
-    /** Blueprints toward one project, in the Restoration section's bar (library.css). */
+    /** Blueprints toward one project: the Restoration section's bar (library.css), dark track. */
     projectBar({ name, onHand, cost }) {
-        const bar = el('div', 'progress-bar-container today-project__bar');
+        const bar = el('div', 'progress-bar-container progress-bar-container--dark today-project__bar');
         bar.setAttribute('role', 'progressbar');
         bar.setAttribute('aria-valuemin', '0');
         bar.setAttribute('aria-valuenow', String(onHand));

@@ -237,6 +237,17 @@
     text-align: right;
 }
 
+.today-restoration__meta {
+    margin: 10px 0 0;
+    color: #a89b84;
+    font-size: 0.85em;
+}
+
+.today-restoration__meta:first-child,
+[data-today-body="restoration"] > .today-list--compact:first-child {
+    margin-top: 0;
+}
+
 .today-list--compact {
     margin-top: 12px;
     gap: 6px;
@@ -400,13 +411,19 @@
         gap: 8px;
     }
 
+    /* Compact rows like the mockup: book and quest lines, no prompt (the phone keeps it). */
     .today-card {
-        padding: 8px 10px;
+        padding: 6px 10px;
+        gap: 10px;
+    }
+
+    .today-card__prompt {
+        display: none;
     }
 
     .today-card__cover {
-        width: 32px;
-        height: 48px;
+        width: 28px;
+        height: 40px;
     }
 
     .today-card__action {

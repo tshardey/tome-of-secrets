@@ -200,6 +200,50 @@ test.describe('Today desktop polish', () => {
         expect((await tile.boundingBox()).width).toBeCloseTo(before.width, 0);
     });
 
+    for (const collapsed of [false, true]) {
+        test(`1280x800, sidebar ${collapsed ? 'collapsed' : 'expanded'}: Recently finished starts on the first screen`, async ({ page }, testInfo) => {
+            onlyOn(testInfo, 'chrome');
+            if (collapsed) {
+                await page.addInitScript(() => localStorage.setItem('characterSheetCollapsedPanels', JSON.stringify({ 'shell-sidebar': true })));
+            }
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await page.goto(`${SHEET}#today`);
+            await expect(page.locator('#today-recent .today-done').first()).toBeVisible();
+            await expect(page.locator('body')).toHaveClass(collapsed ? /sidebar-collapsed/ : /^(?!.*sidebar-collapsed)/);
+            expect((await box(page, '#today-recent')).y).toBeLessThan(800);
+        });
+    }
+
+    test('1280x800: Reading now cards drop the prompt line; the restoration bar has a dark track', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'chrome');
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(`${SHEET}#today`);
+        const prompts = page.locator('#today-reading .today-card__prompt');
+        await expect(prompts.first()).toBeAttached();
+        for (const prompt of await prompts.all()) await expect(prompt).toBeHidden();
+        // The quest line and the blueprint warning stay.
+        await expect(page.locator('#today-reading .today-card__quest').first()).toBeVisible();
+        await expect(page.locator('#today-reading .today-card__warning')).toBeVisible();
+
+        const track = (locator) => locator.evaluate((node) => getComputedStyle(node).backgroundColor);
+        expect(await track(page.locator('#today-restoration .progress-bar-container').first())).toBe('rgb(30, 24, 19)');
+        await expect(page.locator('#today-restoration .today-restoration__meta'))
+            .toHaveText('0 of 6 wings restored · 1 of 20 projects · 📜 42 on hand');
+
+        // The Restoration section's own bar keeps its parchment track (as on main).
+        await page.goto(`${SHEET}#restoration`);
+        await expect(page.locator('[data-tab-panel="restoration"]')).toBeVisible();
+        const sectionBar = page.locator('[data-tab-panel="restoration"] .progress-bar-container');
+        await expect(sectionBar).toBeVisible();
+        expect(await track(sectionBar)).toBe('rgb(232, 212, 188)');
+    });
+
+    test('phone: Reading now cards keep the prompt line', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'phone');
+        await page.goto(`${SHEET}#today`);
+        await expect(page.locator('#today-reading .today-card__prompt').first()).toBeVisible();
+    });
+
     test('1024x768: two columns, no sideways scroll', async ({ page }, testInfo) => {
         onlyOn(testInfo, 'chrome');
         await page.setViewportSize({ width: 1024, height: 768 });

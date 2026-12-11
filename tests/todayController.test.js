@@ -320,7 +320,8 @@ describe('Today section', () => {
         todayRender();
         expect($$('#today-loadout .today-slot:not(.today-slot--empty)').map((c) => c.textContent)).toEqual(['Tome-Bound Cat']);
         expect($('#today-loadout .today-loadout__slots').textContent).toMatch(/^1 of \d+ slots equipped$/);
-        expect($('#today-restoration').textContent).toMatch(/Wings restored0 of \d+/);
+        expect($('#today-restoration .today-restoration__meta').textContent)
+            .toMatch(/^0 of \d+ wings restored · 0 of \d+ projects · 📜 0 on hand$/);
     });
 
     it('restoration draws one labelled progress bar per active project', () => {
@@ -342,6 +343,7 @@ describe('Today section', () => {
         expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual(['Reading Nook blueprints', 'Lamp Room blueprints']);
         // The Restoration section's bar classes (library.css), not a second bar style.
         expect(bars[0].classList.contains('progress-bar-container')).toBe(true);
+        expect(bars[0].classList.contains('progress-bar-container--dark')).toBe(true);
         expect(bars[0].querySelector('.progress-bar').style.width).toBe(`${(40 / 60) * 100}%`);
         expect(bars[1].querySelector('.progress-bar').style.width).toBe('100%');
         expect($('#today-restoration').textContent).toContain('needs 20 more');

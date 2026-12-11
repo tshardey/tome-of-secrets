@@ -111,6 +111,12 @@
     border: 1px solid #8B4513;
 }
 
+/* Today's Restoration box (TodayController.projectBar): the same bar on a dark track. */
+.progress-bar-container--dark {
+    background: #1e1813;
+    border-color: #54483b;
+}
+
 .progress-bar {
     height: 100%;
     background: linear-gradient(90deg, #8B4513 0%, #B8860B 50%, #DAA520 100%);
