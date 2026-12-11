@@ -5537,7 +5537,8 @@
 @media (max-width: 768px) {
     /* Phone: full usable width (16px gutters) and a 44px close target. */
     .calculation-receipt {
-        width: calc(100vw - 32px);
+        /* Never wider than on desktop (600px content + padding + border). */
+        width: min(calc(100vw - 32px), 644px);
         max-width: none;
         box-sizing: border-box;
         padding: 16px;
@@ -5556,14 +5557,49 @@
 @media (max-width: 768px) {
     [data-tab-panel] button,
     [data-tab-panel] select,
+    [data-tab-panel] summary,
     [data-tab-panel] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
-    [data-tab-panel] .archive-jump-link {
+    [data-tab-panel] .archive-jump-link,
+    .info-drawer button,
+    .info-drawer select,
+    .info-drawer input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+    .quest-edit-drawer button,
+    .quest-edit-drawer select,
+    .quest-edit-drawer textarea,
+    .quest-edit-drawer input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) {
         min-height: 44px;
         box-sizing: border-box;
     }
 
-    [data-tab-panel] button {
+    [data-tab-panel] button,
+    .info-drawer button,
+    .quest-edit-drawer button {
         min-width: 44px;
+    }
+
+    /* Active quest cards: the card-draw size (300px) and a long unbroken title must not
+       push a card past its single column (the list hides sideways overflow). */
+    .quest-cards-container > .quest-card {
+        width: auto;
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    .quest-cards-container .quest-book-title,
+    .quest-cards-container .quest-book-author,
+    .quest-cards-container .quest-card-prompt {
+        overflow-wrap: anywhere;
+    }
+
+    /* Expedition stops near the map's edge stay whole: the map no longer clips them
+       (the image keeps the rounded corners instead). */
+    .expedition-map-container {
+        overflow: visible;
+    }
+
+    .expedition-map-image {
+        border-radius: 8px;
     }
 
     [data-tab-panel] .archive-jump-link {

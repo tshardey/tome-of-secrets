@@ -387,15 +387,17 @@ export function renderTemporaryBuffRow(buff, index) {
     const statusText = buff.status === 'used' ? 'Used' : 'Active';
     const statusClass = buff.status === 'used' ? 'style="color: #999;"' : '';
     
+    // label: the stacked-card label on the phone (table.stack-on-phone), matching the <th>s.
     const cells = [
-        { content: buff.name || '', attrs: statusClass },
-        { content: buff.description || '', attrs: statusClass },
-        { content: durationText, attrs: statusClass },
-        { content: statusText, attrs: statusClass }
+        { content: buff.name || '', attrs: statusClass, label: 'Buff Name' },
+        { content: buff.description || '', attrs: statusClass, label: 'Effect' },
+        { content: durationText, attrs: statusClass, label: 'Duration' },
+        { content: statusText, attrs: statusClass, label: 'Status' }
     ];
-    
-    cells.forEach(({ content, attrs }) => {
+
+    cells.forEach(({ content, attrs, label }) => {
         const cell = document.createElement('td');
+        cell.dataset.label = label;
         if (attrs && attrs.includes('color: #999;')) {
             cell.style.color = '#999';
         }

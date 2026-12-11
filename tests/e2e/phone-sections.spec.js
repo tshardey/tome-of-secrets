@@ -99,6 +99,14 @@ function findOverflow(root, vw) {
         }
         return false;
     };
+    const clippingAncestor = (el) => {
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+            const ox = getComputedStyle(p).overflowX;
+            if (ox === 'hidden' || ox === 'clip') return p;
+            if (ox === 'auto' || ox === 'scroll') return null; // scrollers are handled separately
+        }
+        return null;
+    };
     const out = [];
     for (const el of root.querySelectorAll('*')) {
         if (!el.checkVisibility || !el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })) continue;
@@ -113,6 +121,17 @@ function findOverflow(root, vw) {
         if (cs.clip && cs.clip !== 'auto') continue; // visually hidden
         const r = el.getBoundingClientRect();
         if (r.width <= 1 || r.height <= 1) continue;
+        // Cut off by an ancestor that hides overflow (e.g. a card wider than its column).
+        const clipper = clippingAncestor(el);
+        // Inside a visually hidden element (e.g. a stacked table's thead): not on screen.
+        if (clipper && (getComputedStyle(clipper).clip !== 'auto' || clipper.getBoundingClientRect().width <= 1)) continue;
+        if (clipper) {
+            const c = clipper.getBoundingClientRect();
+            if (r.right > c.right + 1 || r.left < c.left - 1) {
+                out.push(`${describe(el)} clipped by ${describe(clipper)} [${Math.round(r.left)}..${Math.round(r.right)} in ${Math.round(c.left)}..${Math.round(c.right)}]`);
+                continue;
+            }
+        }
         if (r.right <= vw + 1 && r.left >= -1) continue;
         if (inScroller(el)) continue;
         out.push(`${describe(el)} [${Math.round(r.left)}..${Math.round(r.right)}]`);
@@ -269,6 +288,12 @@ test.describe('sections at phone width', () => {
             if (!result.close) failures.push(`${name}: no close button`);
             else if (result.close.h < 44 || result.close.w < 44) failures.push(`${name}: close ${Math.round(result.close.w)}x${Math.round(result.close.h)}`);
             if (result.offenders.length) failures.push(`${name}:\n    ${result.offenders.join('\n    ')}`);
+            const small = await open.evaluate((el) => Array.from(el.querySelectorAll('button, select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])'))
+                .filter((n) => n.checkVisibility({ checkVisibilityCSS: true }))
+                .map((n) => [n, n.getBoundingClientRect()])
+                .filter(([, b]) => b.width > 1 && b.height > 1 && b.height < 44)
+                .map(([n, b]) => `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''} ${Math.round(b.width)}x${Math.round(b.height)}`));
+            if (small.length) failures.push(`${name}: controls under 44px: ${small.join(', ')}`);
             await page.keyboard.press('Escape');
             await expect(open, `${name} closes on Escape`).toHaveCount(0);
         }
