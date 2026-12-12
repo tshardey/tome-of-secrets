@@ -68,7 +68,7 @@ The repository is organized as a standard Jekyll project.
 *   `README.md`: Contains detailed instructions for setting up a local development environment and running tests.
 *   `docker-compose.yml` + `docker/`: Docker Compose development environment (`docker/Dockerfile`, entrypoint, Chrome install script) providing Ruby/Jekyll, Node, gh, the Supabase CLI, Chrome and Claude Code.
 *   `tests/`: Contains the Jest test suite for the project's JavaScript code, primarily for the character sheet functionality.
-*   `supabase/`: Supabase CLI project directory. Contains `config.toml` and `migrations/` with timestamped SQL migration files managed via `supabase migration new` and applied with `supabase db push`.
+*   `supabase/`: Supabase CLI project directory. Contains `config.toml` and `migrations/` with timestamped SQL migration files managed via `supabase migration new` and applied with `supabase db push --remote`.
 *   `Gemfile`: Specifies the Ruby gem dependencies for Jekyll.
 
 ## Agent Capabilities and Tasks
@@ -161,9 +161,9 @@ This creates a timestamped SQL file in `supabase/migrations/`. Write your DDL th
 
 **Applying migrations to the remote database:**
 ```bash
-supabase db push
+supabase db push --remote
 ```
-This applies any pending migrations that haven't yet run on the remote Supabase project.
+This applies any pending migrations that haven't yet run on the linked Supabase project. Since CLI 3.x, `db push` targets the local stack unless you pass `--remote`; add `--dry-run` first to list what would apply.
 
 **Conventions:**
 - Use `IF NOT EXISTS`, `OR REPLACE`, and `DROP ... IF EXISTS` to keep migrations idempotent
