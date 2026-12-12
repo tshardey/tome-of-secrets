@@ -41,6 +41,40 @@ import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../ch
 import { migrateState } from '../character-sheet/dataMigrator.js';
 
 const MAX_REBASES = 3;
+/** Overwritten values remembered per part (record.replaced), newest last. */
+const REPLACED_CAP = 3;
+
+/**
+ * Remember a local value an engine write is about to overwrite, with the base revision it was
+ * based on. A stale page (or the next load) may write it back later; queueLocked then sends it
+ * on that old revision, so the server's revision check turns it into a collision with a
+ * backup, never a silent revert of the newer value.
+ * @param {Object} record SyncRecord (its optional `replaced` is created as needed)
+ * @param {string} key
+ * @param {*} value the local value as it would be uploaded (covers stripped); undefined: none
+ * @param {number} revision
+ */
+function noteReplaced(record, key, value, revision) {
+  if (value === undefined) return;
+  if (!record.replaced || typeof record.replaced !== 'object') record.replaced = {};
+  const list = (Array.isArray(record.replaced[key]) ? record.replaced[key] : [])
+    .filter(entry => !partsEqual(entry.value, value));
+  list.push({ revision, value });
+  record.replaced[key] = list.slice(-REPLACED_CAP);
+}
+
+/** The revision of a remembered overwritten value equal to `value`, or null. */
+function replacedRevision(record, key, value) {
+  const list = record.replaced && Array.isArray(record.replaced[key]) ? record.replaced[key] : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (partsEqual(list[i].value, value)) return list[i].revision;
+  }
+  return null;
+}
+
+function forgetReplaced(record, key) {
+  if (record.replaced && record.replaced[key]) delete record.replaced[key];
+}
 /** Quiet time before a deferred reload: longer than the form autosave's 500 ms debounce. */
 const RELOAD_QUIET_MS = 750;
 
@@ -245,7 +279,16 @@ export function createSyncEngine({
       for (const set of record.outbox) {
         if (Object.prototype.hasOwnProperty.call(set.parts, key)) after = set.id;
       }
-      const entry = after ? { after } : { base_revision: pageRevisions[key] ?? 0 };
+      // A value an engine write overwrote coming back (a stale page, or the tab closed in the
+      // debounce): send it on the revision it was based on, so it can only clash.
+      const staleRevision = deletedSet.has(key) ? null : replacedRevision(record, key, current.get(key));
+      let entry;
+      if (staleRevision !== null) {
+        entry = { base_revision: staleRevision };
+      } else {
+        forgetReplaced(record, key); // a new value: no longer a stale one
+        entry = after ? { after } : { base_revision: pageRevisions[key] ?? 0 };
+      }
       if (deletedSet.has(key)) entry.deleted = true;
       else entry.value = current.get(key);
       parts[key] = entry;
@@ -310,10 +353,12 @@ export function createSyncEngine({
     // for the flush, where the revision check turns a clash into a collision with a backup.
     // (A record with no history yet has nothing to compare with; start() handles first runs.)
     const touched = outboxKeys(record);
+    const uploadable = snapshotToParts(await buildLocalSnapshot());
     if (!record.isNew) {
-      const unqueued = diffParts(snapshotToParts(await buildLocalSnapshot()), expectedParts(record));
+      const unqueued = diffParts(uploadable, expectedParts(record));
       [...unqueued.changed, ...unqueued.deleted].forEach(key => touched.add(key));
     }
+    const priorBase = record.base;
     if (changes.reset) record.base = {};
     const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
     const merged = new Map(local);
@@ -333,6 +378,7 @@ export function createSyncEngine({
       } else {
         differs = true;
         incomingKeys.push(key);
+        noteReplaced(record, key, uploadable.get(key), priorBase[key] ? priorBase[key].revision : 0);
         if (incoming === undefined) merged.delete(key);
         else merged.set(key, incoming);
       }
@@ -406,8 +452,14 @@ export function createSyncEngine({
     // Take the cloud. Local-only parts the server can't hold (unsendable keys) are kept.
     const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
     const merged = new Map();
+    const uploadable = snapshotToParts(snapshot); // equal to local now (checked above)
+    const priorBase = record.base;
     record.base = {};
     for (const part of Array.isArray(cloud.parts) ? cloud.parts : []) {
+      if (!part.deleted && !partsEqual(part.value, uploadable.get(part.part_key))) {
+        noteReplaced(record, part.part_key, uploadable.get(part.part_key),
+          priorBase[part.part_key] ? priorBase[part.part_key].revision : 0);
+      }
       record.base[part.part_key] = part.deleted
         ? { revision: part.revision, value: null, deleted: true }
         : { revision: part.revision, value: part.value };
@@ -507,6 +559,7 @@ export function createSyncEngine({
             ? { revision, value: null, deleted: true }
             : { revision, value: entry.value };
           if (pageRevisions) pageRevisions[key] = revision;
+          forgetReplaced(record, key); // our own value is the cloud's now
         }
         record.outbox.shift();
         for (const later of record.outbox) {
@@ -659,6 +712,8 @@ export function createSyncEngine({
         pageRevisions[key] = cloudRevision.get(key);
       } else {
         wrote = true;
+        // Never synced, so based on nothing: written back, it can only clash.
+        noteReplaced(record, key, localParts.get(key), 0);
       }
       merged.set(key, incoming);
     }

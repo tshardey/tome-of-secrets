@@ -7,7 +7,10 @@
  *   knownRevision: number,          // the cloud save revision this device has caught up to
  *   schemaVersion: number|null,     // the cloud save's schema version, as last seen
  *   base: { [partKey]: { revision, value, deleted?: true } },  // the cloud value last seen
- *   outbox: ChangeSet[]             // change sets not yet accepted, oldest first
+ *   outbox: ChangeSet[],            // change sets not yet accepted, oldest first
+ *   replaced?: { [partKey]: [{ revision, value }] }  // local values an engine write overwrote,
+ *                                   // newest last, at most 3 (absent means {}): written back
+ *                                   // by a stale page, they go up on that old revision
  * }
  * ChangeSet = {
  *   id, createdAt,
@@ -144,7 +147,10 @@ export async function loadSyncRecord(userId) {
       knownRevision: Number.isInteger(stored.knownRevision) ? stored.knownRevision : 0,
       schemaVersion: Number.isInteger(stored.schemaVersion) ? stored.schemaVersion : null,
       base: stored.base && typeof stored.base === 'object' && !Array.isArray(stored.base) ? stored.base : {},
-      outbox: Array.isArray(stored.outbox) ? stored.outbox : []
+      outbox: Array.isArray(stored.outbox) ? stored.outbox : [],
+      ...(stored.replaced && typeof stored.replaced === 'object' && !Array.isArray(stored.replaced)
+        ? { replaced: stored.replaced }
+        : {})
     };
   }
   return { userId, knownRevision: 0, schemaVersion: null, base: {}, outbox: [], isNew: true };

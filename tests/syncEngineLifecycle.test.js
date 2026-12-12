@@ -469,4 +469,117 @@ describe('syncEngine lifecycle', () => {
         expect(applyCalls(server)).toHaveLength(0);
         expect(server.backups).toHaveLength(0);
     });
+
+    describe('values a pull overwrote, written back (record.replaced)', () => {
+        /** A page that pulled the other device's value and is reloading. */
+        async function pullAndReload(client) {
+            const page = makeEngine(client, { reload: jest.fn() });
+            await page.start();
+            await page.syncNow();
+            page.stop();
+        }
+
+        test('stale_tab_write_after_pull_becomes_collision', async () => {
+            const { client, server } = await syncedDevice();
+            const tabB = makeEngine(client, { reload: jest.fn() }); // loaded at r1, then goes stale
+            await tabB.start();
+            server.otherDevice({ 'form.level': '9' }); // r2
+            await pullAndReload(client); // tab A pulls r2 and reloads
+            const tabA = makeEngine(client, { reload: jest.fn() }); // the reloaded tab A: current at r2
+            await tabA.start();
+            expect(form().level).toBe('9');
+
+            // Tab B, still showing level 3, autosaves its whole form; tab A's next sync queues it.
+            setForm({ level: '3' });
+            await tabA.syncNow();
+            expect(server.liveParts()['form.level']).toBe('9');
+            expect(server.backups).toHaveLength(1);
+            expect(server.backups[0].snapshot.data.formData.level).toBe('3');
+            expect(form().level).toBe('9');
+            expect(applyCalls(server).every(c => !(c.args.p_changes.some(p => p.part_key === 'form.level' && p.base_revision === 2)))).toBe(true);
+        });
+
+        test('closed_tab_debounce_after_pull_becomes_collision', async () => {
+            const { client, server } = await syncedDevice();
+            const page = makeEngine(client, { reload: jest.fn() });
+            await page.start();
+            server.otherDevice({ 'form.level': '9' });
+            await page.syncNow(); // pulled: storage 9, page still shows 3, reload on its way
+            setForm({ level: '3' }); // the stale form autosaves inside the debounce...
+            page.stop(); // ...and the page is gone before it queued anything
+
+            const next = makeEngine(client);
+            await next.start();
+            expect(server.liveParts()['form.level']).toBe('9');
+            expect(server.backups).toHaveLength(1);
+            expect(server.backups[0].snapshot.data.formData.level).toBe('3');
+            expect(form().level).toBe('9');
+        });
+
+        test('older_stale_value_after_two_pulls_still_collides', async () => {
+            const { client, server } = await syncedDevice();
+            server.otherDevice({ 'form.level': '5' }); // r2
+            await pullAndReload(client);
+            server.otherDevice({ 'form.level': '9' }); // r3
+            await pullAndReload(client);
+            expect((await loadSyncRecord('u1')).replaced['form.level'].map(e => e.value)).toEqual(['3', '5']);
+
+            // A page loaded before both pulls writes its level 3 back.
+            setForm({ level: '3' });
+            const next = makeEngine(client);
+            await next.start();
+            expect(server.liveParts()['form.level']).toBe('9');
+            expect(server.backups).toHaveLength(1);
+            expect(server.backups[0].snapshot.data.formData.level).toBe('3');
+            expect(form().level).toBe('9');
+        });
+
+        test('deliberately_setting_the_replaced_value_again_is_a_collision_with_a_backup', async () => {
+            // Known, harmless false positive: nothing is lost, the edit is in the backup.
+            const { client, server } = await syncedDevice();
+            server.otherDevice({ 'form.level': '9' });
+            await pullAndReload(client);
+            const page = makeEngine(client);
+            await page.start();
+            setForm({ level: '3' }); // the player really means 3 again
+            await page.syncNow();
+            expect(server.backups).toHaveLength(1);
+            expect(server.backups[0].snapshot.data.formData.level).toBe('3');
+            expect(form().level).toBe('9');
+            expect(notices.some(n => n.kind === 'collision')).toBe(true);
+        });
+
+        test('replaced_entries_clear_on_a_new_value_or_our_accepted_push', async () => {
+            const { client, server } = await syncedDevice();
+            server.otherDevice({ 'form.level': '9' });
+            await pullAndReload(client);
+            expect((await loadSyncRecord('u1')).replaced['form.level']).toEqual([{ revision: 1, value: '3' }]);
+            const page = makeEngine(client);
+            await page.start();
+            setForm({ level: '4' }); // a new value: queued normally, the stale entry goes
+            await page.syncNow();
+            expect(server.liveParts()['form.level']).toBe('4');
+            expect(server.backups).toHaveLength(0);
+            expect((await loadSyncRecord('u1')).replaced['form.level']).toBeUndefined();
+        });
+
+        test('first_run_records_the_values_it_overwrote', async () => {
+            seedLocal({ ...FORM, level: '3' });
+            const { client, server } = createFakeSyncServer();
+            const cloud = await localParts();
+            cloud['form.level'] = '9';
+            server.otherDevice(cloud);
+            const first = makeEngine(client);
+            await first.start(); // backs up 3, takes 9
+            first.stop();
+            expect((await loadSyncRecord('u1')).replaced['form.level']).toEqual([{ revision: 0, value: '3' }]);
+
+            setForm({ level: '3' }); // a page from before the first run writes 3 back
+            const next = makeEngine(client);
+            await next.start();
+            expect(server.liveParts()['form.level']).toBe('9');
+            expect(server.backups).toHaveLength(2);
+            expect(form().level).toBe('9');
+        });
+    });
 });
