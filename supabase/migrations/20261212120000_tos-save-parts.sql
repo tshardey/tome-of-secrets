@@ -223,8 +223,12 @@ begin
 
   -- First write for this user: a placeholder save (an empty but valid
   -- snapshot, so an old client reading it never sees a bare {}).
+  -- Revision 0 normally; above any surviving parts' revisions if a save row
+  -- was ever deleted while its parts remained, so revisions never repeat.
   insert into public.tos_saves (user_id, data, revision, schema_version)
-  values (v_uid, public.tos_assemble_save(v_uid, p_client_schema), 0, p_client_schema)
+  values (v_uid, public.tos_assemble_save(v_uid, p_client_schema),
+          coalesce((select max(p.revision) from public.tos_save_parts p where p.user_id = v_uid), 0),
+          p_client_schema)
   on conflict (user_id) do nothing;
 
   select * into strict v_save
@@ -394,6 +398,10 @@ grant execute on function public.tos_get_changes(bigint) to authenticated;
 -- RPC does before creating a save. (The UPDATE branch must not take it: the
 -- RPC takes it before the row lock, so doing so here would invert the order.)
 --
+-- Legacy writes keep today's rules for values (e.g. a non-array
+-- monthlyCompletedBooks is stored as sent; the RPC would refuse it). A
+-- user_id change on UPDATE is refused.
+--
 -- Phase C drops this trigger together with the client insert/update policies.
 
 create or replace function public.tos_split_legacy_write()
@@ -403,11 +411,14 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_old_rev bigint;
-  v_new_rev bigint;
+  v_old_rev  bigint;
+  v_new_rev  bigint;
+  v_keys     text[];
   v_upserted int;
-  v_deleted int;
+  v_deleted  int;
 begin
+  -- Set only by this migration's own functions. PostgREST sets nothing but
+  -- request.* settings, so API clients cannot reach this skip.
   if current_setting('tos.rpc_write', true) = 'on' then
     return new;
   end if;
@@ -418,11 +429,18 @@ begin
       -- An upsert onto an existing save: handled by the BEFORE UPDATE firing.
       return new;
     end if;
-    v_old_rev := 0;
+    -- Normally 0. If a save row was ever deleted while its parts remained,
+    -- continue above their revisions so revisions never repeat.
+    v_old_rev := coalesce((select max(p.revision) from public.tos_save_parts p
+                           where p.user_id = new.user_id), 0);
   else
+    if new.user_id is distinct from old.user_id then
+      raise exception 'tos_saves.user_id is immutable' using errcode = '42501';
+    end if;
     v_old_rev := old.revision;
   end if;
   v_new_rev := v_old_rev + 1;
+  select coalesce(array_agg(s.part_key), '{}') into v_keys from public.tos_split_save(new.data) s;
 
   insert into public.tos_save_parts as p
     (user_id, part_key, value, deleted, revision, updated_at, device_id)
@@ -449,8 +467,7 @@ begin
       device_id  = 'legacy'
   where p.user_id = new.user_id
     and not p.deleted
-    and not exists (
-      select 1 from public.tos_split_save(new.data) s where s.part_key = p.part_key);
+    and p.part_key <> all (v_keys);
   get diagnostics v_deleted = row_count;
 
   new.revision := case when v_upserted + v_deleted > 0 then v_new_rev else v_old_rev end;

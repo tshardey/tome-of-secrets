@@ -216,7 +216,7 @@ begin
   begin
     insert into public.tos_saves (user_id, data) values (a, tests.legacy_snapshot('1', '{}'));
     raise exception 'FAIL legacy_other_user_cannot_write: B inserted for A';
-  exception when insufficient_privilege or unique_violation then null;
+  exception when insufficient_privilege then null;
   end;
   perform tests.as_owner();
   assert (select value from public.tos_save_parts where user_id = a and part_key = 'form.level') = '"6"'::jsonb
@@ -244,6 +244,82 @@ begin
     'FAIL legacy_insert_for_other_user_leaves_no_parts: parts written for C';
   assert not exists (select 1 from public.tos_saves where user_id = c),
     'FAIL legacy_insert_for_other_user_leaves_no_parts: save written for C';
+end;
+$$;
+
+-- forged_writes_onto_other_users_save_change_nothing
+do $$
+declare
+  a uuid := tests.make_user();
+  b uuid := tests.make_user();
+  before_parts jsonb;
+begin
+  perform tests.as_user(a);
+  perform tests.legacy_upsert(tests.legacy_snapshot('6', '{}'));
+  perform tests.as_owner();
+  select jsonb_agg(to_jsonb(p) order by part_key) into before_parts from public.tos_save_parts p where user_id = a;
+
+  perform tests.as_user(b);
+  perform tests.legacy_upsert(tests.legacy_snapshot('2', '{}'));
+  -- B upserts onto A's existing save (ON CONFLICT DO UPDATE).
+  begin
+    insert into public.tos_saves (user_id, data) values (a, tests.legacy_snapshot('1', '{}'))
+    on conflict (user_id) do update set data = excluded.data;
+    raise exception 'FAIL forged_writes_onto_other_users_save_change_nothing: upsert succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  -- B moves its own save onto A.
+  begin
+    update public.tos_saves set user_id = a, data = tests.legacy_snapshot('1', '{}') where user_id = b;
+    raise exception 'FAIL forged_writes_onto_other_users_save_change_nothing: user_id move succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  -- anon inserts for a user with no save.
+  perform tests.as_anon();
+  begin
+    insert into public.tos_saves (user_id, data) values (tests.make_user(), tests.legacy_snapshot('1', '{}'));
+    raise exception 'FAIL forged_writes_onto_other_users_save_change_nothing: anon insert succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  perform tests.as_owner();
+  assert (select jsonb_agg(to_jsonb(p) order by part_key) from public.tos_save_parts p where user_id = a) = before_parts
+     and (select revision from public.tos_saves where user_id = a) = 1,
+    'FAIL forged_writes_onto_other_users_save_change_nothing: A parts changed';
+  -- Even the owner (bypassing RLS) cannot move a save to another user.
+  begin
+    update public.tos_saves set user_id = a where user_id = b;
+    raise exception 'FAIL forged_writes_onto_other_users_save_change_nothing: owner user_id move succeeded';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+
+-- revisions_never_repeat_after_save_row_deleted
+do $$
+declare
+  a uuid := tests.make_user();
+  b uuid := tests.make_user();
+  res jsonb;
+begin
+  perform tests.as_user(a);
+  perform tests.legacy_upsert(tests.legacy_snapshot('6', '{}'));
+  perform tests.legacy_upsert(tests.legacy_snapshot('7', '{}'));
+  perform tests.as_owner();
+  delete from public.tos_saves where user_id = a;   -- admin action; parts remain at r1/r2
+  perform tests.as_user(a);
+  perform tests.legacy_upsert(tests.legacy_snapshot('8', '{}'));
+  assert (select revision from public.tos_saves where user_id = a) = 3,
+    'FAIL revisions_never_repeat_after_save_row_deleted: legacy restart';
+  -- Same through the RPC.
+  perform tests.as_user(b);
+  perform public.tos_apply_change_set('[{"part_key": "form.level", "base_revision": 0, "value": "1"}]', 'd', 20);
+  perform tests.as_owner();
+  delete from public.tos_saves where user_id = b;
+  perform tests.as_user(b);
+  res := public.tos_apply_change_set('[{"part_key": "form.level", "base_revision": 1, "value": "2"}]', 'd', 20);
+  assert res = '{"status": "applied", "revision": 2}'::jsonb,
+    format('FAIL revisions_never_repeat_after_save_row_deleted: rpc restart %s', res);
+  perform tests.as_owner();
 end;
 $$;
 

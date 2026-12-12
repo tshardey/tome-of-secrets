@@ -25,6 +25,9 @@ race_report() { # <case> ok|fail <detail>
 rpc_sql() { # <u> <changes-json> <device>
   printf "begin; select tests.as_user('%s'); select public.tos_apply_change_set('%s'::jsonb, '%s', 20);" "$1" "$2" "$3"
 }
+plain_update_sql() { # <u> <level>  (a direct UPDATE: no upsert, so no BEFORE INSERT firing)
+  printf "begin; select tests.as_user('%s'); update public.tos_saves set data = tests.legacy_snapshot('%s', '{}') where user_id = auth.uid(); select 'legacy-ok';" "$1" "$2"
+}
 legacy_sql() { # <u> <level>  (an old client upserting the whole save)
   printf "begin; select tests.as_user('%s'); select tests.legacy_upsert(tests.legacy_snapshot('%s', '{}')); select 'legacy-ok';" "$1" "$2"
 }
@@ -101,6 +104,22 @@ run_race_checks() {
   if [[ "$S1" == *'"applied"'* && "$S2" == "legacy-ok" && "$(save_state "$u")" == "2|old" ]]; then
     race_report "first_write_rpc_then_legacy_serialised" ok
   else race_report "first_write_rpc_then_legacy_serialised" fail "s1=$S1 s2=$S2 save=$(save_state "$u")"; fi
+
+  # 7. Existing save at r1; a plain UPDATE holds, then an RPC at base 1.
+  u=$(race_sql "select tests.make_user()")
+  race_sql "$(rpc_sql "$u" '[{"part_key":"form.level","base_revision":0,"value":"r1"}]' setup) commit;" >/dev/null
+  race_pair "$(plain_update_sql "$u" old)"             "$(rpc_sql "$u" '[{"part_key":"form.level","base_revision":1,"value":"new"}]' s2)"
+  if [[ "$S1" == "legacy-ok" && "$S2" == *'"conflict"'* && "$(save_state "$u")" == "2|old" ]]; then
+    race_report "plain_update_then_rpc_rpc_conflicts" ok
+  else race_report "plain_update_then_rpc_rpc_conflicts" fail "s1=$S1 s2=$S2 save=$(save_state "$u")"; fi
+
+  # 8. Existing save at r1; an RPC holds, then a plain UPDATE.
+  u=$(race_sql "select tests.make_user()")
+  race_sql "$(rpc_sql "$u" '[{"part_key":"form.level","base_revision":0,"value":"r1"}]' setup) commit;" >/dev/null
+  race_pair "$(rpc_sql "$u" '[{"part_key":"form.level","base_revision":1,"value":"new"}]' s1)"             "$(plain_update_sql "$u" old)"
+  if [[ "$S1" == *'"applied"'* && "$S2" == "legacy-ok" && "$(save_state "$u")" == "3|old" ]]; then
+    race_report "rpc_then_plain_update_serialised" ok
+  else race_report "rpc_then_plain_update_serialised" fail "s1=$S1 s2=$S2 save=$(save_state "$u")"; fi
 
   return $race_fail
 }
