@@ -739,8 +739,10 @@ export function createSyncEngine({
     quietTimer = setTimeout(async () => {
       quietTimer = null;
       if (!canReloadNow()) return;
-      await runFromTrigger(() => queueLocked());
-      if (canReloadNow()) doReload();
+      let queued = false;
+      await runFromTrigger(async () => { await queueLocked(); queued = true; });
+      // If queueing failed, stay (stale but safe); the next edit's end or trigger tries again.
+      if (queued && canReloadNow()) doReload();
     }, RELOAD_QUIET_MS);
   }
 

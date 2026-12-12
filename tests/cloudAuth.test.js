@@ -9,10 +9,13 @@ jest.mock('../assets/js/services/cloudSync.js', () => ({
     syncAuto: jest.fn(),
     syncNow: jest.fn(),
 }));
+jest.mock('../assets/js/services/syncEngine.js', () => ({ createSyncEngine: jest.fn() }));
 
 import { initializeCloudAuth, setCloudStatus } from '../assets/js/auth/cloudAuth.js';
 import { getSupabaseClient } from '../assets/js/services/supabaseClient.js';
-import { syncNow } from '../assets/js/services/cloudSync.js';
+import { syncNow, syncAuto } from '../assets/js/services/cloudSync.js';
+import { createSyncEngine } from '../assets/js/services/syncEngine.js';
+import { waitForInitialPull, __resetInitialPullGateForTests } from '../assets/js/services/syncBoot.js';
 
 const PILL = `
     <button id="cloud-pill" class="cloud-pill" data-sheet-open="cloud-sheet" data-state="signed-out">
@@ -182,5 +185,95 @@ describe('initializeCloudAuth', () => {
         await flush();
         await flush();
         expect(pill().dataset.state).toBe('signed-in');
+    });
+});
+
+describe('initializeCloudAuth with the tos_sync_v2 flag', () => {
+    beforeEach(() => {
+        document.body.innerHTML = PILL + AUTH_PANEL;
+        document.head.innerHTML = '';
+        localStorage.clear();
+        __resetInitialPullGateForTests();
+        getSupabaseClient.mockReset();
+        syncAuto.mockReset();
+        syncNow.mockReset();
+        createSyncEngine.mockReset();
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        console.error.mockRestore();
+        __resetInitialPullGateForTests();
+        localStorage.clear();
+    });
+
+    test('flag_off_uses_old_engine', async () => {
+        setConfig('https://example.supabase.co', 'key');
+        const client = fakeSupabase({ user: { id: 'u1', email: 'reader@example.com' } });
+        getSupabaseClient.mockResolvedValue(client);
+        syncAuto.mockResolvedValue({ action: 'noop', detail: 'Already in sync.' });
+        await initializeCloudAuth();
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flush();
+        // (earlier tests' pages leave their listeners behind; this page's own client counts)
+        expect(syncAuto).toHaveBeenCalledWith(client);
+        expect(createSyncEngine).not.toHaveBeenCalled();
+        expect(pill().dataset.state).toBe('signed-in');
+    });
+
+    test('flag_on_settles_gate_when_signed_out', async () => {
+        localStorage.setItem('tos_sync_v2', '1');
+        setConfig('https://example.supabase.co', 'key');
+        getSupabaseClient.mockResolvedValue(fakeSupabase(null));
+        let open = false;
+        const done = initializeCloudAuth();
+        waitForInitialPull().then(() => { open = true; });
+        await done;
+        await flush();
+        expect(open).toBe(true);
+        expect(createSyncEngine).not.toHaveBeenCalled();
+        expect(pill().dataset.state).toBe('signed-out');
+    });
+
+    test('flag_on_settles_gate_when_not_configured', async () => {
+        localStorage.setItem('tos_sync_v2', '1');
+        let open = false;
+        const done = initializeCloudAuth();
+        waitForInitialPull().then(() => { open = true; });
+        await done;
+        await flush();
+        expect(open).toBe(true);
+    });
+
+    test('flag_on_signed_in_starts_the_engine_and_holds_the_gate_until_it_finishes', async () => {
+        localStorage.setItem('tos_sync_v2', '1');
+        setConfig('https://example.supabase.co', 'key');
+        getSupabaseClient.mockResolvedValue(fakeSupabase({ user: { id: 'u1', email: 'reader@example.com' } }));
+        let finishStart;
+        const engine = {
+            start: jest.fn(() => new Promise((resolve) => { finishStart = resolve; })),
+            stop: jest.fn(),
+            syncNow: jest.fn(async () => ({ state: 'synced', waiting: 0 })),
+            getStatus: jest.fn(() => ({ state: 'synced', waiting: 0 })),
+        };
+        createSyncEngine.mockReturnValue(engine);
+        let open = false;
+        const done = initializeCloudAuth();
+        waitForInitialPull().then(() => { open = true; });
+        await flush();
+        expect(createSyncEngine).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1' }));
+        expect(open).toBe(false);
+        expect(pill().dataset.state).toBe('syncing');
+        finishStart('ready');
+        await done;
+        await flush();
+        expect(open).toBe(true);
+        expect(pill().dataset.state).toBe('signed-in');
+        expect(syncAuto).not.toHaveBeenCalled();
+
+        document.getElementById('auth-sync-now').click();
+        await flush();
+        expect(engine.syncNow).toHaveBeenCalled();
+        expect(syncNow).not.toHaveBeenCalled();
     });
 });
