@@ -10,6 +10,8 @@
 #   4. apply supabase/tos-tests/helpers.sql as postgres
 #   5. run each supabase/tos-tests/*.test.sql as postgres inside begin; ... rollback;
 #      (test files must not contain their own begin/commit/rollback)
+#   6. run the two-session race checks in supabase/tos-tests/race.sh (these commit;
+#      the cluster is thrown away afterwards)
 #
 # Prints "ok <file>" or "FAIL <file>: <message>" per test file and exits 0
 # only when every file passes.
@@ -90,5 +92,9 @@ for t in "${tests[@]}"; do
     status=1
   fi
 done
+
+# shellcheck source=../supabase/tos-tests/race.sh
+source "$TEST_DIR/race.sh"
+run_race_checks || status=1
 
 exit $status

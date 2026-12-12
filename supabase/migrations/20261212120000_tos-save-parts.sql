@@ -131,13 +131,30 @@ revoke execute on function public.tos_assemble_save(uuid, int) from public, anon
 --   {"status":"schema_blocked","schema_version":S}   p_client_schema < the save's
 --   {"status":"too_large"}   over 4194304 bytes or 500 entries
 --   {"status":"invalid"}     not a non-empty array, a malformed entry, a bad or
---                            duplicate part_key, or a null p_client_schema
+--                            duplicate part_key, a non-array monthlyCompletedBooks
+--                            value, or a null p_client_schema
 -- invalid and too_large are decided before any write or lock and log nothing.
 -- applied, conflict and schema_blocked each log one tos_sync_events row.
 --
 -- Concurrency: every write to a user's parts (this RPC, the legacy trigger,
--- the backfill) happens under that user's tos_saves row lock, so the base
--- revision check and the write are atomic with respect to racing calls.
+-- the backfill) first takes that user's save lock (tos_lock_save, a
+-- transaction-scoped advisory lock), so the base-revision check and the write
+-- are atomic with respect to racing calls, including a user's very first write
+-- when no tos_saves row exists yet to lock.
+--
+-- p_device is stored truncated to 200 characters.
+
+-- Internal: serialises all writes to one user's save parts.
+create or replace function public.tos_lock_save(p_user uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('tos_save:' || p_user::text, 0))
+$$;
+
+revoke execute on function public.tos_lock_save(uuid) from public, anon, authenticated;
 
 create or replace function public.tos_apply_change_set(
   p_changes jsonb, p_device text, p_client_schema int)
@@ -148,6 +165,7 @@ set search_path = ''
 as $$
 declare
   v_uid       uuid := auth.uid();
+  v_device    text := left(p_device, 200);
   v_prev_flag text;
   v_save      public.tos_saves%rowtype;
   v_n         int;
@@ -183,7 +201,11 @@ begin
       and (e ->> 'base_revision') ~ '^[0-9]{1,18}$'
       and (not (e ? 'deleted') or jsonb_typeof(e -> 'deleted') = 'boolean')
       -- A live part needs a value key; JSON null is a value, a missing key is not.
-      and ((e -> 'deleted') = 'true'::jsonb or e ? 'value'),
+      and ((e -> 'deleted') = 'true'::jsonb or e ? 'value')
+      -- The projections read monthlyCompletedBooks as an array.
+      and ((e -> 'deleted') = 'true'::jsonb
+           or e ->> 'part_key' <> 'monthlyCompletedBooks'
+           or jsonb_typeof(e -> 'value') = 'array'),
       false)
   ) then
     return jsonb_build_object('status', 'invalid');
@@ -197,8 +219,12 @@ begin
   v_prev_flag := current_setting('tos.rpc_write', true);
   perform set_config('tos.rpc_write', 'on', true);
 
+  perform public.tos_lock_save(v_uid);
+
+  -- First write for this user: a placeholder save (an empty but valid
+  -- snapshot, so an old client reading it never sees a bare {}).
   insert into public.tos_saves (user_id, data, revision, schema_version)
-  values (v_uid, '{}'::jsonb, 0, p_client_schema)
+  values (v_uid, public.tos_assemble_save(v_uid, p_client_schema), 0, p_client_schema)
   on conflict (user_id) do nothing;
 
   select * into strict v_save
@@ -210,7 +236,7 @@ begin
     insert into public.tos_sync_events (user_id, event_type, snapshot_hash, schema_version, detail)
     values (v_uid, 'blocked', v_save.snapshot_hash, p_client_schema,
             format('schema %s < save schema %s from %s', p_client_schema, v_save.schema_version,
-                   coalesce(p_device, 'unknown device')));
+                   coalesce(v_device, 'unknown device')));
     perform set_config('tos.rpc_write', coalesce(v_prev_flag, ''), true);
     return jsonb_build_object('status', 'schema_blocked', 'schema_version', v_save.schema_version);
   end if;
@@ -233,7 +259,7 @@ begin
     insert into public.tos_sync_events (user_id, event_type, snapshot_hash, schema_version, detail)
     values (v_uid, 'conflict', v_save.snapshot_hash, p_client_schema,
             format('conflict on %s of %s parts at r%s from %s', jsonb_array_length(v_conflicts), v_n,
-                   v_save.revision, coalesce(p_device, 'unknown device')));
+                   v_save.revision, coalesce(v_device, 'unknown device')));
     perform set_config('tos.rpc_write', coalesce(v_prev_flag, ''), true);
     return jsonb_build_object('status', 'conflict', 'revision', v_save.revision,
                               'conflicts', v_conflicts);
@@ -249,7 +275,7 @@ begin
          coalesce((e -> 'deleted') = 'true'::jsonb, false),
          v_new_rev,
          now(),
-         p_device
+         v_device
   from jsonb_array_elements(p_changes) e
   on conflict (user_id, part_key) do update
     set value      = excluded.value,
@@ -273,7 +299,7 @@ begin
 
   insert into public.tos_sync_events (user_id, event_type, snapshot_hash, schema_version, detail)
   values (v_uid, 'push', v_hash, p_client_schema,
-          format('applied %s parts at r%s from %s', v_n, v_new_rev, coalesce(p_device, 'unknown device')));
+          format('applied %s parts at r%s from %s', v_n, v_new_rev, coalesce(v_device, 'unknown device')));
 
   perform set_config('tos.rpc_write', coalesce(v_prev_flag, ''), true);
   return jsonb_build_object('status', 'applied', 'revision', v_new_rev);

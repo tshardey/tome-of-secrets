@@ -249,6 +249,8 @@ begin
     '[{"part_key": "form.x", "base_revision": "0", "value": 1}]',
     '[{"part_key": "form.x", "base_revision": 0}]',
     '[{"part_key": "form.x", "base_revision": 0, "deleted": "yes"}]',
+    '[{"part_key": "monthlyCompletedBooks", "base_revision": 0, "value": {"x": 1}}]',
+    '[{"part_key": "monthlyCompletedBooks", "base_revision": 0, "value": null}]',
     '[{"part_key": "form.x", "base_revision": 0, "value": 1}, {"part_key": "form.x", "base_revision": 0, "value": 2}]',
     '[1]',
     '[]',
@@ -344,5 +346,87 @@ begin
     'FAIL apply_is_scoped_to_caller: A changed';
   assert (select data->'data'->'formData'->>'level' from public.tos_saves where user_id = b) = '99',
     'FAIL apply_is_scoped_to_caller: B not written';
+end;
+$$;
+
+-- too_large_leaves_no_trace (no save row, no event, for a user with no save)
+do $$
+declare
+  a uuid := tests.make_user();
+  big jsonb;
+  res jsonb;
+begin
+  select jsonb_agg(jsonb_build_object('part_key', 'state.k' || i, 'base_revision', 0, 'value', i))
+    into big from generate_series(1, 501) i;
+  perform tests.as_user(a);
+  res := public.tos_apply_change_set(big, 'd1', 20);
+  assert res = '{"status": "too_large"}'::jsonb, format('FAIL too_large_leaves_no_trace: %s', res);
+  perform tests.as_owner();
+  assert not exists (select 1 from public.tos_saves where user_id = a),
+    'FAIL too_large_leaves_no_trace: save row created';
+  assert not exists (select 1 from public.tos_sync_events where user_id = a),
+    'FAIL too_large_leaves_no_trace: event logged';
+end;
+$$;
+
+-- delete_of_missing_part_writes_tombstone
+do $$
+declare
+  a uuid := tests.make_user();
+  res jsonb;
+  r record;
+begin
+  perform tests.as_user(a);
+  res := public.tos_apply_change_set('[{"part_key": "form.ghost", "base_revision": 0, "deleted": true}]', 'd1', 20);
+  assert res = '{"status": "applied", "revision": 1}'::jsonb, format('FAIL delete_of_missing_part_writes_tombstone: %s', res);
+  select * into r from public.tos_save_parts where user_id = a and part_key = 'form.ghost';
+  assert found and r.deleted and r.revision = 1 and r.value is null,
+    'FAIL delete_of_missing_part_writes_tombstone: no tombstone';
+  perform tests.as_owner();
+end;
+$$;
+
+-- first_call_conflict_leaves_valid_placeholder
+do $$
+declare
+  a uuid := tests.make_user();
+  res jsonb;
+  v_data jsonb;
+begin
+  perform tests.as_user(a);
+  res := public.tos_apply_change_set('[{"part_key": "form.level", "base_revision": 3, "value": "1"}]', 'd1', 20);
+  assert res = '{"status": "conflict", "revision": 0, "conflicts": [{"part_key": "form.level", "revision": 0, "value": null, "deleted": false}]}'::jsonb,
+    format('FAIL first_call_conflict_leaves_valid_placeholder: %s', res);
+  select data into v_data from public.tos_saves where user_id = a;
+  assert v_data->'data' = '{"formData": {}, "characterState": {}, "monthlyCompletedBooks": []}'::jsonb
+     and (v_data->>'version')::int = 20,
+    format('FAIL first_call_conflict_leaves_valid_placeholder: %s', v_data);
+  perform tests.as_owner();
+end;
+$$;
+
+-- device_id_is_capped
+do $$
+declare
+  a uuid := tests.make_user();
+begin
+  perform tests.as_user(a);
+  perform public.tos_apply_change_set('[{"part_key": "form.level", "base_revision": 0, "value": "1"}]', repeat('d', 5000), 20);
+  assert (select length(device_id) from public.tos_save_parts where user_id = a and part_key = 'form.level') = 200,
+    'FAIL device_id_is_capped';
+  perform tests.as_owner();
+end;
+$$;
+
+-- lock_helper_not_callable_by_clients
+do $$
+begin
+  perform tests.as_user(gen_random_uuid());
+  begin
+    perform public.tos_lock_save(gen_random_uuid());
+    raise exception 'FAIL lock_helper_not_callable_by_clients';
+  exception when insufficient_privilege then null;
+  end;
+  perform tests.as_owner();
 end;
 $$;
