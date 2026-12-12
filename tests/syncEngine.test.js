@@ -426,6 +426,58 @@ describe('syncEngine core: review regressions and edges', () => {
     });
 });
 
+describe('syncEngine core: schema versions (whole-branch review)', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        resetSchemaWriteGateForTests();
+        localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION));
+        __setSyncStoreBackendForTests(null);
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    test('unmigrated_local_save_is_left_alone_until_loadState_migrates_it', async () => {
+        const { engine, server, client } = await loadedPage();
+        server.otherDevice({ 'form.level': '9' });
+        // A new build's first load: the stored save is still at the previous schema.
+        localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION - 1));
+        resetSchemaWriteGateForTests();
+        setForm({ smp: '5' });
+        const callsBefore = client.rpc.mock.calls.length;
+        expect(await engine.queueLocalChanges()).toBeNull();
+        expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: false });
+        expect(await engine.flush()).toEqual({ status: 'idle' });
+        expect(client.rpc.mock.calls.length).toBe(callsBefore);
+        expect(form().level).toBe('3');
+        expect(localStorage.getItem('tomeOfSecrets_schemaVersion')).toBe(String(SCHEMA_VERSION - 1));
+        expect(engine.getStatus().state).toBe('saving');
+
+        // loadState migrated it: the engine catches up.
+        localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION));
+        resetSchemaWriteGateForTests();
+        await engine.syncNow();
+        expect(form().level).toBe('9');
+        expect(server.liveParts()['form.smp']).toBe('5');
+    });
+
+    test('older_cloud_parts_are_migrated_alone_and_local_parts_are_not', async () => {
+        const tidy = { status: 'done', removedBooks: {}, completedAt: '2026-01-01', postponedAt: null };
+        safeSetJSON(STORAGE_KEYS.BOOK_TIDY, tidy, true);
+        const { engine, server } = await loadedPage();
+        server.otherDevice({ 'state.dustyBlueprints': 4 });
+        server.schemaVersion = SCHEMA_VERSION - 1; // an older build wrote it
+        expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: true });
+        expect(safeGetJSON(STORAGE_KEYS.DUSTY_BLUEPRINTS, null)).toBe(4);
+        expect(safeGetJSON(STORAGE_KEYS.BOOK_TIDY, null)).toEqual(tidy);
+        expect(localStorage.getItem('tomeOfSecrets_schemaVersion')).toBe(String(SCHEMA_VERSION));
+    });
+});
+
 function FORM_WITH(patch) {
     return { ...FORM, ...patch };
 }

@@ -37,7 +37,8 @@ import {
   setLastSyncedUserId
 } from './syncStore.js';
 import { isInitialPullPending } from './syncBoot.js';
-import { SCHEMA_VERSION, isSchemaWriteSafe } from '../character-sheet/dataValidator.js';
+import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
+import { migrateState } from '../character-sheet/dataMigrator.js';
 
 const MAX_REBASES = 3;
 /** Quiet time before a deferred reload: longer than the form autosave's 500 ms debounce. */
@@ -91,6 +92,8 @@ export function createSyncEngine({
   let waiting = 0;
   /** Local changes seen but not yet queued (debounce window). */
   let dirty = false;
+  /** The local save isn't at this build's schema yet (see localSaveNotMigrated). */
+  let waitingForMigration = false;
   let lastEmitted = '';
   /** The cloud refused the outbox's first set (too_large, invalid, endless conflicts). */
   let flushRefused = false;
@@ -112,7 +115,7 @@ export function createSyncEngine({
   function getStatus() {
     let shown = state;
     // Never "synced" while changes wait to go up.
-    if (shown === 'synced' && (waiting > 0 || dirty)) shown = 'saving';
+    if (shown === 'synced' && (waiting > 0 || dirty || waitingForMigration)) shown = 'saving';
     return { state: shown, waiting };
   }
 
@@ -168,6 +171,46 @@ export function createSyncEngine({
     return true;
   }
 
+  /**
+   * The local save isn't at this build's schema yet (no version, or older): loadState migrates
+   * it once the gate opens. Until then the engine reads, writes and sends nothing, so old-shape
+   * local values are never merged, relabelled or uploaded; the first local change after the
+   * migration runs a full sync.
+   */
+  function localSaveNotMigrated(record) {
+    if (getStoredSchemaVersion() === SCHEMA_VERSION) {
+      waitingForMigration = false;
+      return false;
+    }
+    waitingForMigration = true;
+    setState('saving', record);
+    return true;
+  }
+
+  /**
+   * The snapshot to write locally from merged parts (local parts at this build's schema,
+   * overlaid by incoming cloud parts). Incoming state parts from an older cloud schema are
+   * migrated on their own, from the cloud's version; local parts never are again.
+   * @param {Map<string, *>} merged
+   * @param {string[]} incomingKeys part keys whose value came from the cloud
+   * @param {number|null} cloudVersion
+   */
+  function snapshotForWrite(merged, incomingKeys, cloudVersion) {
+    const snapshot = partsToSnapshot(merged, SCHEMA_VERSION);
+    const stateKeys = incomingKeys.filter(k => k.startsWith('state.')).map(k => k.slice(6));
+    if (Number.isInteger(cloudVersion) && cloudVersion < SCHEMA_VERSION && stateKeys.length > 0) {
+      const incoming = {};
+      for (const key of stateKeys) {
+        if (key in snapshot.data.characterState) incoming[key] = snapshot.data.characterState[key];
+      }
+      const migrated = migrateState(incoming, { fromVersion: cloudVersion });
+      for (const key of Object.keys(incoming)) {
+        if (key in migrated) snapshot.data.characterState[key] = migrated[key];
+      }
+    }
+    return snapshot;
+  }
+
   // ---------------------------------------------------------------- queue
 
   /** Inside the lock. Diffs local against expected; appends one change set if anything differs. */
@@ -176,8 +219,8 @@ export function createSyncEngine({
     if (pageRevisions === null) capturePageRevisions(record);
     // No record yet: the first run (start / syncNow) decides what goes up, not a blind diff.
     if (record.isNew) return null;
+    if (writeGateClosed(record) || localSaveNotMigrated(record)) return null;
     dirty = false;
-    if (writeGateClosed(record)) return null;
 
     const current = snapshotToParts(await buildLocalSnapshot());
     const { changed, deleted } = diffParts(current, expectedParts(record));
@@ -227,6 +270,7 @@ export function createSyncEngine({
     // must not make the page look current, its form still shows the old ones).
     if (pageRevisions === null) capturePageRevisions(record);
     if (writeGateClosed(record)) return { status: 'blocked', changedLocal: false };
+    if (localSaveNotMigrated(record)) return { status: 'ok', changedLocal: false };
 
     const since = record.knownRevision;
     const res = await callRpc(supabase, 'tos_get_changes', { p_since: since });
@@ -273,6 +317,7 @@ export function createSyncEngine({
     if (changes.reset) record.base = {};
     const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
     const merged = new Map(local);
+    const incomingKeys = [];
     let differs = false;
 
     for (const part of Array.isArray(changes.parts) ? changes.parts : []) {
@@ -287,6 +332,7 @@ export function createSyncEngine({
         if (pageRevisions) pageRevisions[key] = part.revision;
       } else {
         differs = true;
+        incomingKeys.push(key);
         if (incoming === undefined) merged.delete(key);
         else merged.set(key, incoming);
       }
@@ -297,7 +343,7 @@ export function createSyncEngine({
 
     if (differs) {
       try {
-        await writeSnapshotLocally(partsToSnapshot(merged, changes.schema_version ?? SCHEMA_VERSION));
+        await writeSnapshotLocally(snapshotForWrite(merged, incomingKeys, changes.schema_version));
       } catch (err) {
         console.error('Cloud sync: could not write the cloud changes locally.', err);
         setState('blocked', record);
@@ -374,7 +420,9 @@ export function createSyncEngine({
     record.knownRevision = Number(cloud.revision) || 0;
     if (Number.isInteger(cloud.schema_version)) record.schemaVersion = cloud.schema_version;
     try {
-      await writeSnapshotLocally(partsToSnapshot(merged, cloud.schema_version ?? SCHEMA_VERSION));
+      await writeSnapshotLocally(snapshotForWrite(
+        merged, (Array.isArray(cloud.parts) ? cloud.parts : []).filter(p => !p.deleted).map(p => p.part_key),
+        cloud.schema_version));
     } catch (err) {
       // The backup holds the local save; the record stays as it was, so nothing is dropped.
       console.error('Cloud sync: could not write the cloud save locally.', err);
@@ -406,11 +454,13 @@ export function createSyncEngine({
   async function flushLocked() {
     let record = await loadSyncRecord(userId);
     if (record.outbox.length === 0) {
+      // Nothing to send. A pull's error stays until a pull succeeds; a refused set is gone.
+      setState(state === 'saving' || (state === 'error' && flushRefused) ? 'synced' : state, record);
       flushRefused = false;
-      setState(state === 'saving' || state === 'error' ? 'synced' : state, record);
       return { status: 'idle' };
     }
     if (writeGateClosed(record)) return { status: 'blocked' };
+    if (localSaveNotMigrated(record)) return { status: 'idle' };
 
     let appliedAny = false;
     let needPull = false;
@@ -553,6 +603,7 @@ export function createSyncEngine({
     let record = await loadSyncRecord(userId);
     if (pageRevisions === null) capturePageRevisions(record);
     if (writeGateClosed(record)) return 'blocked';
+    if (localSaveNotMigrated(record)) return getStatus().state;
 
     const res = await callRpc(supabase, 'tos_get_changes', { p_since: 0 });
     record = await loadSyncRecord(userId);
@@ -640,7 +691,7 @@ export function createSyncEngine({
 
     if (wrote) {
       try {
-        await writeSnapshotLocally(partsToSnapshot(merged, cloud.schema_version ?? SCHEMA_VERSION));
+        await writeSnapshotLocally(snapshotForWrite(merged, [...cloudLive.keys()], cloud.schema_version));
       } catch (err) {
         console.error('Cloud sync: could not write the cloud save locally.', err);
         setState('blocked', record);
@@ -802,6 +853,11 @@ export function createSyncEngine({
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
         void runFromTrigger(async () => {
+          if (waitingForMigration) {
+            // The sheet just migrated the save: now catch up in full.
+            if (!pendingReload) await syncLocked();
+            return;
+          }
           const record = await loadSyncRecord(userId);
           if (record.isNew) {
             // No first run yet (it failed offline): run it now rather than wait for the poll.
