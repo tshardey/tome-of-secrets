@@ -386,21 +386,25 @@ begin
 end;
 $$;
 
--- first_call_conflict_leaves_valid_placeholder
+-- first_call_conflict_leaves_no_save
 do $$
 declare
   a uuid := tests.make_user();
   res jsonb;
-  v_data jsonb;
 begin
   perform tests.as_user(a);
   res := public.tos_apply_change_set('[{"part_key": "form.level", "base_revision": 3, "value": "1"}]', 'd1', 20);
   assert res = '{"status": "conflict", "revision": 0, "conflicts": [{"part_key": "form.level", "revision": 0, "value": null, "deleted": false}]}'::jsonb,
-    format('FAIL first_call_conflict_leaves_valid_placeholder: %s', res);
-  select data into v_data from public.tos_saves where user_id = a;
-  assert v_data->'data' = '{"formData": {}, "characterState": {}, "monthlyCompletedBooks": []}'::jsonb
-     and (v_data->>'version')::int = 20,
-    format('FAIL first_call_conflict_leaves_valid_placeholder: %s', v_data);
+    format('FAIL first_call_conflict_leaves_no_save: %s', res);
+  assert not exists (select 1 from public.tos_saves where user_id = a),
+    'FAIL first_call_conflict_leaves_no_save: a save row was created';
+  assert public.tos_get_changes(0) = '{"revision": 0, "schema_version": null, "reset": false, "parts": []}'::jsonb,
+    'FAIL first_call_conflict_leaves_no_save: get_changes';
+  -- The same user's first good write still creates the save at r1.
+  res := public.tos_apply_change_set('[{"part_key": "form.level", "base_revision": 0, "value": "1"}]', 'd1', 20);
+  assert res = '{"status": "applied", "revision": 1}'::jsonb
+     and (select data->'data'->'formData'->>'level' from public.tos_saves where user_id = a) = '1',
+    format('FAIL first_call_conflict_leaves_no_save: then applied %s', res);
   perform tests.as_owner();
 end;
 $$;

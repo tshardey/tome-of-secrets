@@ -127,7 +127,8 @@ revoke execute on function public.tos_assemble_save(uuid, int) from public, anon
 -- Returns exactly one of:
 --   {"status":"applied","revision":N}
 --   {"status":"conflict","revision":N,"conflicts":[{part_key,revision,value,deleted}]}
---     (a part that doesn't exist is reported as revision 0, value null, deleted false)
+--     (a part that doesn't exist is reported as revision 0, value null, deleted false;
+--      a refused first call creates no save row)
 --   {"status":"schema_blocked","schema_version":S}   p_client_schema < the save's
 --   {"status":"too_large"}   over 4194304 bytes or 500 entries
 --   {"status":"invalid"}     not a non-empty array, a malformed entry, a bad or
@@ -174,6 +175,7 @@ declare
   v_schema    int;
   v_data      jsonb;
   v_hash      text;
+  v_has_save  boolean;
 begin
   if v_uid is null then
     raise exception 'not_authenticated' using errcode = '42501';
@@ -221,20 +223,22 @@ begin
 
   perform public.tos_lock_save(v_uid);
 
-  -- First write for this user: a placeholder save (an empty but valid
-  -- snapshot, so an old client reading it never sees a bare {}).
-  -- Revision 0 normally; above any surviving parts' revisions if a save row
-  -- was ever deleted while its parts remained, so revisions never repeat.
-  insert into public.tos_saves (user_id, data, revision, schema_version)
-  values (v_uid, public.tos_assemble_save(v_uid, p_client_schema),
-          coalesce((select max(p.revision) from public.tos_save_parts p where p.user_id = v_uid), 0),
-          p_client_schema)
-  on conflict (user_id) do nothing;
-
-  select * into strict v_save
+  select * into v_save
   from public.tos_saves s
   where s.user_id = v_uid
   for update;
+  v_has_save := found;
+
+  if not v_has_save then
+    -- First write for this user. The save row is created only if the change
+    -- set applies (the save lock above already serialises a racing first
+    -- write), so a refused first call leaves nothing behind for old clients.
+    -- Revision 0 normally; above any surviving parts' revisions if a save row
+    -- was ever deleted while its parts remained, so revisions never repeat.
+    v_save.user_id  := v_uid;
+    v_save.revision := coalesce((select max(p.revision) from public.tos_save_parts p
+                                 where p.user_id = v_uid), 0);
+  end if;
 
   if v_save.schema_version is not null and p_client_schema < v_save.schema_version then
     insert into public.tos_sync_events (user_id, event_type, snapshot_hash, schema_version, detail)
@@ -293,13 +297,18 @@ begin
   -- A server hash of the assembled data; the old client's djb2 isn't reproduced.
   v_hash   := md5((v_data -> 'data')::text);
 
-  update public.tos_saves s
-  set revision       = v_new_rev,
-      schema_version = v_schema,
-      data           = v_data,
-      snapshot_hash  = v_hash,
-      saved_at       = now()
-  where s.user_id = v_uid;
+  if v_has_save then
+    update public.tos_saves s
+    set revision       = v_new_rev,
+        schema_version = v_schema,
+        data           = v_data,
+        snapshot_hash  = v_hash,
+        saved_at       = now()
+    where s.user_id = v_uid;
+  else
+    insert into public.tos_saves (user_id, data, revision, schema_version, snapshot_hash, saved_at)
+    values (v_uid, v_data, v_new_rev, v_schema, v_hash, now());
+  end if;
 
   insert into public.tos_sync_events (user_id, event_type, snapshot_hash, schema_version, detail)
   values (v_uid, 'push', v_hash, p_client_schema,
@@ -321,9 +330,7 @@ grant execute on function public.tos_apply_change_set(jsonb, text, int) to authe
 -- p_since, ordered by part_key. When p_since > N the cloud was reset or
 -- replaced: reset is true and every part is returned, so the client rebuilds.
 -- With no save at all: {"revision":0,"schema_version":null,"reset":false,"parts":[]}.
--- A null p_since is treated as 0 (everything). A save can sit at revision 0
--- with a schema_version set (a first apply that conflicted leaves its empty
--- placeholder), so a non-null schema_version does not mean "has data".
+-- A null p_since is treated as 0 (everything).
 --
 -- STABLE, so the save row and the parts are read from one snapshot and the
 -- revision returned always matches the parts returned (pinned by a test).
@@ -696,3 +703,25 @@ begin
     v_backfilled, v_odd;
 end;
 $$;
+
+-- ============================================================
+-- Section 7: close direct calls to the projection functions (existing hole)
+-- ============================================================
+-- tos_project_save_summary / _inventory / _quests (20260421000000) and the
+-- dispatcher are SECURITY DEFINER and were left executable by every API role,
+-- so anyone with the anon key could call
+--   rpc/tos_project_save_summary(<any user id>, <forged snapshot>)
+-- and rewrite that user's projection rows. Only the projection trigger needs
+-- them, and it runs as the owner, so revoking client execute changes nothing
+-- for saves. Also pin their search_path, as every security definer should.
+-- Data is untouched.
+
+alter function public.tos_project_save_summary(uuid, jsonb) set search_path = '';
+alter function public.tos_project_inventory(uuid, jsonb) set search_path = '';
+alter function public.tos_project_quests(uuid, jsonb) set search_path = '';
+alter function public.tos_projection_dispatcher() set search_path = '';
+
+revoke execute on function public.tos_project_save_summary(uuid, jsonb) from public, anon, authenticated, service_role;
+revoke execute on function public.tos_project_inventory(uuid, jsonb) from public, anon, authenticated, service_role;
+revoke execute on function public.tos_project_quests(uuid, jsonb) from public, anon, authenticated, service_role;
+revoke execute on function public.tos_projection_dispatcher() from public, anon, authenticated, service_role;
