@@ -226,6 +226,92 @@ describe('syncEngine lifecycle', () => {
         expect(await engine.start()).toBe('ready');
         expect(server.backups).toHaveLength(0);
         expect(applyCalls(server)).toHaveLength(0);
+        // The page shows the cloud's values, so its next edit goes up at r1 and applies.
+        setForm({ level: '4' });
+        await engine.syncNow();
+        expect(applyCalls(server)[0].args.p_changes).toEqual([{ part_key: 'form.level', base_revision: 1, value: '4' }]);
+        expect(server.liveParts()['form.level']).toBe('4');
+        expect(server.backups).toHaveLength(0);
+    });
+
+    test('first_run_finished_by_a_trigger_records_the_account', async () => {
+        seedLocal();
+        const { client, server } = createFakeSyncServer();
+        server.setOffline(true);
+        const engine = makeEngine(client);
+        expect(await engine.start()).toBe('offline');
+        expect(getLastSyncedUserId()).toBeNull();
+        server.setOffline(false);
+        jest.useFakeTimers();
+        localChanged(); // a first run that failed offline is retried by the next trigger
+        await jest.advanceTimersByTimeAsync(2000);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(getLastSyncedUserId()).toBe('u1');
+        expect(server.liveParts()).toEqual(await localParts());
+    });
+
+    test('deferred_reload_queues_the_stale_autosave_first', async () => {
+        const { client, server } = await syncedDevice();
+        const reload = jest.fn();
+        const engine = makeEngine(client, { reload });
+        await engine.start();
+        document.getElementById('notes').focus();
+        server.otherDevice({ 'form.level': '7' }); // r2
+        await engine.syncNow(); // storage now level 7; the page still shows 3; reload pending
+
+        jest.useFakeTimers();
+        setForm({ level: '3', keeperName: 'Typed' }); // the stale form autosaves
+        localChanged();
+        document.getElementById('notes').blur(); // and the player clicks away at once
+        await jest.advanceTimersByTimeAsync(750);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(reload).toHaveBeenCalledTimes(1);
+        const queued = (await loadSyncRecord('u1')).outbox;
+        expect(queued).toHaveLength(1);
+        expect(queued[0].parts['form.level']).toEqual({ base_revision: 1, value: '3' });
+        expect(applyCalls(server)).toHaveLength(0);
+        engine.stop();
+        jest.useRealTimers();
+
+        // The reloaded page: one clash, backed up; the other device's 7 survives.
+        const reloaded = makeEngine(client);
+        await reloaded.start();
+        expect(server.liveParts()['form.level']).toBe('7');
+        expect(server.backups).toHaveLength(1);
+        expect(server.backups[0].snapshot.data.formData).toEqual(expect.objectContaining({ level: '3', keeperName: 'Typed' }));
+    });
+
+    test('stop_mid_debounce_then_start_queues_the_edit', async () => {
+        const { client, server } = await syncedDevice();
+        const engine = makeEngine(client);
+        await engine.start();
+        jest.useFakeTimers();
+        setForm({ level: '4' });
+        localChanged();
+        await jest.advanceTimersByTimeAsync(500);
+        engine.stop();
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(applyCalls(server)).toHaveLength(0);
+        jest.useRealTimers();
+        const next = makeEngine(client);
+        await next.start();
+        expect(server.liveParts()['form.level']).toBe('4');
+    });
+
+    test('online_flushes_and_pagehide_queues', async () => {
+        const { client, server } = await syncedDevice();
+        const engine = makeEngine(client);
+        await engine.start();
+        server.setOffline(true);
+        setForm({ level: '4' });
+        window.dispatchEvent(new Event('pagehide'));
+        await new Promise(r => setTimeout(r, 10));
+        expect((await loadSyncRecord('u1')).outbox).toHaveLength(1);
+        server.setOffline(false);
+        window.dispatchEvent(new Event('online'));
+        await new Promise(r => setTimeout(r, 10));
+        expect(server.liveParts()['form.level']).toBe('4');
+        expect(engine.getStatus()).toEqual({ state: 'synced', waiting: 0 });
     });
 
     test('other_account_does_not_start', async () => {
@@ -274,12 +360,17 @@ describe('syncEngine lifecycle', () => {
         expect(reload).not.toHaveBeenCalled();
         expect(notices).toEqual([{ kind: 'remote-update-pending' }]);
 
+        jest.useFakeTimers();
         document.getElementById('notes').blur();
-        await new Promise(r => setTimeout(r, 0));
+        await jest.advanceTimersByTimeAsync(749);
+        expect(reload).not.toHaveBeenCalled(); // waits for quiet (the form autosave's debounce)
+        await jest.advanceTimersByTimeAsync(1);
+        await jest.advanceTimersByTimeAsync(0);
         expect(reload).toHaveBeenCalledTimes(1);
         document.getElementById('btn').click();
-        await new Promise(r => setTimeout(r, 0));
+        await jest.advanceTimersByTimeAsync(1000);
         expect(reload).toHaveBeenCalledTimes(1);
+        expect(notices).toEqual([{ kind: 'remote-update-pending' }]);
     });
 
     test('remote_change_reloads_at_once_when_not_mid_edit', async () => {
@@ -318,8 +409,11 @@ describe('syncEngine lifecycle', () => {
         server.otherDevice({ 'form.level': '7' });
         await engine.syncNow();
         expect(reload).not.toHaveBeenCalled();
+        jest.useFakeTimers();
         visibility = 'visible';
         document.dispatchEvent(new Event('visibilitychange'));
+        await jest.advanceTimersByTimeAsync(750);
+        await jest.advanceTimersByTimeAsync(0);
         expect(reload).toHaveBeenCalledTimes(1);
     });
 

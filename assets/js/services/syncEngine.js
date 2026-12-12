@@ -40,6 +40,8 @@ import { isInitialPullPending } from './syncBoot.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe } from '../character-sheet/dataValidator.js';
 
 const MAX_REBASES = 3;
+/** Quiet time before a deferred reload: longer than the form autosave's 500 ms debounce. */
+const RELOAD_QUIET_MS = 750;
 
 /** True for a fetch that never reached the server (thrown, or returned as a supabase error). */
 export function isNetworkError(err) {
@@ -601,7 +603,12 @@ export function createSyncEngine({
     let wrote = false;
     for (const [key, value] of cloudLive) {
       const incoming = keepLocalCovers(key, value, local.get(key));
-      if (!partsEqual(incoming, local.get(key))) wrote = true;
+      if (partsEqual(incoming, local.get(key))) {
+        // This page already shows the cloud's value: it is current for this part.
+        pageRevisions[key] = cloudRevision.get(key);
+      } else {
+        wrote = true;
+      }
       merged.set(key, incoming);
     }
     record.base = {};
@@ -613,7 +620,8 @@ export function createSyncEngine({
     record.knownRevision = Number(cloud.revision) || 0;
     record.schemaVersion = Number.isInteger(cloud.schema_version) ? cloud.schema_version : null;
 
-    // Upload what only this device has.
+    // Upload what only this device has. A part the cloud holds only as a tombstone counts as
+    // local-only here: its value comes back (based on the tombstone's revision), no notice.
     const uploads = {};
     for (const [key, value] of localParts) {
       if (cloudLive.has(key)) continue;
@@ -640,6 +648,8 @@ export function createSyncEngine({
       }
     }
     await saveSyncRecord(record);
+    // This browser's save now belongs to this account (another account won't start on it).
+    setLastSyncedUserId(userId);
     setState('synced', record);
     if (backupId !== null) notice({ kind: 'collision', backupId });
     if (wrote) hooks.onLocalChanged({ reason: 'first-run' });
@@ -664,7 +674,9 @@ export function createSyncEngine({
   let stopped = false;
   let pendingReload = false;
   let reloaded = false;
+  let pendingNoticeSent = false;
   let debounceTimer = null;
+  let quietTimer = null;
   let pollTimer = null;
   let channel = null;
   const listeners = [];
@@ -708,8 +720,33 @@ export function createSyncEngine({
     reload();
   }
 
-  function applyPendingReload() {
-    if (pendingReload && !stopped && document.visibilityState !== 'hidden' && !isMidEdit()) doReload();
+  const canReloadNow = () => pendingReload && !stopped && !reloaded
+    && document.visibilityState !== 'hidden' && !isMidEdit();
+
+  /**
+   * The edit is over (focus left, a click, the tab came back): once the page has been quiet
+   * for RELOAD_QUIET_MS (longer than the form autosave's debounce), queue whatever this stale
+   * page saved, still with its old page revisions, and only then reload. Otherwise the
+   * reloaded page would diff those stale writes against the newer revisions and apply them.
+   */
+  function scheduleDeferredReload() {
+    if (!pendingReload || stopped || reloaded) return;
+    if (document.visibilityState !== 'hidden' && isMidEdit() && !pendingNoticeSent) {
+      pendingNoticeSent = true;
+      notice({ kind: 'remote-update-pending' });
+    }
+    if (quietTimer !== null) clearTimeout(quietTimer);
+    quietTimer = setTimeout(async () => {
+      quietTimer = null;
+      if (!canReloadNow()) return;
+      await runFromTrigger(() => queueLocked());
+      if (canReloadNow()) doReload();
+    }, RELOAD_QUIET_MS);
+  }
+
+  /** Something was typed or saved: a waiting reload waits for quiet again. */
+  function deferPendingReload() {
+    if (quietTimer !== null) scheduleDeferredReload();
   }
 
   /** Local storage changed under this page (this engine's pull, or another tab). */
@@ -722,12 +759,15 @@ export function createSyncEngine({
       return;
     }
     if (isMidEdit()) {
-      if (!pendingReload) {
-        pendingReload = true;
+      pendingReload = true;
+      if (!pendingNoticeSent) {
+        pendingNoticeSent = true;
         notice({ kind: 'remote-update-pending' });
       }
       return;
     }
+    // Not mid-edit, inside the lock: any unqueued local edit was kept out of this pull
+    // (pullLocked's `touched`) with its old base, so the reloaded page queues it as a clash.
     doReload();
   }
 
@@ -752,10 +792,17 @@ export function createSyncEngine({
     listen(window, 'tos:localStateChanged', () => {
       dirty = true;
       emitStatus();
+      deferPendingReload();
       if (debounceTimer !== null) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
         void runFromTrigger(async () => {
+          const record = await loadSyncRecord(userId);
+          if (record.isNew) {
+            // No first run yet (it failed offline): run it now rather than wait for the poll.
+            if (!pendingReload) await firstRunLocked();
+            return;
+          }
           await queueLocked();
           // A page waiting to reload is stale: its sets wait (with its old base revisions)
           // for the reloaded page's flush, so they end up as one backup at worst.
@@ -767,7 +814,8 @@ export function createSyncEngine({
       if (document.visibilityState === 'hidden') {
         void runFromTrigger(() => queueLocked());
       } else if (pendingReload) {
-        applyPendingReload();
+        // No sync first: the reloaded page syncs as it starts.
+        scheduleDeferredReload();
       } else {
         void runFromTrigger(() => syncLocked());
       }
@@ -776,13 +824,14 @@ export function createSyncEngine({
       void runFromTrigger(() => queueLocked());
     });
     listen(window, 'online', () => {
-      void runFromTrigger(() => flushThenCatchUpLocked());
+      if (!pendingReload) void runFromTrigger(() => flushThenCatchUpLocked());
     });
     const onEditMaybeOver = () => {
-      if (pendingReload) setTimeout(applyPendingReload, 0);
+      if (pendingReload) scheduleDeferredReload();
     };
     listen(document, 'focusout', onEditMaybeOver);
     listen(document, 'click', onEditMaybeOver);
+    listen(document, 'input', deferPendingReload);
     pollTimer = setInterval(() => {
       if (!pendingReload) void runFromTrigger(() => syncLocked());
     }, pollMs);
@@ -832,8 +881,11 @@ export function createSyncEngine({
     /** Remove every listener, timer and channel. */
     stop() {
       stopped = true;
+      started = false; // a later start() on this engine starts again
       if (debounceTimer !== null) clearTimeout(debounceTimer);
       debounceTimer = null;
+      if (quietTimer !== null) clearTimeout(quietTimer);
+      quietTimer = null;
       if (pollTimer !== null) clearInterval(pollTimer);
       pollTimer = null;
       listeners.splice(0).forEach(off => off());
