@@ -124,7 +124,44 @@ begin
     if sqlerrm like 'FAIL%' then raise; end if;
     assert sqlerrm = 'invalid_snapshot', 'FAIL backup_too_large_raises: null -> ' || sqlerrm;
   end;
-  assert (select count(*) from public.tos_list_backups()) = 0, 'FAIL backup_too_large_raises: row written';
+  begin
+    perform public.tos_create_backup('"a string"'::jsonb, 'collision', 'd');
+    raise exception 'FAIL backup_too_large_raises: non-object snapshot accepted';
+  exception when others then
+    if sqlerrm like 'FAIL%' then raise; end if;
+    assert sqlerrm = 'invalid_snapshot', 'FAIL backup_too_large_raises: string -> ' || sqlerrm;
+  end;
+  -- Exactly at the limit is accepted (jsonb text {"x": "..."} adds 9 bytes).
+  perform public.tos_create_backup(jsonb_build_object('x', repeat('x', 4194304 - 9)), 'collision', 'd');
+  assert (select bytes from public.tos_list_backups()) = 4194304,
+    'FAIL backup_too_large_raises: boundary size';
+  assert (select count(*) from public.tos_list_backups()) = 1, 'FAIL backup_too_large_raises: oversized row written';
+  perform tests.as_owner();
+end;
+$$;
+
+-- backups_table_closed_to_clients (anon has no select; nobody can truncate)
+do $$
+declare
+  n int;
+begin
+  perform tests.as_anon();
+  begin
+    select count(*) into n from public.tos_save_backups;
+    raise exception 'FAIL backups_table_closed_to_clients: anon select';
+  exception when insufficient_privilege then null;
+  end;
+  perform tests.as_user(tests.make_user());
+  begin
+    truncate public.tos_save_backups;
+    raise exception 'FAIL backups_table_closed_to_clients: truncate';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    truncate public.tos_save_parts;
+    raise exception 'FAIL backups_table_closed_to_clients: truncate parts';
+  exception when insufficient_privilege then null;
+  end;
   perform tests.as_owner();
 end;
 $$;
@@ -210,6 +247,20 @@ begin
   exception when others then
     if sqlerrm like 'FAIL%' then raise; end if;
     assert sqlerrm = 'not_authenticated', 'FAIL anon_cannot_backup: no-uid ' || sqlerrm;
+  end;
+  begin
+    perform * from public.tos_list_backups();
+    raise exception 'FAIL anon_cannot_backup: no-uid list';
+  exception when others then
+    if sqlerrm like 'FAIL%' then raise; end if;
+    assert sqlerrm = 'not_authenticated', 'FAIL anon_cannot_backup: no-uid list ' || sqlerrm;
+  end;
+  begin
+    perform public.tos_get_backup(1);
+    raise exception 'FAIL anon_cannot_backup: no-uid get';
+  exception when others then
+    if sqlerrm like 'FAIL%' then raise; end if;
+    assert sqlerrm = 'not_authenticated', 'FAIL anon_cannot_backup: no-uid get ' || sqlerrm;
   end;
   perform tests.as_owner();
 end;

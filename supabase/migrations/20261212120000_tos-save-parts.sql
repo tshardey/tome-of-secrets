@@ -503,8 +503,8 @@ create table if not exists public.tos_save_backups (
   created_at timestamptz not null default now()
 );
 
-create index if not exists idx_tos_save_backups_user_created
-  on public.tos_save_backups (user_id, created_at desc, id desc);
+create index if not exists idx_tos_save_backups_user_id
+  on public.tos_save_backups (user_id, id desc);
 
 comment on table public.tos_save_backups is
   'Full save snapshots kept for recovery (collision, before_restore, account_switch); newest 10 per user. Written only by tos_create_backup.';
@@ -523,8 +523,13 @@ create policy "tos_save_backups_select_own"
 
 -- Stores a backup for the caller and returns its id. Raises not_authenticated,
 -- invalid_reason (not collision / before_restore / account_switch),
--- invalid_snapshot (null) or too_large (over 4194304 bytes). p_device is
--- stored truncated to 200 characters.
+-- invalid_snapshot (null or not a JSON object) or too_large (over 4194304
+-- bytes, measured as the stored jsonb text, the same measure list reports as
+-- bytes). p_device is stored truncated to 200 characters.
+--
+-- "Newest" means highest id: ids are assigned under the per-user lock, so they
+-- follow commit order per user even when created_at (stamped with
+-- clock_timestamp() after the lock) would tie.
 create or replace function public.tos_create_backup(p_snapshot jsonb, p_reason text, p_device text)
 returns bigint
 language plpgsql
@@ -541,7 +546,7 @@ begin
   if p_reason is null or p_reason not in ('collision', 'before_restore', 'account_switch') then
     raise exception 'invalid_reason' using errcode = '22023';
   end if;
-  if p_snapshot is null then
+  if p_snapshot is null or jsonb_typeof(p_snapshot) <> 'object' then
     raise exception 'invalid_snapshot' using errcode = '22023';
   end if;
   if octet_length(p_snapshot::text) > 4194304 then
@@ -552,8 +557,8 @@ begin
   -- calls can't both trim against a stale view of the newest 10.
   perform public.tos_lock_save(v_uid);
 
-  insert into public.tos_save_backups (user_id, snapshot, reason, device_id)
-  values (v_uid, p_snapshot, p_reason, left(p_device, 200))
+  insert into public.tos_save_backups (user_id, snapshot, reason, device_id, created_at)
+  values (v_uid, p_snapshot, p_reason, left(p_device, 200), clock_timestamp())
   returning id into v_id;
 
   delete from public.tos_save_backups b
@@ -561,7 +566,7 @@ begin
     and b.id not in (
       select k.id from public.tos_save_backups k
       where k.user_id = v_uid
-      order by k.created_at desc, k.id desc
+      order by k.id desc
       limit 10);
 
   return v_id;
@@ -586,7 +591,7 @@ begin
     select b.id, b.created_at, b.reason, b.device_id, octet_length(b.snapshot::text)
     from public.tos_save_backups b
     where b.user_id = v_uid
-    order by b.created_at desc, b.id desc;
+    order by b.id desc;
 end;
 $$;
 
