@@ -111,6 +111,7 @@ as $$
   )
 $$;
 
--- Internal helpers: not callable by clients.
+-- Internal helpers: not callable by clients, so they take no auth.uid() check;
+-- the client-facing RPCs below do that and pass the caller's id in.
 revoke execute on function public.tos_split_save(jsonb) from public, anon, authenticated;
 revoke execute on function public.tos_assemble_save(uuid, int) from public, anon, authenticated;

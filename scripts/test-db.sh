@@ -6,6 +6,7 @@
 #   2. apply supabase/tos-tests/bootstrap.sql as supabase_admin (stand-in auth
 #      schema, the API roles, and a non-superuser `postgres` like Supabase's)
 #   3. apply supabase/migrations/*.sql in name order as postgres, skipping library-*
+#      (TESTDB_APPLY_TWICE=1 applies them a second time, to prove idempotency)
 #   4. apply supabase/tos-tests/helpers.sql as postgres
 #   5. run each supabase/tos-tests/*.test.sql as postgres inside begin; ... rollback;
 #      (test files must not contain their own begin/commit/rollback)
@@ -57,6 +58,10 @@ apply_migrations() {
 
 apply_file "$ADMIN" "$TEST_DIR/bootstrap.sql"
 apply_migrations
+if [ "${TESTDB_APPLY_TWICE:-}" = "1" ]; then
+  echo "applying migrations a second time (TESTDB_APPLY_TWICE=1)"
+  apply_migrations
+fi
 apply_file postgres "$TEST_DIR/helpers.sql"
 
 shopt -s nullglob

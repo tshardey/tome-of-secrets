@@ -64,6 +64,7 @@ services:
 
   # Throwaway Postgres for the tos_* migration tests (scripts/test-db.sh).
   #   docker compose run --rm testdb
+  #   docker compose run --rm -e TESTDB_APPLY_TWICE=1 testdb   # migrations applied twice
   # Local only: it never connects to the real Supabase project.
   testdb:
     image: postgres:17

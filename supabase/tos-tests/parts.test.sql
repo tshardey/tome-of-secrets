@@ -183,3 +183,52 @@ begin
   assert r = 0, 'FAIL revision_column_on_saves: default ' || coalesce(r::text, 'NULL');
 end;
 $$;
+
+-- split_assemble_odd_shapes: JSON-null monthlyCompletedBooks round-trips as null
+-- (an exact round-trip, not the [] default for a missing group); dotted and
+-- empty field ids survive; a non-object group yields no rows.
+do $$
+declare
+  a uuid := tests.make_user();
+  snap jsonb := '{"version": 20, "updatedAt": "x", "data": {"formData": {"a.b": "1", "": "e"}, "characterState": {"k": false}, "monthlyCompletedBooks": null}}'::jsonb;
+  got jsonb;
+  n int;
+begin
+  insert into public.tos_save_parts (user_id, part_key, value, revision)
+  select a, s.part_key, s.value, 1 from public.tos_split_save(snap) s;
+  got := public.tos_assemble_save(a, 20);
+  assert got->'data' = snap->'data', format('FAIL split_assemble_odd_shapes: %s', got->'data');
+  assert got->'data'->'monthlyCompletedBooks' = 'null'::jsonb,
+    'FAIL split_assemble_odd_shapes: monthlyCompletedBooks not JSON null';
+  select count(*) into n from public.tos_split_save(
+    '{"data": {"characterState": "x", "formData": [1], "other": 1}}'::jsonb);
+  assert n = 0, 'FAIL split_assemble_odd_shapes: non-object groups gave rows ' || n;
+end;
+$$;
+
+-- assemble_skips_deleted_part_with_value
+do $$
+declare
+  a uuid := tests.make_user();
+  got jsonb;
+begin
+  insert into public.tos_save_parts (user_id, part_key, value, deleted, revision) values
+    (a, 'state.books', '{"b1": {}}', true, 2);
+  got := public.tos_assemble_save(a, 20);
+  assert not (got->'data'->'characterState' ? 'books'),
+    'FAIL assemble_skips_deleted_part_with_value: deleted part assembled';
+end;
+$$;
+
+-- anon_cannot_call_split
+do $$
+begin
+  perform tests.as_anon();
+  begin
+    perform * from public.tos_split_save('{}'::jsonb);
+    raise exception 'FAIL anon_cannot_call_split: anon ran tos_split_save';
+  exception when insufficient_privilege then null;
+  end;
+  perform tests.as_owner();
+end;
+$$;
