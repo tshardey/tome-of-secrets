@@ -1,35 +1,14 @@
-import { safeGetJSON, safeSetJSON } from '../utils/storage.js';
-import { STORAGE_KEYS, CHARACTER_STATE_KEYS, createEmptyCharacterState } from '../character-sheet/storageKeys.js';
-import { getStateKey, setStateKey } from '../character-sheet/persistence.js';
-import { characterState } from '../character-sheet/state.js';
-import { migrateState, stripRetiredFormFields, purgeRetiredStateKeys } from '../character-sheet/dataMigrator.js';
-import { saveSchemaVersion, getStoredSchemaVersion, isSchemaWriteSafe, SCHEMA_VERSION } from '../character-sheet/dataValidator.js';
-import { healTidyStatus } from './LibraryTidyService.js';
+import { getStoredSchemaVersion, isSchemaWriteSafe } from '../character-sheet/dataValidator.js';
+import { canonicalJSON, buildLocalSnapshot, schemaGate, writeSnapshotLocally } from './saveSnapshot.js';
+
+// Moved to saveSnapshot.js; re-exported so existing importers keep working.
+export { buildLocalSnapshot, schemaGate };
 
 const SYNC_TABLE = 'tos_saves';
 const SYNC_EVENTS_TABLE = 'tos_sync_events';
 const SYNC_KEY_LAST_HASH = 'tos_cloud_lastSyncedHash';
 const SYNC_KEY_LAST_AT = 'tos_cloud_lastSyncedAt';
 const SYNC_KEY_LAST_SOURCE = 'tos_cloud_lastSyncedSource';
-
-function stableStringify(value) {
-  // Canonical JSON stringify: recursively sort object keys so hashing is stable
-  // across environments (e.g., Postgres jsonb may return keys in a different order).
-  const canonicalize = (v) => {
-    if (v === null || v === undefined) return v;
-    if (Array.isArray(v)) return v.map(canonicalize);
-    if (typeof v === 'object') {
-      const out = {};
-      Object.keys(v).sort().forEach((k) => {
-        out[k] = canonicalize(v[k]);
-      });
-      return out;
-    }
-    return v;
-  };
-
-  return JSON.stringify(canonicalize(value));
-}
 
 function hashString(str) {
   // djb2
@@ -41,90 +20,8 @@ function hashString(str) {
   return (hash >>> 0).toString(36);
 }
 
-/**
- * Returns true if a string is a base64 data URI (e.g. "data:image/jpeg;base64,...").
- * These can be multi-MB and must not be included in cloud snapshots.
- */
-function isDataUri(value) {
-  return typeof value === 'string' && value.startsWith('data:');
-}
-
-/**
- * Strip base64 data-URI cover images from the snapshot to keep payload size manageable.
- * HTTP/HTTPS URLs are preserved (they're small and useful for cross-device restore).
- */
-function stripInlineImages(stateData) {
-  // Books: { [id]: { cover, ... } }
-  if (stateData.books && typeof stateData.books === 'object') {
-    const cleaned = {};
-    for (const [id, book] of Object.entries(stateData.books)) {
-      if (book && isDataUri(book.cover)) {
-        cleaned[id] = { ...book, cover: null };
-      } else {
-        cleaned[id] = book;
-      }
-    }
-    stateData.books = cleaned;
-  }
-
-  // Completed/active/discarded quests: [{ coverUrl, ... }]
-  for (const key of ['completedQuests', 'activeAssignments', 'discardedQuests']) {
-    if (Array.isArray(stateData[key])) {
-      stateData[key] = stateData[key].map(quest =>
-        quest && isDataUri(quest.coverUrl)
-          ? { ...quest, coverUrl: null }
-          : quest
-      );
-    }
-  }
-
-  return stateData;
-}
-
-export async function buildLocalSnapshot() {
-  const empty = createEmptyCharacterState();
-
-  const stateData = {};
-  for (const key of CHARACTER_STATE_KEYS) {
-    stateData[key] = await getStateKey(key, empty[key]);
-  }
-
-  // Form data is still in localStorage (small and used by many pages)
-  const formData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
-  const monthlyCompletedBooks = safeGetJSON(STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS, []);
-  const schemaVersion = localStorage.getItem('tomeOfSecrets_schemaVersion') || null;
-  // Note: we intentionally do NOT sync activeCharacterTab. It's UI-only state and can cause
-  // confusing "cloud has newer changes" prompts when multiple windows are open.
-
-  // Strip base64 data-URI images from covers to prevent multi-MB payloads.
-  // Local state retains the images; only the cloud snapshot is trimmed.
-  const syncSafeState = stripInlineImages(stateData);
-
-  return {
-    version: schemaVersion ? parseInt(schemaVersion, 10) : null,
-    updatedAt: new Date().toISOString(),
-    data: {
-      formData,
-      characterState: syncSafeState,
-      monthlyCompletedBooks
-    }
-  };
-}
-
 const SCHEMA_BLOCKED_HINT = 'This save was made by a newer Tome of Secrets. Reload to update; cloud sync is paused until then.';
 const SAVE_CHANGED_HINT = 'Your save changed in another tab. Reload this tab; cloud sync is paused until then.';
-
-/**
- * Compare the local and cloud save versions with this build's schema.
- * @param {number|null} localVersion - version stored on this device
- * @param {number|null} remoteVersion - version of the cloud snapshot
- * @returns {'ok'|'local-newer'|'remote-newer'}
- */
-export function schemaGate(localVersion, remoteVersion) {
-  if (Number.isInteger(localVersion) && localVersion > SCHEMA_VERSION) return 'local-newer';
-  if (Number.isInteger(remoteVersion) && remoteVersion > SCHEMA_VERSION) return 'remote-newer';
-  return 'ok';
-}
 
 /**
  * The sync result when the schema gate or this tab's write gate is closed, else null.
@@ -143,7 +40,7 @@ function schemaBlock(remoteVersion) {
 }
 
 export function snapshotHash(snapshot) {
-  return hashString(stableStringify(snapshot.data));
+  return hashString(canonicalJSON(snapshot.data));
 }
 
 export async function buildUpsertPayload(userId) {
@@ -158,67 +55,11 @@ export async function buildUpsertPayload(userId) {
   };
 }
 
-/**
- * Deep-clone a snapshot value into live character state (plain JSON shapes only).
- * Avoids sharing references with the snapshot object and supports environments
- * without structuredClone (e.g. some test runners).
- */
-function cloneStateValue(value) {
-  if (typeof structuredClone === 'function') {
-    try {
-      return structuredClone(value);
-    } catch (_e) {
-      // Non-cloneable values fall through to JSON round-trip
-    }
-  }
-  return JSON.parse(JSON.stringify(value));
-}
-
 export async function applySnapshot(snapshot) {
   if (!snapshot || !snapshot.data) {
     throw new Error('Invalid snapshot.');
   }
-
-  const { data } = snapshot;
-  const snapshotVersion = Number.isInteger(snapshot.version) ? snapshot.version : null;
-
-  // Second guard behind the sync gate: never apply a save this build cannot read, nor
-  // overwrite a local save from a newer build or one another tab changed under this tab.
-  if (schemaGate(getStoredSchemaVersion(), snapshotVersion) !== 'ok' || !isSchemaWriteSafe()) {
-    throw new Error('newer_schema');
-  }
-
-  // Back-compat: older cloud saves may include activeCharacterTab; ignore it.
-
-  // Suppress events when applying cloud snapshots to prevent sync loops.
-  // Retired form fields (Ink Drops, Paper Scraps, journaling) are dropped on the way in.
-  safeSetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, stripRetiredFormFields(data.formData || {}), true);
-  safeSetJSON(STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS, Array.isArray(data.monthlyCompletedBooks) ? data.monthlyCompletedBooks : [], true);
-
-  // Bring the snapshot's state up to the current schema from the snapshot's own version
-  // (e.g. a v17 snapshot loses its retired keys and starts the Fund at $0). A snapshot with
-  // no version falls back to the locally stored one, as before.
-  // The review can never be hidden by an older snapshot (D9): an Unsorted book keeps it pending.
-  const state = healTidyStatus(migrateState(
-    data.characterState || {},
-    snapshotVersion !== null ? { fromVersion: snapshotVersion } : {}
-  ));
-  if (snapshotVersion !== null) {
-    // The applied state is now at the current schema; record that so the next load does not
-    // migrate it a second time from the snapshot's older version.
-    saveSchemaVersion();
-  }
-  await purgeRetiredStateKeys();
-
-  for (const key of CHARACTER_STATE_KEYS) {
-    if (key in state && state[key] !== undefined) {
-      await setStateKey(key, state[key], true); // suppressEvents = true
-      // Keep in-memory characterState aligned with persistence. Otherwise the next
-      // saveState() (or any full persist) can overwrite IndexedDB / localStorage
-      // with stale RAM — e.g. book box subscription definitions after a cloud pull.
-      characterState[key] = cloneStateValue(state[key]);
-    }
-  }
+  await writeSnapshotLocally(snapshot);
 }
 
 async function getRemoteSave(supabase) {
