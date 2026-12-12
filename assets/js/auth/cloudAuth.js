@@ -5,6 +5,49 @@ import { getLastSyncedAt, getLastSyncedSource, syncAuto, syncNow } from '../serv
 import { AutoSyncScheduler } from './autoSyncScheduler.js';
 import { STORAGE_KEYS, CHARACTER_STATE_KEYS } from '../character-sheet/storageKeys.js';
 import { LARGE_STATE_KEYS } from '../character-sheet/persistence.js';
+import { isSyncV2Enabled, beginInitialPullGate } from '../services/syncBoot.js';
+import { createSyncEngine } from '../services/syncEngine.js';
+
+/**
+ * The v2 engine's status, for the pill and the hint (Stage 2 minimal version; Stage 3 adds
+ * the real pill states). Never "Synced" while changes wait: the engine reports `saving` then.
+ * @param {{state: string, waiting: number}} status
+ * @returns {{pill: 'signed-in'|'syncing'|'error', hint: string|null}}
+ */
+function engineStatusView({ state, waiting }) {
+  const changes = waiting === 1 ? '1 change' : `${waiting} changes`;
+  switch (state) {
+    case 'synced':
+      return { pill: 'signed-in', hint: null };
+    case 'saving':
+      return { pill: 'syncing', hint: null };
+    case 'offline':
+      return {
+        pill: 'error',
+        hint: waiting > 0
+          ? `Offline · ${changes} waiting. They upload when you’re back online.`
+          : 'Offline. Cloud sync resumes when you’re back online.'
+      };
+    case 'blocked':
+      return {
+        pill: 'error',
+        hint: 'This save was made by a newer Tome of Secrets, or changed in another tab. Reload to update; cloud sync is paused until then.'
+      };
+    case 'action-needed':
+      return {
+        pill: 'error',
+        hint: 'This browser’s save belongs to another account, so cloud sync is paused for this one. Sign in with that account to sync it.'
+      };
+    default:
+      return {
+        pill: 'error',
+        hint: `Cloud sync hit a problem${waiting > 0 ? ` (${changes} waiting)` : ''}. Your changes are kept on this device and sync retries. See the console for details.`
+      };
+  }
+}
+
+const COLLISION_HINT = 'This device’s changes clashed with your other device’s; they’re saved as a cloud backup.';
+const REMOTE_PENDING_HINT = 'Updated on another device. This page reloads when you finish editing.';
 
 function getRedirectTo() {
   // For magic links, Supabase is very strict: `emailRedirectTo` must be allowlisted
@@ -94,6 +137,22 @@ function formatAuthError(e) {
 }
 
 export async function initializeCloudAuth() {
+  // Cloud sync v2 (opt-in, localStorage tos_sync_v2 = '1'): the sheet waits for the first pull
+  // before it renders. The gate goes up before any await (main.js starts the sheet right
+  // after this call) and opens in every path below.
+  if (!isSyncV2Enabled()) return await initializeCloudAuthWith(false);
+  const gate = beginInitialPullGate();
+  try {
+    return await initializeCloudAuthWith(true);
+  } finally {
+    gate.settle();
+  }
+}
+
+/**
+ * @param {boolean} syncV2 true: the change-set engine; false: today's engine, unchanged
+ */
+async function initializeCloudAuthWith(syncV2) {
   const panel = el('auth-panel');
   if (!panel) return;
 
@@ -126,6 +185,12 @@ export async function initializeCloudAuth() {
   let autoSyncLocalStateHandler = null;
   let syncScheduler = null;
   let lastAutoStatus = '';
+  // v2 engine (only when syncV2): one per signed-in user.
+  let engine = null;
+  let engineUserId = null;
+  let engineListeners = null;
+  // True once the current engine's start() finished: until then the pill says Syncing….
+  let engineReady = false;
   // The full "Signed in as …" line, kept so the pill can show syncing/error and come back.
   let signedInText = 'Signed in';
   let signedIn = false;
@@ -199,6 +264,59 @@ export async function initializeCloudAuth() {
     }
   }
 
+  function applyEngineStatus(status) {
+    const view = engineStatusView(status);
+    setSyncState(view.pill);
+    if (view.hint) {
+      setHint(view.hint);
+    } else if (status.state === 'synced') {
+      setMeta(`Last synced: ${new Date().toLocaleString()}`);
+    }
+  }
+
+  async function startEngine(userId) {
+    if (engine && engineUserId === userId) return;
+    stopEngine();
+    engineUserId = userId;
+    engineReady = false;
+    engine = createSyncEngine({ supabase, userId });
+    // During start() a passing 'synced' (e.g. after the pull, before the flush) isn't final.
+    const onStatus = (e) => {
+      if (!engineReady && e.detail?.state === 'synced') return;
+      applyEngineStatus(e.detail);
+    };
+    const onNotice = (e) => {
+      if (e.detail?.kind === 'collision') setHint(COLLISION_HINT);
+      else if (e.detail?.kind === 'remote-update-pending') setHint(REMOTE_PENDING_HINT);
+    };
+    window.addEventListener('tos:syncStatus', onStatus);
+    window.addEventListener('tos:syncNotice', onNotice);
+    engineListeners = () => {
+      window.removeEventListener('tos:syncStatus', onStatus);
+      window.removeEventListener('tos:syncNotice', onNotice);
+    };
+    setSyncState('syncing');
+    const current = engine;
+    try {
+      await current.start();
+    } catch (e) {
+      console.error(e);
+    }
+    if (engine === current) {
+      engineReady = true;
+      applyEngineStatus(current.getStatus());
+    }
+  }
+
+  function stopEngine() {
+    if (engine) engine.stop();
+    if (engineListeners) engineListeners();
+    engine = null;
+    engineUserId = null;
+    engineListeners = null;
+    engineReady = false;
+  }
+
   function startAutoSync() {
     // Prevent duplicate listeners: check if scheduler already exists
     if (syncScheduler) return;
@@ -237,6 +355,7 @@ export async function initializeCloudAuth() {
   }
 
   function stopAutoSync() {
+    stopEngine();
     if (autoSyncTimer) {
       window.clearInterval(autoSyncTimer);
       autoSyncTimer = null;
@@ -283,6 +402,15 @@ export async function initializeCloudAuth() {
       && (pillState === 'syncing' || pillState === 'error');
     signedInText = nextText;
     signedIn = true;
+    if (syncV2) {
+      // The engine's status decides the pill (never "Synced" before the first sync).
+      setCloudStatus(signedInText, engine && engineReady ? engineStatusView(engine.getStatus()).pill : 'syncing');
+      if (!engine) setHint('Sync writes a single “cloud save” per account. Local-first; you can keep playing offline.');
+      setEnabled('auth-sync-now', true);
+      setEnabled('auth-sign-out', true);
+      await startEngine(session.user.id);
+      return;
+    }
     if (!keepSyncState) setCloudStatus(signedInText, 'signed-in');
     setHint('Sync writes a single “cloud save” per account. Local-first; you can keep playing offline.');
     updateLastSyncedUI();
@@ -325,6 +453,23 @@ export async function initializeCloudAuth() {
   });
 
   syncBtn?.addEventListener('click', async () => {
+    if (syncV2) {
+      if (!engine) return;
+      const current = engine;
+      try {
+        setHint('Syncing…');
+        setSyncState('syncing');
+        const status = await current.syncNow();
+        if (engine !== current) return;
+        applyEngineStatus(status);
+        if (status.state === 'synced') setHint('Synced.');
+      } catch (e) {
+        console.error(e);
+        setSyncState('error');
+        setHint(`Sync failed: ${formatAuthError(e)}`);
+      }
+      return;
+    }
     try {
       setHint('Syncing…');
       

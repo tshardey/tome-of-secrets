@@ -19,6 +19,8 @@ set -euo pipefail
 export LC_ALL=C
 
 ROOT="${TESTDB_ROOT:-/workspace}"
+# Test files read shared fixtures from the repo (split-fixtures.test.sql).
+export TESTDB_ROOT="$ROOT"
 TEST_DIR="$ROOT/supabase/tos-tests"
 MIGRATIONS_DIR="$ROOT/supabase/migrations"
 SOCKET_DIR="/tmp/tos-testdb"

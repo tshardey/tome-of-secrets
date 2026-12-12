@@ -1,0 +1,1060 @@
+/**
+ * Change-set cloud sync engine (cloud save sync, Stage 2; on only behind `tos_sync_v2`).
+ *
+ * The save is split into parts (saveParts.js), each with the cloud revision that last wrote
+ * it. Local edits are found by diffing the local save against the expected values (the cloud
+ * value last seen, overlaid by unsent change sets), queued as change sets in a durable outbox
+ * (syncStore.js), and pushed one at a time with tos_apply_change_set, which applies a set only
+ * if every part is still at its base revision.
+ *
+ * Rules (see docs/superpowers/plans/2026-12-12-cloud-save-sync-redesign.md, Stage 2):
+ * - Every read-modify-write of the sync record happens inside runExclusiveSync (the cross-tab
+ *   Web Lock) and re-reads the record first, because every tab shares it.
+ * - The engine writes local storage only through writeSnapshotLocally (events suppressed).
+ * - Page-scoped revisions: a change set's base revisions come from the revisions this page
+ *   loaded with, so a stale page can never overwrite a part changed since.
+ * - A conflict whose cloud value equals ours is rebased (at most 3 times); any other is a
+ *   collision: back the local save up on the server, and only then take the cloud. If the
+ *   backup fails the outbox stays as it is.
+ * - A pull never overwrites a part the outbox touches; the flush turns it into a conflict.
+ */
+import { runExclusiveSync } from './syncLock.js';
+import { buildLocalSnapshot, writeSnapshotLocally, canonicalJSON } from './saveSnapshot.js';
+import {
+  snapshotToParts,
+  partsToSnapshot,
+  partsEqual,
+  diffParts,
+  isSendablePartKey,
+  keepLocalCovers
+} from './saveParts.js';
+import {
+  loadSyncRecord,
+  saveSyncRecord,
+  getDeviceId,
+  newSyncId,
+  getLastSyncedUserId,
+  setLastSyncedUserId
+} from './syncStore.js';
+import { isInitialPullPending } from './syncBoot.js';
+import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
+import { migrateState } from '../character-sheet/dataMigrator.js';
+
+const MAX_REBASES = 3;
+/** Overwritten values remembered per part (record.replaced), newest last. */
+const REPLACED_CAP = 3;
+
+/**
+ * Remember a local value an engine write is about to overwrite, with the base revision it was
+ * based on. A stale page (or the next load) may write it back later; queueLocked then sends it
+ * on that old revision, so the server's revision check turns it into a collision with a
+ * backup, never a silent revert of the newer value.
+ * @param {Object} record SyncRecord (its optional `replaced` is created as needed)
+ * @param {string} key
+ * @param {*} value the local value as it would be uploaded (covers stripped); undefined: none
+ * @param {number} revision
+ */
+function noteReplaced(record, key, value, revision) {
+  if (value === undefined) return;
+  if (!record.replaced || typeof record.replaced !== 'object') record.replaced = {};
+  const list = (Array.isArray(record.replaced[key]) ? record.replaced[key] : [])
+    .filter(entry => !partsEqual(entry.value, value));
+  list.push({ revision, value });
+  record.replaced[key] = list.slice(-REPLACED_CAP);
+}
+
+/** The revision of a remembered overwritten value equal to `value`, or null. */
+function replacedRevision(record, key, value) {
+  const list = record.replaced && Array.isArray(record.replaced[key]) ? record.replaced[key] : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (partsEqual(list[i].value, value)) return list[i].revision;
+  }
+  return null;
+}
+
+function forgetReplaced(record, key) {
+  if (record.replaced && record.replaced[key]) delete record.replaced[key];
+}
+/** Quiet time before a deferred reload: longer than the form autosave's 500 ms debounce. */
+const RELOAD_QUIET_MS = 750;
+
+/** True for a fetch that never reached the server (thrown, or returned as a supabase error). */
+export function isNetworkError(err) {
+  if (!err) return false;
+  if (err instanceof TypeError) return true;
+  const message = String(err.message || err);
+  return /Failed to fetch|NetworkError|Load failed|Network request failed|The Internet connection appears to be offline/i.test(message);
+}
+
+/** Call an RPC: { data } on success, { offline: true } or { error } otherwise. Never throws. */
+async function callRpc(supabase, name, args) {
+  try {
+    const { data, error } = await supabase.rpc(name, args);
+    if (error) return isNetworkError(error) ? { offline: true, error } : { error };
+    return { data };
+  } catch (err) {
+    return isNetworkError(err) ? { offline: true, error: err } : { error: err };
+  }
+}
+
+/** The value a part's base or change entry stands for: undefined when deleted. */
+function entryValue(entry) {
+  return entry.deleted ? undefined : entry.value;
+}
+
+/**
+ * @param {Object} options
+ * @param {Object} options.supabase a Supabase client
+ * @param {string} options.userId the signed-in user
+ * @param {() => void} [options.reload]
+ * @param {number} [options.debounceMs]
+ * @param {number} [options.pollMs]
+ */
+export function createSyncEngine({
+  supabase,
+  userId,
+  reload = () => location.reload(),
+  debounceMs = 2000,
+  pollMs = 180000
+}) {
+  const deviceId = getDeviceId();
+  /** Part revisions this page loaded with ({ [partKey]: revision }); null until captured. */
+  let pageRevisions = null;
+  const warnedUnsendable = new Set();
+
+  let state = 'synced';
+  let waiting = 0;
+  /** Local changes seen but not yet queued (debounce window). */
+  let dirty = false;
+  /** The local save isn't at this build's schema yet (see localSaveNotMigrated). */
+  let waitingForMigration = false;
+  let lastEmitted = '';
+  /** The cloud refused the outbox's first set (too_large, invalid, endless conflicts). */
+  let flushRefused = false;
+
+  /** After a successful pull: a passing offline/blocked/error clears, a refused set doesn't. */
+  function recoveredState() {
+    if (state === 'offline' || state === 'blocked') return 'synced';
+    if (state === 'error' && !flushRefused) return 'synced';
+    return state;
+  }
+
+  const hooks = {
+    /** Called (inside the lock) after this engine changed local storage. */
+    onLocalChanged: () => {},
+    /** Called after this engine's change set was accepted. */
+    onPushed: () => {}
+  };
+
+  function getStatus() {
+    let shown = state;
+    // Never "synced" while changes wait to go up.
+    if (shown === 'synced' && (waiting > 0 || dirty || waitingForMigration)) shown = 'saving';
+    return { state: shown, waiting };
+  }
+
+  function emitStatus() {
+    const status = getStatus();
+    const key = `${status.state}:${status.waiting}`;
+    if (key === lastEmitted) return;
+    lastEmitted = key;
+    window.dispatchEvent(new CustomEvent('tos:syncStatus', { detail: status }));
+  }
+
+  function setState(next, record) {
+    if (record) waiting = record.outbox.length;
+    state = next;
+    emitStatus();
+  }
+
+  function notice(detail) {
+    window.dispatchEvent(new CustomEvent('tos:syncNotice', { detail }));
+  }
+
+  function capturePageRevisions(record) {
+    pageRevisions = {};
+    for (const [key, entry] of Object.entries(record.base)) {
+      pageRevisions[key] = entry.revision;
+    }
+  }
+
+  /** Expected parts: the base values overlaid, in order, by the outbox's change sets. */
+  function expectedParts(record) {
+    const expected = new Map();
+    for (const [key, entry] of Object.entries(record.base)) {
+      if (!entry.deleted) expected.set(key, entry.value);
+    }
+    for (const set of record.outbox) {
+      for (const [key, entry] of Object.entries(set.parts)) {
+        if (entry.deleted) expected.delete(key);
+        else expected.set(key, entry.value);
+      }
+    }
+    return expected;
+  }
+
+  function outboxKeys(record) {
+    const keys = new Set();
+    for (const set of record.outbox) Object.keys(set.parts).forEach(k => keys.add(k));
+    return keys;
+  }
+
+  function writeGateClosed(record) {
+    if (isSchemaWriteSafe()) return false;
+    setState('blocked', record);
+    return true;
+  }
+
+  /**
+   * The local save isn't at this build's schema yet (no version, or older): loadState migrates
+   * it once the gate opens. Until then the engine reads, writes and sends nothing, so old-shape
+   * local values are never merged, relabelled or uploaded; the first local change after the
+   * migration runs a full sync.
+   */
+  function localSaveNotMigrated(record) {
+    if (getStoredSchemaVersion() === SCHEMA_VERSION) {
+      waitingForMigration = false;
+      return false;
+    }
+    waitingForMigration = true;
+    setState('saving', record);
+    return true;
+  }
+
+  /**
+   * The snapshot to write locally from merged parts (local parts at this build's schema,
+   * overlaid by incoming cloud parts). Incoming state parts from an older cloud schema are
+   * migrated on their own, from the cloud's version; local parts never are again.
+   * @param {Map<string, *>} merged
+   * @param {string[]} incomingKeys part keys whose value came from the cloud
+   * @param {number|null} cloudVersion
+   */
+  function snapshotForWrite(merged, incomingKeys, cloudVersion) {
+    const snapshot = partsToSnapshot(merged, SCHEMA_VERSION);
+    const stateKeys = incomingKeys.filter(k => k.startsWith('state.')).map(k => k.slice(6));
+    if (Number.isInteger(cloudVersion) && cloudVersion < SCHEMA_VERSION && stateKeys.length > 0) {
+      const incoming = {};
+      for (const key of stateKeys) {
+        if (key in snapshot.data.characterState) incoming[key] = snapshot.data.characterState[key];
+      }
+      const migrated = migrateState(incoming, { fromVersion: cloudVersion });
+      for (const key of Object.keys(incoming)) {
+        if (key in migrated) snapshot.data.characterState[key] = migrated[key];
+      }
+    }
+    return snapshot;
+  }
+
+  // ---------------------------------------------------------------- queue
+
+  /** Inside the lock. Diffs local against expected; appends one change set if anything differs. */
+  async function queueLocked() {
+    const record = await loadSyncRecord(userId);
+    if (pageRevisions === null) capturePageRevisions(record);
+    // No record yet: the first run (start / syncNow) decides what goes up, not a blind diff.
+    if (record.isNew) return null;
+    if (writeGateClosed(record) || localSaveNotMigrated(record)) return null;
+    dirty = false;
+
+    const current = snapshotToParts(await buildLocalSnapshot());
+    const { changed, deleted } = diffParts(current, expectedParts(record));
+    const keys = [...changed, ...deleted].filter((key) => {
+      if (isSendablePartKey(key)) return true;
+      if (!warnedUnsendable.has(key)) {
+        warnedUnsendable.add(key);
+        console.warn(`Cloud sync: "${key}" can't be synced (its name contains a "."); it stays on this device only.`);
+      }
+      return false;
+    }).sort();
+    if (keys.length === 0) {
+      setState(state, record);
+      return null;
+    }
+
+    const deletedSet = new Set(deleted);
+    const parts = {};
+    for (const key of keys) {
+      // The latest earlier set touching this part, if any: this one goes up after it.
+      let after = null;
+      for (const set of record.outbox) {
+        if (Object.prototype.hasOwnProperty.call(set.parts, key)) after = set.id;
+      }
+      // A value an engine write overwrote coming back (a stale page, or the tab closed in the
+      // debounce): send it on the revision it was based on, so it can only clash.
+      const staleRevision = deletedSet.has(key) ? null : replacedRevision(record, key, current.get(key));
+      let entry;
+      if (staleRevision !== null) {
+        entry = { base_revision: staleRevision };
+      } else {
+        forgetReplaced(record, key); // a new value: no longer a stale one
+        entry = after ? { after } : { base_revision: pageRevisions[key] ?? 0 };
+      }
+      if (deletedSet.has(key)) entry.deleted = true;
+      else entry.value = current.get(key);
+      parts[key] = entry;
+    }
+    const changeSet = { id: newSyncId(), createdAt: new Date().toISOString(), parts };
+    record.outbox.push(changeSet);
+    await saveSyncRecord(record);
+    setState(state === 'synced' ? 'saving' : state, record);
+    return changeSet;
+  }
+
+  // ---------------------------------------------------------------- pull
+
+  /**
+   * Inside the lock. Fetch what changed since the known revision and write it locally, except
+   * parts the outbox touches and parts no newer than their base.
+   * @returns {Promise<{status: 'ok'|'offline'|'blocked', changedLocal: boolean}>}
+   */
+  async function pullLocked() {
+    let record = await loadSyncRecord(userId);
+    // Before anything is applied: what this page loaded with (a pull that writes new values
+    // must not make the page look current, its form still shows the old ones).
+    if (pageRevisions === null) capturePageRevisions(record);
+    if (writeGateClosed(record)) return { status: 'blocked', changedLocal: false };
+    if (localSaveNotMigrated(record)) return { status: 'ok', changedLocal: false };
+
+    const since = record.knownRevision;
+    const res = await callRpc(supabase, 'tos_get_changes', { p_since: since });
+    // Re-read: the answer may be long late (a frozen tab), and the record is shared.
+    record = await loadSyncRecord(userId);
+    if (!res.offline && !res.error && record.knownRevision !== since) {
+      // The record moved on while this request was out: its answer is stale. The next sync asks again.
+      setState(state, record);
+      return { status: 'ok', changedLocal: false };
+    }
+    if (res.offline) {
+      setState('offline', record);
+      return { status: 'offline', changedLocal: false };
+    }
+    if (res.error) {
+      console.error('Cloud sync: fetching changes failed.', res.error);
+      setState('error', record);
+      // pull's result has no 'error'; the engine status says it.
+      return { status: 'offline', changedLocal: false };
+    }
+    const changes = res.data || {};
+    const revision = Number(changes.revision) || 0;
+
+    // An answer older than what this device already knows changes nothing.
+    if (revision < record.knownRevision && !changes.reset) {
+      setState(recoveredState(), record);
+      return { status: 'ok', changedLocal: false };
+    }
+    if (Number.isInteger(changes.schema_version) && changes.schema_version > SCHEMA_VERSION) {
+      setState('blocked', record);
+      return { status: 'blocked', changedLocal: false };
+    }
+    if (writeGateClosed(record)) return { status: 'blocked', changedLocal: false };
+
+    // Never overwrite a local change: parts the outbox touches, and parts edited locally but not
+    // queued yet (an edit made while this request was out, or inside the debounce). Both stay
+    // for the flush, where the revision check turns a clash into a collision with a backup.
+    // (A record with no history yet has nothing to compare with; start() handles first runs.)
+    const touched = outboxKeys(record);
+    const uploadable = snapshotToParts(await buildLocalSnapshot());
+    if (!record.isNew) {
+      const unqueued = diffParts(uploadable, expectedParts(record));
+      [...unqueued.changed, ...unqueued.deleted].forEach(key => touched.add(key));
+    }
+    // A reset renumbers the cloud: old revisions (base, remembered values) mean nothing there.
+    const priorBase = changes.reset ? {} : record.base;
+    if (changes.reset) {
+      record.base = {};
+      record.replaced = {};
+    }
+    const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
+    const merged = new Map(local);
+    const incomingKeys = [];
+    let differs = false;
+
+    for (const part of Array.isArray(changes.parts) ? changes.parts : []) {
+      const key = part.part_key;
+      if (touched.has(key)) continue;
+      const base = record.base[key];
+      if (base && part.revision <= base.revision) continue;
+
+      const incoming = part.deleted ? undefined : keepLocalCovers(key, part.value, local.get(key));
+      if (partsEqual(incoming, local.get(key))) {
+        // This page already shows the cloud's value: it is current for this part.
+        if (pageRevisions) pageRevisions[key] = part.revision;
+      } else {
+        differs = true;
+        incomingKeys.push(key);
+        noteReplaced(record, key, uploadable.get(key), priorBase[key] ? priorBase[key].revision : 0);
+        if (incoming === undefined) merged.delete(key);
+        else merged.set(key, incoming);
+      }
+      record.base[key] = part.deleted
+        ? { revision: part.revision, value: null, deleted: true }
+        : { revision: part.revision, value: part.value };
+    }
+
+    if (differs) {
+      try {
+        await writeSnapshotLocally(snapshotForWrite(merged, incomingKeys, changes.schema_version));
+      } catch (err) {
+        console.error('Cloud sync: could not write the cloud changes locally.', err);
+        setState('blocked', record);
+        return { status: 'blocked', changedLocal: false };
+      }
+    }
+    record.knownRevision = revision;
+    if (Number.isInteger(changes.schema_version)) record.schemaVersion = changes.schema_version;
+    await saveSyncRecord(record);
+    setState(recoveredState(), record);
+    if (differs) hooks.onLocalChanged({ reason: 'pull' });
+    return { status: 'ok', changedLocal: differs };
+  }
+
+  // ---------------------------------------------------------------- collision
+
+  /**
+   * Inside the lock. Back up the local save, and only once that succeeded drop the outbox and
+   * take the whole cloud save.
+   * @returns {Promise<{status: 'collision'|'offline'|'blocked'|'error'}>}
+   */
+  async function collisionLocked() {
+    let record = await loadSyncRecord(userId);
+    const full = await callRpc(supabase, 'tos_get_changes', { p_since: 0 });
+    if (full.offline) {
+      setState('offline', record);
+      return { status: 'offline' };
+    }
+    if (full.error) {
+      console.error('Cloud sync: fetching the cloud save failed.', full.error);
+      setState('error', record);
+      return { status: 'error' };
+    }
+    const cloud = full.data || {};
+    if (Number.isInteger(cloud.schema_version) && cloud.schema_version > SCHEMA_VERSION) {
+      setState('blocked', record);
+      return { status: 'blocked' };
+    }
+    if (writeGateClosed(record)) return { status: 'blocked' };
+
+    // The whole losing run, as this device holds it, kept on the server first.
+    const snapshot = await buildLocalSnapshot();
+    const backup = await callRpc(supabase, 'tos_create_backup', {
+      p_snapshot: snapshot, p_reason: 'collision', p_device: deviceId
+    });
+    record = await loadSyncRecord(userId);
+    if (backup.offline || backup.error || backup.data === null || backup.data === undefined) {
+      console.error('Cloud sync: backing up the clashing changes failed; they stay queued.', backup.error);
+      setState(backup.offline ? 'offline' : 'error', record);
+      return { status: backup.offline ? 'offline' : 'error' };
+    }
+    // An edit made while the backup call was out isn't in it: keep everything queued, and the
+    // next flush collides again and backs up the save as it is then.
+    if (canonicalJSON((await buildLocalSnapshot()).data) !== canonicalJSON(snapshot.data)) {
+      console.error('Cloud sync: the save changed during the clash backup; it stays queued and is backed up again next time.');
+      setState('error', record);
+      return { status: 'error' };
+    }
+
+    // Take the cloud. Local-only parts the server can't hold (unsendable keys) are kept.
+    const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
+    const merged = new Map();
+    const uploadable = snapshotToParts(snapshot); // equal to local now (checked above)
+    const priorBase = record.base;
+    record.base = {};
+    for (const part of Array.isArray(cloud.parts) ? cloud.parts : []) {
+      // Also a cloud tombstone over a part this device still has (noteReplaced skips absent ones).
+      if (!partsEqual(part.deleted ? undefined : part.value, uploadable.get(part.part_key))) {
+        noteReplaced(record, part.part_key, uploadable.get(part.part_key),
+          priorBase[part.part_key] ? priorBase[part.part_key].revision : 0);
+      }
+      record.base[part.part_key] = part.deleted
+        ? { revision: part.revision, value: null, deleted: true }
+        : { revision: part.revision, value: part.value };
+      if (!part.deleted) merged.set(part.part_key, keepLocalCovers(part.part_key, part.value, local.get(part.part_key)));
+    }
+    for (const [key, value] of local) {
+      if (!isSendablePartKey(key)) merged.set(key, value);
+    }
+    record.outbox = [];
+    record.knownRevision = Number(cloud.revision) || 0;
+    if (Number.isInteger(cloud.schema_version)) record.schemaVersion = cloud.schema_version;
+    try {
+      await writeSnapshotLocally(snapshotForWrite(
+        merged, (Array.isArray(cloud.parts) ? cloud.parts : []).filter(p => !p.deleted).map(p => p.part_key),
+        cloud.schema_version));
+    } catch (err) {
+      // The backup holds the local save; the record stays as it was, so nothing is dropped.
+      console.error('Cloud sync: could not write the cloud save locally.', err);
+      setState('blocked');
+      return { status: 'blocked' };
+    }
+    await saveSyncRecord(record);
+    flushRefused = false;
+    setState('synced', record);
+    notice({ kind: 'collision', backupId: backup.data });
+    hooks.onLocalChanged({ reason: 'collision' });
+    return { status: 'collision' };
+  }
+
+  // ---------------------------------------------------------------- flush
+
+  /** A conflicting part whose cloud value equals the one we send. */
+  function sameAsCloud(entry, conflict) {
+    const cloudAbsent = conflict.deleted || (conflict.revision === 0 && conflict.value === null);
+    if (entry.deleted) return cloudAbsent;
+    if (cloudAbsent) return false;
+    return partsEqual(entry.value, conflict.value);
+  }
+
+  /**
+   * Inside the lock. Push the outbox in order, one set at a time.
+   * @returns {Promise<{status: 'idle'|'applied'|'offline'|'collision'|'blocked'|'error', needPull?: boolean}>}
+   */
+  async function flushLocked() {
+    let record = await loadSyncRecord(userId);
+    if (record.outbox.length === 0) {
+      // Nothing to send. A pull's error stays until a pull succeeds; a refused set is gone.
+      setState(state === 'saving' || (state === 'error' && flushRefused) ? 'synced' : state, record);
+      flushRefused = false;
+      return { status: 'idle' };
+    }
+    if (writeGateClosed(record)) return { status: 'blocked' };
+    if (localSaveNotMigrated(record)) return { status: 'idle' };
+
+    let appliedAny = false;
+    let needPull = false;
+    let rebases = 0;
+    while (record.outbox.length > 0) {
+      const set = record.outbox[0];
+      const keys = Object.keys(set.parts).sort();
+      const p_changes = keys.map((key) => {
+        const entry = set.parts[key];
+        // An `after` whose set is gone can't happen (a collision drops the whole run); 0 is
+        // the safe fallback: it can only conflict, never overwrite.
+        const change = { part_key: key, base_revision: Number.isInteger(entry.base_revision) ? entry.base_revision : 0 };
+        if (entry.deleted) change.deleted = true;
+        else change.value = entry.value;
+        return change;
+      });
+
+      setState('saving', record);
+      const res = await callRpc(supabase, 'tos_apply_change_set', {
+        p_changes, p_device: deviceId, p_client_schema: SCHEMA_VERSION
+      });
+      record = await loadSyncRecord(userId);
+      if (record.outbox.length === 0 || record.outbox[0].id !== set.id) {
+        // Not ours any more (can't happen under the lock); stop and let the next sync look again.
+        setState('saving', record);
+        return { status: 'error', needPull };
+      }
+      if (res.offline) {
+        setState('offline', record);
+        return { status: 'offline', needPull };
+      }
+      if (res.error) {
+        console.error('Cloud sync: uploading a change set failed.', res.error);
+        setState('error', record);
+        return { status: 'error', needPull };
+      }
+      const result = res.data || {};
+
+      if (result.status === 'applied') {
+        const revision = Number(result.revision);
+        for (const key of keys) {
+          const entry = set.parts[key];
+          record.base[key] = entry.deleted
+            ? { revision, value: null, deleted: true }
+            : { revision, value: entry.value };
+          if (pageRevisions) pageRevisions[key] = revision;
+          forgetReplaced(record, key); // our own value is the cloud's now
+        }
+        record.outbox.shift();
+        for (const later of record.outbox) {
+          for (const entry of Object.values(later.parts)) {
+            if (entry.after === set.id) {
+              delete entry.after;
+              entry.base_revision = revision;
+            }
+          }
+        }
+        if (revision === record.knownRevision + 1) record.knownRevision = revision;
+        else needPull = true; // someone else wrote in between: fetch their changes
+        record.schemaVersion = Math.max(record.schemaVersion ?? SCHEMA_VERSION, SCHEMA_VERSION);
+        await saveSyncRecord(record);
+        appliedAny = true;
+        rebases = 0;
+        flushRefused = false;
+        hooks.onPushed();
+        continue;
+      }
+
+      if (result.status === 'conflict') {
+        const conflicts = Array.isArray(result.conflicts) ? result.conflicts : [];
+        const allSame = conflicts.length > 0
+          && conflicts.every(c => set.parts[c.part_key] && sameAsCloud(set.parts[c.part_key], c));
+        if (allSame && rebases < MAX_REBASES) {
+          rebases += 1;
+          for (const c of conflicts) {
+            const entry = set.parts[c.part_key];
+            delete entry.after;
+            entry.base_revision = c.revision;
+            record.base[c.part_key] = c.deleted
+              ? { revision: c.revision, value: null, deleted: true }
+              : { revision: c.revision, value: c.value };
+            if (pageRevisions) pageRevisions[c.part_key] = c.revision;
+          }
+          record.outbox[0] = set;
+          await saveSyncRecord(record);
+          continue;
+        }
+        if (allSame) {
+          console.error('Cloud sync: a change set kept conflicting after rebasing; it stays queued.');
+          flushRefused = true;
+          setState('error', record);
+          return { status: 'error', needPull };
+        }
+        const collided = await collisionLocked();
+        return { status: collided.status, needPull: false };
+      }
+
+      if (result.status === 'schema_blocked') {
+        if (Number.isInteger(result.schema_version)) {
+          record.schemaVersion = result.schema_version;
+          await saveSyncRecord(record);
+        }
+        setState('blocked', record);
+        return { status: 'blocked', needPull };
+      }
+
+      // too_large, invalid, or anything unknown: keep the outbox, say so.
+      console.error(`Cloud sync: the cloud refused a change set (${result.status}); it stays queued.`);
+      flushRefused = true;
+      setState('error', record);
+      return { status: 'error', needPull };
+    }
+
+    setState('synced', record);
+    return { status: appliedAny ? 'applied' : 'idle', needPull };
+  }
+
+  /** Inside the lock: flush, then catch up if another writer slipped in between. */
+  async function flushThenCatchUpLocked() {
+    const result = await flushLocked();
+    if (result.needPull) {
+      await queueLocked();
+      await pullLocked();
+    }
+    return { status: result.status };
+  }
+
+  // ---------------------------------------------------------------- first run
+
+  /**
+   * Inside the lock, for a user with no sync record on this device (Stage 2's simple rule;
+   * Stage 3 replaces it with the lastSyncedHash classification):
+   * - the cloud has no parts: upload every local part;
+   * - otherwise: if any local part differs from the cloud's, back the local save up first;
+   *   then take the cloud for every part it has, and upload the local-only parts.
+   * The record is saved only once all of that succeeded, so a failed first run is retried
+   * from scratch.
+   * @returns {Promise<string>} the engine status afterwards
+   */
+  async function firstRunLocked() {
+    let record = await loadSyncRecord(userId);
+    if (pageRevisions === null) capturePageRevisions(record);
+    if (writeGateClosed(record)) return 'blocked';
+    if (localSaveNotMigrated(record)) return getStatus().state;
+
+    const res = await callRpc(supabase, 'tos_get_changes', { p_since: 0 });
+    record = await loadSyncRecord(userId);
+    if (!record.isNew) return await syncLocked(); // finished meanwhile (can't happen under the lock)
+    if (res.offline) {
+      setState('offline', record);
+      return 'offline';
+    }
+    if (res.error) {
+      console.error('Cloud sync: fetching the cloud save failed.', res.error);
+      setState('error', record);
+      return 'error';
+    }
+    const cloud = res.data || {};
+    if (Number.isInteger(cloud.schema_version) && cloud.schema_version > SCHEMA_VERSION) {
+      setState('blocked', record);
+      return 'blocked';
+    }
+
+    const cloudParts = Array.isArray(cloud.parts) ? cloud.parts : [];
+    const cloudLive = new Map(cloudParts.filter(p => !p.deleted).map(p => [p.part_key, p.value]));
+    const cloudRevision = new Map(cloudParts.map(p => [p.part_key, p.revision]));
+    const snapshot = await buildLocalSnapshot();
+    const localParts = snapshotToParts(snapshot);
+    const differs = [...localParts].some(([key, value]) => cloudLive.has(key) && !partsEqual(value, cloudLive.get(key)));
+
+    let backupId = null;
+    if (differs) {
+      const backup = await callRpc(supabase, 'tos_create_backup', {
+        p_snapshot: snapshot, p_reason: 'collision', p_device: deviceId
+      });
+      if (backup.offline || backup.error || backup.data === null || backup.data === undefined) {
+        console.error('Cloud sync: backing up this device\'s save failed; nothing was changed.', backup.error);
+        setState(backup.offline ? 'offline' : 'error', record);
+        return backup.offline ? 'offline' : 'error';
+      }
+      if (canonicalJSON((await buildLocalSnapshot()).data) !== canonicalJSON(snapshot.data)) {
+        console.error('Cloud sync: the save changed during the first-run backup; trying again next time.');
+        setState('error', record);
+        return 'error';
+      }
+      backupId = backup.data;
+    }
+
+    // Take the cloud for every part it has (keeping this device's inline covers).
+    const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
+    const merged = new Map(local);
+    let wrote = false;
+    for (const [key, value] of cloudLive) {
+      const incoming = keepLocalCovers(key, value, local.get(key));
+      if (partsEqual(incoming, local.get(key))) {
+        // This page already shows the cloud's value: it is current for this part.
+        pageRevisions[key] = cloudRevision.get(key);
+      } else {
+        wrote = true;
+        // Never synced, so based on nothing: written back, it can only clash.
+        noteReplaced(record, key, localParts.get(key), 0);
+      }
+      merged.set(key, incoming);
+    }
+    record.base = {};
+    for (const part of cloudParts) {
+      record.base[part.part_key] = part.deleted
+        ? { revision: part.revision, value: null, deleted: true }
+        : { revision: part.revision, value: part.value };
+    }
+    record.knownRevision = Number(cloud.revision) || 0;
+    record.schemaVersion = Number.isInteger(cloud.schema_version) ? cloud.schema_version : null;
+
+    // Upload what only this device has. A part the cloud holds only as a tombstone counts as
+    // local-only here: its value comes back (based on the tombstone's revision), no notice.
+    const uploads = {};
+    for (const [key, value] of localParts) {
+      if (cloudLive.has(key)) continue;
+      if (!isSendablePartKey(key)) {
+        if (!warnedUnsendable.has(key)) {
+          warnedUnsendable.add(key);
+          console.warn(`Cloud sync: "${key}" can't be synced (its name contains a "."); it stays on this device only.`);
+        }
+        continue;
+      }
+      uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
+    }
+    record.outbox = Object.keys(uploads).length > 0
+      ? [{ id: newSyncId(), createdAt: new Date().toISOString(), parts: uploads }]
+      : [];
+
+    if (wrote) {
+      try {
+        await writeSnapshotLocally(snapshotForWrite(merged, [...cloudLive.keys()], cloud.schema_version));
+      } catch (err) {
+        console.error('Cloud sync: could not write the cloud save locally.', err);
+        setState('blocked', record);
+        return 'blocked';
+      }
+    }
+    await saveSyncRecord(record);
+    // This browser's save now belongs to this account (another account won't start on it).
+    setLastSyncedUserId(userId);
+    setState('synced', record);
+    if (backupId !== null) notice({ kind: 'collision', backupId });
+    if (wrote) hooks.onLocalChanged({ reason: 'first-run' });
+    await flushThenCatchUpLocked();
+    return getStatus().state;
+  }
+
+  /** Inside the lock: the full sync (first run for a new record; else queue, pull, flush). */
+  async function syncLocked() {
+    const record = await loadSyncRecord(userId);
+    if (record.isNew) return await firstRunLocked();
+    await queueLocked();
+    await pullLocked();
+    await flushThenCatchUpLocked();
+    return getStatus().state;
+  }
+
+  // ---------------------------------------------------------------- lifecycle
+
+  const tabId = newSyncId();
+  let started = false;
+  let stopped = false;
+  let pendingReload = false;
+  let reloaded = false;
+  let pendingNoticeSent = false;
+  /** This browser's save belongs to another account: read and write nothing at all. */
+  let accountBlocked = false;
+  const refuseIfAccountBlocked = (value) => (accountBlocked ? Promise.resolve(value) : null);
+  let debounceTimer = null;
+  let quietTimer = null;
+  let pollTimer = null;
+  let channel = null;
+  const listeners = [];
+
+  function listen(target, type, handler) {
+    target.addEventListener(type, handler);
+    listeners.push(() => target.removeEventListener(type, handler));
+  }
+
+  /** Run a locked operation from a trigger: never throws, never runs after stop(). */
+  function runFromTrigger(fn) {
+    if (stopped || accountBlocked) return Promise.resolve();
+    return runExclusiveSync(async () => {
+      if (stopped) return;
+      await fn();
+    }).catch((err) => {
+      console.error('Cloud sync failed.', err);
+      setState('error');
+    });
+  }
+
+  const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'email', 'number', 'tel', 'url', 'password',
+    'date', 'datetime-local', 'month', 'time', 'week']);
+
+  /** A focused text-type field, or an open sheet: a reload now would throw the player's edit away. */
+  function isMidEdit() {
+    const active = document.activeElement;
+    if (active && active !== document.body) {
+      const tag = active.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT' && TEXT_INPUT_TYPES.has((active.getAttribute('type') || '').toLowerCase())) return true;
+      if (active.closest && active.closest('[contenteditable]:not([contenteditable="false"])')) return true;
+    }
+    return Boolean(document.querySelector('.sheet[role="dialog"]:not([hidden])'));
+  }
+
+  function doReload() {
+    if (reloaded) return;
+    reloaded = true;
+    pendingReload = false;
+    reload();
+  }
+
+  const canReloadNow = () => pendingReload && !stopped && !reloaded
+    && document.visibilityState !== 'hidden' && !isMidEdit();
+
+  /**
+   * The edit is over (focus left, a click, the tab came back): once the page has been quiet
+   * for RELOAD_QUIET_MS (longer than the form autosave's debounce), queue whatever this stale
+   * page saved, still with its old page revisions, and only then reload. Otherwise the
+   * reloaded page would diff those stale writes against the newer revisions and apply them.
+   */
+  function scheduleDeferredReload() {
+    if (!pendingReload || stopped || reloaded) return;
+    if (document.visibilityState !== 'hidden' && isMidEdit() && !pendingNoticeSent) {
+      pendingNoticeSent = true;
+      notice({ kind: 'remote-update-pending' });
+    }
+    if (quietTimer !== null) clearTimeout(quietTimer);
+    quietTimer = setTimeout(async () => {
+      quietTimer = null;
+      if (!canReloadNow()) return;
+      let queued = false;
+      await runFromTrigger(async () => { await queueLocked(); queued = true; });
+      // If queueing failed, stay (stale but safe); the next edit's end or trigger tries again.
+      if (queued && canReloadNow()) doReload();
+    }, RELOAD_QUIET_MS);
+  }
+
+  /** Something was typed or saved: a waiting reload waits for quiet again. */
+  function deferPendingReload() {
+    if (quietTimer !== null) scheduleDeferredReload();
+  }
+
+  /** Local storage changed under this page (this engine's pull, or another tab). */
+  function requestRefresh() {
+    if (stopped || reloaded) return;
+    // Before the first render the sheet will load the new save itself.
+    if (isInitialPullPending()) return;
+    if (document.visibilityState === 'hidden') {
+      pendingReload = true;
+      return;
+    }
+    if (isMidEdit()) {
+      pendingReload = true;
+      if (!pendingNoticeSent) {
+        pendingNoticeSent = true;
+        notice({ kind: 'remote-update-pending' });
+      }
+      return;
+    }
+    // Not mid-edit, inside the lock: any unqueued local edit was kept out of this pull
+    // (pullLocked's `touched`) with its old base, so the reloaded page queues it as a clash.
+    doReload();
+  }
+
+  function broadcastChanged() {
+    if (!channel) return;
+    try {
+      channel.postMessage({ type: 'changed', userId, tabId });
+    } catch (_e) {
+      // A closed channel: nothing to tell.
+    }
+  }
+
+  hooks.onLocalChanged = () => {
+    broadcastChanged();
+    requestRefresh();
+  };
+  hooks.onPushed = () => {
+    broadcastChanged();
+  };
+
+  function installTriggers() {
+    listen(window, 'tos:localStateChanged', () => {
+      dirty = true;
+      emitStatus();
+      deferPendingReload();
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        void runFromTrigger(async () => {
+          if (waitingForMigration) {
+            // The sheet just migrated the save: now catch up in full.
+            if (!pendingReload) await syncLocked();
+            return;
+          }
+          const record = await loadSyncRecord(userId);
+          if (record.isNew) {
+            // No first run yet (it failed offline): run it now rather than wait for the poll.
+            if (!pendingReload) await firstRunLocked();
+            return;
+          }
+          await queueLocked();
+          // A page waiting to reload is stale: its sets wait (with its old base revisions)
+          // for the reloaded page's flush, so they end up as one backup at worst.
+          if (!pendingReload) await flushThenCatchUpLocked();
+        });
+      }, debounceMs);
+    });
+    listen(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        void runFromTrigger(() => queueLocked());
+      } else if (pendingReload) {
+        // No sync first: the reloaded page syncs as it starts.
+        scheduleDeferredReload();
+      } else {
+        void runFromTrigger(() => syncLocked());
+      }
+    });
+    listen(window, 'pagehide', () => {
+      void runFromTrigger(() => queueLocked());
+    });
+    listen(window, 'online', () => {
+      if (!pendingReload) void runFromTrigger(() => flushThenCatchUpLocked());
+    });
+    const onEditMaybeOver = () => {
+      if (pendingReload) scheduleDeferredReload();
+    };
+    listen(document, 'focusout', onEditMaybeOver);
+    listen(document, 'click', onEditMaybeOver);
+    listen(document, 'input', deferPendingReload);
+    pollTimer = setInterval(() => {
+      if (!pendingReload) void runFromTrigger(() => syncLocked());
+    }, pollMs);
+
+    if (typeof BroadcastChannel === 'function') {
+      try {
+        channel = new BroadcastChannel('tos-sync');
+        channel.onmessage = (event) => {
+          const msg = event && event.data;
+          if (msg && msg.type === 'changed' && msg.userId === userId && msg.tabId !== tabId) requestRefresh();
+        };
+      } catch (_e) {
+        channel = null;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- public
+
+  const engine = {
+    /**
+     * Start syncing this user's save: check the account, sync once (first run for a new
+     * record), capture the page's revisions, then install the triggers.
+     * @returns {Promise<'ready'|'offline'|'blocked'|'action-needed'>}
+     */
+    async start() {
+      if (started) return toStartResult(getStatus().state);
+      started = true;
+      stopped = false;
+      accountBlocked = false;
+      const lastUser = getLastSyncedUserId();
+      if (lastUser && lastUser !== userId) {
+        // This browser's save belongs to another account: read and write nothing (Stage 3
+        // adds account switching). Every public operation refuses from now on.
+        accountBlocked = true;
+        setState('action-needed');
+        return 'action-needed';
+      }
+      await runFromTrigger(() => syncLocked());
+      await runFromTrigger(async () => {
+        const record = await loadSyncRecord(userId);
+        // The sheet hasn't loaded yet, so it will show the save as it is now.
+        if (isInitialPullPending()) capturePageRevisions(record);
+        if (!record.isNew) setLastSyncedUserId(userId);
+      });
+      if (!stopped) installTriggers();
+      return toStartResult(getStatus().state);
+    },
+    /** Remove every listener, timer and channel. */
+    stop() {
+      stopped = true;
+      started = false; // a later start() on this engine starts again
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
+      debounceTimer = null;
+      if (quietTimer !== null) clearTimeout(quietTimer);
+      quietTimer = null;
+      if (pollTimer !== null) clearInterval(pollTimer);
+      pollTimer = null;
+      listeners.splice(0).forEach(off => off());
+      if (channel) {
+        try { channel.close(); } catch (_e) { /* already closed */ }
+        channel = null;
+      }
+    },
+    /** @returns {Promise<Object|null>} the new ChangeSet, or null when nothing differs */
+    queueLocalChanges() {
+      return refuseIfAccountBlocked(null) || runExclusiveSync(() => queueLocked());
+    },
+    /** @returns {Promise<{status: 'ok'|'offline'|'blocked', changedLocal: boolean}>} */
+    pull() {
+      return refuseIfAccountBlocked({ status: 'blocked', changedLocal: false }) || runExclusiveSync(() => pullLocked());
+    },
+    /** @returns {Promise<{status: 'idle'|'applied'|'offline'|'collision'|'blocked'|'error'}>} */
+    flush() {
+      return refuseIfAccountBlocked({ status: 'blocked' }) || runExclusiveSync(() => flushThenCatchUpLocked());
+    },
+    /** Queue, then pull, then flush (the first run for a new record), in one turn of the lock. */
+    syncNow() {
+      return refuseIfAccountBlocked(getStatus()) || runExclusiveSync(async () => {
+        await syncLocked();
+        return getStatus();
+      });
+    },
+    getStatus,
+    /** @internal for the lifecycle in this module and tests */
+    _internal: {
+      hooks,
+      get pageRevisions() { return pageRevisions; },
+      capturePageRevisions,
+      queueLocked,
+      pullLocked,
+      flushThenCatchUpLocked,
+      setState,
+      markDirty() { dirty = true; emitStatus(); },
+      options: { reload, debounceMs, pollMs, deviceId }
+    }
+  };
+  return engine;
+}
+
+function toStartResult(state) {
+  if (state === 'action-needed' || state === 'blocked') return state;
+  if (state === 'offline' || state === 'error') return 'offline';
+  return 'ready';
+}

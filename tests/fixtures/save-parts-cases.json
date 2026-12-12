@@ -1,0 +1,161 @@
+[
+  {
+    "name": "basic save",
+    "snapshot": {
+      "version": 20,
+      "updatedAt": "2026-12-12T00:00:00.000Z",
+      "data": {
+        "formData": { "level": "4", "keeperName": "Ada" },
+        "characterState": {
+          "books": { "b1": { "title": "Dune", "status": "reading" } },
+          "completedQuests": [{ "id": "q1", "coverUrl": null }],
+          "dustyBlueprints": 7
+        },
+        "monthlyCompletedBooks": ["b0"]
+      }
+    },
+    "parts": {
+      "form.level": "4",
+      "form.keeperName": "Ada",
+      "state.books": { "b1": { "title": "Dune", "status": "reading" } },
+      "state.completedQuests": [{ "id": "q1", "coverUrl": null }],
+      "state.dustyBlueprints": 7,
+      "monthlyCompletedBooks": ["b0"]
+    }
+  },
+  {
+    "name": "empty-looking values are values",
+    "snapshot": {
+      "version": 20,
+      "updatedAt": "2026-12-12T00:00:00.000Z",
+      "data": {
+        "formData": { "keeperName": "", "smp": "0" },
+        "characterState": {
+          "books": {},
+          "series": null,
+          "dustyBlueprints": 0,
+          "completedWings": [],
+          "flag": false
+        },
+        "monthlyCompletedBooks": []
+      }
+    },
+    "parts": {
+      "form.keeperName": "",
+      "form.smp": "0",
+      "state.books": {},
+      "state.series": null,
+      "state.dustyBlueprints": 0,
+      "state.completedWings": [],
+      "state.flag": false,
+      "monthlyCompletedBooks": []
+    }
+  },
+  {
+    "name": "missing monthlyCompletedBooks gives no part",
+    "snapshot": {
+      "version": 19,
+      "updatedAt": "2026-12-12T00:00:00.000Z",
+      "data": {
+        "formData": { "level": "2" },
+        "characterState": { "dustyBlueprints": 1 }
+      }
+    },
+    "parts": {
+      "form.level": "2",
+      "state.dustyBlueprints": 1
+    }
+  },
+  {
+    "name": "monthlyCompletedBooks present as null is a part",
+    "snapshot": {
+      "version": 20,
+      "updatedAt": "2026-12-12T00:00:00.000Z",
+      "data": {
+        "formData": {},
+        "characterState": {},
+        "monthlyCompletedBooks": null
+      }
+    },
+    "parts": {
+      "monthlyCompletedBooks": null
+    }
+  },
+  {
+    "name": "formData that is not an object gives no form parts",
+    "snapshot": {
+      "version": 20,
+      "updatedAt": "2026-12-12T00:00:00.000Z",
+      "data": {
+        "formData": ["level", "4"],
+        "characterState": "not an object",
+        "monthlyCompletedBooks": ["x"]
+      }
+    },
+    "parts": {
+      "monthlyCompletedBooks": ["x"]
+    }
+  },
+  {
+    "name": "null formData gives no form parts",
+    "snapshot": {
+      "version": 20,
+      "updatedAt": "2026-12-12T00:00:00.000Z",
+      "data": {
+        "formData": null,
+        "characterState": { "selectedGenres": ["Fantasy"] }
+      }
+    },
+    "parts": {
+      "state.selectedGenres": ["Fantasy"]
+    }
+  },
+  {
+    "name": "nested key order differs from the expected parts",
+    "snapshot": {
+      "version": 20,
+      "updatedAt": "2026-12-12T00:00:00.000Z",
+      "data": {
+        "formData": { "xp-current": "120", "keeperBackground": "Grove Tender" },
+        "characterState": {
+          "books": {
+            "b2": { "status": "done", "title": "Emma", "meta": { "z": 1, "a": [2, { "y": 3, "b": 4 }] } },
+            "b1": { "title": "Dune", "cover": "https://example.com/c.jpg" }
+          }
+        },
+        "monthlyCompletedBooks": [{ "title": "Emma", "id": "b2" }]
+      }
+    },
+    "parts": {
+      "monthlyCompletedBooks": [{ "id": "b2", "title": "Emma" }],
+      "state.books": {
+        "b1": { "cover": "https://example.com/c.jpg", "title": "Dune" },
+        "b2": { "meta": { "a": [2, { "b": 4, "y": 3 }], "z": 1 }, "title": "Emma", "status": "done" }
+      },
+      "form.keeperBackground": "Grove Tender",
+      "form.xp-current": "120"
+    }
+  },
+  {
+    "name": "a dotted form field id splits to an unsendable key",
+    "snapshot": {
+      "version": 20,
+      "updatedAt": "2026-12-12T00:00:00.000Z",
+      "data": {
+        "formData": { "a.b": "1", "level": "3" },
+        "characterState": {},
+        "monthlyCompletedBooks": []
+      }
+    },
+    "parts": {
+      "form.a.b": "1",
+      "form.level": "3",
+      "monthlyCompletedBooks": []
+    }
+  },
+  {
+    "name": "snapshot without data gives no parts",
+    "snapshot": { "version": 20, "updatedAt": "2026-12-12T00:00:00.000Z" },
+    "parts": {}
+  }
+]
