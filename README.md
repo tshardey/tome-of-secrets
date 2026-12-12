@@ -154,7 +154,7 @@ The cloud save feature uses [Supabase](https://supabase.com/) as a managed Postg
 
 3.  **Apply** pending migrations to the remote database:
     ```bash
-    supabase db push
+    supabase db push --remote
     ```
 
 See [`project-docs/SUPABASE-CLOUD-SAVE.md`](project-docs/SUPABASE-CLOUD-SAVE.md) for full Supabase setup details including auth configuration and RLS policies.
