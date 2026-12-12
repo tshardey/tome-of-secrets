@@ -6,7 +6,10 @@
 insert into auth.users (id, email) values
   ('5eed0000-0000-0000-0000-00000000000a', 'seed-a@tos.test'),
   ('5eed0000-0000-0000-0000-00000000000b', 'seed-b@tos.test'),
-  ('5eed0000-0000-0000-0000-00000000000c', 'seed-c@tos.test');
+  ('5eed0000-0000-0000-0000-00000000000c', 'seed-c@tos.test'),
+  ('5eed0000-0000-0000-0000-00000000000d', 'seed-d@tos.test'),
+  ('5eed0000-0000-0000-0000-00000000000e', 'seed-e@tos.test'),
+  ('5eed0000-0000-0000-0000-00000000000f', 'seed-f@tos.test');
 
 insert into public.tos_saves (user_id, data, snapshot_hash, schema_version, saved_at) values
   -- A typical save, including values that look empty but aren't.
@@ -22,4 +25,10 @@ insert into public.tos_saves (user_id, data, snapshot_hash, schema_version, save
    '{"updatedAt": "2026-01-01T00:00:00.000Z", "data": {"formData": {"level": "1"}, "characterState": {}}}',
    'djb2-b', null, null),
   -- Nothing to split.
-  ('5eed0000-0000-0000-0000-00000000000c', '{}', null, null, null);
+  ('5eed0000-0000-0000-0000-00000000000c', '{}', null, null, null),
+  -- Odd shapes real data might hold: data not an object; null / non-object
+  -- groups and a JSON-null monthlyCompletedBooks.
+  ('5eed0000-0000-0000-0000-00000000000d', '{"version": 20, "data": [1, 2]}', null, 20, null),
+  ('5eed0000-0000-0000-0000-00000000000e',
+   '{"version": 20, "data": {"formData": null, "characterState": [1], "monthlyCompletedBooks": null}}', null, 20, null),
+  ('5eed0000-0000-0000-0000-00000000000f', 'null', null, null, null);

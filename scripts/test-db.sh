@@ -46,6 +46,9 @@ apply_file() { # <role> <file>
     echo "$out"
     exit 1
   fi
+  # Surface the migration's own report (what `db push` would print).
+  printf '%s
+' "$out" | grep -E 'NOTICE: +tos_' | sed "s|^|  $(basename "$2"): |" || true
 }
 
 # Pre-existing saves are committed just before the save-parts migration, as

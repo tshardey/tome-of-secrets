@@ -113,8 +113,8 @@ $$;
 
 -- Internal helpers: not callable by clients, so they take no auth.uid() check;
 -- the client-facing RPCs below do that and pass the caller's id in.
-revoke execute on function public.tos_split_save(jsonb) from public, anon, authenticated;
-revoke execute on function public.tos_assemble_save(uuid, int) from public, anon, authenticated;
+revoke execute on function public.tos_split_save(jsonb) from public, anon, authenticated, service_role;
+revoke execute on function public.tos_assemble_save(uuid, int) from public, anon, authenticated, service_role;
 
 -- ============================================================
 -- Section 2: tos_apply_change_set (revision-checked writes)
@@ -154,7 +154,7 @@ as $$
   select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('tos_save:' || p_user::text, 0))
 $$;
 
-revoke execute on function public.tos_lock_save(uuid) from public, anon, authenticated;
+revoke execute on function public.tos_lock_save(uuid) from public, anon, authenticated, service_role;
 
 create or replace function public.tos_apply_change_set(
   p_changes jsonb, p_device text, p_client_schema int)
@@ -475,7 +475,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.tos_split_legacy_write() from public, anon, authenticated;
+revoke execute on function public.tos_split_legacy_write() from public, anon, authenticated, service_role;
 
 -- BEFORE, so it always runs ahead of the AFTER projection trigger
 -- tos_saves_project_on_upsert. Its order against the other BEFORE trigger,
@@ -633,6 +633,10 @@ grant execute on function public.tos_get_backup(bigint) to authenticated;
 -- The tos_saves update bumps updated_at (existing trigger) and re-runs the
 -- projections with the same data; tos.rpc_write keeps the re-split trigger out.
 -- Returns the number of saves backfilled.
+--
+-- Meant to run inside this migration's transaction, where the DDL above holds
+-- an exclusive lock on tos_saves. Run by hand it is still safe: a save that
+-- gains parts concurrently is skipped (on conflict do nothing).
 
 create or replace function public.tos_backfill_parts()
 returns integer
@@ -657,6 +661,7 @@ begin
     select t.user_id, sp.part_key, sp.value, false, 1, now(), 'backfill'
     from targets t
     cross join lateral public.tos_split_save(t.data) sp
+    on conflict (user_id, part_key) do nothing
     returning user_id
   ),
   bumped as (
@@ -672,6 +677,22 @@ begin
 end;
 $$;
 
-revoke execute on function public.tos_backfill_parts() from public, anon, authenticated;
+revoke execute on function public.tos_backfill_parts() from public, anon, authenticated, service_role;
 
-select public.tos_backfill_parts();
+do $$
+declare
+  v_backfilled integer := public.tos_backfill_parts();
+  v_odd        integer;
+begin
+  -- Saves whose parts don't rebuild everything in their data (a non-object
+  -- group, extra keys under data): their first new-client write would drop or
+  -- change those fields. A group the rebuild only adds as a default ({} / [])
+  -- doesn't count. Reported so the maintainer sees it in the `db push` output.
+  select count(*) into v_odd
+  from public.tos_saves s
+  where exists (select 1 from public.tos_save_parts p where p.user_id = s.user_id)
+    and not ((public.tos_assemble_save(s.user_id, s.schema_version) -> 'data') @> (s.data -> 'data'));
+  raise notice 'tos_save_parts: backfilled % saves; % saves would lose or change fields on their first new-client write',
+    v_backfilled, v_odd;
+end;
+$$;

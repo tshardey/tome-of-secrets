@@ -264,6 +264,7 @@
 - Produces: `public.tos_backfill_parts()`, internal and not granted.
   - For each `tos_saves` row with **no** parts, it inserts `tos_split_save(data)` at revision 1, with `device_id = 'backfill'`, and sets `revision = 1` with `tos.rpc_write = 'on'`, so the trigger doesn't run twice.
   - The migration calls it once at the end. It's idempotent: users who already have parts are skipped.
+  - *As built:* a save with nothing to split (no data groups) gets no parts and stays at revision 0, so a re-run changes nothing; revision 0 consistently means "no parts yet". The migration also raises a notice with the number of saves whose parts don't rebuild their data exactly.
 
 - [ ] **Step 1: Write the failing tests:**
   - `backfill_splits_existing_saves`: insert a save while the trigger is disabled (`alter table ... disable trigger tos_saves_split_legacy_write`), re-enable it, and call `tos_backfill_parts()`. Assert the parts exist at revision 1 and `tos_saves.revision = 1`.

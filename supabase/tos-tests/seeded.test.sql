@@ -39,6 +39,23 @@ begin
          = '{"formData": {"level": "1"}, "characterState": {}, "monthlyCompletedBooks": []}'::jsonb,
     'FAIL seeded_round_trip: B';
 
+  -- Odd shapes: nothing raised, data untouched. D and F have nothing to split
+  -- (revision 0); E has only monthlyCompletedBooks (JSON null) to split.
+  assert (select data from public.tos_saves where user_id = '5eed0000-0000-0000-0000-00000000000d') = '{"version": 20, "data": [1, 2]}'::jsonb
+     and (select revision from public.tos_saves where user_id = '5eed0000-0000-0000-0000-00000000000d') = 0
+     and (select data from public.tos_saves where user_id = '5eed0000-0000-0000-0000-00000000000f') = 'null'::jsonb
+     and (select revision from public.tos_saves where user_id = '5eed0000-0000-0000-0000-00000000000f') = 0,
+    'FAIL seeded_odd_shapes: D/F';
+  assert (select revision from public.tos_saves where user_id = '5eed0000-0000-0000-0000-00000000000e') = 1
+     and (select jsonb_agg(jsonb_build_array(part_key, value)) from public.tos_save_parts
+          where user_id = '5eed0000-0000-0000-0000-00000000000e') = '[["monthlyCompletedBooks", null]]'::jsonb
+     and (select data->'data' from public.tos_saves where user_id = '5eed0000-0000-0000-0000-00000000000e')
+         = '{"formData": null, "characterState": [1], "monthlyCompletedBooks": null}'::jsonb,
+    'FAIL seeded_odd_shapes: E';
+  -- The backfill re-ran the projections for A.
+  assert (select level from public.tos_save_summary where user_id = a) = '6',
+    'FAIL seeded_projection: A';
+
   -- A new client picks up from there: get_changes, then a revision-checked write.
   perform tests.as_user(a);
   res := public.tos_get_changes(0);
