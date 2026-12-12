@@ -485,3 +485,133 @@ create trigger tos_saves_split_legacy_write
   before insert or update on public.tos_saves
   for each row
   execute function public.tos_split_legacy_write();
+
+-- ============================================================
+-- Section 5: server-side save backups (last 10 per user)
+-- ============================================================
+-- A collision loser, a save about to be replaced by a restore, or a local
+-- save displaced by an account switch is kept here, so both devices can see
+-- and restore it. Clients read their own rows; every write goes through
+-- tos_create_backup, which keeps only the newest 10 per user.
+
+create table if not exists public.tos_save_backups (
+  id         bigint      generated always as identity primary key,
+  user_id    uuid        not null references auth.users(id) on delete cascade,
+  snapshot   jsonb       not null,
+  reason     text        not null,
+  device_id  text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_tos_save_backups_user_created
+  on public.tos_save_backups (user_id, created_at desc, id desc);
+
+comment on table public.tos_save_backups is
+  'Full save snapshots kept for recovery (collision, before_restore, account_switch); newest 10 per user. Written only by tos_create_backup.';
+
+alter table public.tos_save_backups enable row level security;
+
+revoke all on public.tos_save_backups from public, anon, authenticated;
+grant select on public.tos_save_backups to authenticated;
+revoke all on sequence public.tos_save_backups_id_seq from public, anon, authenticated;
+
+drop policy if exists "tos_save_backups_select_own" on public.tos_save_backups;
+create policy "tos_save_backups_select_own"
+  on public.tos_save_backups for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- Stores a backup for the caller and returns its id. Raises not_authenticated,
+-- invalid_reason (not collision / before_restore / account_switch),
+-- invalid_snapshot (null) or too_large (over 4194304 bytes). p_device is
+-- stored truncated to 200 characters.
+create or replace function public.tos_create_backup(p_snapshot jsonb, p_reason text, p_device text)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_id  bigint;
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  if p_reason is null or p_reason not in ('collision', 'before_restore', 'account_switch') then
+    raise exception 'invalid_reason' using errcode = '22023';
+  end if;
+  if p_snapshot is null then
+    raise exception 'invalid_snapshot' using errcode = '22023';
+  end if;
+  if octet_length(p_snapshot::text) > 4194304 then
+    raise exception 'too_large' using errcode = '54000';
+  end if;
+
+  -- Serialise with the user's other backup (and save) writes, so two racing
+  -- calls can't both trim against a stale view of the newest 10.
+  perform public.tos_lock_save(v_uid);
+
+  insert into public.tos_save_backups (user_id, snapshot, reason, device_id)
+  values (v_uid, p_snapshot, p_reason, left(p_device, 200))
+  returning id into v_id;
+
+  delete from public.tos_save_backups b
+  where b.user_id = v_uid
+    and b.id not in (
+      select k.id from public.tos_save_backups k
+      where k.user_id = v_uid
+      order by k.created_at desc, k.id desc
+      limit 10);
+
+  return v_id;
+end;
+$$;
+
+-- The caller's backups, newest first (bytes = size of the snapshot as text).
+create or replace function public.tos_list_backups()
+returns table (id bigint, created_at timestamptz, reason text, device_id text, bytes int)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  return query
+    select b.id, b.created_at, b.reason, b.device_id, octet_length(b.snapshot::text)
+    from public.tos_save_backups b
+    where b.user_id = v_uid
+    order by b.created_at desc, b.id desc;
+end;
+$$;
+
+-- The caller's backup snapshot, or null if the id isn't theirs (or is gone).
+create or replace function public.tos_get_backup(p_id bigint)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  return (select b.snapshot from public.tos_save_backups b
+          where b.id = p_id and b.user_id = v_uid);
+end;
+$$;
+
+revoke execute on function public.tos_create_backup(jsonb, text, text) from public, anon;
+revoke execute on function public.tos_list_backups() from public, anon;
+revoke execute on function public.tos_get_backup(bigint) from public, anon;
+grant execute on function public.tos_create_backup(jsonb, text, text) to authenticated;
+grant execute on function public.tos_list_backups() to authenticated;
+grant execute on function public.tos_get_backup(bigint) to authenticated;
