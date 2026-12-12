@@ -13,6 +13,7 @@ import {
     migrateState,
     loadAndMigrateState,
     stripRetiredFormFields,
+    isRetiredFormField,
     RETIRED_STATE_KEYS,
     RETIRED_FORM_FIELDS
 } from '../assets/js/character-sheet/dataMigrator.js';
@@ -773,6 +774,14 @@ describe('Data Migration', () => {
             expect(form.inkDrops).toBe('300');
             expect(stripRetiredFormFields(null)).toEqual({});
             RETIRED_FORM_FIELDS.forEach((field) => expect(once).not.toHaveProperty(field));
+        });
+
+        test('stripRetiredFormFields drops stepper outputs saved by mistake (stepper-value-N)', () => {
+            const form = { 'stepper-value-17': '3', 'stepper-value-49': '0', level: '6', 'stepper-value-x': 'kept' };
+            expect(stripRetiredFormFields(form)).toEqual({ level: '6', 'stepper-value-x': 'kept' });
+            expect(isRetiredFormField('stepper-value-1')).toBe(true);
+            expect(isRetiredFormField('inkDrops')).toBe(true);
+            expect(isRetiredFormField('level')).toBe(false);
         });
 
         test('v10 adds shelfCategory, v20 retires it; the retired shopping state does not survive to v18', () => {

@@ -5,7 +5,7 @@ import { getLastSyncedAt, getLastSyncedSource, syncAuto, syncNow } from '../serv
 import { AutoSyncScheduler } from './autoSyncScheduler.js';
 import { STORAGE_KEYS, CHARACTER_STATE_KEYS } from '../character-sheet/storageKeys.js';
 import { LARGE_STATE_KEYS } from '../character-sheet/persistence.js';
-import { isSyncV2Enabled, beginInitialPullGate } from '../services/syncBoot.js';
+import { isSyncV2Enabled, beginInitialPullGate, applySyncFlagFromUrl } from '../services/syncBoot.js';
 import { createSyncEngine } from '../services/syncEngine.js';
 
 /**
@@ -140,6 +140,7 @@ export async function initializeCloudAuth() {
   // Cloud sync v2 (opt-in, localStorage tos_sync_v2 = '1'): the sheet waits for the first pull
   // before it renders. The gate goes up before any await (main.js starts the sheet right
   // after this call) and opens in every path below.
+  applySyncFlagFromUrl();
   if (!isSyncV2Enabled()) return await initializeCloudAuthWith(false);
   const gate = beginInitialPullGate();
   try {
@@ -221,14 +222,33 @@ async function initializeCloudAuthWith(syncV2) {
     setMeta(`Last synced: ${label}${sourceLabel}`);
   }
 
+  // A tab loaded before v2 was switched on (in another tab, or from ?sync=v2) still runs the
+  // old engine. It must not sync any more: it would upload its whole save over the v2 engine's
+  // changes. It stops and asks for a reload, which starts the v2 engine.
+  const SWITCHED_TO_V2 = Object.freeze({ action: 'switched', detail: '' });
+  function stopIfSwitchedToV2() {
+    if (!isSyncV2Enabled()) return false;
+    stopAutoSync();
+    setSyncState('error');
+    setHint('Cloud sync was upgraded in another tab. Reload this tab to keep syncing.');
+    return true;
+  }
+
   async function runAutoSyncOnce() {
+    if (stopIfSwitchedToV2()) return;
     try {
       // Waits for any sync (manual, auto or the book review) in this or another tab, then
       // builds its snapshot from what that one left behind.
       const result = await runExclusiveSync(() => {
+        // Checked again inside the lock: the wait may have been for the v2 engine.
+        if (isSyncV2Enabled()) return SWITCHED_TO_V2;
         setSyncState('syncing');
         return syncAuto(supabase);
       });
+      if (result === SWITCHED_TO_V2) {
+        stopIfSwitchedToV2();
+        return;
+      }
       setSyncState('signed-in');
       // Only surface useful info; avoid spamming.
       if (result.action === 'push') {
@@ -416,6 +436,8 @@ async function initializeCloudAuthWith(syncV2) {
     updateLastSyncedUI();
     setEnabled('auth-sync-now', true);
     setEnabled('auth-sign-out', true);
+    // A token refresh must not restart the old engine in a tab that v2 has since replaced.
+    if (stopIfSwitchedToV2()) return;
     startAutoSync();
   }
 
@@ -470,6 +492,7 @@ async function initializeCloudAuthWith(syncV2) {
       }
       return;
     }
+    if (stopIfSwitchedToV2()) return;
     try {
       setHint('Syncing…');
       
@@ -481,7 +504,11 @@ async function initializeCloudAuthWith(syncV2) {
       // Run manual sync (can prompt for conflicts) once any sync in flight, in this or
       // another tab, has finished.
       setSyncState('syncing');
-      const result = await runExclusiveSync(() => syncNow(supabase));
+      const result = await runExclusiveSync(() => (isSyncV2Enabled() ? SWITCHED_TO_V2 : syncNow(supabase)));
+      if (result === SWITCHED_TO_V2) {
+        stopIfSwitchedToV2();
+        return;
+      }
       setSyncState('signed-in');
       setHint(result.detail + (result.action === 'pull' ? ' Reload the page to apply UI updates.' : ''));
       updateLastSyncedUI();

@@ -151,6 +151,37 @@ describe('state persistence compatibility', () => {
         expect(persistedForm['book-edit-cover-upload']).toBeUndefined();
     });
 
+    it('saveState never saves stepper outputs (their ids change on every render)', async () => {
+        document.body.innerHTML = `
+            <form id="character-sheet">
+                <input type="text" id="level" value="5" />
+                <output id="stepper-value-17">3</output>
+                <output id="some-other-output">x</output>
+            </form>
+        `;
+        const form = document.getElementById('character-sheet');
+
+        await saveState(form);
+
+        const persistedForm = JSON.parse(localStorage.getItem(STORAGE_KEYS.CHARACTER_SHEET_FORM));
+        expect(persistedForm).toEqual(expect.objectContaining({ level: '5' }));
+        expect(persistedForm['stepper-value-17']).toBeUndefined();
+        expect(persistedForm['some-other-output']).toBeUndefined();
+    });
+
+    it('loadState drops stored stepper-value-N fields and writes the cleaned form back', async () => {
+        document.body.innerHTML = `
+            <form id="character-sheet">
+                <input type="text" id="level" value="1" />
+            </form>
+        `;
+        localStorage.setItem(STORAGE_KEYS.CHARACTER_SHEET_FORM, JSON.stringify({ level: '4', 'stepper-value-49': '2' }));
+
+        await loadState(document.getElementById('character-sheet'));
+
+        expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.CHARACTER_SHEET_FORM))).toEqual({ level: '4' });
+    });
+
     it('loadState skips file inputs even if their values exist in localStorage', async () => {
         document.body.innerHTML = `
             <form id="character-sheet">

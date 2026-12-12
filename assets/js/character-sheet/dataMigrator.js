@@ -448,6 +448,22 @@ export const RETIRED_FORM_FIELDS = Object.freeze([
     'journal-entries-completed'
 ]);
 
+/**
+ * Stepper counters render an <output id="stepper-value-N"> whose N grows on every render. Old
+ * builds saved those outputs into the form blob by mistake, so every device collected its own
+ * ever-changing set of them. They hold nothing the save needs.
+ */
+const STEPPER_OUTPUT_FIELD = /^stepper-value-\d+$/;
+
+/**
+ * True for a form field that must never be saved or synced: a retired field, or a stepper output.
+ * @param {string} fieldId
+ * @returns {boolean}
+ */
+export function isRetiredFormField(fieldId) {
+    return RETIRED_FORM_FIELDS.includes(fieldId) || STEPPER_OUTPUT_FIELD.test(fieldId);
+}
+
 /** Schema version that retired the state keys and form fields above. */
 export const RETIREMENT_SCHEMA_VERSION = 18;
 
@@ -461,9 +477,9 @@ export function stripRetiredFormFields(formData) {
     if (!formData || typeof formData !== 'object' || Array.isArray(formData)) {
         return {};
     }
-    const stripped = { ...formData };
-    RETIRED_FORM_FIELDS.forEach((field) => {
-        delete stripped[field];
+    const stripped = {};
+    Object.keys(formData).forEach((field) => {
+        if (!isRetiredFormField(field)) stripped[field] = formData[field];
     });
     return stripped;
 }

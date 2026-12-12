@@ -38,7 +38,7 @@ import {
 } from './syncStore.js';
 import { isInitialPullPending } from './syncBoot.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
-import { migrateState } from '../character-sheet/dataMigrator.js';
+import { migrateState, isRetiredFormField } from '../character-sheet/dataMigrator.js';
 
 const MAX_REBASES = 3;
 /** Overwritten values remembered per part (record.replaced), newest last. */
@@ -95,6 +95,27 @@ async function callRpc(supabase, name, args) {
   } catch (err) {
     return isNetworkError(err) ? { offline: true, error: err } : { error: err };
   }
+}
+
+/**
+ * A part the engine never syncs: a form field no build saves any more (a retired field, or a
+ * stepper output that older builds saved by mistake). Devices on an older cached build may
+ * still upload them; this engine neither applies nor deletes them, so they can't cause
+ * reloads or collisions. Local saves never hold them (stripRetiredFormFields).
+ * @param {string} key
+ * @returns {boolean}
+ */
+function isIgnoredPart(key) {
+  return typeof key === 'string' && key.startsWith('form.') && isRetiredFormField(key.slice(5));
+}
+
+/** tos_get_changes without the parts this engine ignores. */
+async function getChanges(supabase, since) {
+  const answer = await callRpc(supabase, 'tos_get_changes', { p_since: since });
+  if (answer.data && Array.isArray(answer.data.parts)) {
+    answer.data = { ...answer.data, parts: answer.data.parts.filter(part => !isIgnoredPart(part.part_key)) };
+  }
+  return answer;
 }
 
 /** The value a part's base or change entry stands for: undefined when deleted. */
@@ -182,10 +203,11 @@ export function createSyncEngine({
   function expectedParts(record) {
     const expected = new Map();
     for (const [key, entry] of Object.entries(record.base)) {
-      if (!entry.deleted) expected.set(key, entry.value);
+      if (!entry.deleted && !isIgnoredPart(key)) expected.set(key, entry.value);
     }
     for (const set of record.outbox) {
       for (const [key, entry] of Object.entries(set.parts)) {
+        if (isIgnoredPart(key)) continue;
         if (entry.deleted) expected.delete(key);
         else expected.set(key, entry.value);
       }
@@ -316,7 +338,7 @@ export function createSyncEngine({
     if (localSaveNotMigrated(record)) return { status: 'ok', changedLocal: false };
 
     const since = record.knownRevision;
-    const res = await callRpc(supabase, 'tos_get_changes', { p_since: since });
+    const res = await getChanges(supabase, since);
     // Re-read: the answer may be long late (a frozen tab), and the record is shared.
     record = await loadSyncRecord(userId);
     if (!res.offline && !res.error && record.knownRevision !== since) {
@@ -417,7 +439,7 @@ export function createSyncEngine({
    */
   async function collisionLocked() {
     let record = await loadSyncRecord(userId);
-    const full = await callRpc(supabase, 'tos_get_changes', { p_since: 0 });
+    const full = await getChanges(supabase, 0);
     if (full.offline) {
       setState('offline', record);
       return { status: 'offline' };
@@ -498,6 +520,8 @@ export function createSyncEngine({
 
   /** A conflicting part whose cloud value equals the one we send. */
   function sameAsCloud(entry, conflict) {
+    // A junk part (queued before this build ignored them) never makes a collision.
+    if (isIgnoredPart(conflict.part_key)) return true;
     const cloudAbsent = conflict.deleted || (conflict.revision === 0 && conflict.value === null);
     if (entry.deleted) return cloudAbsent;
     if (cloudAbsent) return false;
@@ -663,7 +687,7 @@ export function createSyncEngine({
     if (writeGateClosed(record)) return 'blocked';
     if (localSaveNotMigrated(record)) return getStatus().state;
 
-    const res = await callRpc(supabase, 'tos_get_changes', { p_since: 0 });
+    const res = await getChanges(supabase, 0);
     record = await loadSyncRecord(userId);
     if (!record.isNew) return await syncLocked(); // finished meanwhile (can't happen under the lock)
     if (res.offline) {

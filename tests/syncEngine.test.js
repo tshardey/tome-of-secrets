@@ -67,6 +67,27 @@ describe('syncEngine core', () => {
         expect(engine.getStatus()).toEqual({ state: 'synced', waiting: 0 });
     });
 
+    test('stepper_output_parts_from_old_builds_are_ignored', async () => {
+        const { engine, server } = await loadedPage();
+        // A device on an older cached build uploads its junk stepper-value-N form fields.
+        server.otherDevice({ 'form.stepper-value-99': '3' });
+        expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: false });
+        expect(form()).not.toHaveProperty('stepper-value-99');
+        // ...and this device neither deletes them nor uploads anything.
+        expect(await engine.queueLocalChanges()).toBeNull();
+        expect(applyCalls(server)).toHaveLength(0);
+        expect(engine.getStatus()).toEqual({ state: 'synced', waiting: 0 });
+    });
+
+    test('stepper_output_fields_in_the_local_form_never_go_up', async () => {
+        const { engine, server } = await loadedPage();
+        setForm({ 'stepper-value-12': '4', level: '5' });
+        const set = await engine.queueLocalChanges();
+        expect(set.parts).toEqual({ 'form.level': { base_revision: 1, value: '5' } });
+        await engine.flush();
+        expect(server.parts.has('form.stepper-value-12')).toBe(false);
+    });
+
     test('changed_part_goes_up_with_page_revision', async () => {
         const { engine, server } = await loadedPage();
         setForm({ level: '5' });

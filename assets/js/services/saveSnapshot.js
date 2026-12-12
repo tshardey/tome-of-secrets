@@ -91,7 +91,8 @@ export async function buildLocalSnapshot({ stripImages = true } = {}) {
   }
 
   // Form data is still in localStorage (small and used by many pages)
-  const formData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
+  // Retired fields and stepper outputs never leave the device, even before loadState cleans the blob.
+  const formData = stripRetiredFormFields(safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {}));
   const monthlyCompletedBooks = safeGetJSON(STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS, []);
   const schemaVersion = localStorage.getItem('tomeOfSecrets_schemaVersion') || null;
   // Note: we intentionally do NOT sync activeCharacterTab. It's UI-only state and can cause

@@ -73,6 +73,25 @@ describe('formPersistence', () => {
             expect(savedData.keeperName).toBe('Test Keeper');
         });
 
+        it('should NOT persist <output> elements such as stepper values', async () => {
+            const form = setupForm();
+            const output = document.createElement('output');
+            output.id = 'stepper-value-12';
+            output.textContent = '3';
+            form.appendChild(output);
+            const keeperNameInput = document.getElementById('keeperName');
+
+            initializeFormPersistence(form, 500);
+            keeperNameInput.value = 'Keeper';
+            keeperNameInput.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+            jest.advanceTimersByTime(500);
+            await Promise.resolve();
+
+            const savedData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
+            expect(savedData.keeperName).toBe('Keeper');
+            expect(savedData).not.toHaveProperty('stepper-value-12');
+        });
+
         it('should NOT persist new-quest-* fields', async () => {
             const form = setupForm();
             const newQuestPrompt = document.getElementById('new-quest-prompt');

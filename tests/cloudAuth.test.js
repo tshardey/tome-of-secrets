@@ -205,6 +205,7 @@ describe('initializeCloudAuth with the tos_sync_v2 flag', () => {
         console.error.mockRestore();
         __resetInitialPullGateForTests();
         localStorage.clear();
+        window.history.replaceState(null, '', '/');
     });
 
     test('flag_off_uses_old_engine', async () => {
@@ -308,5 +309,67 @@ describe('initializeCloudAuth with the tos_sync_v2 flag', () => {
         await flush();
         expect(engine.stop).toHaveBeenCalled();
         expect(pill().dataset.state).toBe('signed-out');
+    });
+    test('url_param_sync_v2_turns_the_flag_on_and_leaves_the_address_bar', async () => {
+        window.history.replaceState(null, '', '/character-sheet.html?sync=v2&tab=quests#top');
+        await initializeCloudAuth();
+        expect(localStorage.getItem('tos_sync_v2')).toBe('1');
+        expect(window.location.search).toBe('?tab=quests');
+        expect(window.location.hash).toBe('#top');
+    });
+
+    test('url_param_sync_v1_turns_the_flag_off', async () => {
+        localStorage.setItem('tos_sync_v2', '1');
+        window.history.replaceState(null, '', '/?sync=v1');
+        await initializeCloudAuth();
+        expect(localStorage.getItem('tos_sync_v2')).toBeNull();
+        expect(window.location.search).toBe('');
+    });
+
+    test('old_engine_tab_stops_syncing_once_the_flag_is_turned_on_elsewhere', async () => {
+        setConfig('https://example.supabase.co', 'key');
+        getSupabaseClient.mockResolvedValue(fakeSupabase({ user: { id: 'u1', email: 'reader@example.com' } }));
+        syncAuto.mockResolvedValue({ action: 'noop', detail: 'Already in sync.' });
+        await initializeCloudAuth();
+        // Another tab turns v2 on; this tab still runs the old engine until it reloads.
+        localStorage.setItem('tos_sync_v2', '1');
+        syncAuto.mockClear();
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flush();
+        document.getElementById('auth-sync-now').click();
+        await flush();
+        expect(syncAuto).not.toHaveBeenCalled();
+        expect(syncNow).not.toHaveBeenCalled();
+        expect(pill().dataset.state).toBe('error');
+        expect(document.getElementById('auth-hint').textContent).toMatch(/Reload this tab/);
+        // Stopped for good: later triggers sync nothing either.
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flush();
+        expect(syncAuto).not.toHaveBeenCalled();
+    });
+
+    test('old_engine_tab_stays_stopped_after_a_token_refresh', async () => {
+        setConfig('https://example.supabase.co', 'key');
+        const client = fakeSupabase({ user: { id: 'u1', email: 'reader@example.com' } });
+        getSupabaseClient.mockResolvedValue(client);
+        syncAuto.mockResolvedValue({ action: 'noop', detail: 'Already in sync.' });
+        await initializeCloudAuth();
+        localStorage.setItem('tos_sync_v2', '1');
+        syncAuto.mockClear();
+        // TOKEN_REFRESHED: refreshUI runs again for the same account
+        client.auth.onAuthStateChange.mock.calls[0][0]();
+        await flush();
+        expect(pill().dataset.state).toBe('error');
+        expect(document.getElementById('auth-hint').textContent).toMatch(/Reload this tab/);
+        window.dispatchEvent(new CustomEvent('tos:localStateChanged', { detail: { source: 'form' } }));
+        await new Promise((resolve) => setTimeout(resolve, 3100));
+        expect(syncAuto).not.toHaveBeenCalled();
+    });
+
+    test('url_param_with_another_value_is_left_alone', async () => {
+        window.history.replaceState(null, '', '/?sync=foo');
+        await initializeCloudAuth();
+        expect(localStorage.getItem('tos_sync_v2')).toBeNull();
+        expect(window.location.search).toBe('?sync=foo');
     });
 });

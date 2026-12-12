@@ -8,7 +8,7 @@
 import { STORAGE_KEYS } from './storageKeys.js';
 import { setSaveJSON } from './persistence.js';
 import { debounce } from '../utils/helpers.js';
-import { RETIRED_FORM_FIELDS } from './dataMigrator.js';
+import { isRetiredFormField } from './dataMigrator.js';
 
 /**
  * Checks if a form element should be persisted
@@ -23,7 +23,8 @@ function shouldPersistElement(element) {
     }
     
     // Exclude buttons and file inputs (file inputs cannot have values set programmatically)
-    if (element.type === 'button' || element.type === 'submit' || element.type === 'file') {
+    // <output> is display only (stepper counts); its value is never player input
+    if (element.type === 'button' || element.type === 'submit' || element.type === 'file' || element.type === 'output') {
         return false;
     }
     
@@ -38,8 +39,8 @@ function shouldPersistElement(element) {
         return false;
     }
 
-    // Retired by the dollar economy (schema v18); never write them back into the form blob
-    if (RETIRED_FORM_FIELDS.includes(element.id)) {
+    // Retired by the dollar economy (schema v18), or a stepper output; never write them back
+    if (isRetiredFormField(element.id)) {
         return false;
     }
     
