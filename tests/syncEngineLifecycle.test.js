@@ -317,11 +317,19 @@ describe('syncEngine lifecycle', () => {
     test('other_account_does_not_start', async () => {
         seedLocal();
         setLastSyncedUserId('u2');
-        const { client } = createFakeSyncServer();
+        const { client, server } = createFakeSyncServer();
         const engine = makeEngine(client);
         expect(await engine.start()).toBe('action-needed');
         expect(engine.getStatus().state).toBe('action-needed');
         expect(client.rpc).not.toHaveBeenCalled();
+        // "Sync now" and every other operation also read and write nothing.
+        expect(await engine.syncNow()).toEqual({ state: 'action-needed', waiting: 0 });
+        await engine.flush();
+        await engine.pull();
+        expect(await engine.queueLocalChanges()).toBeNull();
+        window.dispatchEvent(new CustomEvent('tos:localStateChanged'));
+        expect(client.rpc).not.toHaveBeenCalled();
+        expect(server.backups).toHaveLength(0);
     });
 
     test('debounce_groups_writes_of_one_action', async () => {

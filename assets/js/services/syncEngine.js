@@ -675,6 +675,9 @@ export function createSyncEngine({
   let pendingReload = false;
   let reloaded = false;
   let pendingNoticeSent = false;
+  /** This browser's save belongs to another account: read and write nothing at all. */
+  let accountBlocked = false;
+  const refuseIfAccountBlocked = (value) => (accountBlocked ? Promise.resolve(value) : null);
   let debounceTimer = null;
   let quietTimer = null;
   let pollTimer = null;
@@ -688,7 +691,7 @@ export function createSyncEngine({
 
   /** Run a locked operation from a trigger: never throws, never runs after stop(). */
   function runFromTrigger(fn) {
-    if (stopped) return Promise.resolve();
+    if (stopped || accountBlocked) return Promise.resolve();
     return runExclusiveSync(async () => {
       if (stopped) return;
       await fn();
@@ -866,7 +869,8 @@ export function createSyncEngine({
       const lastUser = getLastSyncedUserId();
       if (lastUser && lastUser !== userId) {
         // This browser's save belongs to another account: read and write nothing (Stage 3
-        // adds account switching).
+        // adds account switching). Every public operation refuses from now on.
+        accountBlocked = true;
         setState('action-needed');
         return 'action-needed';
       }
@@ -898,19 +902,19 @@ export function createSyncEngine({
     },
     /** @returns {Promise<Object|null>} the new ChangeSet, or null when nothing differs */
     queueLocalChanges() {
-      return runExclusiveSync(() => queueLocked());
+      return refuseIfAccountBlocked(null) || runExclusiveSync(() => queueLocked());
     },
     /** @returns {Promise<{status: 'ok'|'offline'|'blocked', changedLocal: boolean}>} */
     pull() {
-      return runExclusiveSync(() => pullLocked());
+      return refuseIfAccountBlocked({ status: 'blocked', changedLocal: false }) || runExclusiveSync(() => pullLocked());
     },
     /** @returns {Promise<{status: 'idle'|'applied'|'offline'|'collision'|'blocked'|'error'}>} */
     flush() {
-      return runExclusiveSync(() => flushThenCatchUpLocked());
+      return refuseIfAccountBlocked({ status: 'blocked' }) || runExclusiveSync(() => flushThenCatchUpLocked());
     },
     /** Queue, then pull, then flush (the first run for a new record), in one turn of the lock. */
     syncNow() {
-      return runExclusiveSync(async () => {
+      return refuseIfAccountBlocked(getStatus()) || runExclusiveSync(async () => {
         await syncLocked();
         return getStatus();
       });

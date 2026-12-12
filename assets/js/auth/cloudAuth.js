@@ -189,6 +189,8 @@ async function initializeCloudAuthWith(syncV2) {
   let engine = null;
   let engineUserId = null;
   let engineListeners = null;
+  // True once the current engine's start() finished: until then the pill says Syncing….
+  let engineReady = false;
   // The full "Signed in as …" line, kept so the pill can show syncing/error and come back.
   let signedInText = 'Signed in';
   let signedIn = false;
@@ -276,8 +278,13 @@ async function initializeCloudAuthWith(syncV2) {
     if (engine && engineUserId === userId) return;
     stopEngine();
     engineUserId = userId;
+    engineReady = false;
     engine = createSyncEngine({ supabase, userId });
-    const onStatus = (e) => applyEngineStatus(e.detail);
+    // During start() a passing 'synced' (e.g. after the pull, before the flush) isn't final.
+    const onStatus = (e) => {
+      if (!engineReady && e.detail?.state === 'synced') return;
+      applyEngineStatus(e.detail);
+    };
     const onNotice = (e) => {
       if (e.detail?.kind === 'collision') setHint(COLLISION_HINT);
       else if (e.detail?.kind === 'remote-update-pending') setHint(REMOTE_PENDING_HINT);
@@ -295,7 +302,10 @@ async function initializeCloudAuthWith(syncV2) {
     } catch (e) {
       console.error(e);
     }
-    if (engine === current) applyEngineStatus(current.getStatus());
+    if (engine === current) {
+      engineReady = true;
+      applyEngineStatus(current.getStatus());
+    }
   }
 
   function stopEngine() {
@@ -304,6 +314,7 @@ async function initializeCloudAuthWith(syncV2) {
     engine = null;
     engineUserId = null;
     engineListeners = null;
+    engineReady = false;
   }
 
   function startAutoSync() {
@@ -393,7 +404,7 @@ async function initializeCloudAuthWith(syncV2) {
     signedIn = true;
     if (syncV2) {
       // The engine's status decides the pill (never "Synced" before the first sync).
-      setCloudStatus(signedInText, engine ? engineStatusView(engine.getStatus()).pill : 'syncing');
+      setCloudStatus(signedInText, engine && engineReady ? engineStatusView(engine.getStatus()).pill : 'syncing');
       if (!engine) setHint('Sync writes a single “cloud save” per account. Local-first; you can keep playing offline.');
       setEnabled('auth-sync-now', true);
       setEnabled('auth-sign-out', true);

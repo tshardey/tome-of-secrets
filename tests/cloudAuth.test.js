@@ -276,4 +276,37 @@ describe('initializeCloudAuth with the tos_sync_v2 flag', () => {
         expect(engine.syncNow).toHaveBeenCalled();
         expect(syncNow).not.toHaveBeenCalled();
     });
+
+    test('flag_on_auth_refresh_during_the_first_sync_never_shows_synced', async () => {
+        localStorage.setItem('tos_sync_v2', '1');
+        setConfig('https://example.supabase.co', 'key');
+        const client = fakeSupabase({ user: { id: 'u1', email: 'reader@example.com' } });
+        getSupabaseClient.mockResolvedValue(client);
+        let finishStart;
+        const engine = {
+            start: jest.fn(() => new Promise((resolve) => { finishStart = resolve; })),
+            stop: jest.fn(),
+            syncNow: jest.fn(),
+            getStatus: jest.fn(() => ({ state: 'synced', waiting: 0 })),
+        };
+        createSyncEngine.mockReturnValue(engine);
+        const done = initializeCloudAuth();
+        await flush();
+        // INITIAL_SESSION / TOKEN_REFRESHED while start() is still running
+        client.auth.onAuthStateChange.mock.calls[0][0]();
+        await flush();
+        expect(pill().dataset.state).toBe('syncing');
+        expect(createSyncEngine).toHaveBeenCalledTimes(1);
+        finishStart('ready');
+        await done;
+        await flush();
+        expect(pill().dataset.state).toBe('signed-in');
+
+        // Sign-out stops the engine.
+        client.auth.getSession.mockResolvedValue({ data: { session: null } });
+        client.auth.onAuthStateChange.mock.calls[0][0]();
+        await flush();
+        expect(engine.stop).toHaveBeenCalled();
+        expect(pill().dataset.state).toBe('signed-out');
+    });
 });
