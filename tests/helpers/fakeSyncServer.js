@@ -1,0 +1,245 @@
+/**
+ * A fake Supabase client for the change-set sync engine: the three Stage 1 RPCs, with their
+ * semantics copied from supabase/migrations/20261212120000_tos-save-parts.sql.
+ *
+ *   tos_apply_change_set(p_changes, p_device, p_client_schema)
+ *   tos_get_changes(p_since)
+ *   tos_create_backup(p_snapshot, p_reason, p_device)
+ *
+ * Arguments go through a JSON round trip, as on the wire (so `undefined` keys vanish).
+ * What it can't model: Postgres numeric text forms (1.0), concurrent transactions (calls run
+ * one at a time, in call order), and the legacy re-split trigger (use otherDevice instead).
+ */
+
+const MAX_BYTES = 4194304;
+const MAX_ENTRIES = 500;
+const PART_KEY_RE = /^(state\.|form\.)[^.]+$|^monthlyCompletedBooks$/;
+const BACKUP_REASONS = new Set(['collision', 'before_restore', 'account_switch']);
+
+const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
+/** jsonb::text, as Postgres prints it (", " and ": " separators), for the size checks. */
+function jsonbText(value) {
+  if (Array.isArray(value)) return `[${value.map(jsonbText).join(', ')}]`;
+  if (isObject(value)) {
+    return `{${Object.keys(value).map(k => `${JSON.stringify(k)}: ${jsonbText(value[k])}`).join(', ')}}`;
+  }
+  return JSON.stringify(value);
+}
+// UTF-8 byte length (jsdom has no TextEncoder)
+const byteLength = (value) => unescape(encodeURIComponent(jsonbText(value))).length;
+
+/**
+ * @param {{ userId?: string, schemaVersion?: number }} [options] schemaVersion is the cloud
+ *   save's schema once it exists (a save created by an apply takes the client's).
+ */
+export function createFakeSyncServer({ userId = 'u1', schemaVersion = 20 } = {}) {
+  const server = {
+    userId,
+    hasSave: false,
+    revision: 0,
+    schemaVersion,
+    /** @type {Map<string, {value: any, deleted: boolean, revision: number, device_id: string|null}>} */
+    parts: new Map(),
+    backups: [],
+    calls: [],
+    events: [],
+    offline: false,
+    nextBackupId: 1,
+    failures: new Map(),
+    holds: new Map()
+  };
+
+  /** Live parts as a plain object { partKey: value }. */
+  server.liveParts = () => {
+    const out = {};
+    for (const [key, p] of [...server.parts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      if (!p.deleted) out[key] = copy(p.value);
+    }
+    return out;
+  };
+
+  /**
+   * Apply changes as another device, without a base check. Creates the save if needed.
+   * @param {Object|Array} changes { partKey: value } or [{ part_key, value?, deleted? }]
+   * @returns {number} the new revision
+   */
+  server.otherDevice = (changes, device = 'other-device') => {
+    const list = Array.isArray(changes)
+      ? changes
+      : Object.entries(changes).map(([part_key, value]) => ({ part_key, value }));
+    if (!server.hasSave) {
+      server.hasSave = true;
+      if (!Number.isInteger(server.schemaVersion)) server.schemaVersion = 20;
+    }
+    server.revision += 1;
+    for (const c of list) {
+      server.parts.set(c.part_key, {
+        value: c.deleted ? null : copy(c.value),
+        deleted: Boolean(c.deleted),
+        revision: server.revision,
+        device_id: device
+      });
+    }
+    return server.revision;
+  };
+
+  /** RPCs reject with TypeError('Failed to fetch') while offline. */
+  server.setOffline = (offline) => { server.offline = Boolean(offline); };
+
+  /**
+   * Make the next call of an RPC wait until released. Its result is decided when it is
+   * called (the server has already answered); only the response is late.
+   * @returns {() => void} release
+   */
+  server.hold = (name) => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    if (!server.holds.has(name)) server.holds.set(name, []);
+    server.holds.get(name).push(gate);
+    return () => release();
+  };
+
+  /** Every call of this RPC returns { data: null, error } until cleared with failRpc(name, null). */
+  server.failRpc = (name, error = { message: 'boom' }) => {
+    if (error) server.failures.set(name, error);
+    else server.failures.delete(name);
+  };
+
+  function applyChangeSet({ p_changes, p_device, p_client_schema }) {
+    if (!Array.isArray(p_changes) || p_client_schema === null || p_client_schema === undefined) {
+      return { status: 'invalid' };
+    }
+    if (byteLength(p_changes) > MAX_BYTES || p_changes.length > MAX_ENTRIES) return { status: 'too_large' };
+    if (p_changes.length === 0) return { status: 'invalid' };
+    for (const e of p_changes) {
+      const ok = isObject(e)
+        && typeof e.part_key === 'string' && PART_KEY_RE.test(e.part_key)
+        && typeof e.base_revision === 'number' && /^[0-9]{1,18}$/.test(String(e.base_revision))
+        && (!has(e, 'deleted') || typeof e.deleted === 'boolean')
+        && (e.deleted === true || has(e, 'value'))
+        && (e.deleted === true || e.part_key !== 'monthlyCompletedBooks' || Array.isArray(e.value));
+      if (!ok) return { status: 'invalid' };
+    }
+    if (new Set(p_changes.map(e => e.part_key)).size !== p_changes.length) return { status: 'invalid' };
+
+    const device = typeof p_device === 'string' ? p_device.slice(0, 200) : null;
+    if (server.hasSave && Number.isInteger(server.schemaVersion) && p_client_schema < server.schemaVersion) {
+      server.events.push({ event_type: 'blocked', device });
+      return { status: 'schema_blocked', schema_version: server.schemaVersion };
+    }
+
+    const conflicts = p_changes
+      .map(e => ({ e, p: server.parts.get(e.part_key) }))
+      .filter(({ e, p }) => (p ? p.revision : 0) !== e.base_revision)
+      .sort((a, b) => (a.e.part_key < b.e.part_key ? -1 : a.e.part_key > b.e.part_key ? 1 : 0))
+      .map(({ e, p }) => ({
+        part_key: e.part_key,
+        revision: p ? p.revision : 0,
+        value: p ? copy(p.value) : null,
+        deleted: p ? p.deleted : false
+      }));
+    if (conflicts.length > 0) {
+      server.events.push({ event_type: 'conflict', device });
+      return { status: 'conflict', revision: server.revision, conflicts };
+    }
+
+    const newRevision = server.revision + 1;
+    for (const e of p_changes) {
+      server.parts.set(e.part_key, {
+        value: e.deleted === true ? null : copy(e.value),
+        deleted: e.deleted === true,
+        revision: newRevision,
+        device_id: device
+      });
+    }
+    server.revision = newRevision;
+    // greatest(null, x) = x in Postgres
+    server.schemaVersion = server.hasSave && Number.isInteger(server.schemaVersion)
+      ? Math.max(server.schemaVersion, p_client_schema)
+      : p_client_schema;
+    server.hasSave = true;
+    server.events.push({ event_type: 'push', device });
+    return { status: 'applied', revision: newRevision };
+  }
+
+  function getChanges({ p_since }) {
+    if (!server.hasSave) return { revision: 0, schema_version: null, reset: false, parts: [] };
+    const since = p_since === null || p_since === undefined ? 0 : p_since;
+    const reset = since > server.revision;
+    const parts = [...server.parts]
+      .filter(([, p]) => reset || p.revision > since)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([part_key, p]) => ({ part_key, value: copy(p.value), deleted: p.deleted, revision: p.revision }));
+    return {
+      revision: server.revision,
+      schema_version: Number.isInteger(server.schemaVersion) ? server.schemaVersion : null,
+      reset,
+      parts
+    };
+  }
+
+  function createBackup({ p_snapshot, p_reason, p_device }) {
+    if (!BACKUP_REASONS.has(p_reason)) throw { message: 'invalid_reason', code: '22023' };
+    if (!isObject(p_snapshot)) throw { message: 'invalid_snapshot', code: '22023' };
+    if (byteLength(p_snapshot) > MAX_BYTES) throw { message: 'too_large', code: '54000' };
+    const id = server.nextBackupId++;
+    server.backups.push({
+      id,
+      snapshot: copy(p_snapshot),
+      reason: p_reason,
+      device_id: typeof p_device === 'string' ? p_device.slice(0, 200) : null,
+      created_at: new Date().toISOString()
+    });
+    server.backups = server.backups.sort((a, b) => b.id - a.id).slice(0, 10).sort((a, b) => a.id - b.id);
+    return id;
+  }
+
+  const handlers = {
+    tos_apply_change_set: applyChangeSet,
+    tos_get_changes: getChanges,
+    tos_create_backup: createBackup
+  };
+
+  const client = {
+    auth: {
+      getSession: jest.fn(async () => ({ data: { session: { user: { id: server.userId } } }, error: null })),
+      onAuthStateChange: jest.fn(),
+      signOut: jest.fn(),
+      signInWithOtp: jest.fn()
+    },
+    rpc: jest.fn(async (name, rawArgs) => {
+      const args = copy(rawArgs || {});
+      server.calls.push({ name, args });
+      const gate = server.holds.get(name)?.shift();
+      if (server.offline) {
+        if (gate) await gate;
+        throw new TypeError('Failed to fetch');
+      }
+      let response;
+      if (server.failures.has(name)) {
+        response = { data: null, error: server.failures.get(name) };
+      } else if (!handlers[name]) {
+        response = { data: null, error: { message: `Could not find the function public.${name}`, code: 'PGRST202' } };
+      } else {
+        try {
+          response = { data: copy(handlers[name](args)), error: null };
+        } catch (err) {
+          response = { data: null, error: err };
+        }
+      }
+      if (gate) await gate;
+      return response;
+    }),
+    from: jest.fn((table) => {
+      if (table === 'tos_sync_events') {
+        return { insert: jest.fn(async () => ({ error: null })) };
+      }
+      throw new Error(`fake sync server: unexpected table ${table}`);
+    })
+  };
+
+  return { client, server };
+}
