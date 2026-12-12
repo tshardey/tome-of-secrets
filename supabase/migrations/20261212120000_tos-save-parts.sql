@@ -371,3 +371,100 @@ $$;
 
 revoke execute on function public.tos_get_changes(bigint) from public, anon;
 grant execute on function public.tos_get_changes(bigint) to authenticated;
+
+-- ============================================================
+-- Section 4: re-split direct tos_saves writes from old clients (Phase A only)
+-- ============================================================
+-- Old cached clients still upsert the whole save into tos_saves. This BEFORE
+-- trigger compares the new data with the user's parts:
+--   changed or new keys      -> upsert at the new revision, device 'legacy'
+--   parts missing from data  -> tombstoned at the new revision
+--   NEW.revision             -> old revision + 1 if anything changed, else unchanged
+--                               (a client-supplied revision is always ignored)
+-- NEW.data is left untouched, and the AFTER projection trigger runs as before.
+-- Writes made by the tos_* RPCs set tos.rpc_write = 'on' and are skipped.
+--
+-- Old clients write with INSERT ... ON CONFLICT DO UPDATE, which fires the
+-- BEFORE INSERT trigger for the proposed row even when the save exists; the
+-- INSERT branch then backs off and the BEFORE UPDATE firing does the work.
+--
+-- Locking: an UPDATE already holds the save's row lock when this runs, and
+-- every other part writer takes that row lock too. The INSERT branch has no
+-- row to lock yet, so it takes the per-user save lock (tos_lock_save), as the
+-- RPC does before creating a save. (The UPDATE branch must not take it: the
+-- RPC takes it before the row lock, so doing so here would invert the order.)
+--
+-- Phase C drops this trigger together with the client insert/update policies.
+
+create or replace function public.tos_split_legacy_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_old_rev bigint;
+  v_new_rev bigint;
+  v_upserted int;
+  v_deleted int;
+begin
+  if current_setting('tos.rpc_write', true) = 'on' then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    perform public.tos_lock_save(new.user_id);
+    if exists (select 1 from public.tos_saves s where s.user_id = new.user_id) then
+      -- An upsert onto an existing save: handled by the BEFORE UPDATE firing.
+      return new;
+    end if;
+    v_old_rev := 0;
+  else
+    v_old_rev := old.revision;
+  end if;
+  v_new_rev := v_old_rev + 1;
+
+  insert into public.tos_save_parts as p
+    (user_id, part_key, value, deleted, revision, updated_at, device_id)
+  select new.user_id, s.part_key, s.value, false, v_new_rev, now(), 'legacy'
+  from public.tos_split_save(new.data) s
+  left join public.tos_save_parts cur
+    on cur.user_id = new.user_id and cur.part_key = s.part_key
+  where cur.part_key is null
+     or cur.deleted
+     or cur.value is distinct from s.value
+  on conflict (user_id, part_key) do update
+    set value      = excluded.value,
+        deleted    = false,
+        revision   = excluded.revision,
+        updated_at = excluded.updated_at,
+        device_id  = excluded.device_id;
+  get diagnostics v_upserted = row_count;
+
+  update public.tos_save_parts p
+  set deleted    = true,
+      value      = null,
+      revision   = v_new_rev,
+      updated_at = now(),
+      device_id  = 'legacy'
+  where p.user_id = new.user_id
+    and not p.deleted
+    and not exists (
+      select 1 from public.tos_split_save(new.data) s where s.part_key = p.part_key);
+  get diagnostics v_deleted = row_count;
+
+  new.revision := case when v_upserted + v_deleted > 0 then v_new_rev else v_old_rev end;
+  return new;
+end;
+$$;
+
+revoke execute on function public.tos_split_legacy_write() from public, anon, authenticated;
+
+-- BEFORE, so it always runs ahead of the AFTER projection trigger
+-- tos_saves_project_on_upsert. Its order against the other BEFORE trigger,
+-- tos_saves_set_updated_at, doesn't matter.
+drop trigger if exists tos_saves_split_legacy_write on public.tos_saves;
+create trigger tos_saves_split_legacy_write
+  before insert or update on public.tos_saves
+  for each row
+  execute function public.tos_split_legacy_write();

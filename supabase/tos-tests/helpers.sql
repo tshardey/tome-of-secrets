@@ -82,4 +82,17 @@ as $$
   )
 $$;
 
+-- What an old client does: PostgREST upsert of the whole save, as the
+-- signed-in user (INSERT ... ON CONFLICT DO UPDATE).
+create or replace function tests.legacy_upsert(p_data jsonb)
+returns void
+language sql
+as $$
+  insert into public.tos_saves (user_id, data, snapshot_hash, schema_version, saved_at)
+  values (auth.uid(), p_data, 'client-hash', (p_data->>'version')::int, now())
+  on conflict (user_id) do update
+    set data = excluded.data, snapshot_hash = excluded.snapshot_hash,
+        schema_version = excluded.schema_version, saved_at = excluded.saved_at
+$$;
+
 grant execute on all functions in schema tests to anon, authenticated, service_role;
