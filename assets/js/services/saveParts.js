@@ -21,6 +21,11 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** obj[key] = value as an own property, even for a key like "__proto__". */
+function setOwn(obj, key, value) {
+  Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
 /**
  * Snapshot -> parts. Mirrors tos_split_save. A key whose value is `undefined` is skipped, as
  * JSON (and so the server) never sees it; JSON null, "", 0, false, [] and {} are all values.
@@ -60,9 +65,9 @@ export function partsToSnapshot(parts, version) {
   let monthlyCompletedBooks = [];
   for (const [key, value] of parts) {
     if (key.startsWith(FORM_PREFIX)) {
-      formData[key.slice(FORM_PREFIX.length)] = value;
+      setOwn(formData, key.slice(FORM_PREFIX.length), value);
     } else if (key.startsWith(STATE_PREFIX)) {
-      characterState[key.slice(STATE_PREFIX.length)] = value;
+      setOwn(characterState, key.slice(STATE_PREFIX.length), value);
     } else if (key === MONTHLY_KEY) {
       monthlyCompletedBooks = value;
     }
@@ -135,7 +140,7 @@ export function keepLocalCovers(partKey, incoming, local) {
       const localBook = local[id];
       if (isPlainObject(book) && book.cover === null && isPlainObject(localBook) && isDataUri(localBook.cover)) {
         if (out === incoming) out = { ...incoming };
-        out[id] = { ...book, cover: localBook.cover };
+        setOwn(out, id, { ...book, cover: localBook.cover });
       }
     }
     return out;
@@ -143,6 +148,7 @@ export function keepLocalCovers(partKey, incoming, local) {
 
   if (QUEST_LIST_PARTS.has(partKey)) {
     if (!Array.isArray(incoming) || !Array.isArray(local)) return incoming;
+    // By quest id; with duplicate local ids the last data: cover wins (any of them is this device's).
     const localCovers = new Map();
     for (const quest of local) {
       if (isPlainObject(quest) && quest.id !== undefined && quest.id !== null && isDataUri(quest.coverUrl)) {

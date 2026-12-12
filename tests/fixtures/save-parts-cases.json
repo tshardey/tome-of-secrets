@@ -137,6 +137,23 @@
     }
   },
   {
+    "name": "a dotted form field id splits to an unsendable key",
+    "snapshot": {
+      "version": 20,
+      "updatedAt": "2026-12-12T00:00:00.000Z",
+      "data": {
+        "formData": { "a.b": "1", "level": "3" },
+        "characterState": {},
+        "monthlyCompletedBooks": []
+      }
+    },
+    "parts": {
+      "form.a.b": "1",
+      "form.level": "3",
+      "monthlyCompletedBooks": []
+    }
+  },
+  {
     "name": "snapshot without data gives no parts",
     "snapshot": { "version": 20, "updatedAt": "2026-12-12T00:00:00.000Z" },
     "parts": {}

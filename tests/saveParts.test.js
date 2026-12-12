@@ -48,6 +48,12 @@ describe('saveParts', () => {
         }
     });
 
+    test('parts_to_snapshot_keeps_proto_named_keys_as_own_keys', () => {
+        const snap = partsToSnapshot(new Map([['form.__proto__', 'x']]), 20);
+        expect(Object.prototype.hasOwnProperty.call(snap.data.formData, '__proto__')).toBe(true);
+        expect(Object.getPrototypeOf(snap.data.formData)).toBe(Object.prototype);
+    });
+
     test('parts_to_snapshot_fills_missing_groups', () => {
         const snap = partsToSnapshot(new Map(), null);
         expect(snap.version).toBeNull();
@@ -82,6 +88,8 @@ describe('saveParts', () => {
         expect(PART_KEY_RE.source).toBe('^(state\\.|form\\.)[^.]+$|^monthlyCompletedBooks$');
         expect(isSendablePartKey('form.a.b')).toBe(false);
         expect(isSendablePartKey('form.')).toBe(false);
+        expect(isSendablePartKey('state.a.b')).toBe(false);
+        expect(isSendablePartKey('state.')).toBe(false);
         expect(isSendablePartKey('evil')).toBe(false);
         expect(isSendablePartKey('form.xp-current')).toBe(true);
         expect(isSendablePartKey('state.books')).toBe(true);
