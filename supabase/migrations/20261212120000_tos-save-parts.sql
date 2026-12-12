@@ -317,10 +317,12 @@ grant execute on function public.tos_apply_change_set(jsonb, text, int) to authe
 -- p_since, ordered by part_key. When p_since > N the cloud was reset or
 -- replaced: reset is true and every part is returned, so the client rebuilds.
 -- With no save at all: {"revision":0,"schema_version":null,"reset":false,"parts":[]}.
--- A null p_since is treated as 0 (everything).
+-- A null p_since is treated as 0 (everything). A save can sit at revision 0
+-- with a schema_version set (a first apply that conflicted leaves its empty
+-- placeholder), so a non-null schema_version does not mean "has data".
 --
 -- STABLE, so the save row and the parts are read from one snapshot and the
--- revision returned always matches the parts returned.
+-- revision returned always matches the parts returned (pinned by a test).
 
 create or replace function public.tos_get_changes(p_since bigint)
 returns jsonb
