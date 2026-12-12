@@ -308,3 +308,64 @@ $$;
 
 revoke execute on function public.tos_apply_change_set(jsonb, text, int) from public, anon;
 grant execute on function public.tos_apply_change_set(jsonb, text, int) to authenticated;
+
+-- ============================================================
+-- Section 3: tos_get_changes (read what changed since a revision)
+-- ============================================================
+-- Returns {"revision":N,"schema_version":S,"reset":bool,"parts":[{part_key,
+-- value,deleted,revision}]}: every part (live or tombstone) with revision >
+-- p_since, ordered by part_key. When p_since > N the cloud was reset or
+-- replaced: reset is true and every part is returned, so the client rebuilds.
+-- With no save at all: {"revision":0,"schema_version":null,"reset":false,"parts":[]}.
+-- A null p_since is treated as 0 (everything).
+--
+-- STABLE, so the save row and the parts are read from one snapshot and the
+-- revision returned always matches the parts returned.
+
+create or replace function public.tos_get_changes(p_since bigint)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid    uuid := auth.uid();
+  v_since  bigint := coalesce(p_since, 0);
+  v_rev    bigint;
+  v_schema int;
+  v_reset  boolean;
+  v_parts  jsonb;
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+
+  select s.revision, s.schema_version into v_rev, v_schema
+  from public.tos_saves s
+  where s.user_id = v_uid;
+
+  if not found then
+    return jsonb_build_object('revision', 0, 'schema_version', null,
+                              'reset', false, 'parts', '[]'::jsonb);
+  end if;
+
+  v_reset := v_since > v_rev;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'part_key', p.part_key,
+           'value',    p.value,
+           'deleted',  p.deleted,
+           'revision', p.revision) order by p.part_key), '[]'::jsonb)
+  into v_parts
+  from public.tos_save_parts p
+  where p.user_id = v_uid
+    and (v_reset or p.revision > v_since);
+
+  return jsonb_build_object('revision', v_rev, 'schema_version', v_schema,
+                            'reset', v_reset, 'parts', v_parts);
+end;
+$$;
+
+revoke execute on function public.tos_get_changes(bigint) from public, anon;
+grant execute on function public.tos_get_changes(bigint) to authenticated;
