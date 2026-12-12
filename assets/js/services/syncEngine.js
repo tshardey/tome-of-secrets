@@ -866,6 +866,7 @@ export function createSyncEngine({
       if (started) return toStartResult(getStatus().state);
       started = true;
       stopped = false;
+      accountBlocked = false;
       const lastUser = getLastSyncedUserId();
       if (lastUser && lastUser !== userId) {
         // This browser's save belongs to another account: read and write nothing (Stage 3
