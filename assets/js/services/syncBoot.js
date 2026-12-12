@@ -24,6 +24,26 @@ export function isSyncV2Enabled() {
 }
 
 /**
+ * Let a phone (no console) switch engines from the address bar: `?sync=v2` turns the v2
+ * engine on for this browser, `?sync=v1` turns it off. The parameter is then removed from the
+ * address so a bookmark or reload doesn't repeat it. Any other value is left alone.
+ * @returns {void}
+ */
+export function applySyncFlagFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    const choice = url.searchParams.get('sync');
+    if (choice !== 'v2' && choice !== 'v1') return;
+    if (choice === 'v2') localStorage.setItem(FLAG_KEY, '1');
+    else localStorage.removeItem(FLAG_KEY);
+    url.searchParams.delete('sync');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  } catch (_e) {
+    // No URL, history or storage access: leave the flag as it is.
+  }
+}
+
+/**
  * Install the gate. It opens on settle() or after timeoutMs, whichever comes first.
  * @param {number} [timeoutMs]
  * @returns {{ settle(): void }}
