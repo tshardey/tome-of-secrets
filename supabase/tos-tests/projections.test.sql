@@ -47,3 +47,30 @@ begin
     'FAIL projections_still_follow_writes: search_path not pinned';
 end;
 $$;
+
+-- projections_follow_rpc_first_write (summary, inventory and quests; the
+-- projection bodies swallow errors, so a broken name would fail silently)
+do $$
+declare
+  a uuid := tests.make_user();
+  res jsonb;
+begin
+  perform tests.as_user(a);
+  res := public.tos_apply_change_set(
+    '[{"part_key": "form.level", "base_revision": 0, "value": "5"},
+      {"part_key": "state.inventoryItems", "base_revision": 0, "value": [{"name": "Quill"}]},
+      {"part_key": "state.activeAssignments", "base_revision": 0, "value": [{"id": "q1"}]},
+      {"part_key": "state.completedQuests", "base_revision": 0, "value": [{"id": "q0"}]}]', 'd', 20);
+  assert res->>'status' = 'applied', format('FAIL projections_follow_rpc_first_write: %s', res);
+  perform tests.as_owner();
+  assert (select level from public.tos_save_summary where user_id = a) = '5'
+     and (select quests_completed from public.tos_save_summary where user_id = a) = 1
+     and (select items_count from public.tos_save_summary where user_id = a) = 1,
+    'FAIL projections_follow_rpc_first_write: summary';
+  assert exists (select 1 from public.tos_inventory where user_id = a and item_key = 'Quill' and slot = 'inventory'),
+    'FAIL projections_follow_rpc_first_write: inventory';
+  assert (select count(*) from public.tos_quests where user_id = a) = 2
+     and exists (select 1 from public.tos_quests where user_id = a and quest_type = 'active' and quest_data->>'id' = 'q1'),
+    'FAIL projections_follow_rpc_first_write: quests';
+end;
+$$;

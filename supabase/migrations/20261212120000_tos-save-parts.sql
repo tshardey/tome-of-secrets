@@ -714,7 +714,8 @@ $$;
 -- and rewrite that user's projection rows. Only the projection trigger needs
 -- them, and it runs as the owner, so revoking client execute changes nothing
 -- for saves. Also pin their search_path, as every security definer should.
--- Data is untouched.
+-- Data is untouched. Any later CREATE OR REPLACE of these four functions must
+-- carry `set search_path = ''` itself (projections.test.sql checks it).
 
 alter function public.tos_project_save_summary(uuid, jsonb) set search_path = '';
 alter function public.tos_project_inventory(uuid, jsonb) set search_path = '';
