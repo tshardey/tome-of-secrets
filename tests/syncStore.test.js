@@ -112,6 +112,68 @@ describe('fakeSyncServer', () => {
             .toEqual({ status: 'schema_blocked', schema_version: 21 });
     });
 
+    test('fake_server_refuses_wrong_argument_sets_like_postgrest', async () => {
+        const { client, server } = createFakeSyncServer();
+        const missingDevice = await client.rpc('tos_apply_change_set', {
+            p_changes: [{ part_key: 'form.level', base_revision: 0, value: '1' }], p_device: undefined, p_client_schema: 20
+        });
+        expect(missingDevice.error.code).toBe('PGRST202');
+        expect((await client.rpc('tos_get_changes', {})).error.code).toBe('PGRST202');
+        expect((await client.rpc('tos_get_changes', { p_since: 0, extra: 1 })).error.code).toBe('PGRST202');
+        // an explicit null is still an argument
+        expect((await client.rpc('tos_get_changes', { p_since: null })).error).toBeNull();
+        expect(server.hasSave).toBe(false);
+    });
+
+    test('fake_server_conflict_on_missing_part_writes_nothing', async () => {
+        const { client, server } = createFakeSyncServer();
+        server.otherDevice({ 'form.level': '1' });
+        const { data } = await apply(client, [
+            { part_key: 'form.zeta', base_revision: 1, value: 'z' },
+            { part_key: 'form.alpha', base_revision: 1, value: 'a' },
+            { part_key: 'form.level', base_revision: 1, value: '2' }
+        ]);
+        expect(data).toEqual({
+            status: 'conflict', revision: 1,
+            conflicts: [
+                { part_key: 'form.alpha', revision: 0, value: null, deleted: false },
+                { part_key: 'form.zeta', revision: 0, value: null, deleted: false }
+            ]
+        });
+        expect(server.liveParts()).toEqual({ 'form.level': '1' });
+        expect(server.revision).toBe(1);
+        expect((await apply(client, [
+            { part_key: 'form.a', base_revision: 0, value: 1 }, { part_key: 'form.a', base_revision: 0, value: 2 }
+        ])).data).toEqual({ status: 'invalid' });
+        expect((await apply(client, [{ part_key: 'form.a', base_revision: 0, deleted: false }])).data).toEqual({ status: 'invalid' });
+    });
+
+    test('fake_server_no_save_yet', async () => {
+        const { client, server } = createFakeSyncServer({ schemaVersion: 21 });
+        expect((await client.rpc('tos_get_changes', { p_since: 0 })).data)
+            .toEqual({ revision: 0, schema_version: null, reset: false, parts: [] });
+        // no save, so no schema gate: the new save takes the client's schema
+        expect((await apply(client, [{ part_key: 'form.level', base_revision: 0, value: '1' }], 20)).data)
+            .toEqual({ status: 'applied', revision: 1 });
+        expect(server.schemaVersion).toBe(20);
+        await apply(client, [{ part_key: 'form.level', base_revision: 1, value: '2' }], 22);
+        expect(server.schemaVersion).toBe(22);
+    });
+
+    test('fake_server_offline_error_shape_and_failures', async () => {
+        const { client, server } = createFakeSyncServer();
+        server.setOffline(true, 'error');
+        expect((await client.rpc('tos_get_changes', { p_since: 0 })).error.message).toContain('Failed to fetch');
+        server.setOffline(false);
+        server.failRpc('tos_create_backup');
+        expect((await client.rpc('tos_create_backup', { p_snapshot: {}, p_reason: 'collision', p_device: 'd' })).error)
+            .toEqual({ message: 'boom' });
+        server.failRpc('tos_create_backup', null);
+        expect((await client.rpc('tos_create_backup', { p_snapshot: {}, p_reason: 'collision', p_device: 'd' })).data).toBe(1);
+        expect((await client.rpc('tos_create_backup', { p_snapshot: null, p_reason: 'collision', p_device: 'd' })).error.message)
+            .toBe('invalid_snapshot');
+    });
+
     test('fake_server_offline_hold_and_backups', async () => {
         const { client, server } = createFakeSyncServer();
         server.setOffline(true);

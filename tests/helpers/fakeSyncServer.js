@@ -16,6 +16,14 @@ const MAX_ENTRIES = 500;
 const PART_KEY_RE = /^(state\.|form\.)[^.]+$|^monthlyCompletedBooks$/;
 const BACKUP_REASONS = new Set(['collision', 'before_restore', 'account_switch']);
 
+// PostgREST picks a function by its exact argument-name set (none of these have defaults):
+// a missing (undefined, so dropped from the body) or extra key never reaches the SQL.
+const RPC_ARGS = {
+  tos_apply_change_set: ['p_changes', 'p_client_schema', 'p_device'],
+  tos_get_changes: ['p_since'],
+  tos_create_backup: ['p_device', 'p_reason', 'p_snapshot']
+};
+
 const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -47,6 +55,7 @@ export function createFakeSyncServer({ userId = 'u1', schemaVersion = 20 } = {})
     calls: [],
     events: [],
     offline: false,
+    offlineMode: 'throw',
     nextBackupId: 1,
     failures: new Map(),
     holds: new Map()
@@ -86,8 +95,15 @@ export function createFakeSyncServer({ userId = 'u1', schemaVersion = 20 } = {})
     return server.revision;
   };
 
-  /** RPCs reject with TypeError('Failed to fetch') while offline. */
-  server.setOffline = (offline) => { server.offline = Boolean(offline); };
+  /**
+   * While offline, RPCs reject with TypeError('Failed to fetch') (mode 'throw'), or resolve
+   * with { data: null, error: { message: 'TypeError: Failed to fetch' } } as supabase-js v2
+   * usually does (mode 'error').
+   */
+  server.setOffline = (offline, mode = 'throw') => {
+    server.offline = Boolean(offline);
+    server.offlineMode = mode;
+  };
 
   /**
    * Make the next call of an RPC wait until released. Its result is decided when it is
@@ -216,13 +232,18 @@ export function createFakeSyncServer({ userId = 'u1', schemaVersion = 20 } = {})
       const gate = server.holds.get(name)?.shift();
       if (server.offline) {
         if (gate) await gate;
+        if (server.offlineMode === 'error') {
+          return { data: null, error: { message: 'TypeError: Failed to fetch', details: '', hint: '', code: '' } };
+        }
         throw new TypeError('Failed to fetch');
       }
       let response;
-      if (server.failures.has(name)) {
+      const expectedArgs = RPC_ARGS[name];
+      const argNames = Object.keys(args).sort();
+      if (!expectedArgs || argNames.join(',') !== expectedArgs.join(',')) {
+        response = { data: null, error: { message: `Could not find the function public.${name}(${argNames.join(', ')})`, code: 'PGRST202' } };
+      } else if (server.failures.has(name)) {
         response = { data: null, error: server.failures.get(name) };
-      } else if (!handlers[name]) {
-        response = { data: null, error: { message: `Could not find the function public.${name}`, code: 'PGRST202' } };
       } else {
         try {
           response = { data: copy(handlers[name](args)), error: null };

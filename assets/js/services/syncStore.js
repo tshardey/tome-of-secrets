@@ -62,7 +62,13 @@ function createIndexedDBBackend() {
           db.createObjectStore(STORE_NAME, { keyPath: 'userId' });
         }
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        // Let a future version upgrade in another tab proceed; reopen on next use.
+        db.onversionchange = () => { db.close(); dbPromise = null; };
+        db.onclose = () => { dbPromise = null; };
+        resolve(db);
+      };
       request.onerror = () => {
         dbPromise = null;
         reject(request.error || new Error('Failed to open the sync database.'));
@@ -73,7 +79,14 @@ function createIndexedDBBackend() {
   const run = async (mode, fn) => {
     const db = await open();
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, mode);
+      let tx;
+      try {
+        tx = db.transaction(STORE_NAME, mode);
+      } catch (err) {
+        dbPromise = null; // a closed connection: reopen next time
+        reject(err);
+        return;
+      }
       const req = fn(tx.objectStore(STORE_NAME));
       let result;
       req.onsuccess = () => { result = req.result; };
@@ -94,9 +107,17 @@ function createIndexedDBBackend() {
 
 let backend = null;
 
+function hasIndexedDB() {
+  try {
+    return typeof indexedDB !== 'undefined' && indexedDB !== null;
+  } catch (_e) {
+    return false; // e.g. a SecurityError in a sandboxed frame
+  }
+}
+
 function getBackend() {
   if (!backend) {
-    backend = typeof indexedDB !== 'undefined' ? createIndexedDBBackend() : createMemoryBackend();
+    backend = hasIndexedDB() ? createIndexedDBBackend() : createMemoryBackend();
   }
   return backend;
 }
@@ -122,7 +143,7 @@ export async function loadSyncRecord(userId) {
       userId,
       knownRevision: Number.isInteger(stored.knownRevision) ? stored.knownRevision : 0,
       schemaVersion: Number.isInteger(stored.schemaVersion) ? stored.schemaVersion : null,
-      base: stored.base && typeof stored.base === 'object' ? stored.base : {},
+      base: stored.base && typeof stored.base === 'object' && !Array.isArray(stored.base) ? stored.base : {},
       outbox: Array.isArray(stored.outbox) ? stored.outbox : []
     };
   }
