@@ -19,7 +19,7 @@
  * - A pull never overwrites a part the outbox touches; the flush turns it into a conflict.
  */
 import { runExclusiveSync } from './syncLock.js';
-import { buildLocalSnapshot, writeSnapshotLocally } from './saveSnapshot.js';
+import { buildLocalSnapshot, writeSnapshotLocally, canonicalJSON } from './saveSnapshot.js';
 import {
   snapshotToParts,
   partsToSnapshot,
@@ -38,7 +38,7 @@ export function isNetworkError(err) {
   if (!err) return false;
   if (err instanceof TypeError) return true;
   const message = String(err.message || err);
-  return /Failed to fetch|NetworkError|Load failed|network|offline|The Internet connection appears to be offline/i.test(message);
+  return /Failed to fetch|NetworkError|Load failed|Network request failed|The Internet connection appears to be offline/i.test(message);
 }
 
 /** Call an RPC: { data } on success, { offline: true } or { error } otherwise. Never throws. */
@@ -82,6 +82,15 @@ export function createSyncEngine({
   /** Local changes seen but not yet queued (debounce window). */
   let dirty = false;
   let lastEmitted = '';
+  /** The cloud refused the outbox's first set (too_large, invalid, endless conflicts). */
+  let flushRefused = false;
+
+  /** After a successful pull: a passing offline/blocked/error clears, a refused set doesn't. */
+  function recoveredState() {
+    if (state === 'offline' || state === 'blocked') return 'synced';
+    if (state === 'error' && !flushRefused) return 'synced';
+    return state;
+  }
 
   const hooks = {
     /** Called (inside the lock) after this engine changed local storage. */
@@ -202,6 +211,9 @@ export function createSyncEngine({
    */
   async function pullLocked() {
     let record = await loadSyncRecord(userId);
+    // Before anything is applied: what this page loaded with (a pull that writes new values
+    // must not make the page look current, its form still shows the old ones).
+    if (pageRevisions === null) capturePageRevisions(record);
     if (writeGateClosed(record)) return { status: 'blocked', changedLocal: false };
 
     const since = record.knownRevision;
@@ -220,6 +232,7 @@ export function createSyncEngine({
     if (res.error) {
       console.error('Cloud sync: fetching changes failed.', res.error);
       setState('error', record);
+      // pull's result has no 'error'; the engine status says it.
       return { status: 'offline', changedLocal: false };
     }
     const changes = res.data || {};
@@ -227,7 +240,7 @@ export function createSyncEngine({
 
     // An answer older than what this device already knows changes nothing.
     if (revision < record.knownRevision && !changes.reset) {
-      setState(state === 'offline' || state === 'error' ? 'synced' : state, record);
+      setState(recoveredState(), record);
       return { status: 'ok', changedLocal: false };
     }
     if (Number.isInteger(changes.schema_version) && changes.schema_version > SCHEMA_VERSION) {
@@ -236,8 +249,16 @@ export function createSyncEngine({
     }
     if (writeGateClosed(record)) return { status: 'blocked', changedLocal: false };
 
-    if (changes.reset) record.base = {};
+    // Never overwrite a local change: parts the outbox touches, and parts edited locally but not
+    // queued yet (an edit made while this request was out, or inside the debounce). Both stay
+    // for the flush, where the revision check turns a clash into a collision with a backup.
+    // (A record with no history yet has nothing to compare with; start() handles first runs.)
     const touched = outboxKeys(record);
+    if (!record.isNew) {
+      const unqueued = diffParts(snapshotToParts(await buildLocalSnapshot()), expectedParts(record));
+      [...unqueued.changed, ...unqueued.deleted].forEach(key => touched.add(key));
+    }
+    if (changes.reset) record.base = {};
     const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
     const merged = new Map(local);
     let differs = false;
@@ -274,8 +295,7 @@ export function createSyncEngine({
     record.knownRevision = revision;
     if (Number.isInteger(changes.schema_version)) record.schemaVersion = changes.schema_version;
     await saveSyncRecord(record);
-    if (pageRevisions === null) capturePageRevisions(record);
-    setState(state === 'offline' || state === 'error' || state === 'blocked' ? 'synced' : state, record);
+    setState(recoveredState(), record);
     if (differs) hooks.onLocalChanged({ reason: 'pull' });
     return { status: 'ok', changedLocal: differs };
   }
@@ -317,6 +337,13 @@ export function createSyncEngine({
       setState(backup.offline ? 'offline' : 'error', record);
       return { status: backup.offline ? 'offline' : 'error' };
     }
+    // An edit made while the backup call was out isn't in it: keep everything queued, and the
+    // next flush collides again and backs up the save as it is then.
+    if (canonicalJSON((await buildLocalSnapshot()).data) !== canonicalJSON(snapshot.data)) {
+      console.error('Cloud sync: the save changed during the clash backup; it stays queued and is backed up again next time.');
+      setState('error', record);
+      return { status: 'error' };
+    }
 
     // Take the cloud. Local-only parts the server can't hold (unsendable keys) are kept.
     const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
@@ -343,6 +370,7 @@ export function createSyncEngine({
       return { status: 'blocked' };
     }
     await saveSyncRecord(record);
+    flushRefused = false;
     setState('synced', record);
     notice({ kind: 'collision', backupId: backup.data });
     hooks.onLocalChanged({ reason: 'collision' });
@@ -366,7 +394,8 @@ export function createSyncEngine({
   async function flushLocked() {
     let record = await loadSyncRecord(userId);
     if (record.outbox.length === 0) {
-      setState(state === 'saving' ? 'synced' : state, record);
+      flushRefused = false;
+      setState(state === 'saving' || state === 'error' ? 'synced' : state, record);
       return { status: 'idle' };
     }
     if (writeGateClosed(record)) return { status: 'blocked' };
@@ -432,6 +461,7 @@ export function createSyncEngine({
         await saveSyncRecord(record);
         appliedAny = true;
         rebases = 0;
+        flushRefused = false;
         hooks.onPushed();
         continue;
       }
@@ -457,6 +487,7 @@ export function createSyncEngine({
         }
         if (allSame) {
           console.error('Cloud sync: a change set kept conflicting after rebasing; it stays queued.');
+          flushRefused = true;
           setState('error', record);
           return { status: 'error', needPull };
         }
@@ -475,6 +506,7 @@ export function createSyncEngine({
 
       // too_large, invalid, or anything unknown: keep the outbox, say so.
       console.error(`Cloud sync: the cloud refused a change set (${result.status}); it stays queued.`);
+      flushRefused = true;
       setState('error', record);
       return { status: 'error', needPull };
     }

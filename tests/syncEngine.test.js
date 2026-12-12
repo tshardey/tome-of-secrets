@@ -273,6 +273,161 @@ describe('syncEngine core', () => {
     });
 });
 
+describe('syncEngine core: review regressions and edges', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        resetSchemaWriteGateForTests();
+        localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION));
+        __setSyncStoreBackendForTests(null);
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    const tick = () => new Promise(r => setTimeout(r, 0));
+
+    test('pull_never_overwrites_an_edit_made_while_it_was_out', async () => {
+        const { engine, server } = await loadedPage();
+        server.otherDevice({ 'form.level': '9' }); // r2
+        const release = server.hold('tos_get_changes');
+        const running = engine.syncNow(); // queue (nothing), then the held pull
+        await tick();
+        setForm({ level: '5' }); // the player types while the request is out
+        release();
+        await running;
+        expect(form().level).toBe('5');
+
+        // The next sync queues it at the page's r1 base: a collision with a backup, not an overwrite.
+        await engine.syncNow();
+        expect(server.backups).toHaveLength(1);
+        expect(server.backups[0].snapshot.data.formData.level).toBe('5');
+        expect(form().level).toBe('9');
+    });
+
+    test('first_pull_does_not_make_a_stale_page_current', async () => {
+        await loadedPage(); // an earlier visit left the record at r1
+        const { client } = createFakeSyncServer();
+        // Same cloud, moved on by the other device: rebuild it at r1 then r2.
+        const fresh = createFakeSyncServer();
+        fresh.server.otherDevice(Object.fromEntries(snapshotToParts(await buildLocalSnapshot())));
+        fresh.server.otherDevice({ 'form.level': '9' });
+        const page = createSyncEngine({ supabase: fresh.client, userId: 'u1', reload: jest.fn() });
+        expect(client).toBeDefined();
+
+        expect(await page.pull()).toEqual({ status: 'ok', changedLocal: true });
+        expect(form().level).toBe('9');
+        // The page still shows level 3 and its autosave writes it back with another edit.
+        setForm({ level: '3', smp: '4' });
+        await page.queueLocalChanges();
+        expect(await page.flush()).toEqual({ status: 'collision' });
+        expect(fresh.server.liveParts()['form.level']).toBe('9');
+        expect(fresh.server.backups[0].snapshot.data.formData).toEqual(expect.objectContaining({ level: '3', smp: '4' }));
+    });
+
+    test('collision_keeps_outbox_when_the_save_changes_during_the_backup', async () => {
+        const { engine, server } = await loadedPage();
+        setForm({ level: '5' });
+        await engine.queueLocalChanges();
+        server.otherDevice({ 'form.level': '9' });
+        const release = server.hold('tos_create_backup');
+        const flushing = engine.flush();
+        await tick(); await tick(); await tick();
+        setForm({ smp: '8' });
+        release();
+        expect(await flushing).toEqual({ status: 'error' });
+        expect((await loadSyncRecord('u1')).outbox).toHaveLength(1);
+        expect(form()).toEqual(FORM_WITH({ level: '5', smp: '8' }));
+
+        await engine.syncNow();
+        const last = server.backups[server.backups.length - 1];
+        expect(last.snapshot.data.formData).toEqual(expect.objectContaining({ level: '5', smp: '8' }));
+        expect(form().level).toBe('9');
+        expect((await loadSyncRecord('u1')).outbox).toEqual([]);
+    });
+
+    test('offline_edit_skipped_by_pull_then_collides_on_flush', async () => {
+        const { engine, server } = await loadedPage();
+        server.setOffline(true);
+        setForm({ 'xp-current': '20' });
+        await engine.queueLocalChanges();
+        server.setOffline(false);
+        server.otherDevice({ 'form.xp-current': '99' });
+        await engine.pull();
+        expect(form()['xp-current']).toBe('20');
+        expect(await engine.flush()).toEqual({ status: 'collision' });
+        expect(server.backups[0].snapshot.data.formData['xp-current']).toBe('20');
+        expect(form()['xp-current']).toBe('99');
+    });
+
+    test('older_revision_result_and_parts_at_base_change_nothing', async () => {
+        const { engine, client } = await loadedPage();
+        setForm({ level: '4' });
+        await engine.queueLocalChanges();
+        await engine.flush(); // r2
+        client.rpc.mockImplementationOnce(async () => ({
+            data: { revision: 1, schema_version: 20, reset: false, parts: [{ part_key: 'form.level', value: '0', deleted: false, revision: 1 }] },
+            error: null
+        }));
+        expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: false });
+        client.rpc.mockImplementationOnce(async () => ({
+            data: { revision: 2, schema_version: 20, reset: false, parts: [{ part_key: 'form.level', value: '0', deleted: false, revision: 2 }] },
+            error: null
+        }));
+        expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: false });
+        expect(form().level).toBe('4');
+        expect((await loadSyncRecord('u1')).base['form.level']).toEqual({ revision: 2, value: '4' });
+    });
+
+    test('rebase_gives_up_after_three_and_keeps_the_error', async () => {
+        const { engine, client, server } = await loadedPage();
+        setForm({ level: '5' });
+        await engine.queueLocalChanges();
+        const realRpc = client.rpc.getMockImplementation();
+        client.rpc.mockImplementation(async (name, args) => (name === 'tos_apply_change_set'
+            ? { data: { status: 'conflict', revision: 7, conflicts: [{ part_key: 'form.level', revision: 7, value: '5', deleted: false }] }, error: null }
+            : realRpc(name, args)));
+        expect(await engine.flush()).toEqual({ status: 'error' });
+        expect(client.rpc.mock.calls.filter(([name]) => name === 'tos_apply_change_set')).toHaveLength(4); // 1 + 3 rebases
+        expect((await loadSyncRecord('u1')).outbox).toHaveLength(1);
+        await engine.pull();
+        expect(engine.getStatus()).toEqual({ state: 'error', waiting: 1 });
+        expect(server.backups).toHaveLength(0);
+    });
+
+    test('schema_blocked_apply_keeps_outbox', async () => {
+        const { engine, server } = await loadedPage();
+        server.schemaVersion = SCHEMA_VERSION + 1;
+        setForm({ level: '5' });
+        await engine.queueLocalChanges();
+        expect(await engine.flush()).toEqual({ status: 'blocked' });
+        expect(engine.getStatus()).toEqual({ state: 'blocked', waiting: 1 });
+        expect((await loadSyncRecord('u1')).outbox).toHaveLength(1);
+    });
+
+    test('closed_write_gate_blocks_every_operation', async () => {
+        const { engine, server } = await loadedPage();
+        localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION - 1)); // another tab
+        setForm({ level: '5' });
+        expect(await engine.queueLocalChanges()).toBeNull();
+        expect(await engine.pull()).toEqual({ status: 'blocked', changedLocal: false });
+        expect(engine.getStatus().state).toBe('blocked');
+        expect(applyCalls(server)).toHaveLength(0);
+    });
+
+    test('applied_revision_gap_pulls_the_other_writes', async () => {
+        const { engine, server } = await loadedPage();
+        server.otherDevice({ 'form.smp': '7' }); // r2, not seen yet
+        setForm({ level: '5' });
+        await engine.queueLocalChanges();
+        expect(await engine.flush()).toEqual({ status: 'applied' }); // r3
+        expect(form()).toEqual(FORM_WITH({ level: '5', smp: '7' }));
+        expect((await loadSyncRecord('u1')).knownRevision).toBe(3);
+    });
+});
+
 function FORM_WITH(patch) {
     return { ...FORM, ...patch };
 }
