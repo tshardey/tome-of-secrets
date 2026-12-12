@@ -309,13 +309,11 @@ describe('syncEngine core: review regressions and edges', () => {
 
     test('first_pull_does_not_make_a_stale_page_current', async () => {
         await loadedPage(); // an earlier visit left the record at r1
-        const { client } = createFakeSyncServer();
         // Same cloud, moved on by the other device: rebuild it at r1 then r2.
         const fresh = createFakeSyncServer();
         fresh.server.otherDevice(Object.fromEntries(snapshotToParts(await buildLocalSnapshot())));
         fresh.server.otherDevice({ 'form.level': '9' });
         const page = createSyncEngine({ supabase: fresh.client, userId: 'u1', reload: jest.fn() });
-        expect(client).toBeDefined();
 
         expect(await page.pull()).toEqual({ status: 'ok', changedLocal: true });
         expect(form().level).toBe('9');
@@ -368,12 +366,12 @@ describe('syncEngine core: review regressions and edges', () => {
         await engine.queueLocalChanges();
         await engine.flush(); // r2
         client.rpc.mockImplementationOnce(async () => ({
-            data: { revision: 1, schema_version: 20, reset: false, parts: [{ part_key: 'form.level', value: '0', deleted: false, revision: 1 }] },
+            data: { revision: 1, schema_version: SCHEMA_VERSION, reset: false, parts: [{ part_key: 'form.level', value: '0', deleted: false, revision: 1 }] },
             error: null
         }));
         expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: false });
         client.rpc.mockImplementationOnce(async () => ({
-            data: { revision: 2, schema_version: 20, reset: false, parts: [{ part_key: 'form.level', value: '0', deleted: false, revision: 2 }] },
+            data: { revision: 2, schema_version: SCHEMA_VERSION, reset: false, parts: [{ part_key: 'form.level', value: '0', deleted: false, revision: 2 }] },
             error: null
         }));
         expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: false });

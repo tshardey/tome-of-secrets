@@ -13,6 +13,7 @@ import {
 import { migrateState, stripRetiredFormFields, purgeRetiredStateKeys, RETIREMENT_SCHEMA_VERSION } from './dataMigrator.js';
 import { LARGE_STATE_KEYS, getStateKey, setStateKey } from './persistence.js';
 import { healTidyStatus } from '../services/LibraryTidyService.js';
+import { waitForInitialPull } from '../services/syncBoot.js';
 
 export const characterState = createEmptyCharacterState();
 export let isStateLoaded = false;
@@ -29,6 +30,10 @@ export function resetStateLoadedForTests() {
  * **CRITICAL:** Never loses player data. Invalid data is fixed or uses safe defaults.
  */
 export async function loadState(form = null) {
+    // With cloud sync v2 on and signed in, render the save as it stands after the first pull
+    // (resolves at once when no gate is installed).
+    await waitForInitialPull();
+
     // Record the save's version first: the write gate compares against it before every write.
     rememberLoadedSchemaVersion();
 

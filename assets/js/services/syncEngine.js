@@ -28,7 +28,15 @@ import {
   isSendablePartKey,
   keepLocalCovers
 } from './saveParts.js';
-import { loadSyncRecord, saveSyncRecord, getDeviceId, newSyncId } from './syncStore.js';
+import {
+  loadSyncRecord,
+  saveSyncRecord,
+  getDeviceId,
+  newSyncId,
+  getLastSyncedUserId,
+  setLastSyncedUserId
+} from './syncStore.js';
+import { isInitialPullPending } from './syncBoot.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe } from '../character-sheet/dataValidator.js';
 
 const MAX_REBASES = 3;
@@ -164,6 +172,8 @@ export function createSyncEngine({
   async function queueLocked() {
     const record = await loadSyncRecord(userId);
     if (pageRevisions === null) capturePageRevisions(record);
+    // No record yet: the first run (start / syncNow) decides what goes up, not a blind diff.
+    if (record.isNew) return null;
     dirty = false;
     if (writeGateClosed(record)) return null;
 
@@ -525,9 +535,313 @@ export function createSyncEngine({
     return { status: result.status };
   }
 
+  // ---------------------------------------------------------------- first run
+
+  /**
+   * Inside the lock, for a user with no sync record on this device (Stage 2's simple rule;
+   * Stage 3 replaces it with the lastSyncedHash classification):
+   * - the cloud has no parts: upload every local part;
+   * - otherwise: if any local part differs from the cloud's, back the local save up first;
+   *   then take the cloud for every part it has, and upload the local-only parts.
+   * The record is saved only once all of that succeeded, so a failed first run is retried
+   * from scratch.
+   * @returns {Promise<string>} the engine status afterwards
+   */
+  async function firstRunLocked() {
+    let record = await loadSyncRecord(userId);
+    if (pageRevisions === null) capturePageRevisions(record);
+    if (writeGateClosed(record)) return 'blocked';
+
+    const res = await callRpc(supabase, 'tos_get_changes', { p_since: 0 });
+    record = await loadSyncRecord(userId);
+    if (!record.isNew) return await syncLocked(); // finished meanwhile (can't happen under the lock)
+    if (res.offline) {
+      setState('offline', record);
+      return 'offline';
+    }
+    if (res.error) {
+      console.error('Cloud sync: fetching the cloud save failed.', res.error);
+      setState('error', record);
+      return 'error';
+    }
+    const cloud = res.data || {};
+    if (Number.isInteger(cloud.schema_version) && cloud.schema_version > SCHEMA_VERSION) {
+      setState('blocked', record);
+      return 'blocked';
+    }
+
+    const cloudParts = Array.isArray(cloud.parts) ? cloud.parts : [];
+    const cloudLive = new Map(cloudParts.filter(p => !p.deleted).map(p => [p.part_key, p.value]));
+    const cloudRevision = new Map(cloudParts.map(p => [p.part_key, p.revision]));
+    const snapshot = await buildLocalSnapshot();
+    const localParts = snapshotToParts(snapshot);
+    const differs = [...localParts].some(([key, value]) => cloudLive.has(key) && !partsEqual(value, cloudLive.get(key)));
+
+    let backupId = null;
+    if (differs) {
+      const backup = await callRpc(supabase, 'tos_create_backup', {
+        p_snapshot: snapshot, p_reason: 'collision', p_device: deviceId
+      });
+      if (backup.offline || backup.error || backup.data === null || backup.data === undefined) {
+        console.error('Cloud sync: backing up this device\'s save failed; nothing was changed.', backup.error);
+        setState(backup.offline ? 'offline' : 'error', record);
+        return backup.offline ? 'offline' : 'error';
+      }
+      if (canonicalJSON((await buildLocalSnapshot()).data) !== canonicalJSON(snapshot.data)) {
+        console.error('Cloud sync: the save changed during the first-run backup; trying again next time.');
+        setState('error', record);
+        return 'error';
+      }
+      backupId = backup.data;
+    }
+
+    // Take the cloud for every part it has (keeping this device's inline covers).
+    const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
+    const merged = new Map(local);
+    let wrote = false;
+    for (const [key, value] of cloudLive) {
+      const incoming = keepLocalCovers(key, value, local.get(key));
+      if (!partsEqual(incoming, local.get(key))) wrote = true;
+      merged.set(key, incoming);
+    }
+    record.base = {};
+    for (const part of cloudParts) {
+      record.base[part.part_key] = part.deleted
+        ? { revision: part.revision, value: null, deleted: true }
+        : { revision: part.revision, value: part.value };
+    }
+    record.knownRevision = Number(cloud.revision) || 0;
+    record.schemaVersion = Number.isInteger(cloud.schema_version) ? cloud.schema_version : null;
+
+    // Upload what only this device has.
+    const uploads = {};
+    for (const [key, value] of localParts) {
+      if (cloudLive.has(key)) continue;
+      if (!isSendablePartKey(key)) {
+        if (!warnedUnsendable.has(key)) {
+          warnedUnsendable.add(key);
+          console.warn(`Cloud sync: "${key}" can't be synced (its name contains a "."); it stays on this device only.`);
+        }
+        continue;
+      }
+      uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
+    }
+    record.outbox = Object.keys(uploads).length > 0
+      ? [{ id: newSyncId(), createdAt: new Date().toISOString(), parts: uploads }]
+      : [];
+
+    if (wrote) {
+      try {
+        await writeSnapshotLocally(partsToSnapshot(merged, cloud.schema_version ?? SCHEMA_VERSION));
+      } catch (err) {
+        console.error('Cloud sync: could not write the cloud save locally.', err);
+        setState('blocked', record);
+        return 'blocked';
+      }
+    }
+    await saveSyncRecord(record);
+    setState('synced', record);
+    if (backupId !== null) notice({ kind: 'collision', backupId });
+    if (wrote) hooks.onLocalChanged({ reason: 'first-run' });
+    await flushThenCatchUpLocked();
+    return getStatus().state;
+  }
+
+  /** Inside the lock: the full sync (first run for a new record; else queue, pull, flush). */
+  async function syncLocked() {
+    const record = await loadSyncRecord(userId);
+    if (record.isNew) return await firstRunLocked();
+    await queueLocked();
+    await pullLocked();
+    await flushThenCatchUpLocked();
+    return getStatus().state;
+  }
+
+  // ---------------------------------------------------------------- lifecycle
+
+  const tabId = newSyncId();
+  let started = false;
+  let stopped = false;
+  let pendingReload = false;
+  let reloaded = false;
+  let debounceTimer = null;
+  let pollTimer = null;
+  let channel = null;
+  const listeners = [];
+
+  function listen(target, type, handler) {
+    target.addEventListener(type, handler);
+    listeners.push(() => target.removeEventListener(type, handler));
+  }
+
+  /** Run a locked operation from a trigger: never throws, never runs after stop(). */
+  function runFromTrigger(fn) {
+    if (stopped) return Promise.resolve();
+    return runExclusiveSync(async () => {
+      if (stopped) return;
+      await fn();
+    }).catch((err) => {
+      console.error('Cloud sync failed.', err);
+      setState('error');
+    });
+  }
+
+  const TEXT_INPUT_TYPES = new Set(['', 'text', 'search', 'email', 'number', 'tel', 'url', 'password',
+    'date', 'datetime-local', 'month', 'time', 'week']);
+
+  /** A focused text-type field, or an open sheet: a reload now would throw the player's edit away. */
+  function isMidEdit() {
+    const active = document.activeElement;
+    if (active && active !== document.body) {
+      const tag = active.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT' && TEXT_INPUT_TYPES.has((active.getAttribute('type') || '').toLowerCase())) return true;
+      if (active.closest && active.closest('[contenteditable]:not([contenteditable="false"])')) return true;
+    }
+    return Boolean(document.querySelector('.sheet[role="dialog"]:not([hidden])'));
+  }
+
+  function doReload() {
+    if (reloaded) return;
+    reloaded = true;
+    pendingReload = false;
+    reload();
+  }
+
+  function applyPendingReload() {
+    if (pendingReload && !stopped && document.visibilityState !== 'hidden' && !isMidEdit()) doReload();
+  }
+
+  /** Local storage changed under this page (this engine's pull, or another tab). */
+  function requestRefresh() {
+    if (stopped || reloaded) return;
+    // Before the first render the sheet will load the new save itself.
+    if (isInitialPullPending()) return;
+    if (document.visibilityState === 'hidden') {
+      pendingReload = true;
+      return;
+    }
+    if (isMidEdit()) {
+      if (!pendingReload) {
+        pendingReload = true;
+        notice({ kind: 'remote-update-pending' });
+      }
+      return;
+    }
+    doReload();
+  }
+
+  function broadcastChanged() {
+    if (!channel) return;
+    try {
+      channel.postMessage({ type: 'changed', userId, tabId });
+    } catch (_e) {
+      // A closed channel: nothing to tell.
+    }
+  }
+
+  hooks.onLocalChanged = () => {
+    broadcastChanged();
+    requestRefresh();
+  };
+  hooks.onPushed = () => {
+    broadcastChanged();
+  };
+
+  function installTriggers() {
+    listen(window, 'tos:localStateChanged', () => {
+      dirty = true;
+      emitStatus();
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        void runFromTrigger(async () => {
+          await queueLocked();
+          // A page waiting to reload is stale: its sets wait (with its old base revisions)
+          // for the reloaded page's flush, so they end up as one backup at worst.
+          if (!pendingReload) await flushThenCatchUpLocked();
+        });
+      }, debounceMs);
+    });
+    listen(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        void runFromTrigger(() => queueLocked());
+      } else if (pendingReload) {
+        applyPendingReload();
+      } else {
+        void runFromTrigger(() => syncLocked());
+      }
+    });
+    listen(window, 'pagehide', () => {
+      void runFromTrigger(() => queueLocked());
+    });
+    listen(window, 'online', () => {
+      void runFromTrigger(() => flushThenCatchUpLocked());
+    });
+    const onEditMaybeOver = () => {
+      if (pendingReload) setTimeout(applyPendingReload, 0);
+    };
+    listen(document, 'focusout', onEditMaybeOver);
+    listen(document, 'click', onEditMaybeOver);
+    pollTimer = setInterval(() => {
+      if (!pendingReload) void runFromTrigger(() => syncLocked());
+    }, pollMs);
+
+    if (typeof BroadcastChannel === 'function') {
+      try {
+        channel = new BroadcastChannel('tos-sync');
+        channel.onmessage = (event) => {
+          const msg = event && event.data;
+          if (msg && msg.type === 'changed' && msg.userId === userId && msg.tabId !== tabId) requestRefresh();
+        };
+      } catch (_e) {
+        channel = null;
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- public
 
   const engine = {
+    /**
+     * Start syncing this user's save: check the account, sync once (first run for a new
+     * record), capture the page's revisions, then install the triggers.
+     * @returns {Promise<'ready'|'offline'|'blocked'|'action-needed'>}
+     */
+    async start() {
+      if (started) return toStartResult(getStatus().state);
+      started = true;
+      stopped = false;
+      const lastUser = getLastSyncedUserId();
+      if (lastUser && lastUser !== userId) {
+        // This browser's save belongs to another account: read and write nothing (Stage 3
+        // adds account switching).
+        setState('action-needed');
+        return 'action-needed';
+      }
+      await runFromTrigger(() => syncLocked());
+      await runFromTrigger(async () => {
+        const record = await loadSyncRecord(userId);
+        // The sheet hasn't loaded yet, so it will show the save as it is now.
+        if (isInitialPullPending()) capturePageRevisions(record);
+        if (!record.isNew) setLastSyncedUserId(userId);
+      });
+      if (!stopped) installTriggers();
+      return toStartResult(getStatus().state);
+    },
+    /** Remove every listener, timer and channel. */
+    stop() {
+      stopped = true;
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
+      debounceTimer = null;
+      if (pollTimer !== null) clearInterval(pollTimer);
+      pollTimer = null;
+      listeners.splice(0).forEach(off => off());
+      if (channel) {
+        try { channel.close(); } catch (_e) { /* already closed */ }
+        channel = null;
+      }
+    },
     /** @returns {Promise<Object|null>} the new ChangeSet, or null when nothing differs */
     queueLocalChanges() {
       return runExclusiveSync(() => queueLocked());
@@ -540,13 +854,11 @@ export function createSyncEngine({
     flush() {
       return runExclusiveSync(() => flushThenCatchUpLocked());
     },
-    /** Queue, then pull, then flush, in one turn of the lock. */
+    /** Queue, then pull, then flush (the first run for a new record), in one turn of the lock. */
     syncNow() {
       return runExclusiveSync(async () => {
-        await queueLocked();
-        const pulled = await pullLocked();
-        const flushed = await flushThenCatchUpLocked();
-        return { pull: pulled, flush: flushed, status: getStatus() };
+        await syncLocked();
+        return getStatus();
       });
     },
     getStatus,
@@ -564,4 +876,10 @@ export function createSyncEngine({
     }
   };
   return engine;
+}
+
+function toStartResult(state) {
+  if (state === 'action-needed' || state === 'blocked') return state;
+  if (state === 'offline' || state === 'error') return 'offline';
+  return 'ready';
 }
