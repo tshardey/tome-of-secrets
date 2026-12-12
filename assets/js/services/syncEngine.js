@@ -358,8 +358,12 @@ export function createSyncEngine({
       const unqueued = diffParts(uploadable, expectedParts(record));
       [...unqueued.changed, ...unqueued.deleted].forEach(key => touched.add(key));
     }
-    const priorBase = record.base;
-    if (changes.reset) record.base = {};
+    // A reset renumbers the cloud: old revisions (base, remembered values) mean nothing there.
+    const priorBase = changes.reset ? {} : record.base;
+    if (changes.reset) {
+      record.base = {};
+      record.replaced = {};
+    }
     const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
     const merged = new Map(local);
     const incomingKeys = [];
@@ -456,7 +460,8 @@ export function createSyncEngine({
     const priorBase = record.base;
     record.base = {};
     for (const part of Array.isArray(cloud.parts) ? cloud.parts : []) {
-      if (!part.deleted && !partsEqual(part.value, uploadable.get(part.part_key))) {
+      // Also a cloud tombstone over a part this device still has (noteReplaced skips absent ones).
+      if (!partsEqual(part.deleted ? undefined : part.value, uploadable.get(part.part_key))) {
         noteReplaced(record, part.part_key, uploadable.get(part.part_key),
           priorBase[part.part_key] ? priorBase[part.part_key].revision : 0);
       }
