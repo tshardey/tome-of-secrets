@@ -48,12 +48,21 @@ apply_file() { # <role> <file>
   fi
 }
 
+# Pre-existing saves are committed just before the save-parts migration, as
+# production has them when the maintainer runs `supabase db push`
+# (checked by seeded.test.sql). Seeded once, on the first pass only.
+SEED_BEFORE="20261212120000_tos-save-parts.sql"
+seeded=0
 apply_migrations() {
   local f
   for f in "$MIGRATIONS_DIR"/*.sql; do
     case "$(basename "$f")" in
       *library-*) continue ;;
     esac
+    if [ "$seeded" = 0 ] && [ "$(basename "$f")" = "$SEED_BEFORE" ]; then
+      apply_file postgres "$TEST_DIR/seed-before-save-parts.sql"
+      seeded=1
+    fi
     apply_file postgres "$f"
   done
 }

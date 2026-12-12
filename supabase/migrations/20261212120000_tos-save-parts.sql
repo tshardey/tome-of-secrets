@@ -620,3 +620,58 @@ revoke execute on function public.tos_get_backup(bigint) from public, anon;
 grant execute on function public.tos_create_backup(jsonb, text, text) to authenticated;
 grant execute on function public.tos_list_backups() to authenticated;
 grant execute on function public.tos_get_backup(bigint) to authenticated;
+
+-- ============================================================
+-- Section 6: backfill parts for existing saves
+-- ============================================================
+-- Splits every tos_saves row that has no parts yet into parts at revision 1
+-- (device 'backfill') and sets its revision to 1. tos_saves.data and
+-- snapshot_hash are left as they are. Users who already have parts are
+-- skipped, and a save with nothing to split (no data groups) is left at
+-- revision 0, so running it again changes nothing. Internal: not granted.
+--
+-- The tos_saves update bumps updated_at (existing trigger) and re-runs the
+-- projections with the same data; tos.rpc_write keeps the re-split trigger out.
+-- Returns the number of saves backfilled.
+
+create or replace function public.tos_backfill_parts()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_prev_flag text := current_setting('tos.rpc_write', true);
+  v_count     integer;
+begin
+  perform set_config('tos.rpc_write', 'on', true);
+
+  with targets as (
+    select s.user_id, s.data
+    from public.tos_saves s
+    where not exists (select 1 from public.tos_save_parts p where p.user_id = s.user_id)
+    for update of s
+  ),
+  inserted as (
+    insert into public.tos_save_parts (user_id, part_key, value, deleted, revision, updated_at, device_id)
+    select t.user_id, sp.part_key, sp.value, false, 1, now(), 'backfill'
+    from targets t
+    cross join lateral public.tos_split_save(t.data) sp
+    returning user_id
+  ),
+  bumped as (
+    update public.tos_saves s
+    set revision = 1
+    where s.user_id in (select distinct i.user_id from inserted i)
+    returning 1
+  )
+  select count(*) into v_count from bumped;
+
+  perform set_config('tos.rpc_write', coalesce(v_prev_flag, ''), true);
+  return v_count;
+end;
+$$;
+
+revoke execute on function public.tos_backfill_parts() from public, anon, authenticated;
+
+select public.tos_backfill_parts();
