@@ -2,40 +2,44 @@
 # Local DB tests for the tos_* migrations. Runs inside the postgres:17 `testdb`
 # service (docker compose run --rm testdb); never touches a real Supabase project.
 #
-#   1. start a throwaway cluster under /tmp
-#   2. apply supabase/tos-tests/bootstrap.sql (stand-in auth schema and roles)
-#   3. apply supabase/migrations/*.sql in name order, skipping library-*
-#   4. apply supabase/tos-tests/helpers.sql
-#   5. run each supabase/tos-tests/*.test.sql inside begin; ... rollback;
+#   1. start a throwaway cluster under /tmp (superuser: supabase_admin)
+#   2. apply supabase/tos-tests/bootstrap.sql as supabase_admin (stand-in auth
+#      schema, the API roles, and a non-superuser `postgres` like Supabase's)
+#   3. apply supabase/migrations/*.sql in name order as postgres, skipping library-*
+#   4. apply supabase/tos-tests/helpers.sql as postgres
+#   5. run each supabase/tos-tests/*.test.sql as postgres inside begin; ... rollback;
+#      (test files must not contain their own begin/commit/rollback)
 #
 # Prints "ok <file>" or "FAIL <file>: <message>" per test file and exits 0
 # only when every file passes.
 set -euo pipefail
+export LC_ALL=C
 
 ROOT="${TESTDB_ROOT:-/workspace}"
 TEST_DIR="$ROOT/supabase/tos-tests"
 MIGRATIONS_DIR="$ROOT/supabase/migrations"
-export PGDATA="/tmp/tos-testdb/data"
 SOCKET_DIR="/tmp/tos-testdb"
+export PGDATA="$SOCKET_DIR/data"
 export PGHOST="$SOCKET_DIR"
 export PGDATABASE="postgres"
-export PGUSER="${PGUSER:-postgres}"
+ADMIN="supabase_admin"
 
 mkdir -p "$SOCKET_DIR"
 rm -rf "$PGDATA"
-initdb --username="$PGUSER" --auth=trust --no-sync -D "$PGDATA" >/dev/null
+initdb --username="$ADMIN" --auth=trust --no-sync -D "$PGDATA" >/dev/null
 pg_ctl -D "$PGDATA" -w -s \
   -o "-c listen_addresses='' -c unix_socket_directories=$SOCKET_DIR -c fsync=off" \
-  -l /tmp/tos-testdb/server.log start
+  -l "$SOCKET_DIR/server.log" start \
+  || { cat "$SOCKET_DIR/server.log"; exit 1; }
 trap 'pg_ctl -D "$PGDATA" -m immediate -s stop >/dev/null 2>&1 || true' EXIT
 
 psql_quiet() {
   psql -X -q -v ON_ERROR_STOP=1 "$@"
 }
 
-apply_file() {
-  if ! out=$(psql_quiet -f "$1" 2>&1); then
-    echo "FAIL setup $(basename "$1"):"
+apply_file() { # <role> <file>
+  if ! out=$(psql_quiet -U "$1" -f "$2" 2>&1); then
+    echo "FAIL setup $(basename "$2"):"
     echo "$out"
     exit 1
   fi
@@ -43,26 +47,37 @@ apply_file() {
 
 apply_migrations() {
   local f
-  for f in $(ls "$MIGRATIONS_DIR"/*.sql | sort); do
+  for f in "$MIGRATIONS_DIR"/*.sql; do
     case "$(basename "$f")" in
       *library-*) continue ;;
     esac
-    apply_file "$f"
+    apply_file postgres "$f"
   done
 }
 
-apply_file "$TEST_DIR/bootstrap.sql"
+apply_file "$ADMIN" "$TEST_DIR/bootstrap.sql"
 apply_migrations
-apply_file "$TEST_DIR/helpers.sql"
+apply_file postgres "$TEST_DIR/helpers.sql"
+
+shopt -s nullglob
+tests=("$TEST_DIR"/*.test.sql)
+if [ "${#tests[@]}" -eq 0 ]; then
+  echo "FAIL no test files in $TEST_DIR"
+  exit 1
+fi
 
 status=0
-shopt -s nullglob
-for t in "$TEST_DIR"/*.test.sql; do
+for t in "${tests[@]}"; do
   name="$(basename "$t")"
-  if out=$({ echo 'begin;'; cat "$t"; echo; echo 'rollback;'; } | psql_quiet 2>&1); then
+  if grep -qiE '^[[:space:]]*(begin|commit|rollback|start[[:space:]]+transaction)[[:space:]]*;' "$t"; then
+    echo "FAIL $name: test files must not contain transaction control"
+    status=1
+    continue
+  fi
+  if out=$({ echo 'begin;'; cat "$t"; echo; echo 'rollback;'; } | psql_quiet -U postgres 2>&1); then
     echo "ok $name"
   else
-    msg=$(printf '%s\n' "$out" | grep -m1 -oE 'FAIL [^ ].*' || true)
+    msg=$(printf '%s\n' "$out" | grep -m1 -oE 'ERROR: +FAIL .*' | sed -E 's/^ERROR: +//' || true)
     if [ -z "$msg" ]; then
       msg=$(printf '%s\n' "$out" | grep -m1 -E 'ERROR' || printf '%s' "$out" | head -n1)
     fi

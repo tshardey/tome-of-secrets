@@ -47,3 +47,12 @@ begin
   perform tests.as_owner();
 end;
 $$;
+
+-- harness_runs_as_non_superuser_postgres (like Supabase, so missing grants fail here)
+do $$
+begin
+  assert session_user = 'postgres', 'FAIL harness_runs_as_non_superuser_postgres: ' || session_user;
+  assert not (select rolsuper from pg_roles where rolname = 'postgres'),
+    'FAIL harness_runs_as_non_superuser_postgres: postgres is a superuser';
+end;
+$$;

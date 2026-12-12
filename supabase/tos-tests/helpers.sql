@@ -1,8 +1,8 @@
--- Test helpers for the tos_* DB tests. Applied after the migrations, as the
--- superuser. Test-only: never part of a migration.
+-- Test helpers for the tos_* DB tests. Applied after the migrations, as
+-- `postgres` (not a superuser; see bootstrap.sql). Test-only: never part of a migration.
 
 create schema if not exists tests;
-grant usage on schema tests to anon, authenticated;
+grant usage on schema tests to anon, authenticated, service_role;
 
 -- Act as a signed-in user for the rest of the transaction: role authenticated,
 -- and auth.uid() = p_user.
@@ -32,7 +32,7 @@ begin
 end;
 $$;
 
--- Back to the superuser the runner connected as (for setup and inspection
+-- Back to `postgres`, the role the runner connected as (for setup and inspection
 -- that RLS would hide).
 create or replace function tests.as_owner()
 returns void
@@ -82,4 +82,4 @@ as $$
   )
 $$;
 
-grant execute on all functions in schema tests to anon, authenticated;
+grant execute on all functions in schema tests to anon, authenticated, service_role;

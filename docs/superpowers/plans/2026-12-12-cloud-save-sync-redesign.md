@@ -50,9 +50,10 @@
 
 ### File structure
 - **Create `supabase/migrations/20261212120000_tos-save-parts.sql`.** This is Stage 1's only migration. Tasks 2–7 each add one clearly headed section to it.
-- **Create `supabase/tests/bootstrap.sql`.** It stands in for Supabase's `auth` schema and roles in plain Postgres.
-- **Create `supabase/tests/helpers.sql`:** test helpers in a `tests` schema.
-- **Create `supabase/tests/*.test.sql`:** one file per task, each run in its own transaction and rolled back.
+- **Create `supabase/tos-tests/bootstrap.sql`.** It stands in for Supabase's `auth` schema and roles in plain Postgres.
+- **Create `supabase/tos-tests/helpers.sql`:** test helpers in a `tests` schema.
+- **Create `supabase/tos-tests/*.test.sql`:** one file per task, each run in its own transaction and rolled back.
+  - *Deviation from the first draft:* these live in `supabase/tos-tests/`, not `supabase/tests/`, because `supabase test db` runs pg_prove over everything under `supabase/tests/` (the pgTAP library tests live there) and would execute these non-pgTAP files. The runner connects as a **non-superuser** `postgres` (bootstrap runs as `supabase_admin`), like hosted Supabase, so missing grants fail locally too.
 - **Create `scripts/test-db.sh`.** It starts Postgres inside the container, applies the bootstrap, the `tos` migrations and the helpers, then runs every test file.
 - **Modify `docker-compose.yml`:** add a `testdb` service (profile `tools`).
 - **Modify `AGENTS.md`:** one line under Testing on how to run the DB tests.
@@ -60,7 +61,7 @@
 ### Task 1: DB test harness
 
 **Files:**
-- Create: `supabase/tests/bootstrap.sql`, `supabase/tests/helpers.sql`, `supabase/tests/harness.test.sql`, `scripts/test-db.sh`
+- Create: `supabase/tos-tests/bootstrap.sql`, `supabase/tos-tests/helpers.sql`, `supabase/tos-tests/harness.test.sql`, `scripts/test-db.sh`
 - Modify: `docker-compose.yml`, `AGENTS.md`
 
 **Interfaces:**
@@ -72,7 +73,7 @@
   - `tests.legacy_snapshot(p_level text, p_books jsonb) returns jsonb` builds an exact snapshot shape (Global Constraints) with a given form level and books.
 - **Test style:** each test is a `do $$ ... $$` block that `raise exception 'FAIL <test_name>: ...'` on failure, using `assert`. The runner wraps each file in `begin; ... rollback;`.
 
-- [ ] **Step 1: Write `supabase/tests/bootstrap.sql`.**
+- [ ] **Step 1: Write `supabase/tos-tests/bootstrap.sql`.**
   - Create the roles `anon`, `authenticated` and `service_role` if missing.
   - Create schema `auth` and table `auth.users(id uuid primary key, email text)`.
   - Create `auth.uid()` returning `nullif(current_setting('request.jwt.claim.sub', true), '')::uuid`.
@@ -82,7 +83,7 @@
   - Apply `bootstrap.sql`.
   - Apply `supabase/migrations/*.sql` in name order, **excluding files whose name contains `library-`**.
   - Apply `helpers.sql`.
-  - Run each `supabase/tests/*.test.sql` with `psql -v ON_ERROR_STOP=1 -1`, and report.
+  - Run each `supabase/tos-tests/*.test.sql` inside `begin; ... rollback;` (piped to `psql -v ON_ERROR_STOP=1`; `-1` would commit), and report.
 - [ ] **Step 3: Add the `testdb` service** to `docker-compose.yml`: image `postgres:17`, profile `tools`, the repo mounted at `/workspace`, `entrypoint: ["bash", "/workspace/scripts/test-db.sh"]`, and user `postgres`.
 - [ ] **Step 4: Write `harness.test.sql`.** It pins the existing behaviour the later tasks rely on:
   - `projection_trigger_runs_on_legacy_upsert`: as user A, insert into `public.tos_saves` with `tests.legacy_snapshot('6', '{}')`. Assert `tos_save_summary.level = '6'` for A.
@@ -93,7 +94,7 @@
 ### Task 2: Parts schema, split and assemble
 
 **Files:**
-- Create: `supabase/migrations/20261212120000_tos-save-parts.sql` (section 1), `supabase/tests/parts.test.sql`
+- Create: `supabase/migrations/20261212120000_tos-save-parts.sql` (section 1), `supabase/tos-tests/parts.test.sql`
 
 **Interfaces:**
 - Produces:
@@ -123,7 +124,7 @@
 
 **Files:**
 - Modify: the migration (section 2)
-- Create: `supabase/tests/apply.test.sql`
+- Create: `supabase/tos-tests/apply.test.sql`
 
 **Interfaces:**
 - Consumes: Task 2's table and helpers.
@@ -176,7 +177,7 @@
 
 **Files:**
 - Modify: the migration (section 3)
-- Create: `supabase/tests/changes.test.sql`
+- Create: `supabase/tos-tests/changes.test.sql`
 
 **Interfaces:**
 - Produces: `public.tos_get_changes(p_since bigint) returns jsonb`. It returns `{ "revision": N, "schema_version": S, "reset": bool, "parts": [ { "part_key", "value", "deleted", "revision" } ] }`.
@@ -200,7 +201,7 @@
 
 **Files:**
 - Modify: the migration (section 4)
-- Create: `supabase/tests/legacy.test.sql`
+- Create: `supabase/tos-tests/legacy.test.sql`
 
 **Interfaces:**
 - Consumes: `tos_split_save`, and the `tos.rpc_write` GUC from Task 3.
@@ -230,7 +231,7 @@
 
 **Files:**
 - Modify: the migration (section 5)
-- Create: `supabase/tests/backups.test.sql`
+- Create: `supabase/tos-tests/backups.test.sql`
 
 **Interfaces:**
 - Produces:
@@ -257,7 +258,7 @@
 
 **Files:**
 - Modify: the migration (section 6)
-- Create: `supabase/tests/backfill.test.sql`
+- Create: `supabase/tos-tests/backfill.test.sql`
 
 **Interfaces:**
 - Produces: `public.tos_backfill_parts()`, internal and not granted.
