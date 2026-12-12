@@ -62,6 +62,17 @@ services:
       # (and any host-only hook commands in settings.json) apart from the host's.
       - ${TOS_CLAUDE_DIR:-${USERPROFILE:-${HOME}}/.claude}:/home/dev/.claude
 
+  # Throwaway Postgres for the tos_* migration tests (scripts/test-db.sh).
+  #   docker compose run --rm testdb
+  # Local only: it never connects to the real Supabase project.
+  testdb:
+    image: postgres:17
+    profiles: ["tools"]
+    user: postgres
+    entrypoint: ["bash", "/workspace/scripts/test-db.sh"]
+    volumes:
+      - ${TOS_SRC:-.}:/workspace:ro
+
 volumes:
   gems:
   test-node-modules:

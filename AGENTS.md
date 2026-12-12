@@ -143,6 +143,8 @@ docker compose run --rm dev npm test
 ```
 The container installs test dependencies with `npm ci` automatically when `tests/package-lock.json` changes, so there is no separate install step. `npm run validate-data` and `npm run test:e2e` run the same way.
 
+**DB tests for the `tos_*` migrations:** `docker compose run --rm testdb` applies `supabase/migrations/` (except `library-*`) to a throwaway local `postgres:17` and runs `supabase/tos-tests/*.test.sql`, printing `ok`/`FAIL` per file. It never connects to the real Supabase project.
+
 ### 4. Supabase Database Migrations
 
 The project uses the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli) to manage database schema changes. The CLI is pre-installed in the Docker development image; run it from a `docker compose run --rm dev` shell (`cd /workspace` first).
