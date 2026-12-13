@@ -28,6 +28,19 @@ function hashTabId() {
     }
 }
 
+/**
+ * True when the hash is a sign-in result from an email link (Supabase's implicit flow puts
+ * `#access_token=…&refresh_token=…`, or `#error=…`, there). The auth client reads it once it
+ * has loaded, which is after the tabs start, so the tabs must leave it in place.
+ */
+function isAuthCallbackHash() {
+    const raw = window.location.hash.replace(/^#/, '');
+    if (!raw.includes('=')) return false;
+    const params = new URLSearchParams(raw);
+    return ['access_token', 'refresh_token', 'error', 'error_code', 'error_description']
+        .some((name) => params.has(name));
+}
+
 function readStoredTab() {
     try {
         return localStorage.getItem(STORAGE_KEY);
@@ -143,7 +156,8 @@ export function switchToTab(tabId, { updateHash = true, replaceHistory = false, 
         // Storage can be unavailable (private mode); the hash still carries the section.
     }
 
-    if (updateHash && hashTabId() !== tabId) {
+    // A sign-in result in the hash stays until the auth client has read (and cleared) it.
+    if (updateHash && hashTabId() !== tabId && !isAuthCallbackHash()) {
         const url = `#${encodeURIComponent(tabId)}`;
         if (replaceHistory || !panelFor(hashTabId())) {
             history.replaceState(history.state, '', url);
