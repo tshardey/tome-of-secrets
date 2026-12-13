@@ -318,6 +318,38 @@ describe('Hash routing and shared nav state', () => {
         expect(document.querySelectorAll('[data-tab-panel].active')).toHaveLength(1);
     });
 
+    test('a magic-link sign-in in the hash is left for the auth client', () => {
+        const callback = '#access_token=abc.def&expires_in=3600&refresh_token=r1&token_type=bearer&type=magiclink';
+        history.replaceState(null, '', callback);
+        document.body.innerHTML = `
+            <div class="tab-panel" data-tab-panel="tab2">2</div>
+            <div class="tab-panel" data-tab-panel="today">T</div>`;
+        initializeTabs();
+        expect(activeId()).toBe('today');
+        expect(location.hash).toBe(callback);
+        // A tap on a section before the auth client has loaded doesn't drop it either.
+        switchToTab('tab2');
+        expect(activeId()).toBe('tab2');
+        expect(location.hash).toBe(callback);
+    });
+
+    test('a failed sign-in link (#error=…) is left in place too', () => {
+        const callback = '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid';
+        history.replaceState(null, '', callback);
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        expect(location.hash).toBe(callback);
+    });
+
+    test('once the auth client clears the hash, sections write it again', () => {
+        history.replaceState(null, '', '#access_token=a&refresh_token=b');
+        document.body.innerHTML = PANELS;
+        initializeTabs();
+        history.replaceState(null, '', '/character-sheet.html');
+        switchToTab('tab2');
+        expect(location.hash).toBe('#tab2');
+    });
+
     test('lands on today even with a stored tab', () => {
         localStorage.setItem('activeCharacterTab', 'tab2');
         document.body.innerHTML = `
