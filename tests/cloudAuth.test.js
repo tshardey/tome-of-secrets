@@ -263,6 +263,26 @@ describe('initializeCloudAuth', () => {
         expect(open).toBe(true);
     });
 
+    test('the Backups section shows only while signed in, and lists when the sheet opens', async () => {
+        document.body.innerHTML = PILL + AUTH_PANEL
+            + '<section id="cloud-backups" hidden><ul id="cloud-backups-list"></ul><div id="cloud-backups-message"></div></section>';
+        setConfig('https://example.supabase.co', 'key');
+        const client = fakeSupabase(SIGNED_IN);
+        getSupabaseClient.mockResolvedValue(client);
+        const engine = fakeEngine();
+        engine.listBackups = jest.fn(async () => ({ status: 'ok', backups: [] }));
+        await initializeCloudAuth();
+        expect(document.getElementById('cloud-backups').hidden).toBe(false);
+        pill().click();
+        await flush();
+        expect(engine.listBackups).toHaveBeenCalledTimes(1);
+
+        client.auth.getSession.mockResolvedValue({ data: { session: null } });
+        document.getElementById('auth-sign-out').click();
+        await flush();
+        expect(document.getElementById('cloud-backups').hidden).toBe(true);
+    });
+
     test('old_flag_key_is_removed_once', async () => {
         localStorage.setItem('tos_sync_v2', '1');
         await initializeCloudAuth();

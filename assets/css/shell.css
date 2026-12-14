@@ -1016,6 +1016,68 @@ body.sidebar-collapsed .shell-sidebar .nav-link:focus-visible .nav-link__label {
     min-height: 44px;
 }
 
+/* Cloud › Backups (cloudBackups.js): the auth panel's look, one row per backup. */
+.cloud-backups {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(212, 200, 176, 0.22);
+}
+
+.cloud-backups__title {
+    margin: 0 0 6px;
+    font-family: 'Lora', serif;
+    font-size: 1.05rem;
+    color: #b89f62;
+}
+
+.cloud-backups__list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cloud-backups__item {
+    padding: 10px 12px;
+    border: 1px solid rgba(212, 200, 176, 0.22);
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.14);
+}
+
+.cloud-backups__label {
+    font-size: 0.95em;
+}
+
+.cloud-backups__reason {
+    font-weight: 700;
+    color: #b89f62;
+}
+
+.cloud-backups__item .auth-panel__meta {
+    margin: 2px 0 8px;
+}
+
+.cloud-backups__actions {
+    display: grid;
+    gap: 8px;
+}
+
+.cloud-backups__ask {
+    margin: 0;
+    font-size: 0.9em;
+}
+
+@media (min-width: 480px) {
+    .cloud-backups__actions:has(.cloud-backups__ask) {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .cloud-backups__ask {
+        grid-column: 1 / -1;
+    }
+}
+
 /* Today (the landing section) and All finished, at every width: give the first card the
    first screen. The title stays for screen readers (same declarations as .visually-hidden).
    body[data-section] is written by tabs.js switchToTab (only the character sheet has it). */

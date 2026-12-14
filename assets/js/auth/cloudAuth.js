@@ -2,7 +2,8 @@ import { getSupabaseConfig } from '../services/siteConfig.js';
 import { getSupabaseClient } from '../services/supabaseClient.js';
 import { beginInitialPullGate, retireSyncSwitch } from '../services/syncBoot.js';
 import { createSyncEngine } from '../services/syncEngine.js';
-import { setActiveSyncEngine } from '../services/syncEngineRegistry.js';
+import { setActiveSyncEngine, getActiveSyncEngine } from '../services/syncEngineRegistry.js';
+import { initCloudBackups } from '../ui/cloudBackups.js';
 
 /**
  * The engine's status, for the pill and the hint (the Stage 3 pill table). Never "Synced"
@@ -171,6 +172,8 @@ async function initializeCloudAuthInner() {
   const emailInput = el('auth-email');
 
   setEnabled('auth-sign-in', true);
+  // Cloud › Backups: listed fresh each time the sheet opens, while signed in.
+  const backups = initCloudBackups({ getEngine: getActiveSyncEngine });
 
   // The sync engine: one per signed-in user.
   let engine = null;
@@ -254,6 +257,7 @@ async function initializeCloudAuthInner() {
       setEnabled('auth-sync-now', false);
       setEnabled('auth-sign-out', false);
       stopEngine();
+      backups.setSignedIn(false);
       return;
     }
 
@@ -267,6 +271,7 @@ async function initializeCloudAuthInner() {
     if (!engine) setHint('Sync writes a single “cloud save” per account. Local-first; you can keep playing offline.');
     setEnabled('auth-sync-now', true);
     setEnabled('auth-sign-out', true);
+    backups.setSignedIn(true);
     await startEngine(session.user.id);
   }
 
