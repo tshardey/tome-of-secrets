@@ -1,10 +1,12 @@
 /**
- * A fake Supabase client for the change-set sync engine: the three Stage 1 RPCs, with their
+ * A fake Supabase client for the change-set sync engine: the Stage 1 RPCs, with their
  * semantics copied from supabase/migrations/20261212120000_tos-save-parts.sql.
  *
  *   tos_apply_change_set(p_changes, p_device, p_client_schema)
  *   tos_get_changes(p_since)
  *   tos_create_backup(p_snapshot, p_reason, p_device)
+ *   tos_list_backups()
+ *   tos_get_backup(p_id)
  *
  * Arguments go through a JSON round trip, as on the wire (so `undefined` keys vanish).
  * What it can't model: Postgres numeric text forms (1.0), concurrent transactions (calls run
@@ -21,7 +23,9 @@ const BACKUP_REASONS = new Set(['collision', 'before_restore', 'account_switch']
 const RPC_ARGS = {
   tos_apply_change_set: ['p_changes', 'p_client_schema', 'p_device'],
   tos_get_changes: ['p_since'],
-  tos_create_backup: ['p_device', 'p_reason', 'p_snapshot']
+  tos_create_backup: ['p_device', 'p_reason', 'p_snapshot'],
+  tos_list_backups: [],
+  tos_get_backup: ['p_id']
 };
 
 const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -213,10 +217,25 @@ export function createFakeSyncServer({ userId = 'u1', schemaVersion = 20 } = {})
     return id;
   }
 
+  /** Newest first, with the snapshot's jsonb text length as `bytes`. */
+  function listBackups() {
+    return [...server.backups]
+      .sort((a, b) => b.id - a.id)
+      .map(b => ({ id: b.id, created_at: b.created_at, reason: b.reason, device_id: b.device_id, bytes: byteLength(b.snapshot) }));
+  }
+
+  /** The snapshot, or null when the id isn't one of this user's backups (or is gone). */
+  function getBackup({ p_id }) {
+    const found = server.backups.find(b => b.id === p_id);
+    return found ? copy(found.snapshot) : null;
+  }
+
   const handlers = {
     tos_apply_change_set: applyChangeSet,
     tos_get_changes: getChanges,
-    tos_create_backup: createBackup
+    tos_create_backup: createBackup,
+    tos_list_backups: listBackups,
+    tos_get_backup: getBackup
   };
 
   const client = {

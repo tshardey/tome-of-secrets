@@ -40,7 +40,8 @@ import {
 } from './syncStore.js';
 import { isInitialPullPending } from './syncBoot.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
-import { migrateState, isRetiredFormField } from '../character-sheet/dataMigrator.js';
+import { migrateState, isRetiredFormField, stripRetiredFormFields } from '../character-sheet/dataMigrator.js';
+import { healTidyStatus } from './LibraryTidyService.js';
 import { STORAGE_KEYS, createEmptyCharacterState } from '../character-sheet/storageKeys.js';
 import { safeGetJSON } from '../utils/storage.js';
 
@@ -198,13 +199,15 @@ function entryValue(entry) {
  * @param {() => void} [options.reload]
  * @param {number} [options.debounceMs]
  * @param {number} [options.pollMs]
+ * @param {number} [options.restoreReloadMs] how long a restore's result shows before the reload
  */
 export function createSyncEngine({
   supabase,
   userId,
   reload = () => location.reload(),
   debounceMs = 2000,
-  pollMs = 180000
+  pollMs = 180000,
+  restoreReloadMs = 1500
 }) {
   const deviceId = getDeviceId();
   /** This page's id: its write stamps and the change sets it queues carry it. */
@@ -1215,6 +1218,152 @@ export function createSyncEngine({
     return getStatus().state;
   }
 
+  // ---------------------------------------------------------------- restore
+
+  /**
+   * A backup's save as parts at this build's schema, or null when it is from a newer build.
+   * State from an older build is migrated from the backup's version (as a cloud snapshot's
+   * would be), retired form fields are dropped, and the review is healed like any applied save.
+   * @param {{version: number|null, data: Object}} snapshot
+   * @returns {Map<string, *>|null}
+   */
+  function backupToParts(snapshot) {
+    const version = Number.isInteger(snapshot.version) ? snapshot.version : null;
+    if (version !== null && version > SCHEMA_VERSION) return null;
+    const data = snapshot.data && typeof snapshot.data === 'object' ? snapshot.data : {};
+    const state = data.characterState && typeof data.characterState === 'object' ? data.characterState : {};
+    return snapshotToParts({
+      data: {
+        formData: stripRetiredFormFields(data.formData && typeof data.formData === 'object' ? data.formData : {}),
+        characterState: healTidyStatus(migrateState(state, version !== null ? { fromVersion: version } : {})),
+        monthlyCompletedBooks: Array.isArray(data.monthlyCompletedBooks) ? data.monthlyCompletedBooks : []
+      }
+    });
+  }
+
+  /**
+   * Inside the lock: restore backup `backupId` (see restoreBackup). Every failure leaves the
+   * local save and the cloud as they were, apart from the `before_restore` backup.
+   * @returns {Promise<{status: 'restored'|'offline'|'blocked'|'error'}>}
+   */
+  async function restoreLocked(backupId) {
+    if (belongsToAnotherAccount()) return { status: 'error' };
+    // 1. What waits goes up first, so the backup below holds it and nothing sent later clashes.
+    await queueLocked();
+    const flushed = await flushThenCatchUpLocked();
+    if (flushed.status === 'offline') return { status: 'offline' };
+    if ((await loadSyncRecord(userId)).outbox.length > 0) return { status: flushed.status === 'blocked' ? 'blocked' : 'error' };
+    if (!isSchemaWriteSafe()) return { status: 'blocked' };
+
+    // The backup, refused before anything is written if this build can't read it.
+    const fetched = await callRpc(supabase, 'tos_get_backup', { p_id: backupId });
+    if (fetched.offline) return { status: 'offline' };
+    if (fetched.error || !fetched.data || typeof fetched.data !== 'object') {
+      console.error('Cloud sync: fetching the backup failed.', fetched.error);
+      return { status: 'error' };
+    }
+    const restored = backupToParts(fetched.data);
+    if (restored === null) return { status: 'blocked' };
+
+    // 2. The current save, kept.
+    const current = await buildLocalSnapshot();
+    const kept = await callRpc(supabase, 'tos_create_backup', {
+      p_snapshot: current, p_reason: 'before_restore', p_device: deviceId
+    });
+    if (kept.offline) return { status: 'offline' };
+    if (kept.error || kept.data === null || kept.data === undefined) {
+      console.error('Cloud sync: backing up the current save before the restore failed.', kept.error);
+      return { status: 'error' };
+    }
+
+    // 3-5. The backup's differences from the cloud, as one change set on the cloud's revisions.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const res = await getChanges(supabase, 0);
+      if (res.offline) return { status: 'offline' };
+      if (res.error) {
+        console.error('Cloud sync: fetching the cloud save for the restore failed.', res.error);
+        return { status: 'error' };
+      }
+      const cloud = res.data || {};
+      if (Number.isInteger(cloud.schema_version) && cloud.schema_version > SCHEMA_VERSION) return { status: 'blocked' };
+      const cloudParts = Array.isArray(cloud.parts) ? cloud.parts : [];
+      const cloudLive = new Map(cloudParts.filter(p => !p.deleted).map(p => [p.part_key, p.value]));
+      const cloudRevision = new Map(cloudParts.map(p => [p.part_key, p.revision]));
+      const changes = [];
+      for (const [key, value] of restored) {
+        if (!isSendablePartKey(key) || (cloudLive.has(key) && partsEqual(value, cloudLive.get(key)))) continue;
+        changes.push({ part_key: key, base_revision: cloudRevision.get(key) ?? 0, value });
+      }
+      for (const key of cloudLive.keys()) {
+        if (!restored.has(key)) changes.push({ part_key: key, base_revision: cloudRevision.get(key), deleted: true });
+      }
+      changes.sort((a, b) => (a.part_key < b.part_key ? -1 : a.part_key > b.part_key ? 1 : 0));
+
+      let revision = Number(cloud.revision) || 0;
+      if (changes.length > 0) {
+        const applied = await callRpc(supabase, 'tos_apply_change_set', {
+          p_changes: changes, p_device: deviceId, p_client_schema: SCHEMA_VERSION
+        });
+        if (applied.offline) return { status: 'offline' };
+        if (applied.error) {
+          console.error('Cloud sync: uploading the restored save failed.', applied.error);
+          return { status: 'error' };
+        }
+        const result = applied.data || {};
+        if (result.status === 'conflict') continue; // another device wrote in between: once more
+        if (result.status === 'schema_blocked') return { status: 'blocked' };
+        if (result.status !== 'applied') {
+          console.error(`Cloud sync: the cloud refused the restored save (${result.status}).`);
+          return { status: 'error' };
+        }
+        revision = Number(result.revision);
+      }
+
+      // 6. The cloud holds the backup now: write it here, then reload.
+      const record = await loadSyncRecord(userId);
+      record.base = {};
+      for (const part of cloudParts) {
+        record.base[part.part_key] = part.deleted
+          ? { revision: part.revision, value: null, deleted: true }
+          : { revision: part.revision, value: part.value };
+      }
+      for (const change of changes) {
+        record.base[change.part_key] = change.deleted
+          ? { revision, value: null, deleted: true }
+          : { revision, value: change.value };
+      }
+      // Our set landed right after the cloud we read: caught up. Otherwise the next pull is.
+      record.knownRevision = changes.length === 0 || revision === (Number(cloud.revision) || 0) + 1
+        ? revision
+        : Number(cloud.revision) || 0;
+      record.schemaVersion = Math.max(Number.isInteger(cloud.schema_version) ? cloud.schema_version : 0, SCHEMA_VERSION);
+      record.outbox = [];
+      record.replaced = {};
+      const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
+      const merged = new Map();
+      for (const [key, value] of restored) merged.set(key, keepLocalCovers(key, value, local.get(key)));
+      for (const [key, value] of local) {
+        if (!isSendablePartKey(key)) merged.set(key, value);
+      }
+      try {
+        await writeSnapshotLocally(snapshotForWrite(merged, [], SCHEMA_VERSION));
+      } catch (err) {
+        // The cloud holds the restore; the next sync brings it here.
+        console.error('Cloud sync: could not write the restored save locally.', err);
+        setState('blocked', record);
+        return { status: 'blocked' };
+      }
+      await saveSyncRecord(record);
+      flushRefused = false;
+      setState('synced', record);
+      broadcastChanged();
+      reloadAfterRestore();
+      return { status: 'restored' };
+    }
+    console.error('Cloud sync: the restore clashed twice with another device\'s changes; nothing was restored.');
+    return { status: 'error' };
+  }
+
   // ---------------------------------------------------------------- lifecycle
 
   let started = false;
@@ -1327,6 +1476,17 @@ export function createSyncEngine({
     } catch (_e) {
       // A closed channel: nothing to tell.
     }
+  }
+
+  /**
+   * A restore asked for by the player reloads even mid-edit (they're in the Cloud sheet), once
+   * its result has shown for a moment.
+   */
+  function reloadAfterRestore() {
+    pendingReload = true;
+    setTimeout(() => {
+      if (!stopped) doReload();
+    }, restoreReloadMs);
   }
 
   hooks.onLocalChanged = () => {
@@ -1463,6 +1623,35 @@ export function createSyncEngine({
         await syncLocked();
         return getStatus();
       });
+    },
+    /**
+     * Restore backup `backupId`: flush, back up the current save (`before_restore`), send the
+     * backup's differences from the cloud as one change set on the cloud's revisions (once more
+     * on a conflict), write it here and reload.
+     * @param {number} backupId
+     * @returns {Promise<{status: 'restored'|'offline'|'blocked'|'error'}>}
+     */
+    restoreBackup(backupId) {
+      return runExclusiveSync(() => restoreLocked(backupId)).catch((err) => {
+        console.error('Cloud sync: the restore failed.', err);
+        return { status: 'error' };
+      });
+    },
+    /**
+     * This account's backups, newest first.
+     * @returns {Promise<{status: 'ok', backups: Array<{id, created_at, reason, device_id, bytes}>}|{status: 'offline'|'error'}>}
+     */
+    async listBackups() {
+      const res = await callRpc(supabase, 'tos_list_backups', {});
+      if (res.offline) return { status: 'offline' };
+      if (res.error) {
+        console.error('Cloud sync: listing the backups failed.', res.error);
+        return { status: 'error' };
+      }
+      const backups = (Array.isArray(res.data) ? res.data : [])
+        .map(({ id, created_at, reason, device_id, bytes }) => ({ id, created_at, reason, device_id, bytes }))
+        .sort((a, b) => b.id - a.id);
+      return { status: 'ok', backups };
     },
     getStatus,
     /** @internal for the lifecycle in this module and tests */
