@@ -593,3 +593,49 @@ describe('deliberate changes (the library tidy)', () => {
         expect((await loadSyncRecord('u1')).outbox).toHaveLength(1);
     });
 });
+
+describe('deliberate changes: more refusals', () => {
+    const inLock = (fn) => runExclusiveSync(fn);
+
+    beforeEach(() => {
+        localStorage.clear();
+        resetSchemaWriteGateForTests();
+        localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION));
+        __setSyncStoreBackendForTests(null);
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test('no sync record yet: unsynced', async () => {
+        seedLocal();
+        const { client } = createFakeSyncServer();
+        const engine = createSyncEngine({ supabase: client, userId: 'u1', reload: jest.fn() });
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: false, reason: 'unsynced' });
+    });
+
+    test('a waiting change that clashes: unsynced', async () => {
+        const { engine, server } = await loadedPage();
+        server.otherDevice({ 'form.level': '9' });
+        setForm({ level: '4' });
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: false, reason: 'unsynced' });
+        expect(server.backups).toHaveLength(1);
+    });
+
+    test('a waiting change that applies after another device wrote: the catch-up pull makes it unsynced', async () => {
+        const { engine, server } = await loadedPage();
+        server.otherDevice({ 'form.keeperName': 'Other' }); // another part: no clash
+        setForm({ level: '4' });
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: false, reason: 'unsynced' });
+        expect(server.liveParts()['form.level']).toBe('4');
+        expect(form().keeperName).toBe('Other');
+    });
+
+    test('a push whose log insert fails still resolves true', async () => {
+        const { engine, client } = await loadedPage();
+        client.from.mockImplementation(() => ({ insert: jest.fn(async () => { throw new Error('nope'); }) }));
+        safeSetJSON(STORAGE_KEYS.BOOKS, {}, true);
+        expect(await inLock(() => engine.pushDeliberateChange({ reason: 'library-tidy', booksBefore: 1, booksAfter: 0 }))).toBe(true);
+    });
+});

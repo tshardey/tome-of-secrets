@@ -849,11 +849,12 @@ export function createSyncEngine({
   /** Inside the lock: flush, then catch up if another writer slipped in between. */
   async function flushThenCatchUpLocked() {
     const result = await flushLocked();
+    let changedLocal = false;
     if (result.needPull) {
       await queueLocked();
-      await pullLocked();
+      changedLocal = (await pullLocked()).changedLocal;
     }
-    return { status: result.status };
+    return { status: result.status, changedLocal };
   }
 
   // ---------------------------------------------------------------- first run
@@ -1641,7 +1642,7 @@ export function createSyncEngine({
     },
     /** @returns {Promise<{status: 'idle'|'applied'|'offline'|'collision'|'blocked'|'error'}>} */
     flush() {
-      return runExclusiveSync(() => flushThenCatchUpLocked());
+      return runExclusiveSync(async () => ({ status: (await flushThenCatchUpLocked()).status }));
     },
     /** Queue, then pull, then flush (the first run for a new record), in one turn of the lock. */
     syncNow() {
@@ -1696,7 +1697,7 @@ export function createSyncEngine({
         const flushed = await flushThenCatchUpLocked();
         if (flushed.status === 'offline') return no('offline');
         if (flushed.status === 'blocked') return no('newer-schema');
-        if (flushed.status === 'collision') return no('unsynced');
+        if (flushed.status === 'collision' || flushed.changedLocal) return no('unsynced');
         const pulled = await pullLocked();
         if (pulled.status === 'offline') return no('offline');
         if (pulled.status === 'blocked') return no('newer-schema');
