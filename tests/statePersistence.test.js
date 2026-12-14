@@ -169,6 +169,44 @@ describe('state persistence compatibility', () => {
         expect(persistedForm['some-other-output']).toBeUndefined();
     });
 
+    it('saveState keeps previousLevel, which no form element backs (2026-12-14 sync churn)', async () => {
+        const form = setupForm();
+        localStorage.setItem(STORAGE_KEYS.CHARACTER_SHEET_FORM, JSON.stringify({ level: '5', previousLevel: '4' }));
+
+        await saveState(form);
+
+        const persistedForm = JSON.parse(localStorage.getItem(STORAGE_KEYS.CHARACTER_SHEET_FORM));
+        expect(persistedForm.previousLevel).toBe('4');
+        expect(persistedForm.level).toBe('5');
+    });
+
+    it('saveState keeps only previousLevel from the stored blob: retired fields and stepper outputs stay gone', async () => {
+        document.body.innerHTML = `
+            <form id="character-sheet">
+                <input type="text" id="level" value="5" />
+                <input type="text" id="keeperName" value="" />
+                <select id="dungeon-room-select"><option value="room-1" selected>Room 1</option></select>
+                <select id="genre-quest-select"><option value="Fantasy" selected>Fantasy</option></select>
+            </form>
+        `;
+        const form = document.getElementById('character-sheet');
+        localStorage.setItem(STORAGE_KEYS.CHARACTER_SHEET_FORM, JSON.stringify({
+            level: '5',
+            keeperName: 'Old Name',
+            previousLevel: 5,
+            inkDrops: '50',
+            paperScraps: '7',
+            'journal-entries-completed': '2',
+            'stepper-value-4': '1'
+        }));
+
+        await saveState(form);
+
+        const persistedForm = JSON.parse(localStorage.getItem(STORAGE_KEYS.CHARACTER_SHEET_FORM));
+        // the emptied name saves as cleared; the quest-draw selects are transient, as in the autosave
+        expect(persistedForm).toEqual({ level: '5', keeperName: '', previousLevel: 5 });
+    });
+
     it('loadState drops stored stepper-value-N fields and writes the cleaned form back', async () => {
         document.body.innerHTML = `
             <form id="character-sheet">

@@ -7,84 +7,18 @@
 
 import { STORAGE_KEYS } from './storageKeys.js';
 import { setSaveJSON } from './persistence.js';
+import { safeGetJSON } from '../utils/storage.js';
 import { debounce } from '../utils/helpers.js';
-import { isRetiredFormField } from './dataMigrator.js';
-
-/**
- * Checks if a form element should be persisted
- * Uses the same exclusion logic as saveState() for consistency
- * @param {HTMLElement} element - The form element to check
- * @returns {boolean} True if the element should be persisted
- */
-function shouldPersistElement(element) {
-    // Must have an ID
-    if (!element.id) {
-        return false;
-    }
-    
-    // Exclude buttons and file inputs (file inputs cannot have values set programmatically)
-    // <output> is display only (stepper counts); its value is never player input
-    if (element.type === 'button' || element.type === 'submit' || element.type === 'file' || element.type === 'output') {
-        return false;
-    }
-    
-    // Exclude transient fields (quest creation form)
-    if (element.id.startsWith('new-quest-')) {
-        return false;
-    }
-
-    // Exclude the Fund widget: its balance and ledger live in character state (StateAdapter),
-    // and the deduct form fields are transient.
-    if (element.id.startsWith('fund-')) {
-        return false;
-    }
-
-    // Retired by the dollar economy (schema v18), or a stepper output; never write them back
-    if (isRetiredFormField(element.id)) {
-        return false;
-    }
-    
-    // Exclude quest creation dropdowns
-    if (element.id === 'genre-quest-select' ||
-        element.id === 'side-quest-select' ||
-        element.id === 'dungeon-room-select' ||
-        element.id === 'dungeon-encounter-select' ||
-        element.id === 'dungeon-action-toggle' ||
-        element.id === 'restoration-wing-select' ||
-        element.id === 'restoration-project-select') {
-        return false;
-    }
-    
-    // Exclude other transient fields
-    if (element.id === 'item-select' || 
-        element.id === 'ability-select' || 
-        element.id === 'xp-needed') {
-        return false;
-    }
-    
-    return true;
-}
+import { buildFormBlob, shouldPersistFormElement as shouldPersistElement } from './formBlob.js';
 
 /**
  * Saves form data to localStorage
- * Only saves form fields, not character state arrays
+ * Only saves form fields (and the blob's non-input values), not character state arrays
  * @param {HTMLFormElement} form - The form element
  */
 function saveFormData(form) {
-    const characterData = {};
-    
-    // Collect all form elements that should be persisted
-    for (const element of form.elements) {
-        if (shouldPersistElement(element)) {
-            characterData[element.id] = element.value;
-        }
-    }
-    
-    // Explicitly save keeperBackground to ensure it persists (same as saveState)
-    const keeperBackgroundElement = document.getElementById('keeperBackground');
-    if (keeperBackgroundElement) {
-        characterData.keeperBackground = keeperBackgroundElement.value;
-    }
+    // Element values, plus the stored values no element backs (previousLevel): see formBlob.js
+    const characterData = buildFormBlob(form, safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {}));
     
     // Save to localStorage (same storage key as saveState uses for form data)
     // Suppress events from setSaveJSON so we can emit with the correct source

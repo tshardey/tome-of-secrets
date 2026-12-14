@@ -18,6 +18,26 @@ import { renderLevelingRewardsTable, processLinks } from '../table-renderer.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { DrawerManager } from '../ui/DrawerManager.js';
 
+/**
+ * The last level whose level-up rewards were paid, kept in the form blob (it has no form
+ * element; formBlob.js keeps it through form saves).
+ * @returns {*} the stored value, or undefined
+ */
+function readPreviousLevel() {
+    return safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {})?.previousLevel;
+}
+
+/**
+ * Set previousLevel in the blob as it is now. Patching the current blob (never a copy read
+ * earlier) keeps any form edits saved since.
+ * @param {number} level
+ */
+function savePreviousLevel(level) {
+    const formData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {}) || {};
+    formData.previousLevel = level;
+    setSaveJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, formData);
+}
+
 export class CharacterController extends BaseController {
     initialize() {
         const { stateAdapter, form } = this;
@@ -34,10 +54,8 @@ export class CharacterController extends BaseController {
         if (!levelInput || !keeperBackgroundSelect) return;
 
         // Initialize previous level tracking if not set
-        const formData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
-        if (!formData.previousLevel) {
-            formData.previousLevel = parseIntOr(levelInput.value, 1);
-            setSaveJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, formData);
+        if (!readPreviousLevel()) {
+            savePreviousLevel(parseIntOr(levelInput.value, 1));
         }
 
         this.drawerManager = new DrawerManager({
@@ -94,7 +112,7 @@ export class CharacterController extends BaseController {
         // Level changes - handle automatic rewards
         this.addEventListener(levelInput, 'change', () => {
             const newLevel = parseIntOr(levelInput.value, 1);
-            const previousLevel = parseIntOr(formData.previousLevel, 1);
+            const previousLevel = parseIntOr(readPreviousLevel(), 1);
             
             // Skip if level didn't actually change (e.g., from handleLevelUp)
             if (newLevel === previousLevel) {
@@ -112,12 +130,10 @@ export class CharacterController extends BaseController {
                 this.applyLevelRewards(previousLevel, newLevel);
 
                 // Update previous level
-                formData.previousLevel = newLevel;
-                setSaveJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, formData);
+                savePreviousLevel(newLevel);
             } else if (newLevel < previousLevel) {
                 // Level decreased - update previous level but don't remove rewards
-                formData.previousLevel = newLevel;
-                setSaveJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, formData);
+                savePreviousLevel(newLevel);
             }
             
             this.saveState();
@@ -214,16 +230,11 @@ export class CharacterController extends BaseController {
         // Calculate remaining XP (carry over excess)
         const remainingXP = currentXP - xpNeededNum;
         
-        // Get form data for level rewards tracking
-        const formData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
-        const previousLevel = parseIntOr(formData.previousLevel, currentLevel);
-        
         // Increment level
         const newLevel = currentLevel + 1;
         
         // Update previousLevel BEFORE setting the value to prevent duplicate rewards in change handler
-        formData.previousLevel = newLevel;
-        setSaveJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, formData);
+        savePreviousLevel(newLevel);
         
         // Now set the values - this will trigger the change event, but it will see newLevel === previousLevel
         levelInput.value = newLevel;

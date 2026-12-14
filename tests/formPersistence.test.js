@@ -3,7 +3,7 @@
  */
 import { initializeFormPersistence, showSaveIndicator } from '../assets/js/character-sheet/formPersistence.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
-import { safeGetJSON } from '../assets/js/utils/storage.js';
+import { safeGetJSON, safeSetJSON } from '../assets/js/utils/storage.js';
 
 function setupForm() {
     document.body.innerHTML = `
@@ -288,6 +288,67 @@ describe('formPersistence', () => {
             await Promise.resolve();
 
             expect(localStorage.getItem(STORAGE_KEYS.CHARACTER_SHEET_FORM)).toBeNull();
+        });
+    });
+
+    describe('values with no form element (2026-12-14 sync churn)', () => {
+        async function typeName(name) {
+            const input = document.getElementById('keeperName');
+            input.value = name;
+            input.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+            jest.advanceTimersByTime(500);
+            await Promise.resolve();
+        }
+
+        it('an autosave keeps previousLevel from the stored blob', async () => {
+            const form = setupForm();
+            safeSetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, { keeperName: '', level: '4', previousLevel: '4' });
+            initializeFormPersistence(form, 500);
+
+            await typeName('Test Keeper');
+
+            const savedData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
+            expect(savedData.keeperName).toBe('Test Keeper');
+            expect(savedData.previousLevel).toBe('4');
+        });
+
+        it('never brings back retired fields or stepper outputs from the stored blob', async () => {
+            const form = setupForm();
+            document.getElementById('inkDrops').remove();
+            document.getElementById('paperScraps').remove();
+            safeSetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {
+                previousLevel: 3,
+                inkDrops: '50',
+                paperScraps: '7',
+                'journal-entries-completed': '2',
+                'stepper-value-9': '1',
+                'item-select': 'Old Pick',
+                'new-quest-prompt': 'stale'
+            });
+            initializeFormPersistence(form, 500);
+
+            await typeName('Keeper');
+
+            const savedData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
+            expect(savedData.previousLevel).toBe(3);
+            for (const key of ['inkDrops', 'paperScraps', 'journal-entries-completed', 'stepper-value-9', 'item-select', 'new-quest-prompt']) {
+                expect(savedData).not.toHaveProperty(key);
+            }
+        });
+
+        it('a cleared input saves as empty, not the stored value', async () => {
+            const form = setupForm();
+            document.getElementById('keeperName').value = 'Old Name';
+            document.getElementById('level').value = '4';
+            safeSetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, { keeperName: 'Old Name', level: '4', previousLevel: 4 });
+            initializeFormPersistence(form, 500);
+
+            await typeName('');
+
+            const savedData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
+            expect(savedData.keeperName).toBe('');
+            expect(savedData.level).toBe('4');
+            expect(savedData.previousLevel).toBe(4);
         });
     });
 

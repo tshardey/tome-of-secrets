@@ -21,6 +21,8 @@ import { FundController } from '../assets/js/controllers/FundController.js';
 import { buildFundLedgerViewModel } from '../assets/js/viewModels/fundLedgerViewModel.js';
 import { todayIsoDate } from '../assets/js/services/FundLedgerService.js';
 import { initializeDelegatedClickHandler } from '../assets/js/character-sheet/delegatedClickHandler.js';
+import { initializeFormPersistence } from '../assets/js/character-sheet/formPersistence.js';
+import { resetSchemaWriteGateForTests } from '../assets/js/character-sheet/dataValidator.js';
 
 describe('Controllers', () => {
     let stateAdapter;
@@ -134,8 +136,10 @@ describe('Controllers', () => {
 
     describe('CharacterController', () => {
         beforeEach(() => {
-            // Clear localStorage before each test
+            // Clear localStorage before each test, as a freshly opened tab (the schema write gate
+            // remembers the save's version per tab; a stale one refuses every form-blob write)
             localStorage.clear();
+            resetSchemaWriteGateForTests();
         });
 
         it('should initialize and set up event listeners', () => {
@@ -284,6 +288,84 @@ describe('Controllers', () => {
             
             // renderLoadout should be called to show the unallocated slot warning
             expect(dependencies.ui.renderLoadout).toHaveBeenCalled();
+        });
+
+        describe('previousLevel through form saves (2026-12-14 sync churn)', () => {
+            afterEach(() => {
+                jest.useRealTimers();
+            });
+
+            /** A page load: a fresh controller and form autosave on the stored blob. */
+            function loadPage() {
+                const controller = new CharacterController(stateAdapter, form, dependencies);
+                controller.initialize();
+                initializeFormPersistence(form, 500);
+                return controller;
+            }
+
+            it('load, autosave, reload: the blob is identical, previousLevel never dropped and re-added', () => {
+                jest.useFakeTimers();
+                document.getElementById('level').value = '4';
+                const writes = [];
+                const listener = () => writes.push(safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {}));
+                window.addEventListener('tos:localStateChanged', listener);
+
+                loadPage();
+                const nameInput = document.getElementById('keeperName');
+                nameInput.value = 'Keeper';
+                nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+                jest.advanceTimersByTime(500);
+                const afterEdit = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
+
+                loadPage(); // reload
+                const afterReload = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
+                window.removeEventListener('tos:localStateChanged', listener);
+
+                expect(afterEdit).toEqual(expect.objectContaining({ keeperName: 'Keeper', level: '4', previousLevel: 4 }));
+                expect(afterReload).toEqual(afterEdit);
+                // every write since the first load kept previousLevel
+                expect(writes.length).toBeGreaterThan(0);
+                writes.forEach(w => expect(w.previousLevel).toBe(4));
+            });
+
+            it('raising the level pays once; an autosave and a reload do not pay again', () => {
+                jest.useFakeTimers();
+                characterState[STORAGE_KEYS.FUND_BALANCE_CENTS] = 0;
+                const levelInput = document.getElementById('level');
+                levelInput.value = '1';
+                loadPage();
+
+                levelInput.value = '2';
+                levelInput.dispatchEvent(new Event('change', { bubbles: true }));
+                jest.advanceTimersByTime(500); // the form autosave
+                expect(stateAdapter.getFundBalanceCents()).toBe(1000);
+                expect(safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {}).previousLevel).toBe(2);
+
+                loadPage(); // reload
+                levelInput.dispatchEvent(new Event('change', { bubbles: true }));
+                expect(stateAdapter.getFundBalanceCents()).toBe(1000);
+            });
+
+            it('a level change after handleLevelUp pays only the levels not yet paid', () => {
+                characterState[STORAGE_KEYS.FUND_BALANCE_CENTS] = 0;
+                const levelInput = document.getElementById('level');
+                const xpInput = document.createElement('input');
+                xpInput.id = 'xp-current';
+                form.appendChild(xpInput);
+                levelInput.value = '1';
+                const controller = new CharacterController(stateAdapter, form, dependencies);
+                controller.initialize();
+                dependencies.ui.updateXpProgressBar = jest.fn();
+                xpInput.value = String(data.xpLevels['1']);
+
+                controller.handleLevelUp(); // 1 -> 2: $10
+                expect(stateAdapter.getFundBalanceCents()).toBe(1000);
+
+                levelInput.value = '3';
+                levelInput.dispatchEvent(new Event('change'));
+                // level 3 only ($10); level 2 is not paid twice
+                expect(stateAdapter.getFundBalanceCents()).toBe(2000);
+            });
         });
 
         it('should not apply rewards when level decreases', () => {
