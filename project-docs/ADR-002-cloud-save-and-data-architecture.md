@@ -123,7 +123,7 @@ The project needed a **local-first** persistence and optional **cloud save** str
 3. **Predictable sync:** Event-driven sync with debounce and loop prevention; clear conflict UX.
 4. **Better UX:** No mandatory Save button for character info; sync "just works" after edits.
 5. **Static hosting preserved:** Only Supabase (BaaS) added; Jekyll + GitHub Pages unchanged.
-6. **Testability:** Persistence, cloud sync, and event emission can be unit/integration tested (e.g. `eventEmission.test.js`, `autoSyncScheduler.test.js`, `eventDrivenSync.test.js`, `cloudSync.test.js`, `formPersistence.test.js`).
+6. **Testability:** Persistence, cloud sync, and event emission can be unit/integration tested (e.g. `eventEmission.test.js`, `storageEvents.test.js`, `saveSnapshotWrite.test.js`, `syncEngine*.test.js`, `formPersistence.test.js`).
 
 ## Negative Consequences
 

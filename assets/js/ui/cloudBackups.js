@@ -26,13 +26,15 @@ const MESSAGES = {
   restored: 'Restored. Your previous save is kept as a backup.',
   restoreOffline: 'Couldn’t restore: you’re offline.',
   restoreBlocked: 'This backup was made by a newer version. Reload to update first.',
-  restoreError: 'Couldn’t restore. Nothing was changed; try again in a moment.'
+  restoreError: 'Couldn’t restore. Nothing was changed; try again in a moment.',
+  restoreReload: 'Your save changed since this page opened. Close this and let the page reload, then restore.'
 };
 
 const RESTORE_MESSAGES = {
   restored: MESSAGES.restored,
   offline: MESSAGES.restoreOffline,
-  blocked: MESSAGES.restoreBlocked
+  blocked: MESSAGES.restoreBlocked,
+  reload: MESSAGES.restoreReload
 };
 
 /**

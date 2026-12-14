@@ -226,3 +226,15 @@ describe('legacy first run', () => {
         expect(snapshotHash(partsToSnapshot(snapshotToParts(snapshot), snapshot.version))).toBe(snapshotHash(snapshot));
     });
 });
+
+describe('legacy first run: another account', () => {
+    test('a local save with parts the cloud never had is not merged in silently', async () => {
+        // The old engine last synced this browser as another account (its hash names no one);
+        // this account's cloud save has no `notes` field at all.
+        const cloud = { ...SAVE, form: { keeperName: 'Other', level: '9' } };
+        const { client, server } = await legacyBrowser({ local: SAVE, cloud, lastSynced: SAVE });
+        await start(client);
+        expect(server.backups).toHaveLength(1); // the backup path, not "behind"
+        expect(server.backups[0].snapshot.data.formData.notes).toBe('shelf by the window');
+    });
+});

@@ -137,7 +137,8 @@ describe('restoring a backup', () => {
         ['restored', 'Restored. Your previous save is kept as a backup.'],
         ['offline', 'Couldn’t restore: you’re offline.'],
         ['blocked', 'This backup was made by a newer version. Reload to update first.'],
-        ['error', 'Couldn’t restore. Nothing was changed; try again in a moment.']
+        ['error', 'Couldn’t restore. Nothing was changed; try again in a moment.'],
+        ['reload', 'Your save changed since this page opened. Close this and let the page reload, then restore.']
     ])('restore_shows_result_message (%s)', async (status, text) => {
         await open();
         engine.restoreBackup.mockResolvedValue({ status });

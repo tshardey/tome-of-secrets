@@ -356,3 +356,18 @@ describe('switching accounts', () => {
         expect(localStorage.getItem('tos_cloud_lastSyncedHash')).toBeNull();
     });
 });
+
+describe('a client signed in as another account', () => {
+    test('an engine whose account is no longer the session sends nothing', async () => {
+        const a = await accountASynced();
+        const page = await start(a.client, 'A');
+        writeLocal({ ...A_FORM, level: '8' }, A_BOOKS);
+        await page.engine.queueLocalChanges();
+        a.client.auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'B' } } }, error: null });
+        const before = a.server.calls.length;
+        await page.engine.flush();
+        await page.engine.syncNow();
+        await page.engine.pull();
+        expect(a.server.calls.slice(before).map(c => c.name)).toEqual([]);
+    });
+});

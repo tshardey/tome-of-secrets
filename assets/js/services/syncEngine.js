@@ -525,7 +525,7 @@ export function createSyncEngine({
    * @returns {Promise<{status: 'ok'|'offline'|'blocked', changedLocal: boolean}>}
    */
   async function pullLocked() {
-    if (belongsToAnotherAccount()) return { status: 'offline', changedLocal: false };
+    if (await notThisAccount()) return { status: 'offline', changedLocal: false };
     let record = await loadSyncRecord(userId);
     // Before anything is applied: what this page loaded with (a pull that writes new values
     // must not make the page look current, its form still shows the old ones).
@@ -738,7 +738,7 @@ export function createSyncEngine({
    * @returns {Promise<{status: 'idle'|'applied'|'offline'|'collision'|'blocked'|'error', needPull?: boolean}>}
    */
   async function flushLocked() {
-    if (belongsToAnotherAccount()) return { status: 'offline' };
+    if (await notThisAccount()) return { status: 'offline' };
     let record = await loadSyncRecord(userId);
     if (record.outbox.length === 0) {
       // Nothing to send. A pull's error stays until a pull succeeds; a refused set is gone.
@@ -886,17 +886,24 @@ export function createSyncEngine({
    * - 'unknown': both changed, or there is no hash.
    * The cloud's hash is taken over its assembled parts. A hash from before #216 (stepper
    * outputs in the form) matches neither side, so it is 'unknown': the backup path.
+   * The old hash names no account. 'behind' also needs the cloud to know every part this
+   * device has (live or deleted): a part the cloud never had means the local save isn't a past
+   * version of this account's (say, another account last synced this browser), so it takes the
+   * backup path rather than being merged in silently.
    * @param {Object} snapshot the local snapshot, as uploaded
    * @param {Map<string, *>} cloudLive the cloud's live parts
+   * @param {Set<string>} cloudKeys every part key the cloud has, deleted ones included
    * @returns {'behind'|'ahead'|'unknown'}
    */
-  function classifyLegacyFirstRun(snapshot, cloudLive) {
+  function classifyLegacyFirstRun(snapshot, cloudLive, cloudKeys) {
     const lastHash = getLastSyncedHash();
     if (!lastHash) return 'unknown';
     const cloudHash = snapshotHash(partsToSnapshot(cloudLive, null));
     if (cloudHash === lastHash) return 'ahead';
-    if (snapshotHash(snapshot) === lastHash) return 'behind';
-    return 'unknown';
+    if (snapshotHash(snapshot) !== lastHash) return 'unknown';
+    const unknownToCloud = [...snapshotToParts(snapshot).keys()]
+      .some(key => isSendablePartKey(key) && !cloudKeys.has(key));
+    return unknownToCloud ? 'unknown' : 'behind';
   }
 
   /**
@@ -943,7 +950,7 @@ export function createSyncEngine({
     const snapshot = await buildLocalSnapshot();
     const localParts = snapshotToParts(snapshot);
     const differs = [...localParts].some(([key, value]) => cloudLive.has(key) && !partsEqual(value, cloudLive.get(key)));
-    const standing = classifyLegacyFirstRun(snapshot, cloudLive);
+    const standing = classifyLegacyFirstRun(snapshot, cloudLive, new Set(cloudRevision.keys()));
 
     let backupId = null;
     if (differs && standing === 'unknown') {
@@ -1067,6 +1074,15 @@ export function createSyncEngine({
   function belongsToAnotherAccount() {
     const last = getLastSyncedUserId();
     return Boolean(last && last !== userId);
+  }
+
+  /**
+   * Nothing may be read into, or sent for, this account right now: the local save belongs to
+   * another account, or the shared client is signed in as another one (another tab signed in
+   * and this tab hasn't stopped its engine yet; every RPC would act for that account).
+   */
+  async function notThisAccount() {
+    return belongsToAnotherAccount() || !(await isSessionUser());
   }
 
   /** The signed-in account is this engine's (a tab whose engine missed a sign-out must not act). */
@@ -1226,6 +1242,8 @@ export function createSyncEngine({
    * else queue, pull, flush.
    */
   async function syncLocked() {
+    // Another tab signed another account in: this engine is about to stop. Send nothing.
+    if (!(await isSessionUser())) return getStatus().state;
     await uploadPendingBackupsLocked();
     if (belongsToAnotherAccount()) {
       const switched = await switchAccountLocked(getLastSyncedUserId());
@@ -1274,10 +1292,10 @@ export function createSyncEngine({
    * Known limit: the server keeps the newest 10 backups, so the `before_restore` backup can
    * push out the oldest one. Restoring that one still works (it was fetched first), but if the
    * restore then fails it can't be tried again.
-   * @returns {Promise<{status: 'restored'|'offline'|'blocked'|'error'}>}
+   * @returns {Promise<{status: 'restored'|'offline'|'blocked'|'reload'|'error'}>}
    */
   async function restoreLocked(backupId) {
-    if (belongsToAnotherAccount()) return { status: 'error' };
+    if (await notThisAccount()) return { status: 'error' };
     // 1. What waits goes up first, so the backup below holds it and nothing sent later clashes.
     await queueLocked();
     const flushed = await flushThenCatchUpLocked();
@@ -1285,10 +1303,13 @@ export function createSyncEngine({
     if (flushed.status === 'blocked') return { status: 'blocked' };
     // A clash (backed up, the cloud taken), a catch-up pull that changed this save, or a set
     // still waiting: this page is about to reload or isn't current. Nothing is restored.
-    if ((flushed.status !== 'idle' && flushed.status !== 'applied') || pendingReload || reloaded
+    // A clash (backed up, the cloud taken) or a set still waiting: nothing is restored.
+    if ((flushed.status !== 'idle' && flushed.status !== 'applied')
       || (await loadSyncRecord(userId)).outbox.length > 0) {
       return { status: 'error' };
     }
+    // This page shows a save older than the local one: it has to reload before a restore.
+    if (pendingReload || reloaded) return { status: 'reload' };
     if (!isSchemaWriteSafe()) return { status: 'blocked' };
 
     // The backup, refused before anything is written if this build can't read it.
@@ -1430,9 +1451,10 @@ export function createSyncEngine({
 
   /** Run a locked operation from a trigger: never throws, never runs after stop(). */
   function runFromTrigger(fn) {
-    if (stopped) return Promise.resolve();
+    // A page that is reloading syncs as it starts again, not now.
+    if (stopped || reloaded) return Promise.resolve();
     return runExclusiveSync(async () => {
-      if (stopped) return;
+      if (stopped || reloaded) return;
       await fn();
     }).catch((err) => {
       console.error('Cloud sync failed.', err);
@@ -1710,7 +1732,7 @@ export function createSyncEngine({
     async prepareDeliberateChange() {
       const no = (reason) => ({ ok: false, reason });
       try {
-        if (belongsToAnotherAccount()) return no('unsynced');
+        if (await notThisAccount()) return no('unsynced');
         if (!isSchemaWriteSafe()) return no('newer-schema');
         if ((await loadSyncRecord(userId)).isNew) return no('unsynced');
         await queueLocked();
@@ -1741,7 +1763,7 @@ export function createSyncEngine({
      */
     async pushDeliberateChange({ reason, booksBefore, booksAfter } = {}) {
       try {
-        if (belongsToAnotherAccount()) return false;
+        if (await notThisAccount()) return false;
         await queueLocked();
         const flushed = await flushThenCatchUpLocked();
         if (flushed.status !== 'applied' || (await loadSyncRecord(userId)).outbox.length > 0) return false;

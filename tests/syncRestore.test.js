@@ -346,3 +346,16 @@ describe('restore edge cases', () => {
         expect(await loadSyncRecord('u1')).toEqual(before);
     });
 });
+
+describe('restore on a page waiting to reload', () => {
+    test('says the page must reload first, and changes nothing', async () => {
+        await syncedWithBackup();
+        document.body.innerHTML = '<textarea id="t"></textarea>';
+        document.getElementById('t').focus(); // mid-edit: the pull's reload waits
+        cloudMovesOn();
+        await page.engine.syncNow();
+        server.calls.length = 0;
+        expect(await page.engine.restoreBackup(1)).toEqual({ status: 'reload' });
+        expect(server.calls.map(c => c.name)).not.toContain('tos_create_backup');
+    });
+});
