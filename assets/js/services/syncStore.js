@@ -11,6 +11,9 @@
  *   replaced?: { [partKey]: [{ revision, value }] }  // local values an engine write overwrote,
  *                                   // newest last, at most 3 (absent means {}): written back
  *                                   // by a stale page, they go up on that old revision
+ *   pendingBackups?: [{ snapshot, createdAt }]  // this account's unsynced work from before
+ *                                   // another account took over this browser; uploaded as
+ *                                   // `account_switch` backups when it next starts here
  * }
  * ChangeSet = {
  *   id, createdAt,
@@ -152,6 +155,9 @@ export async function loadSyncRecord(userId) {
       outbox: Array.isArray(stored.outbox) ? stored.outbox : [],
       ...(stored.replaced && typeof stored.replaced === 'object' && !Array.isArray(stored.replaced)
         ? { replaced: stored.replaced }
+        : {}),
+      ...(Array.isArray(stored.pendingBackups) && stored.pendingBackups.length > 0
+        ? { pendingBackups: stored.pendingBackups }
         : {})
     };
   }

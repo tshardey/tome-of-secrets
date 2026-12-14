@@ -41,7 +41,7 @@ import {
 import { isInitialPullPending } from './syncBoot.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
 import { migrateState, isRetiredFormField } from '../character-sheet/dataMigrator.js';
-import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { STORAGE_KEYS, createEmptyCharacterState } from '../character-sheet/storageKeys.js';
 import { safeGetJSON } from '../utils/storage.js';
 
 const MAX_REBASES = 3;
@@ -131,6 +131,16 @@ function writtenPartKeys(detail, formKeys) {
   if (typeof detail.key !== 'string' || detail.key === '') return [];
   if (detail.key === STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS) return [detail.key];
   return [`state.${detail.key}`];
+}
+
+/** Pending account-switch backups kept per account (newest last). */
+const PENDING_BACKUPS_CAP = 3;
+
+/** An empty save as parts: what an account with no cloud save starts from. */
+function emptySaveParts() {
+  return snapshotToParts({
+    data: { formData: {}, characterState: createEmptyCharacterState(), monthlyCompletedBooks: [] }
+  });
 }
 
 /** Quiet time before a deferred reload: longer than the form autosave's 500 ms debounce. */
@@ -402,6 +412,7 @@ export function createSyncEngine({
 
   /** Inside the lock. Diffs local against expected; appends one change set if anything differs. */
   async function queueLocked() {
+    if (belongsToAnotherAccount()) return null; // the local save isn't this account's yet
     const record = await loadSyncRecord(userId);
     if (pageRevisions === null) capturePageRevisions(record);
     // No record yet: the first run (start / syncNow) decides what goes up, not a blind diff.
@@ -491,6 +502,7 @@ export function createSyncEngine({
    * @returns {Promise<{status: 'ok'|'offline'|'blocked', changedLocal: boolean}>}
    */
   async function pullLocked() {
+    if (belongsToAnotherAccount()) return { status: 'offline', changedLocal: false };
     let record = await loadSyncRecord(userId);
     // Before anything is applied: what this page loaded with (a pull that writes new values
     // must not make the page look current, its form still shows the old ones).
@@ -703,6 +715,7 @@ export function createSyncEngine({
    * @returns {Promise<{status: 'idle'|'applied'|'offline'|'collision'|'blocked'|'error', needPull?: boolean}>}
    */
   async function flushLocked() {
+    if (belongsToAnotherAccount()) return { status: 'offline' };
     let record = await loadSyncRecord(userId);
     if (record.outbox.length === 0) {
       // Nothing to send. A pull's error stays until a pull succeeds; a refused set is gone.
@@ -875,6 +888,8 @@ export function createSyncEngine({
    * @returns {Promise<string>} the engine status afterwards
    */
   async function firstRunLocked() {
+    // Another account's local save is never adopted: syncLocked switches accounts first.
+    if (belongsToAnotherAccount()) return await syncLocked();
     let record = await loadSyncRecord(userId);
     if (pageRevisions === null) capturePageRevisions(record);
     if (writeGateClosed(record)) return 'blocked';
@@ -1019,8 +1034,141 @@ export function createSyncEngine({
     return await finish({ uploads, wrote: wrote ? { merged } : null });
   }
 
-  /** Inside the lock: the full sync (first run for a new record; else queue, pull, flush). */
+  // ---------------------------------------------------------------- accounts
+
+  /**
+   * This browser's local save last synced with another account. Until switchAccountLocked has
+   * replaced it, nothing of it is read into, or sent to, this account.
+   */
+  function belongsToAnotherAccount() {
+    const last = getLastSyncedUserId();
+    return Boolean(last && last !== userId);
+  }
+
+  /**
+   * Inside the lock: the local save belongs to `previousUserId`; this account takes over.
+   * 1. The previous account's unsynced work (queued, or saved but not queued) is kept on its
+   *    own record as a pending backup, uploaded when it next starts here.
+   * 2. This account's cloud save (or an empty save) replaces the local save.
+   * 3. This browser's last account becomes this one.
+   * The cloud save is fetched first: offline, or a save from a newer build, changes nothing.
+   * @returns {Promise<'switched'|'offline'|'error'|'blocked'>}
+   */
+  async function switchAccountLocked(previousUserId) {
+    const res = await getChanges(supabase, 0);
+    if (res.offline) {
+      setState('offline');
+      return 'offline';
+    }
+    if (res.error) {
+      console.error('Cloud sync: fetching this account\'s cloud save failed.', res.error);
+      setState('error');
+      return 'error';
+    }
+    const cloud = res.data || {};
+    if (Number.isInteger(cloud.schema_version) && cloud.schema_version > SCHEMA_VERSION) {
+      setState('blocked');
+      return 'blocked';
+    }
+    if (!isSchemaWriteSafe()) {
+      setState('blocked');
+      return 'blocked';
+    }
+
+    // 1. The previous account's unsynced work stays its own.
+    const previous = await loadSyncRecord(previousUserId);
+    const localSnapshot = await buildLocalSnapshot();
+    const localParts = snapshotToParts(localSnapshot);
+    const unqueued = diffParts(localParts, expectedParts(previous));
+    const unsynced = previous.isNew || previous.outbox.length > 0
+      || [...unqueued.changed, ...unqueued.deleted].some(isSendablePartKey);
+    if (unsynced) {
+      const pending = Array.isArray(previous.pendingBackups) ? previous.pendingBackups : [];
+      previous.pendingBackups = [...pending, { snapshot: localSnapshot, createdAt: new Date().toISOString() }]
+        .slice(-PENDING_BACKUPS_CAP);
+    }
+    if (unsynced || !previous.isNew) {
+      // Its queued work is in the pending backup now; the next switch back rebuilds the rest.
+      previous.outbox = [];
+      previous.replaced = {};
+      await saveSyncRecord(previous);
+    }
+
+    // 2. This account's save replaces the local one (nothing of the previous one is kept).
+    const cloudParts = Array.isArray(cloud.parts) ? cloud.parts : [];
+    const merged = emptySaveParts();
+    const incomingKeys = [];
+    for (const part of cloudParts) {
+      if (part.deleted) continue;
+      merged.set(part.part_key, part.value);
+      incomingKeys.push(part.part_key);
+    }
+    const record = await loadSyncRecord(userId);
+    try {
+      await writeSnapshotLocally(snapshotForWrite(merged, incomingKeys, cloud.schema_version));
+    } catch (err) {
+      console.error('Cloud sync: could not write this account\'s save locally.', err);
+      setState('blocked', record);
+      return 'blocked';
+    }
+    record.base = {};
+    for (const part of cloudParts) {
+      record.base[part.part_key] = part.deleted
+        ? { revision: part.revision, value: null, deleted: true }
+        : { revision: part.revision, value: part.value };
+    }
+    record.knownRevision = Number(cloud.revision) || 0;
+    record.schemaVersion = Number.isInteger(cloud.schema_version) ? cloud.schema_version : null;
+    record.outbox = [];
+    record.replaced = {};
+    await saveSyncRecord(record);
+
+    // 3. The local save is this account's now.
+    setLastSyncedUserId(userId);
+    capturePageRevisions(record);
+    setState('synced', record);
+    hooks.onLocalChanged({ reason: 'account-switch' });
+    return 'switched';
+  }
+
+  /**
+   * Inside the lock: upload this account's pending backups (its unsynced work from before
+   * another account took over this browser), oldest first, with reason `account_switch`.
+   * A failure keeps the rest for the next sync; it doesn't stop this one.
+   */
+  async function uploadPendingBackupsLocked() {
+    const pending = (await loadSyncRecord(userId)).pendingBackups;
+    if (!Array.isArray(pending) || pending.length === 0) return;
+    const uploaded = new Set();
+    for (const entry of pending) {
+      const res = await callRpc(supabase, 'tos_create_backup', {
+        p_snapshot: entry.snapshot, p_reason: 'account_switch', p_device: deviceId
+      });
+      if (res.offline || res.error || res.data === null || res.data === undefined) {
+        console.error('Cloud sync: backing up the work from before the account switch failed; it is kept for the next sync.', res.error);
+        break;
+      }
+      uploaded.add(entry.createdAt);
+    }
+    if (uploaded.size === 0) return;
+    const record = await loadSyncRecord(userId);
+    const rest = (record.pendingBackups || []).filter(entry => !uploaded.has(entry.createdAt));
+    if (rest.length > 0) record.pendingBackups = rest;
+    else delete record.pendingBackups;
+    await saveSyncRecord(record);
+  }
+
+  /**
+   * Inside the lock: the full sync. Pending account-switch backups go up first; a local save
+   * that belongs to another account is switched over; then the first run for a new record,
+   * else queue, pull, flush.
+   */
   async function syncLocked() {
+    await uploadPendingBackupsLocked();
+    if (belongsToAnotherAccount()) {
+      const switched = await switchAccountLocked(getLastSyncedUserId());
+      if (switched !== 'switched') return getStatus().state;
+    }
     const record = await loadSyncRecord(userId);
     if (record.isNew) return await firstRunLocked();
     await queueLocked();
@@ -1036,9 +1184,6 @@ export function createSyncEngine({
   let pendingReload = false;
   let reloaded = false;
   let pendingNoticeSent = false;
-  /** This browser's save belongs to another account: read and write nothing at all. */
-  let accountBlocked = false;
-  const refuseIfAccountBlocked = (value) => (accountBlocked ? Promise.resolve(value) : null);
   let debounceTimer = null;
   let quietTimer = null;
   let pollTimer = null;
@@ -1052,7 +1197,7 @@ export function createSyncEngine({
 
   /** Run a locked operation from a trigger: never throws, never runs after stop(). */
   function runFromTrigger(fn) {
-    if (stopped || accountBlocked) return Promise.resolve();
+    if (stopped) return Promise.resolve();
     return runExclusiveSync(async () => {
       if (stopped) return;
       await fn();
@@ -1225,29 +1370,23 @@ export function createSyncEngine({
 
   const engine = {
     /**
-     * Start syncing this user's save: check the account, sync once (first run for a new
-     * record), capture the page's revisions, then install the triggers.
+     * Start syncing this user's save: sync once (pending account-switch backups, the account
+     * switch, the first run for a new record), capture the page's revisions, then install the
+     * triggers.
      * @returns {Promise<'ready'|'offline'|'blocked'|'action-needed'>}
      */
     async start() {
       if (started) return toStartResult(getStatus().state);
       started = true;
       stopped = false;
-      accountBlocked = false;
-      const lastUser = getLastSyncedUserId();
-      if (lastUser && lastUser !== userId) {
-        // This browser's save belongs to another account: read and write nothing (Stage 3
-        // adds account switching). Every public operation refuses from now on.
-        accountBlocked = true;
-        setState('action-needed');
-        return 'action-needed';
-      }
       await runFromTrigger(() => syncLocked());
       await runFromTrigger(async () => {
         const record = await loadSyncRecord(userId);
         // The sheet hasn't loaded yet, so it will show the save as it is now.
         if (isInitialPullPending()) capturePageRevisions(record);
-        if (!record.isNew) setLastSyncedUserId(userId);
+        // A record from before the last account was remembered: this account's save. (Never
+        // while the local save still belongs to another account: the switch didn't happen.)
+        if (!record.isNew && !getLastSyncedUserId()) setLastSyncedUserId(userId);
       });
       if (!stopped) installTriggers();
       return toStartResult(getStatus().state);
@@ -1270,19 +1409,19 @@ export function createSyncEngine({
     },
     /** @returns {Promise<Object|null>} the new ChangeSet, or null when nothing differs */
     queueLocalChanges() {
-      return refuseIfAccountBlocked(null) || runExclusiveSync(() => queueLocked());
+      return runExclusiveSync(() => queueLocked());
     },
     /** @returns {Promise<{status: 'ok'|'offline'|'blocked', changedLocal: boolean}>} */
     pull() {
-      return refuseIfAccountBlocked({ status: 'blocked', changedLocal: false }) || runExclusiveSync(() => pullLocked());
+      return runExclusiveSync(() => pullLocked());
     },
     /** @returns {Promise<{status: 'idle'|'applied'|'offline'|'collision'|'blocked'|'error'}>} */
     flush() {
-      return refuseIfAccountBlocked({ status: 'blocked' }) || runExclusiveSync(() => flushThenCatchUpLocked());
+      return runExclusiveSync(() => flushThenCatchUpLocked());
     },
     /** Queue, then pull, then flush (the first run for a new record), in one turn of the lock. */
     syncNow() {
-      return refuseIfAccountBlocked(getStatus()) || runExclusiveSync(async () => {
+      return runExclusiveSync(async () => {
         await syncLocked();
         return getStatus();
       });
