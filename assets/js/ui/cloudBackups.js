@@ -78,6 +78,8 @@ export function initCloudBackups({ getEngine }) {
   const messageNode = document.getElementById('cloud-backups-message');
   let signedIn = false;
   let busy = false;
+  /** A restore succeeded: the page reloads in a moment, and nothing more can be asked of it. */
+  let restored = false;
   let loadToken = 0;
 
   const setMessage = (text) => {
@@ -89,10 +91,13 @@ export function initCloudBackups({ getEngine }) {
     list.querySelectorAll('button').forEach((b) => { b.disabled = disabled; });
   };
 
-  /** Put a row's actions back to a single Restore button. */
+  /** Put a row's actions back to a single Restore button (named for its row). */
   function showRestoreButton(row) {
     const actions = row.querySelector('.cloud-backups__actions');
-    actions.replaceChildren(button('Restore', 'cloud-backups__restore'));
+    const restore = button('Restore', 'cloud-backups__restore');
+    if (row.dataset.label) restore.setAttribute('aria-label', `Restore: ${row.dataset.label}`);
+    actions.replaceChildren(restore);
+    return restore;
   }
 
   /** The second step: ask in the row itself. */
@@ -101,11 +106,12 @@ export function initCloudBackups({ getEngine }) {
       if (other !== row && other.querySelector('.cloud-backups__ask')) showRestoreButton(other);
     });
     const actions = row.querySelector('.cloud-backups__actions');
-    actions.replaceChildren(
-      make('p', 'cloud-backups__ask', 'Restore this backup? Your current save is backed up first.'),
-      button('Yes, restore', 'cloud-backups__confirm'),
-      button('Cancel', 'cloud-backups__cancel')
-    );
+    const ask = make('p', 'cloud-backups__ask', 'Restore this backup? Your current save is backed up first.');
+    ask.id = `cloud-backups-ask-${row.dataset.backupId}`;
+    const confirm = button('Yes, restore', 'cloud-backups__confirm');
+    if (row.dataset.label) confirm.setAttribute('aria-label', `Yes, restore: ${row.dataset.label}`);
+    confirm.setAttribute('aria-describedby', ask.id);
+    actions.replaceChildren(ask, confirm, button('Cancel', 'cloud-backups__cancel'));
     actions.querySelector('.cloud-backups__confirm').focus();
   }
 
@@ -123,16 +129,18 @@ export function initCloudBackups({ getEngine }) {
     busy = false;
     setMessage(RESTORE_MESSAGES[status] || MESSAGES.restoreError);
     // Restored: the page reloads in a moment; until then nothing more can be asked of it.
-    if (status !== 'restored') {
-      setButtonsDisabled(false);
-      showRestoreButton(row);
+    if (status === 'restored') {
+      restored = true;
+      return;
     }
+    setButtonsDisabled(false);
+    showRestoreButton(row).focus();
   }
 
   function onListClick(event) {
     const target = event.target instanceof Element ? event.target.closest('button') : null;
     const row = target ? target.closest('.cloud-backups__item') : null;
-    if (!row || busy) return;
+    if (!row || busy || restored) return;
     if (target.classList.contains('cloud-backups__restore')) askInRow(row);
     else if (target.classList.contains('cloud-backups__cancel')) {
       showRestoreButton(row);
@@ -148,6 +156,7 @@ export function initCloudBackups({ getEngine }) {
         const view = backupRowView(backup, deviceId);
         const row = make('li', 'cloud-backups__item');
         row.dataset.backupId = String(view.id);
+        row.dataset.label = `${view.reason}, ${view.device}, ${view.when}`;
         const label = make('div', 'cloud-backups__label');
         label.append(
           make('span', 'cloud-backups__reason', view.reason),
@@ -170,7 +179,7 @@ export function initCloudBackups({ getEngine }) {
   async function refresh() {
     if (!section || !list) return;
     section.hidden = !signedIn;
-    if (!signedIn || busy) return;
+    if (!signedIn || busy || restored) return;
     const engine = getEngine();
     if (!engine) return;
     const token = ++loadToken;
@@ -181,7 +190,8 @@ export function initCloudBackups({ getEngine }) {
       console.error('Cloud backups: listing failed.', err);
       result = { status: 'error' };
     }
-    if (token !== loadToken || !signedIn) return;
+    // A newer load, a sign-out, or a restore started meanwhile: this answer is stale.
+    if (token !== loadToken || !signedIn || busy || restored) return;
     if (result && result.status === 'ok') {
       render(result.backups || []);
       setMessage(result.backups && result.backups.length > 0 ? '' : MESSAGES.empty);

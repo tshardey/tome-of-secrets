@@ -173,3 +173,58 @@ describe('restoring a backup', () => {
         expect(message()).toBe('Couldn’t restore. Nothing was changed; try again in a moment.');
     });
 });
+
+describe('backups: review follow-ups', () => {
+    test('a list answer arriving during a restore is dropped, and none after a success', async () => {
+        await open();
+        let finishRestore;
+        engine.restoreBackup.mockImplementation(() => new Promise((resolve) => { finishRestore = resolve; }));
+        let finishList;
+        engine.listBackups.mockImplementation(() => new Promise((resolve) => { finishList = resolve; }));
+        const late = backups.refresh(); // started before the click
+        button(rows()[0], 'Restore').click();
+        button(rows()[0], 'Yes, restore').click();
+        finishList({ status: 'ok', backups: BACKUPS() });
+        await late;
+        expect([...document.querySelectorAll('.cloud-backups__item button')].every(b => b.disabled)).toBe(true);
+
+        finishRestore({ status: 'restored' });
+        await flush();
+        engine.listBackups.mockResolvedValue({ status: 'ok', backups: BACKUPS() });
+        await backups.refresh(); // the sheet opened again before the reload
+        expect([...document.querySelectorAll('.cloud-backups__item button')].every(b => b.disabled)).toBe(true);
+        expect(message()).toBe('Restored. Your previous save is kept as a backup.');
+    });
+
+    test('focus: Yes, restore on asking, back to Restore on Cancel and after a failure', async () => {
+        await open();
+        button(rows()[0], 'Restore').click();
+        expect(document.activeElement.textContent).toBe('Yes, restore');
+        expect(document.activeElement.getAttribute('aria-label')).toMatch(/^Yes, restore: Clash, Other device, /);
+        button(rows()[0], 'Cancel').click();
+        expect(document.activeElement.textContent).toBe('Restore');
+        engine.restoreBackup.mockResolvedValue({ status: 'offline' });
+        button(rows()[0], 'Restore').click();
+        button(rows()[0], 'Yes, restore').click();
+        await flush();
+        expect(document.activeElement.textContent).toBe('Restore');
+    });
+
+    test('server strings stay text', async () => {
+        await open({ status: 'ok', backups: [{ id: 2, created_at: '<b>x</b>', reason: '<img src=x onerror=alert(1)>', device_id: '<i>d</i>', bytes: 1 }] });
+        expect(document.querySelector('.cloud-backups__item img')).toBeNull();
+        expect(document.querySelector('.cloud-backups__item b')).toBeNull();
+        expect(rows()[0].querySelector('.cloud-backups__reason').textContent).toBe('Backup');
+    });
+
+    test('a stale answer after sign-out shows nothing', async () => {
+        await open();
+        let finishList;
+        engine.listBackups.mockImplementation(() => new Promise((resolve) => { finishList = resolve; }));
+        const pending = backups.refresh();
+        backups.setSignedIn(false);
+        finishList({ status: 'ok', backups: BACKUPS() });
+        await pending;
+        expect(rows()).toHaveLength(0);
+    });
+});

@@ -273,6 +273,8 @@ async function initializeCloudAuthInner() {
     setEnabled('auth-sign-out', true);
     backups.setSignedIn(true);
     await startEngine(session.user.id);
+    // The sheet may already be open (signed in from another tab): fill the list now.
+    if (el('cloud-sheet') && !el('cloud-sheet').hidden) void backups.refresh();
   }
 
   signInBtn?.addEventListener('click', async () => {
