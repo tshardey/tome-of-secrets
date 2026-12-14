@@ -131,6 +131,32 @@ describe('legacy first run', () => {
         expect(applyCalls(server)).toHaveLength(0);
         expect(reload).not.toHaveBeenCalled();
         expect(form()).toEqual(SAVE.form);
+        // The record is stored, so the next start doesn't run the first run again.
+        const record = await loadSyncRecord('u1');
+        expect(record.isNew).toBeUndefined();
+        expect(record.knownRevision).toBe(1);
+        expect(record.base['form.level']).toEqual({ revision: 1, value: '3' });
+        expect(localStorage.getItem('tos_sync_lastUserId')).toBe('u1');
+    });
+
+    test('behind_takes_a_cloud_deletion_too', async () => {
+        // Another device cleared the notes field after this browser last synced.
+        const { client, server } = await legacyBrowser({ local: SAVE, cloud: SAVE, lastSynced: SAVE });
+        server.otherDevice([{ part_key: 'form.notes', deleted: true }]);
+
+        await start(client);
+        expect(server.backups).toHaveLength(0);
+        expect(form().notes).toBeUndefined();
+        expect(server.liveParts()['form.notes']).toBeUndefined();
+        expect(applyCalls(server)).toHaveLength(0);
+    });
+
+    test('ahead: a follow-up edit to a part that was already equal bases on the cloud revision', async () => {
+        const local = withForm(SAVE, { level: '4' });
+        const { client, server } = await legacyBrowser({ local, cloud: SAVE, lastSynced: SAVE });
+        const { engine } = await start(client);
+        expect(engine._internal.pageRevisions['form.keeperName']).toBe(1);
+        expect(server.revision).toBe(2);
     });
 
     test('both_differ_backs_up_then_takes_cloud', async () => {

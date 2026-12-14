@@ -975,7 +975,9 @@ export function createSyncEngine({
         uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
       }
       for (const key of cloudLive.keys()) {
-        if (!localParts.has(key)) uploads[key] = { base_revision: cloudRevision.get(key), deleted: true };
+        if (!localParts.has(key) && isSendablePartKey(key)) {
+          uploads[key] = { base_revision: cloudRevision.get(key), deleted: true };
+        }
       }
       recordCloudBase();
       return await finish({ uploads, wrote: null });
@@ -999,11 +1001,18 @@ export function createSyncEngine({
     }
     recordCloudBase();
 
-    // Upload what only this device has. A part the cloud holds only as a tombstone counts as
-    // local-only here: its value comes back (based on the tombstone's revision), no notice.
+    // Upload what only this device has. Behind (this device unchanged since the last sync), a
+    // part the cloud holds only as a tombstone was deleted elsewhere since: it goes here too.
+    // Otherwise a tombstone counts as local-only: its value comes back (based on the
+    // tombstone's revision), no notice.
     const uploads = {};
     for (const [key, value] of localParts) {
       if (cloudLive.has(key)) continue;
+      if (standing === 'behind' && cloudRevision.has(key)) {
+        merged.delete(key);
+        wrote = true;
+        continue;
+      }
       if (!isSendablePartKey(key)) { warnUnsendable(key); continue; }
       uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
     }
