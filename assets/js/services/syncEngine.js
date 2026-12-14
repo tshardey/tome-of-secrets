@@ -39,6 +39,7 @@ import {
   setLastSyncedUserId
 } from './syncStore.js';
 import { isInitialPullPending } from './syncBoot.js';
+import { logSyncEvent } from './syncEvents.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
 import { migrateState, isRetiredFormField, stripRetiredFormFields } from '../character-sheet/dataMigrator.js';
 import { healTidyStatus } from './LibraryTidyService.js';
@@ -1677,6 +1678,61 @@ export function createSyncEngine({
         .map(({ id, created_at, reason, device_id, bytes }) => ({ id, created_at, reason, device_id, bytes }))
         .sort((a, b) => b.id - a.id);
       return { status: 'ok', backups };
+    },
+    /**
+     * Before a deliberate change that shrinks the save (the library tidy): is this device's
+     * save the cloud's, with nothing waiting? Queues, flushes and pulls; ok only when nothing
+     * waits to go up, the pull wrote nothing, no reload is pending and the write gate is open.
+     * Call only while holding the sync lock (applyTidy does): it doesn't take it again.
+     * @returns {Promise<{ok: true}|{ok: false, reason: 'offline'|'unsynced'|'newer-schema'}>}
+     */
+    async prepareDeliberateChange() {
+      const no = (reason) => ({ ok: false, reason });
+      try {
+        if (belongsToAnotherAccount()) return no('unsynced');
+        if (!isSchemaWriteSafe()) return no('newer-schema');
+        if ((await loadSyncRecord(userId)).isNew) return no('unsynced');
+        await queueLocked();
+        const flushed = await flushThenCatchUpLocked();
+        if (flushed.status === 'offline') return no('offline');
+        if (flushed.status === 'blocked') return no('newer-schema');
+        if (flushed.status === 'collision') return no('unsynced');
+        const pulled = await pullLocked();
+        if (pulled.status === 'offline') return no('offline');
+        if (pulled.status === 'blocked') return no('newer-schema');
+        if (pulled.changedLocal) return no('unsynced');
+        if ((await loadSyncRecord(userId)).outbox.length > 0) return no(state === 'offline' ? 'offline' : 'unsynced');
+        if (pendingReload || reloaded) return no('unsynced');
+        if (!isSchemaWriteSafe()) return no('newer-schema');
+        return { ok: true };
+      } catch (err) {
+        console.error('Cloud sync: the check before a deliberate change failed.', err);
+        return no('offline');
+      }
+    },
+    /**
+     * Upload a deliberate change (the library tidy wrote it locally): queue and flush. True
+     * only when its change set applied; then the declaration is logged (best effort) as a
+     * `push` event, "<reason>: books <before>→<after>". Otherwise it stays queued for the
+     * next sync. Call only while holding the sync lock (applyTidy does).
+     * @param {{ reason: string, booksBefore: number, booksAfter: number }} declaration
+     * @returns {Promise<boolean>}
+     */
+    async pushDeliberateChange({ reason, booksBefore, booksAfter } = {}) {
+      try {
+        if (belongsToAnotherAccount()) return false;
+        await queueLocked();
+        const flushed = await flushThenCatchUpLocked();
+        if (flushed.status !== 'applied' || (await loadSyncRecord(userId)).outbox.length > 0) return false;
+        await logSyncEvent(supabase, userId, 'push', {
+          schemaVersion: SCHEMA_VERSION,
+          detail: `${reason}: books ${booksBefore}→${booksAfter}`
+        });
+        return true;
+      } catch (err) {
+        console.error('Cloud sync: uploading a deliberate change failed.', err);
+        return false;
+      }
     },
     getStatus,
     /** @internal for the lifecycle in this module and tests */

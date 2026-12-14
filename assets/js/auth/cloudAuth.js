@@ -7,6 +7,7 @@ import { STORAGE_KEYS, CHARACTER_STATE_KEYS } from '../character-sheet/storageKe
 import { LARGE_STATE_KEYS } from '../character-sheet/persistence.js';
 import { isSyncV2Enabled, beginInitialPullGate, applySyncFlagFromUrl } from '../services/syncBoot.js';
 import { createSyncEngine } from '../services/syncEngine.js';
+import { setActiveSyncEngine } from '../services/syncEngineRegistry.js';
 
 /**
  * The v2 engine's status, for the pill and the hint (Stage 2 minimal version; Stage 3 adds
@@ -300,6 +301,7 @@ async function initializeCloudAuthWith(syncV2) {
     engineUserId = userId;
     engineReady = false;
     engine = createSyncEngine({ supabase, userId });
+    setActiveSyncEngine(engine);
     // During start() a passing 'synced' (e.g. after the pull, before the flush) isn't final.
     const onStatus = (e) => {
       if (!engineReady && e.detail?.state === 'synced') return;
@@ -330,6 +332,7 @@ async function initializeCloudAuthWith(syncV2) {
 
   function stopEngine() {
     if (engine) engine.stop();
+    setActiveSyncEngine(null);
     if (engineListeners) engineListeners();
     engine = null;
     engineUserId = null;

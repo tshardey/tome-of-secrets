@@ -9,6 +9,7 @@ import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { safeGetJSON, safeSetJSON } from '../assets/js/utils/storage.js';
 import { SCHEMA_VERSION, resetSchemaWriteGateForTests } from '../assets/js/character-sheet/dataValidator.js';
 import { createFakeSyncServer } from './helpers/fakeSyncServer.js';
+import { runExclusiveSync } from '../assets/js/services/syncLock.js';
 
 const FORM = { keeperName: 'Keeper', level: '3', 'xp-current': '10', smp: '2' };
 const BOOKS = { b1: { id: 'b1', title: 'Dune', status: 'reading', cover: null } };
@@ -502,3 +503,93 @@ describe('syncEngine core: schema versions (whole-branch review)', () => {
 function FORM_WITH(patch) {
     return { ...FORM, ...patch };
 }
+
+describe('deliberate changes (the library tidy)', () => {
+    // applyTidy holds the sync lock while it calls these, as here.
+    const inLock = (fn) => runExclusiveSync(fn);
+    const removeBook = () => safeSetJSON(STORAGE_KEYS.BOOKS, {}, true);
+
+    beforeEach(() => {
+        localStorage.clear();
+        resetSchemaWriteGateForTests();
+        localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION));
+        __setSyncStoreBackendForTests(null);
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test('tidy_ok_when_current', async () => {
+        const { engine } = await loadedPage();
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: true });
+    });
+
+    test('tidy_refused_while_outbox_waits', async () => {
+        const { engine, server } = await loadedPage();
+        server.setOffline(true);
+        setForm({ level: '4' });
+        await engine.queueLocalChanges();
+
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: false, reason: 'offline' });
+        // Back online but the cloud refuses the waiting set: still not current.
+        server.setOffline(false);
+        server.failRpc('tos_apply_change_set');
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: false, reason: 'unsynced' });
+        expect(books()).toEqual(BOOKS);
+    });
+
+    test('a waiting change that goes up during the check leaves the tidy ok', async () => {
+        const { engine, server } = await loadedPage();
+        setForm({ level: '4' }); // saved, not queued yet
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: true });
+        expect(server.liveParts()['form.level']).toBe('4');
+    });
+
+    test('tidy_refused_when_pull_brings_changes', async () => {
+        const { engine, server } = await loadedPage();
+        server.otherDevice({ 'form.level': '9' });
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: false, reason: 'unsynced' });
+        expect(form().level).toBe('9');
+    });
+
+    test('tidy refused when the cloud save is from a newer build', async () => {
+        const { engine, server } = await loadedPage();
+        server.schemaVersion = SCHEMA_VERSION + 1;
+        server.otherDevice({ 'form.level': '9' });
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: false, reason: 'newer-schema' });
+    });
+
+    test('tidy refused when this tab\'s write gate is closed', async () => {
+        const { engine } = await loadedPage();
+        localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION + 1));
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: false, reason: 'newer-schema' });
+    });
+
+    test('deliberate_push_applies_as_change_set_and_logs_declaration', async () => {
+        const { engine, server } = await loadedPage();
+        expect(await inLock(() => engine.prepareDeliberateChange())).toEqual({ ok: true });
+        removeBook();
+        const pushed = await inLock(() => engine.pushDeliberateChange({ reason: 'library-tidy', booksBefore: 1, booksAfter: 0 }));
+        expect(pushed).toBe(true);
+        expect(server.liveParts()['state.books']).toEqual({});
+        expect(applyCalls(server).pop().args.p_changes.map(c => c.part_key)).toEqual(['state.books']);
+        expect(server.clientEvents).toEqual([{
+            user_id: 'u1',
+            event_type: 'push',
+            snapshot_hash: null,
+            schema_version: SCHEMA_VERSION,
+            detail: 'library-tidy: books 1→0'
+        }]);
+        expect((await loadSyncRecord('u1')).outbox).toHaveLength(0);
+    });
+
+    test('a deliberate push that can\'t go up resolves false and stays queued', async () => {
+        const { engine, server } = await loadedPage();
+        removeBook();
+        server.setOffline(true);
+        expect(await inLock(() => engine.pushDeliberateChange({ reason: 'library-tidy', booksBefore: 1, booksAfter: 0 }))).toBe(false);
+        expect(server.clientEvents).toHaveLength(0);
+        expect((await loadSyncRecord('u1')).outbox).toHaveLength(1);
+    });
+});

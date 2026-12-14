@@ -62,7 +62,9 @@ export function createFakeSyncServer({ userId = 'u1', schemaVersion = 20 } = {})
     offlineMode: 'throw',
     nextBackupId: 1,
     failures: new Map(),
-    holds: new Map()
+    holds: new Map(),
+    /** Rows the client inserted into tos_sync_events. */
+    clientEvents: []
   };
 
   /** Live parts as a plain object { partKey: value }. */
@@ -275,7 +277,14 @@ export function createFakeSyncServer({ userId = 'u1', schemaVersion = 20 } = {})
     }),
     from: jest.fn((table) => {
       if (table === 'tos_sync_events') {
-        return { insert: jest.fn(async () => ({ error: null })) };
+        // Client-logged events (RLS lets a user insert their own rows), kept for assertions.
+        return {
+          insert: jest.fn(async (row) => {
+            if (server.offline) throw new TypeError('Failed to fetch');
+            server.clientEvents.push(copy(row));
+            return { error: null };
+          })
+        };
       }
       throw new Error(`fake sync server: unexpected table ${table}`);
     })

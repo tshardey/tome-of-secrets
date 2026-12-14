@@ -2,12 +2,12 @@ import { getStoredSchemaVersion, isSchemaWriteSafe } from '../character-sheet/da
 import {
   buildLocalSnapshot, schemaGate, writeSnapshotLocally, snapshotHash, getLastSyncedHash, LAST_SYNCED_HASH_KEY
 } from './saveSnapshot.js';
+import { logSyncEvent } from './syncEvents.js';
 
 // Moved to saveSnapshot.js; re-exported so existing importers keep working.
 export { buildLocalSnapshot, schemaGate, snapshotHash };
 
 const SYNC_TABLE = 'tos_saves';
-const SYNC_EVENTS_TABLE = 'tos_sync_events';
 const SYNC_KEY_LAST_AT = 'tos_cloud_lastSyncedAt';
 const SYNC_KEY_LAST_SOURCE = 'tos_cloud_lastSyncedSource';
 
@@ -112,23 +112,6 @@ function confirmChoice(message) {
   return window.confirm(message);
 }
 
-/**
- * Fire-and-forget: log a sync event to tos_sync_events.
- * Failures are silently ignored so they never break sync.
- */
-async function logSyncEvent(supabase, userId, eventType, { snapshotHash: hash, schemaVersion, detail } = {}) {
-  try {
-    await supabase.from(SYNC_EVENTS_TABLE).insert({
-      user_id: userId,
-      event_type: eventType,
-      snapshot_hash: hash ?? null,
-      schema_version: schemaVersion ?? null,
-      detail: detail ?? null
-    });
-  } catch (_e) {
-    // Intentionally swallowed — logging must never break sync
-  }
-}
 
 /**
  * Before a deliberate change that shrinks the save (the library tidy, D10): is the cloud save
