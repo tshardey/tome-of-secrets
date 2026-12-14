@@ -12,6 +12,7 @@ import {
 } from './dataValidator.js';
 import { migrateState, stripRetiredFormFields, purgeRetiredStateKeys, RETIREMENT_SCHEMA_VERSION } from './dataMigrator.js';
 import { LARGE_STATE_KEYS, getStateKey, setStateKey } from './persistence.js';
+import { buildFormBlob } from './formBlob.js';
 import { healTidyStatus } from '../services/LibraryTidyService.js';
 import { waitForInitialPull } from '../services/syncBoot.js';
 
@@ -131,18 +132,8 @@ export async function saveState(form) {
         announceSchemaChangedElsewhere();
         return;
     }
-    const characterData = {};
-    for (const element of form.elements) {
-        if (element.id && element.type !== 'button' && element.type !== 'file' && element.type !== 'output' && !element.id.startsWith('new-quest-') && !element.id.startsWith('fund-') && element.id !== 'item-select' && element.id !== 'ability-select' && element.id !== 'xp-needed') {
-            characterData[element.id] = element.value;
-        }
-    }
-    // Explicitly save keeperBackground to ensure it persists
-    const keeperBackgroundElement = document.getElementById('keeperBackground');
-    if (keeperBackgroundElement) {
-        characterData.keeperBackground = keeperBackgroundElement.value;
-    }
-    safeSetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, stripRetiredFormFields(characterData));
+    // Element values, plus the stored values no element backs (previousLevel): see formBlob.js
+    safeSetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, buildFormBlob(form, safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {})));
     for (const key of CHARACTER_STATE_KEYS) {
         // bookTidy is written only by stateAdapter.setBookTidy, which merges the stored
         // removedBooks: this tab's RAM copy may predate another tab's tidy and would drop them.
