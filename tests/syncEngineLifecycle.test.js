@@ -534,8 +534,10 @@ describe('syncEngine lifecycle', () => {
             expect(form().level).toBe('9');
         });
 
-        test('deliberately_setting_the_replaced_value_again_is_a_collision_with_a_backup', async () => {
-            // Known, harmless false positive: nothing is lost, the edit is in the backup.
+        test('replaced_value_written_with_no_own_edit_event_is_a_collision_with_a_backup', async () => {
+            // No `tos:localStateChanged` from this page: as far as the engine can tell, another
+            // tab wrote it, so it clashes (nothing is lost, it is in the backup). The same value
+            // written by this page's own edit applies: see syncEngineRedo.test.js.
             const { client, server } = await syncedDevice();
             server.otherDevice({ 'form.level': '9' });
             await pullAndReload(client);

@@ -48,7 +48,9 @@ const REPLACED_CAP = 3;
  * Remember a local value an engine write is about to overwrite, with the base revision it was
  * based on. A stale page (or the next load) may write it back later; queueLocked then sends it
  * on that old revision, so the server's revision check turns it into a collision with a
- * backup, never a silent revert of the newer value.
+ * backup, never a silent revert of the newer value. The one exception is a value the queueing
+ * page wrote itself while current for the part (isOwnCurrentEdit): a deliberate redo, which
+ * would otherwise collide every time it is made.
  * @param {Object} record SyncRecord (its optional `replaced` is created as needed)
  * @param {string} key
  * @param {*} value the local value as it would be uploaded (covers stripped); undefined: none
@@ -75,6 +77,32 @@ function replacedRevision(record, key, value) {
 function forgetReplaced(record, key) {
   if (record.replaced && record.replaced[key]) delete record.replaced[key];
 }
+
+/**
+ * Own-write mark for every form.* part: the form autosave writes the whole form at once and
+ * its event names no field. So an own edit of one field vouches for all of them until the next
+ * queue; a stale tab's whole-form write landing inside that debounce could carry a remembered
+ * old value of another field up on the current revision (the documented narrow race).
+ * State keys that emit no event at all (outside LARGE_STATE_KEYS and storage.js's allowlist)
+ * never get a mark: a redo of those still clashes once, safely.
+ */
+const OWN_FORM = 'form.*';
+
+/**
+ * The own-write mark a `tos:localStateChanged` event stands for, or null when it names no
+ * known part. Storage keys are part names: `characterSheet` (or source 'form') is the whole
+ * form, `monthlyCompletedBooks` is its own part, any other key is `state.<key>`.
+ * @param {*} detail the event's detail
+ * @returns {string|null}
+ */
+function ownWriteMark(detail) {
+  if (!detail || typeof detail !== 'object') return null;
+  if (detail.source === 'form' || detail.key === 'characterSheet') return OWN_FORM;
+  if (typeof detail.key !== 'string' || detail.key === '') return null;
+  if (detail.key === 'monthlyCompletedBooks') return detail.key;
+  return `state.${detail.key}`;
+}
+
 /** Quiet time before a deferred reload: longer than the form autosave's 500 ms debounce. */
 const RELOAD_QUIET_MS = 750;
 
@@ -141,6 +169,13 @@ export function createSyncEngine({
   const deviceId = getDeviceId();
   /** Part revisions this page loaded with ({ [partKey]: revision }); null until captured. */
   let pageRevisions = null;
+  /**
+   * Parts this page itself wrote since it last queued ({ mark: sequence }; see ownWriteMark).
+   * Events are per window, so a write by another tab, or by a page that has closed, is never
+   * here. Only these may put a remembered overwritten value back on the current revision.
+   */
+  const ownWrites = new Map();
+  let ownWriteSeq = 0;
   const warnedUnsendable = new Set();
 
   let state = 'synced';
@@ -269,6 +304,19 @@ export function createSyncEngine({
 
   // ---------------------------------------------------------------- queue
 
+  /**
+   * This page wrote `key` itself (an own-write mark in `claimed`), and shows the cloud value
+   * the part's base holds: it isn't waiting to reload, and its revision for the part is the
+   * base's. A stale page fails the second test; a write left by another tab, or by a page
+   * that closed in its debounce, fails the first.
+   */
+  function isOwnCurrentEdit(record, key, claimed) {
+    const own = claimed.has(key) || (key.startsWith('form.') && claimed.has(OWN_FORM));
+    if (!own || pendingReload || reloaded || pageRevisions === null) return false;
+    const baseRevision = record.base[key] ? record.base[key].revision : 0;
+    return (pageRevisions[key] ?? 0) === baseRevision;
+  }
+
   /** Inside the lock. Diffs local against expected; appends one change set if anything differs. */
   async function queueLocked() {
     const record = await loadSyncRecord(userId);
@@ -278,7 +326,13 @@ export function createSyncEngine({
     if (writeGateClosed(record) || localSaveNotMigrated(record)) return null;
     dirty = false;
 
+    // The own writes this queue accounts for (taken before reading the save). A mark set while
+    // the read is out stays for the next queue.
+    const claimed = new Map(ownWrites);
     const current = snapshotToParts(await buildLocalSnapshot());
+    for (const [mark, seq] of claimed) {
+      if (ownWrites.get(mark) === seq) ownWrites.delete(mark);
+    }
     const { changed, deleted } = diffParts(current, expectedParts(record));
     const keys = [...changed, ...deleted].filter((key) => {
       if (isSendablePartKey(key)) return true;
@@ -302,8 +356,12 @@ export function createSyncEngine({
         if (Object.prototype.hasOwnProperty.call(set.parts, key)) after = set.id;
       }
       // A value an engine write overwrote coming back (a stale page, or the tab closed in the
-      // debounce): send it on the revision it was based on, so it can only clash.
-      const staleRevision = deletedSet.has(key) ? null : replacedRevision(record, key, current.get(key));
+      // debounce): send it on the revision it was based on, so it can only clash. Unless this
+      // page wrote it itself while current for the part: then it is a deliberate edit (say, the
+      // player redoing the edit a collision dropped), and goes up on the current revision.
+      const staleRevision = deletedSet.has(key) || isOwnCurrentEdit(record, key, claimed)
+        ? null
+        : replacedRevision(record, key, current.get(key));
       let entry;
       if (staleRevision !== null) {
         entry = { base_revision: staleRevision };
@@ -929,7 +987,9 @@ export function createSyncEngine({
   };
 
   function installTriggers() {
-    listen(window, 'tos:localStateChanged', () => {
+    listen(window, 'tos:localStateChanged', (event) => {
+      const mark = ownWriteMark(event && event.detail);
+      if (mark !== null) ownWrites.set(mark, ++ownWriteSeq);
       dirty = true;
       emitStatus();
       deferPendingReload();
@@ -1033,6 +1093,7 @@ export function createSyncEngine({
       debounceTimer = null;
       if (quietTimer !== null) clearTimeout(quietTimer);
       quietTimer = null;
+      ownWrites.clear();
       if (pollTimer !== null) clearInterval(pollTimer);
       pollTimer = null;
       listeners.splice(0).forEach(off => off());
