@@ -39,6 +39,8 @@ import {
 import { isInitialPullPending } from './syncBoot.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
 import { migrateState, isRetiredFormField } from '../character-sheet/dataMigrator.js';
+import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { safeGetJSON } from '../utils/storage.js';
 
 const MAX_REBASES = 3;
 /** Overwritten values remembered per part (record.replaced), newest last. */
@@ -48,9 +50,8 @@ const REPLACED_CAP = 3;
  * Remember a local value an engine write is about to overwrite, with the base revision it was
  * based on. A stale page (or the next load) may write it back later; queueLocked then sends it
  * on that old revision, so the server's revision check turns it into a collision with a
- * backup, never a silent revert of the newer value. The one exception is a value the queueing
- * page wrote itself while current for the part (isOwnCurrentEdit): a deliberate redo, which
- * would otherwise collide every time it is made.
+ * backup, never a silent revert of the newer value. Only unstamped writes are checked this way
+ * (see the write stamps below): a stamped write carries the revision its page saw.
  * @param {Object} record SyncRecord (its optional `replaced` is created as needed)
  * @param {string} key
  * @param {*} value the local value as it would be uploaded (covers stripped); undefined: none
@@ -79,28 +80,55 @@ function forgetReplaced(record, key) {
 }
 
 /**
- * Own-write mark for every form.* part: the form autosave writes the whole form at once and
- * its event names no field. So an own edit of one field vouches for all of them until the next
- * queue; a stale tab's whole-form write landing inside that debounce could carry a remembered
- * old value of another field up on the current revision (the documented narrow race).
- * State keys that emit no event at all (outside LARGE_STATE_KEYS and storage.js's allowlist)
- * never get a mark: a redo of those still clashes once, safely.
+ * Write stamps (Stage 3): `localStorage['tos_sync_writeStamps']` =
+ * `{ [partKey]: { tabId, userId, revision, n } }`. When a page sees its own
+ * `tos:localStateChanged` it stamps the parts it wrote, synchronously, with the revision its
+ * view of each part was based on (its page revision). Whichever tab queues the value later
+ * bases it on the stamp: a stale tab's whole-key write (even with an edit on top) goes up on
+ * that tab's old revision and can only clash. A write with no stamp (an older cached build)
+ * falls back to the `replaced` check. `n` tells a re-stamp from the stamp a queue read.
  */
-const OWN_FORM = 'form.*';
+const WRITE_STAMPS_KEY = 'tos_sync_writeStamps';
+
+function readWriteStamps() {
+  try {
+    const stamps = JSON.parse(localStorage.getItem(WRITE_STAMPS_KEY));
+    return stamps && typeof stamps === 'object' && !Array.isArray(stamps) ? stamps : {};
+  } catch (_e) {
+    return {};
+  }
+}
+
+function writeWriteStamps(stamps) {
+  try {
+    if (Object.keys(stamps).length === 0) localStorage.removeItem(WRITE_STAMPS_KEY);
+    else localStorage.setItem(WRITE_STAMPS_KEY, JSON.stringify(stamps));
+  } catch (_e) {
+    // Storage unavailable: unstamped writes fall back to the replaced check.
+  }
+}
+
+/** A stamp is usable when it is well-formed and this user's. */
+function validStamp(stamp, userId) {
+  return stamp && typeof stamp === 'object' && typeof stamp.tabId === 'string'
+    && stamp.userId === userId && Number.isInteger(stamp.revision) ? stamp : null;
+}
 
 /**
- * The own-write mark a `tos:localStateChanged` event stands for, or null when it names no
- * known part. Storage keys are part names: `characterSheet` (or source 'form') is the whole
- * form, `monthlyCompletedBooks` is its own part, any other key is `state.<key>`.
+ * The part keys a `tos:localStateChanged` event wrote, or [] when it names no known part.
+ * Storage keys are part names: `characterSheet` (or source 'form') is the whole form, which
+ * names no field, so it covers every form field the page knows of (`formKeys`);
+ * `monthlyCompletedBooks` is its own part; any other key is `state.<key>`.
  * @param {*} detail the event's detail
- * @returns {string|null}
+ * @param {() => string[]} formKeys
+ * @returns {string[]}
  */
-function ownWriteMark(detail) {
-  if (!detail || typeof detail !== 'object') return null;
-  if (detail.source === 'form' || detail.key === 'characterSheet') return OWN_FORM;
-  if (typeof detail.key !== 'string' || detail.key === '') return null;
-  if (detail.key === 'monthlyCompletedBooks') return detail.key;
-  return `state.${detail.key}`;
+function writtenPartKeys(detail, formKeys) {
+  if (!detail || typeof detail !== 'object') return [];
+  if (detail.source === 'form' || detail.key === STORAGE_KEYS.CHARACTER_SHEET_FORM) return formKeys();
+  if (typeof detail.key !== 'string' || detail.key === '') return [];
+  if (detail.key === STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS) return [detail.key];
+  return [`state.${detail.key}`];
 }
 
 /** Quiet time before a deferred reload: longer than the form autosave's 500 ms debounce. */
@@ -167,15 +195,11 @@ export function createSyncEngine({
   pollMs = 180000
 }) {
   const deviceId = getDeviceId();
+  /** This page's id: its write stamps and the change sets it queues carry it. */
+  const tabId = newSyncId();
   /** Part revisions this page loaded with ({ [partKey]: revision }); null until captured. */
   let pageRevisions = null;
-  /**
-   * Parts this page itself wrote since it last queued ({ mark: sequence }; see ownWriteMark).
-   * Events are per window, so a write by another tab, or by a page that has closed, is never
-   * here. Only these may put a remembered overwritten value back on the current revision.
-   */
-  const ownWrites = new Map();
-  let ownWriteSeq = 0;
+  let stampSeq = 0;
   const warnedUnsendable = new Set();
 
   let state = 'synced';
@@ -305,16 +329,52 @@ export function createSyncEngine({
   // ---------------------------------------------------------------- queue
 
   /**
-   * This page wrote `key` itself (an own-write mark in `claimed`), and shows the cloud value
-   * the part's base holds: it isn't waiting to reload, and its revision for the part is the
-   * base's. A stale page fails the second test; a write left by another tab, or by a page
-   * that closed in its debounce, fails the first.
+   * Stamp the parts this page just wrote (its own `tos:localStateChanged`) with the revision
+   * its view of each was based on. Synchronous, so the stamp lands before any queue can read
+   * the write. Events are per window: another tab's write is never stamped as this one's.
    */
-  function isOwnCurrentEdit(record, key, claimed) {
-    const own = claimed.has(key) || (key.startsWith('form.') && claimed.has(OWN_FORM));
-    if (!own || pendingReload || reloaded || pageRevisions === null) return false;
-    const baseRevision = record.base[key] ? record.base[key].revision : 0;
-    return (pageRevisions[key] ?? 0) === baseRevision;
+  function stampOwnWrite(detail) {
+    if (pageRevisions === null) return;
+    const formKeys = () => {
+      const keys = new Set(Object.keys(pageRevisions).filter(k => k.startsWith('form.')));
+      const form = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
+      if (form && typeof form === 'object') Object.keys(form).forEach(field => keys.add(`form.${field}`));
+      return [...keys].filter(k => !isIgnoredPart(k));
+    };
+    const keys = writtenPartKeys(detail, formKeys);
+    if (keys.length === 0) return;
+    const stamps = readWriteStamps();
+    for (const key of keys) {
+      stamps[key] = { tabId, userId, revision: pageRevisions[key] ?? 0, n: ++stampSeq };
+    }
+    writeWriteStamps(stamps);
+  }
+
+  /**
+   * Drop the stamps a queue read (it accounted for every stamped write in its snapshot), unless
+   * re-stamped since; also any other account's stamps.
+   */
+  function removeUsedStamps(read) {
+    const stamps = readWriteStamps();
+    let changed = false;
+    for (const [key, stamp] of Object.entries(stamps)) {
+      const used = read[key];
+      const spent = used && stamp && stamp.tabId === used.tabId && stamp.n === used.n;
+      if (spent || !stamp || stamp.userId !== userId) {
+        delete stamps[key];
+        changed = true;
+      }
+    }
+    if (changed) writeWriteStamps(stamps);
+  }
+
+  /** The base revision of the outbox's first set touching `key` (the run later sets go after). */
+  function chainBaseRevision(record, key) {
+    for (const set of record.outbox) {
+      const entry = set.parts[key];
+      if (entry) return Number.isInteger(entry.base_revision) ? entry.base_revision : 0;
+    }
+    return 0;
   }
 
   /** Inside the lock. Diffs local against expected; appends one change set if anything differs. */
@@ -326,13 +386,10 @@ export function createSyncEngine({
     if (writeGateClosed(record) || localSaveNotMigrated(record)) return null;
     dirty = false;
 
-    // The own writes this queue accounts for (taken before reading the save). A mark set while
-    // the read is out stays for the next queue.
-    const claimed = new Map(ownWrites);
     const current = snapshotToParts(await buildLocalSnapshot());
-    for (const [mark, seq] of claimed) {
-      if (ownWrites.get(mark) === seq) ownWrites.delete(mark);
-    }
+    // Read after the save: a stamp is written right after its write, so every stamped write in
+    // `current` has its stamp here. (A stamp re-written after this read stays for the next queue.)
+    const stamps = readWriteStamps();
     const { changed, deleted } = diffParts(current, expectedParts(record));
     const keys = [...changed, ...deleted].filter((key) => {
       if (isSendablePartKey(key)) return true;
@@ -343,6 +400,7 @@ export function createSyncEngine({
       return false;
     }).sort();
     if (keys.length === 0) {
+      removeUsedStamps(stamps);
       setState(state, record);
       return null;
     }
@@ -355,20 +413,34 @@ export function createSyncEngine({
       for (const set of record.outbox) {
         if (Object.prototype.hasOwnProperty.call(set.parts, key)) after = set.id;
       }
-      // A value an engine write overwrote coming back (a stale page, or the tab closed in the
-      // debounce): send it on the revision it was based on, so it can only clash. Unless this
-      // page wrote it itself while current for the part: then it is a deliberate edit (say, the
-      // player redoing the edit a collision dropped), and goes up on the current revision.
-      const staleRevision = deletedSet.has(key) || isOwnCurrentEdit(record, key, claimed)
-        ? null
-        : replacedRevision(record, key, current.get(key));
+      const stamp = validStamp(stamps[key], userId);
+      const onPageRevision = () => (after ? { after } : { base_revision: pageRevisions[key] ?? 0 });
       let entry;
-      if (staleRevision !== null) {
-        entry = { base_revision: staleRevision };
+      if (stamp && stamp.tabId !== tabId) {
+        // Another tab wrote it (maybe one that has closed): based on what that tab saw. On top
+        // of a queued run only if that tab saw at least what the run is based on.
+        forgetReplaced(record, key);
+        entry = after && stamp.revision >= chainBaseRevision(record, key)
+          ? { after }
+          : { base_revision: stamp.revision };
+      } else if (stamp && !pendingReload && !reloaded) {
+        // This page wrote it, and shows the save as its revisions say.
+        forgetReplaced(record, key);
+        entry = onPageRevision();
       } else {
-        forgetReplaced(record, key); // a new value: no longer a stale one
-        entry = after ? { after } : { base_revision: pageRevisions[key] ?? 0 };
+        // Unstamped (an older cached build), or this page is waiting to reload: a value an
+        // engine write overwrote coming back goes up on the revision it was based on, so it
+        // can only clash.
+        const staleRevision = deletedSet.has(key) ? null : replacedRevision(record, key, current.get(key));
+        if (staleRevision !== null) {
+          entry = { base_revision: staleRevision };
+        } else {
+          forgetReplaced(record, key); // a new value: no longer a stale one
+          entry = onPageRevision();
+        }
       }
+      // Another tab's value: the tab whose page holds it (absent means the queueing page's).
+      if (stamp && stamp.tabId !== tabId) entry.by = stamp.tabId;
       if (deletedSet.has(key)) entry.deleted = true;
       else entry.value = current.get(key);
       parts[key] = entry;
@@ -376,6 +448,7 @@ export function createSyncEngine({
     const changeSet = { id: newSyncId(), createdAt: new Date().toISOString(), parts };
     record.outbox.push(changeSet);
     await saveSyncRecord(record);
+    removeUsedStamps(stamps);
     setState(state === 'synced' ? 'saving' : state, record);
     return changeSet;
   }
@@ -576,6 +649,15 @@ export function createSyncEngine({
 
   // ---------------------------------------------------------------- flush
 
+  /**
+   * A change entry whose value this page wrote (or an unstamped one it queued: no `by`).
+   * Only those values are on this page: flushing another tab's write must not make this page
+   * look current for the part, or its next save of the part from memory would revert it.
+   */
+  function isOwnEntry(entry) {
+    return entry.by === undefined || entry.by === tabId;
+  }
+
   /** A conflicting part whose cloud value equals the one we send. */
   function sameAsCloud(entry, conflict) {
     // A junk part (queued before this build ignored them) never makes a collision.
@@ -645,7 +727,7 @@ export function createSyncEngine({
           record.base[key] = entry.deleted
             ? { revision, value: null, deleted: true }
             : { revision, value: entry.value };
-          if (pageRevisions) pageRevisions[key] = revision;
+          if (pageRevisions && isOwnEntry(entry)) pageRevisions[key] = revision;
           forgetReplaced(record, key); // our own value is the cloud's now
         }
         record.outbox.shift();
@@ -681,7 +763,7 @@ export function createSyncEngine({
             record.base[c.part_key] = c.deleted
               ? { revision: c.revision, value: null, deleted: true }
               : { revision: c.revision, value: c.value };
-            if (pageRevisions) pageRevisions[c.part_key] = c.revision;
+            if (pageRevisions && isOwnEntry(entry)) pageRevisions[c.part_key] = c.revision;
           }
           record.outbox[0] = set;
           await saveSyncRecord(record);
@@ -862,7 +944,6 @@ export function createSyncEngine({
 
   // ---------------------------------------------------------------- lifecycle
 
-  const tabId = newSyncId();
   let started = false;
   let stopped = false;
   let pendingReload = false;
@@ -988,8 +1069,7 @@ export function createSyncEngine({
 
   function installTriggers() {
     listen(window, 'tos:localStateChanged', (event) => {
-      const mark = ownWriteMark(event && event.detail);
-      if (mark !== null) ownWrites.set(mark, ++ownWriteSeq);
+      stampOwnWrite(event && event.detail);
       dirty = true;
       emitStatus();
       deferPendingReload();
@@ -1093,7 +1173,6 @@ export function createSyncEngine({
       debounceTimer = null;
       if (quietTimer !== null) clearTimeout(quietTimer);
       quietTimer = null;
-      ownWrites.clear();
       if (pollTimer !== null) clearInterval(pollTimer);
       pollTimer = null;
       listeners.splice(0).forEach(off => off());
@@ -1132,6 +1211,8 @@ export function createSyncEngine({
       flushThenCatchUpLocked,
       setState,
       markDirty() { dirty = true; emitStatus(); },
+      stampOwnWrite,
+      tabId,
       options: { reload, debounceMs, pollMs, deviceId }
     }
   };
