@@ -285,7 +285,7 @@ async function initializeCloudAuthInner() {
       });
       if (error) throw error;
 
-      setHint('Magic link sent. Open it to finish signing in, then come back and click “Sync now”.');
+      setHint('Magic link sent. Open it to finish signing in; your save syncs on its own after that.');
     } catch (e) {
       console.error(e);
       setHint(`Failed to send magic link: ${formatAuthError(e)}`);

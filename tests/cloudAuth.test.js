@@ -238,6 +238,31 @@ describe('initializeCloudAuth', () => {
         expect(pill().dataset.state).toBe('signed-out');
     });
 
+    test.each([
+        ['no Cloud panel on the page', () => { document.body.innerHTML = PILL; }],
+        ['no client', () => { setConfig('https://example.supabase.co', 'key'); getSupabaseClient.mockResolvedValue(null); }],
+        ['the client fails to load', () => { setConfig('https://example.supabase.co', 'key'); getSupabaseClient.mockRejectedValue(new Error('cdn')); }],
+        ['the session read fails', () => {
+            setConfig('https://example.supabase.co', 'key');
+            const client = fakeSupabase(null);
+            client.auth.getSession.mockRejectedValue(new Error('auth'));
+            getSupabaseClient.mockResolvedValue(client);
+        }],
+        ['the engine fails to start', () => {
+            setConfig('https://example.supabase.co', 'key');
+            getSupabaseClient.mockResolvedValue(fakeSupabase(SIGNED_IN));
+            fakeEngine().start.mockRejectedValue(new Error('boom'));
+        }],
+    ])('the gate opens when %s', async (_label, arrange) => {
+        arrange();
+        let open = false;
+        const done = initializeCloudAuth().catch(() => {});
+        waitForInitialPull().then(() => { open = true; });
+        await done;
+        await flush();
+        expect(open).toBe(true);
+    });
+
     test('old_flag_key_is_removed_once', async () => {
         localStorage.setItem('tos_sync_v2', '1');
         await initializeCloudAuth();
