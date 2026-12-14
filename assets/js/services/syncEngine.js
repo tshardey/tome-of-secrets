@@ -1232,18 +1232,27 @@ export function createSyncEngine({
     if (version !== null && version > SCHEMA_VERSION) return null;
     const data = snapshot.data && typeof snapshot.data === 'object' ? snapshot.data : {};
     const state = data.characterState && typeof data.characterState === 'object' ? data.characterState : {};
-    return snapshotToParts({
+    // Over an empty save: a state key the backup lacks is reset (locally and in the cloud) rather
+    // than left as it is here, where the next queue would send it back up.
+    const parts = emptySaveParts();
+    for (const [key, value] of snapshotToParts({
       data: {
         formData: stripRetiredFormFields(data.formData && typeof data.formData === 'object' ? data.formData : {}),
         characterState: healTidyStatus(migrateState(state, version !== null ? { fromVersion: version } : {})),
         monthlyCompletedBooks: Array.isArray(data.monthlyCompletedBooks) ? data.monthlyCompletedBooks : []
       }
-    });
+    })) {
+      parts.set(key, value);
+    }
+    return parts;
   }
 
   /**
    * Inside the lock: restore backup `backupId` (see restoreBackup). Every failure leaves the
    * local save and the cloud as they were, apart from the `before_restore` backup.
+   * Known limit: the server keeps the newest 10 backups, so the `before_restore` backup can
+   * push out the oldest one. Restoring that one still works (it was fetched first), but if the
+   * restore then fails it can't be tried again.
    * @returns {Promise<{status: 'restored'|'offline'|'blocked'|'error'}>}
    */
   async function restoreLocked(backupId) {
@@ -1252,7 +1261,13 @@ export function createSyncEngine({
     await queueLocked();
     const flushed = await flushThenCatchUpLocked();
     if (flushed.status === 'offline') return { status: 'offline' };
-    if ((await loadSyncRecord(userId)).outbox.length > 0) return { status: flushed.status === 'blocked' ? 'blocked' : 'error' };
+    if (flushed.status === 'blocked') return { status: 'blocked' };
+    // A clash (backed up, the cloud taken), a catch-up pull that changed this save, or a set
+    // still waiting: this page is about to reload or isn't current. Nothing is restored.
+    if ((flushed.status !== 'idle' && flushed.status !== 'applied') || pendingReload || reloaded
+      || (await loadSyncRecord(userId)).outbox.length > 0) {
+      return { status: 'error' };
+    }
     if (!isSchemaWriteSafe()) return { status: 'blocked' };
 
     // The backup, refused before anything is written if this build can't read it.
@@ -1339,6 +1354,18 @@ export function createSyncEngine({
       record.schemaVersion = Math.max(Number.isInteger(cloud.schema_version) ? cloud.schema_version : 0, SCHEMA_VERSION);
       record.outbox = [];
       record.replaced = {};
+      const restoredInCloud = () => {
+        // The reloaded page's sync brings the restore here: its pull writes every part newer
+        // than the old record's base, and an edit made meanwhile goes up as an edit (or, if it
+        // clashes, into a backup).
+        broadcastChanged();
+        reloadAfterRestore();
+        return { status: 'restored' };
+      };
+      if (canonicalJSON((await buildLocalSnapshot()).data) !== canonicalJSON(current.data)) {
+        // Saved here while the restore was out: never overwritten unseen.
+        return restoredInCloud();
+      }
       const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
       const merged = new Map();
       for (const [key, value] of restored) merged.set(key, keepLocalCovers(key, value, local.get(key)));
@@ -1348,10 +1375,8 @@ export function createSyncEngine({
       try {
         await writeSnapshotLocally(snapshotForWrite(merged, [], SCHEMA_VERSION));
       } catch (err) {
-        // The cloud holds the restore; the next sync brings it here.
-        console.error('Cloud sync: could not write the restored save locally.', err);
-        setState('blocked', record);
-        return { status: 'blocked' };
+        console.error('Cloud sync: could not write the restored save here; the reloaded page brings it from the cloud.', err);
+        return restoredInCloud();
       }
       await saveSyncRecord(record);
       flushRefused = false;

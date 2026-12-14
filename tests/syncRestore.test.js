@@ -60,6 +60,13 @@ async function start() {
     return { engine, reload };
 }
 
+/** This page pulls (which reloads it): the reloaded page is the one that goes on. */
+async function pullAndReload() {
+    await page.engine.syncNow();
+    page.engine.stop();
+    page = await start();
+}
+
 /** Since the backup: another device changed the level and added a field (r2). */
 function cloudMovesOn() {
     server.otherDevice({ 'form.level': '9', 'form.notes': 'later' });
@@ -86,7 +93,7 @@ describe('restoreBackup', () => {
     test('restore_backs_up_current_first', async () => {
         await syncedWithBackup();
         cloudMovesOn();
-        await page.engine.syncNow(); // this device now holds level 9
+        await pullAndReload(); // this device now holds level 9
 
         expect(await page.engine.restoreBackup(1)).toEqual({ status: 'restored' });
         const names = callNames(server);
@@ -101,10 +108,8 @@ describe('restoreBackup', () => {
     test('restore_applies_backup_as_one_change_set_on_current_revisions', async () => {
         await syncedWithBackup();
         cloudMovesOn();
-        await page.engine.syncNow();
+        await pullAndReload();
         server.calls.length = 0;
-        page.engine.stop(); // that pull reloaded the page: the reloaded page restores
-        page = await start();
 
         expect(await page.engine.restoreBackup(1)).toEqual({ status: 'restored' });
         expect(page.engine.getStatus().state).toBe('synced');
@@ -151,8 +156,7 @@ describe('restoreBackup', () => {
     test('restore_retries_once_on_conflict_then_errors', async () => {
         await syncedWithBackup();
         cloudMovesOn();
-        await page.engine.syncNow();
-        page.reload.mockClear(); // that pull reloaded the page; the restore must not
+        await pullAndReload();
         const before = { form: form(), cloud: server.liveParts() };
 
         // Another device writes the level every time, just before each attempt lands.
@@ -177,7 +181,7 @@ describe('restoreBackup', () => {
     test('a single conflict is retried and the restore goes through', async () => {
         await syncedWithBackup();
         cloudMovesOn();
-        await page.engine.syncNow();
+        await pullAndReload();
         const rpc = client.rpc.getMockImplementation();
         let writes = 0;
         client.rpc.mockImplementation(async (name, args) => {
@@ -239,8 +243,7 @@ describe('restoreBackup', () => {
     ])('restore_failure_changes_nothing (%s)', async (_label, breakIt, beforeRestoreBackups, id = 1) => {
         await syncedWithBackup();
         cloudMovesOn();
-        await page.engine.syncNow();
-        page.reload.mockClear(); // that pull reloaded the page; the restore must not
+        await pullAndReload();
         const before = { form: form(), cloud: server.liveParts(), revision: server.revision };
         breakIt(server);
 
@@ -277,5 +280,69 @@ describe('listBackups', () => {
         server.setOffline(false);
         server.failRpc('tos_list_backups');
         expect(await page.engine.listBackups()).toEqual({ status: 'error' });
+    });
+});
+
+describe('restore edge cases', () => {
+    test('a clash while flushing what waits stops the restore', async () => {
+        await syncedWithBackup();
+        server.otherDevice({ 'form.level': '9' }); // not pulled by this page
+        writeLocal({ ...FORM, level: '5' });
+        await page.engine.queueLocalChanges();
+
+        expect(await page.engine.restoreBackup(1)).toEqual({ status: 'error' });
+        expect(server.backups.map(b => b.reason)).toEqual(['collision', 'collision']); // the clash's
+        expect(applyCalls(server).every(c => !c.args.p_changes.some(p => p.value === '3'))).toBe(true);
+    });
+
+    test('a save made while the restore was out is kept, and the cloud is restored', async () => {
+        await syncedWithBackup();
+        cloudMovesOn();
+        await pullAndReload();
+        const rpc = client.rpc.getMockImplementation();
+        client.rpc.mockImplementation(async (name, args) => {
+            const answer = await rpc(name, args);
+            if (name === 'tos_apply_change_set') safeSetJSON(STORAGE_KEYS.BOOKS, { b1: { ...BOOK, status: 'read' } }, true);
+            return answer;
+        });
+
+        expect(await page.engine.restoreBackup(1)).toEqual({ status: 'restored' });
+        expect(server.liveParts()['form.level']).toBe('3'); // the cloud holds the restore
+        expect(form().level).toBe('9'); // not written here: the reloaded page pulls it
+        expect(books().b1.status).toBe('read'); // the edit is still here, to go up
+        await new Promise(r => setTimeout(r, 5));
+        expect(page.reload).toHaveBeenCalledTimes(1);
+
+        // The reloaded page: the edit goes up and the restore comes down.
+        client.rpc.mockImplementation(rpc);
+        page.engine.stop();
+        page = await start();
+        expect(form().level).toBe('3');
+        expect(server.liveParts()['state.books'].b1.status).toBe('read');
+    });
+
+    test('a state key the backup lacks is reset, not left to come back', async () => {
+        await syncedWithBackup();
+        const snapshot = (await buildLocalSnapshot());
+        delete snapshot.data.characterState.selectedGenres;
+        server.backups.push({ id: 5, snapshot, reason: 'collision', device_id: 'phone', created_at: '2026-12-01T00:00:00.000Z' });
+        safeSetJSON(STORAGE_KEYS.SELECTED_GENRES, ['Fantasy'], true);
+        await page.engine.queueLocalChanges();
+        await page.engine.flush();
+        expect(server.liveParts()['state.selectedGenres']).toEqual(['Fantasy']);
+
+        expect(await page.engine.restoreBackup(5)).toEqual({ status: 'restored' });
+        expect(server.liveParts()['state.selectedGenres']).toEqual([]);
+        expect(safeGetJSON(STORAGE_KEYS.SELECTED_GENRES)).toEqual([]);
+    });
+
+    test('the record is untouched when a restore fails', async () => {
+        await syncedWithBackup();
+        cloudMovesOn();
+        await pullAndReload();
+        const before = await loadSyncRecord('u1');
+        server.failRpc('tos_apply_change_set');
+        expect(await page.engine.restoreBackup(1)).toEqual({ status: 'error' });
+        expect(await loadSyncRecord('u1')).toEqual(before);
     });
 });
