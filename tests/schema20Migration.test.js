@@ -11,7 +11,7 @@ import {
     validateCharacterState,
     resetSchemaWriteGateForTests
 } from '../assets/js/character-sheet/dataValidator.js';
-import { applySnapshot, buildLocalSnapshot } from '../assets/js/services/cloudSync.js';
+import { writeSnapshotLocally as applySnapshot, buildLocalSnapshot } from '../assets/js/services/saveSnapshot.js';
 import { getStateKey } from '../assets/js/character-sheet/persistence.js';
 import { characterState, loadState, resetStateLoadedForTests } from '../assets/js/character-sheet/state.js';
 import { BOOK_TYPES, deriveBookType, normalizeBookStatus, normalizeLibraryFields } from '../assets/js/utils/bookTypes.js';

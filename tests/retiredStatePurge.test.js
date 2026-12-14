@@ -75,7 +75,7 @@ describe('purgeRetiredStateKeys', () => {
     });
 
     test('applySnapshot purges orphaned IndexedDB copies of retired keys', async () => {
-        const { applySnapshot } = await import('../assets/js/services/cloudSync.js');
+        const { writeSnapshotLocally: applySnapshot } = await import('../assets/js/services/saveSnapshot.js');
 
         await applySnapshot({
             version: 18,

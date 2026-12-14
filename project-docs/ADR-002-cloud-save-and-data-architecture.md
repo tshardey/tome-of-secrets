@@ -3,6 +3,8 @@
 **Date:** 2026-02-02  
 **Technical Story:** Cloud save (Supabase), local-first persistence (IndexedDB), and event-driven sync
 
+> **Superseded in part (2026-12, cloud save sync redesign):** the whole-save sync described in sections 3 and the conflict prompt (`cloudSync.js`, `autoSyncScheduler.js`) were replaced by the change-set engine (`assets/js/services/syncEngine.js`): revisioned save parts, an outbox, a pull before render, clashes kept as server-side backups (restorable from Cloud › Backups), and no prompts. Every character-state key now announces its writes. See `docs/superpowers/specs/2026-12-12-cloud-save-sync-redesign-design.md` and the plan beside it. Persistence, IndexedDB and loop prevention below still hold.
+
 ## Context and Problem Statement
 
 After ADR-001 refactored the character sheet into a modular architecture, state lived in **localStorage** only. That led to:
@@ -147,9 +149,9 @@ The project needed a **local-first** persistence and optional **cloud save** str
 |-----------------|----------|------|
 | Persistence     | `assets/js/character-sheet/persistence.js` | IndexedDB load/save; schema; `setStateKey` / events |
 | Storage (small) | `assets/js/utils/storage.js` | localStorage; `safeSetJSON`; event emission for allowlisted keys |
-| Cloud sync      | `assets/js/services/cloudSync.js` | Push/pull; conflict detection; `applySnapshot` with event suppression |
-| Auto-sync       | `assets/js/auth/autoSyncScheduler.js` | Debounce; concurrency guard; immediate/flush triggers |
-| Auth / UI       | `assets/js/auth/cloudAuth.js` | Magic link; "Sync now"; listeners for events, storage, visibility |
+| Cloud sync      | `assets/js/services/syncEngine.js` | Change sets, outbox, pull, clashes to backups, restore (replaced `cloudSync.js` and `autoSyncScheduler.js`) |
+| Local snapshot  | `assets/js/services/saveSnapshot.js` | Build the local save; write a save locally with event suppression |
+| Auth / UI       | `assets/js/auth/cloudAuth.js` | Magic link; "Sync now"; starts and stops the engine; the Cloud pill |
 | Form persist    | `assets/js/character-sheet/formPersistence.js` | Debounced form writes; allowlist; `tos:localStateChanged` |
 
 ### Sync and Event Flow (Summary)
@@ -182,10 +184,9 @@ Before relying on cloud save in production:
 - [SUPABASE-CLOUD-SAVE.md](./SUPABASE-CLOUD-SAVE.md) — Supabase setup, table, RLS, and GitHub Actions
 - [ADR-001: Character Sheet Architecture Refactoring](./ADR-001-character-sheet-refactoring.md) — Predecessor; modular character sheet and services
 - Persistence: `assets/js/character-sheet/persistence.js`
-- Cloud sync: `assets/js/services/cloudSync.js`
-- Auto-sync: `assets/js/auth/autoSyncScheduler.js`
+- Cloud sync: `assets/js/services/syncEngine.js` (formerly `cloudSync.js` and `autoSyncScheduler.js`)
 - Form persistence: `assets/js/character-sheet/formPersistence.js`
-- Tests: `tests/formPersistence.test.js`, `tests/eventEmission.test.js`, `tests/autoSyncScheduler.test.js`, `tests/eventDrivenSync.test.js`, `tests/cloudSync.test.js`
+- Tests: `tests/formPersistence.test.js`, `tests/eventEmission.test.js`, `tests/storageEvents.test.js`, `tests/saveSnapshotWrite.test.js`, `tests/syncEngine*.test.js`
 
 ## Notes
 

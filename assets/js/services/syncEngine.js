@@ -1,5 +1,5 @@
 /**
- * Change-set cloud sync engine (cloud save sync, Stage 2; on only behind `tos_sync_v2`).
+ * Change-set cloud sync engine: the only cloud sync (Stage 3 retired the whole-save engine).
  *
  * The save is split into parts (saveParts.js), each with the cloud revision that last wrote
  * it. Local edits are found by diffing the local save against the expected values (the cloud

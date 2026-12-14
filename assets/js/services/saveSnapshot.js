@@ -1,7 +1,7 @@
 /**
  * The whole local save as one snapshot: build it from storage, and write one back.
  *
- * Shared by the old whole-save sync (cloudSync.js) and the change-set engine (syncEngine.js).
+ * Used by the change-set sync engine (syncEngine.js).
  * Snapshot shape (unchanged, read by the server's projections):
  *   { version: int|null, updatedAt: iso, data: { formData: {}, characterState: {}, monthlyCompletedBooks: [] } }
  */

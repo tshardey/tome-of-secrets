@@ -5,7 +5,6 @@ import { createSyncEngine } from '../assets/js/services/syncEngine.js';
 import {
     beginInitialPullGate,
     waitForInitialPull,
-    isSyncV2Enabled,
     __resetInitialPullGateForTests
 } from '../assets/js/services/syncBoot.js';
 import { buildLocalSnapshot } from '../assets/js/services/saveSnapshot.js';
@@ -86,12 +85,6 @@ afterEach(() => {
 });
 
 describe('syncBoot', () => {
-    test('flag_reads_localStorage', () => {
-        expect(isSyncV2Enabled()).toBe(false);
-        localStorage.setItem('tos_sync_v2', '1');
-        expect(isSyncV2Enabled()).toBe(true);
-    });
-
     test('gate_resolves_on_timeout_when_cloud_never_answers', async () => {
         jest.useFakeTimers();
         beginInitialPullGate();

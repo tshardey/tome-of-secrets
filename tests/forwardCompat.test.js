@@ -27,7 +27,7 @@ import {
 import { migrateState } from '../assets/js/character-sheet/dataMigrator.js';
 import { characterState, loadState, saveState, resetStateLoadedForTests } from '../assets/js/character-sheet/state.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
-import { applySnapshot, schemaGate, snapshotHash, syncAuto, syncNow } from '../assets/js/services/cloudSync.js';
+import { writeSnapshotLocally as applySnapshot, schemaGate } from '../assets/js/services/saveSnapshot.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { initializeSchemaChangeBanner } from '../assets/js/components/schemaReloadBanner.js';
@@ -35,8 +35,6 @@ import { initializeSchemaChangeBanner } from '../assets/js/components/schemaRelo
 const VERSION_KEY = 'tomeOfSecrets_schemaVersion';
 const NEWER = SCHEMA_VERSION + 1;
 const OLDER = SCHEMA_VERSION - 1;
-const BLOCKED_HINT = 'This save was made by a newer Tome of Secrets. Reload to update; cloud sync is paused until then.';
-const SAVE_CHANGED_HINT = 'Your save changed in another tab. Reload this tab; cloud sync is paused until then.';
 const NEWER_BANNER = 'Tome of Secrets was updated in another tab. Reload this tab to keep playing.';
 const SAME_BUILD_BANNER = 'Your save changed in another tab. Reload this tab to keep playing.';
 
@@ -84,44 +82,11 @@ function makeSnapshot(version, keeperName = 'Member B') {
     };
 }
 
-function createMockSupabase(remoteSnapshot) {
-    const upsert = jest.fn().mockResolvedValue({ error: null });
-    return {
-        upsert,
-        auth: {
-            getSession: jest.fn().mockResolvedValue({
-                data: { session: { user: { id: '00000000-0000-4000-8000-000000000001' } } },
-                error: null
-            })
-        },
-        from: jest.fn((table) => {
-            if (table === 'tos_saves') {
-                return {
-                    select: jest.fn().mockReturnValue({
-                        eq: jest.fn().mockReturnValue({
-                            maybeSingle: jest.fn().mockResolvedValue({
-                                data: remoteSnapshot ? { data: remoteSnapshot, updated_at: remoteSnapshot.updatedAt } : null,
-                                error: null
-                            })
-                        })
-                    }),
-                    upsert
-                };
-            }
-            if (table === 'tos_sync_events') {
-                return { insert: jest.fn().mockResolvedValue({ error: null }) };
-            }
-            throw new Error(`Unexpected table: ${table}`);
-        })
-    };
-}
-
 beforeEach(() => {
     localStorage.clear();
     jest.clearAllMocks();
     resetStateLoadedForTests();
     resetSchemaWriteGateForTests();
-    window.confirm = jest.fn(() => true);
 });
 
 describe('version is never lowered', () => {
@@ -365,94 +330,6 @@ describe('sync is blocked across schemas', () => {
         expect(schemaGate(null, null)).toBe('ok');
         expect(schemaGate(NEWER, SCHEMA_VERSION)).toBe('local-newer');
         expect(schemaGate(SCHEMA_VERSION, NEWER)).toBe('remote-newer');
-    });
-
-    test('syncNow with a newer remote snapshot neither pushes nor applies nor prompts', async () => {
-        localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
-        localStorage.setItem('tos_cloud_lastSyncedHash', 'stale-hash');
-        const supabase = createMockSupabase(makeSnapshot(NEWER));
-
-        const result = await syncNow(supabase);
-
-        expect(result).toEqual({ action: 'blocked', detail: BLOCKED_HINT });
-        expect(supabase.upsert).not.toHaveBeenCalled();
-        expect(setStateKey).not.toHaveBeenCalled();
-        expect(window.confirm).not.toHaveBeenCalled();
-        expect(storedVersion()).toBe(String(SCHEMA_VERSION));
-    });
-
-    test('syncAuto with a newer local save and an older remote does not push', async () => {
-        localStorage.setItem(VERSION_KEY, String(NEWER));
-        const remote = makeSnapshot(SCHEMA_VERSION);
-        localStorage.setItem('tos_cloud_lastSyncedHash', snapshotHash(remote));
-        const supabase = createMockSupabase(remote);
-
-        const result = await syncAuto(supabase);
-
-        expect(result.action).toBe('blocked');
-        expect(supabase.upsert).not.toHaveBeenCalled();
-        expect(setStateKey).not.toHaveBeenCalled();
-    });
-
-    test('syncAuto is blocked when the write gate is closed', async () => {
-        rememberLoadedSchemaVersion();
-        localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
-        expect(isSchemaWriteSafe()).toBe(false);
-        const remote = makeSnapshot(SCHEMA_VERSION, 'Member A');
-        localStorage.setItem('tos_cloud_lastSyncedHash', snapshotHash(remote));
-        const supabase = createMockSupabase(remote);
-
-        const result = await syncAuto(supabase);
-
-        expect(result).toEqual({ action: 'blocked', detail: SAVE_CHANGED_HINT });
-        expect(supabase.upsert).not.toHaveBeenCalled();
-        expect(setStateKey).not.toHaveBeenCalled();
-    });
-
-    describe('another tab migrates while a manual-sync prompt is open', () => {
-        function migrateElsewhereDuringPrompt(answer) {
-            window.confirm = jest.fn(() => {
-                localStorage.setItem(VERSION_KEY, String(NEWER));
-                return answer;
-            });
-        }
-
-        test.each([
-            ['first sync, Cancel (push)', false, null],
-            ['first sync, OK (pull)', true, null],
-            ['conflict, Cancel (push)', false, 'stale-hash'],
-            ['conflict, OK (pull)', true, 'stale-hash']
-        ])('%s is blocked with nothing written', async (_label, answer, lastHash) => {
-            localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
-            rememberLoadedSchemaVersion();
-            if (lastHash) localStorage.setItem('tos_cloud_lastSyncedHash', lastHash);
-            const supabase = createMockSupabase(makeSnapshot(SCHEMA_VERSION, 'Member B'));
-            migrateElsewhereDuringPrompt(answer);
-
-            const result = await syncNow(supabase);
-
-            expect(window.confirm).toHaveBeenCalledTimes(1);
-            expect(result).toEqual({ action: 'blocked', detail: BLOCKED_HINT });
-            expect(supabase.upsert).not.toHaveBeenCalled();
-            expect(setStateKey).not.toHaveBeenCalled();
-            expect(safeSetJSON).not.toHaveBeenCalled();
-            expect(storedVersion()).toBe(String(NEWER));
-        });
-
-        test('a same-build change during the prompt is blocked with the neutral hint', async () => {
-            localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
-            rememberLoadedSchemaVersion();
-            const supabase = createMockSupabase(makeSnapshot(SCHEMA_VERSION, 'Member B'));
-            window.confirm = jest.fn(() => {
-                localStorage.removeItem(VERSION_KEY);
-                return false;
-            });
-
-            const result = await syncNow(supabase);
-
-            expect(result).toEqual({ action: 'blocked', detail: SAVE_CHANGED_HINT });
-            expect(supabase.upsert).not.toHaveBeenCalled();
-        });
     });
 
     test('applySnapshot refuses, writing nothing, when the write gate is closed', async () => {
