@@ -1,24 +1,15 @@
 import { getStoredSchemaVersion, isSchemaWriteSafe } from '../character-sheet/dataValidator.js';
-import { canonicalJSON, buildLocalSnapshot, schemaGate, writeSnapshotLocally } from './saveSnapshot.js';
+import {
+  buildLocalSnapshot, schemaGate, writeSnapshotLocally, snapshotHash, getLastSyncedHash, LAST_SYNCED_HASH_KEY
+} from './saveSnapshot.js';
 
 // Moved to saveSnapshot.js; re-exported so existing importers keep working.
-export { buildLocalSnapshot, schemaGate };
+export { buildLocalSnapshot, schemaGate, snapshotHash };
 
 const SYNC_TABLE = 'tos_saves';
 const SYNC_EVENTS_TABLE = 'tos_sync_events';
-const SYNC_KEY_LAST_HASH = 'tos_cloud_lastSyncedHash';
 const SYNC_KEY_LAST_AT = 'tos_cloud_lastSyncedAt';
 const SYNC_KEY_LAST_SOURCE = 'tos_cloud_lastSyncedSource';
-
-function hashString(str) {
-  // djb2
-  let hash = 5381;
-  for (let i = 0; i < str.length; i += 1) {
-    hash = ((hash << 5) + hash) ^ str.charCodeAt(i);
-  }
-  // Convert to unsigned base36
-  return (hash >>> 0).toString(36);
-}
 
 const SCHEMA_BLOCKED_HINT = 'This save was made by a newer Tome of Secrets. Reload to update; cloud sync is paused until then.';
 const SAVE_CHANGED_HINT = 'Your save changed in another tab. Reload this tab; cloud sync is paused until then.';
@@ -37,10 +28,6 @@ function schemaBlock(remoteVersion) {
     return { action: 'blocked', detail: SAVE_CHANGED_HINT };
   }
   return null;
-}
-
-export function snapshotHash(snapshot) {
-  return hashString(canonicalJSON(snapshot.data));
 }
 
 export async function buildUpsertPayload(userId) {
@@ -104,10 +91,6 @@ async function upsertRemoteSave(supabase, snapshot) {
   if (error) throw error;
 }
 
-function getLastSyncedHash() {
-  return localStorage.getItem(SYNC_KEY_LAST_HASH) || '';
-}
-
 export function getLastSyncedAt() {
   return localStorage.getItem(SYNC_KEY_LAST_AT) || '';
 }
@@ -117,7 +100,7 @@ export function getLastSyncedSource() {
 }
 
 function setLastSynced(hash, source = '') {
-  localStorage.setItem(SYNC_KEY_LAST_HASH, hash);
+  localStorage.setItem(LAST_SYNCED_HASH_KEY, hash);
   localStorage.setItem(SYNC_KEY_LAST_AT, new Date().toISOString());
   if (source) {
     localStorage.setItem(SYNC_KEY_LAST_SOURCE, source);

@@ -36,6 +36,37 @@ export function canonicalJSON(value) {
   return JSON.stringify(canonicalize(value));
 }
 
+/** Where the old (v1) engine kept the hash of the save it last synced, per browser. */
+export const LAST_SYNCED_HASH_KEY = 'tos_cloud_lastSyncedHash';
+
+function hashString(str) {
+  // djb2
+  let hash = 5381;
+  for (let i = 0; i < str.length; i += 1) {
+    hash = ((hash << 5) + hash) ^ str.charCodeAt(i);
+  }
+  // Convert to unsigned base36
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * The whole-save hash the old engine compared (and stored as the last-synced hash).
+ * @param {{data: Object}} snapshot
+ * @returns {string}
+ */
+export function snapshotHash(snapshot) {
+  return hashString(canonicalJSON(snapshot.data));
+}
+
+/** The hash of the save this browser last synced with the old engine, or ''. */
+export function getLastSyncedHash() {
+  try {
+    return localStorage.getItem(LAST_SYNCED_HASH_KEY) || '';
+  } catch (_e) {
+    return '';
+  }
+}
+
 /**
  * Returns true if a string is a base64 data URI (e.g. "data:image/jpeg;base64,...").
  * These can be multi-MB and must not be included in cloud snapshots.

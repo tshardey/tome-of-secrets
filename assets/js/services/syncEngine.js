@@ -19,7 +19,9 @@
  * - A pull never overwrites a part the outbox touches; the flush turns it into a conflict.
  */
 import { runExclusiveSync } from './syncLock.js';
-import { buildLocalSnapshot, writeSnapshotLocally, canonicalJSON } from './saveSnapshot.js';
+import {
+  buildLocalSnapshot, writeSnapshotLocally, canonicalJSON, snapshotHash, getLastSyncedHash
+} from './saveSnapshot.js';
 import {
   snapshotToParts,
   partsToSnapshot,
@@ -840,11 +842,34 @@ export function createSyncEngine({
   // ---------------------------------------------------------------- first run
 
   /**
-   * Inside the lock, for a user with no sync record on this device (Stage 2's simple rule;
-   * Stage 3 replaces it with the lastSyncedHash classification):
-   * - the cloud has no parts: upload every local part;
-   * - otherwise: if any local part differs from the cloud's, back the local save up first;
-   *   then take the cloud for every part it has, and upload the local-only parts.
+   * How a legacy device's local save stands against the cloud, from the whole-save hash the
+   * old engine stored when it last synced (`tos_cloud_lastSyncedHash`):
+   * - 'behind': local == last synced != cloud (only the cloud changed since);
+   * - 'ahead': cloud == last synced (only this device changed since, or nothing did);
+   * - 'unknown': both changed, or there is no hash.
+   * The cloud's hash is taken over its assembled parts. A hash from before #216 (stepper
+   * outputs in the form) matches neither side, so it is 'unknown': the backup path.
+   * @param {Object} snapshot the local snapshot, as uploaded
+   * @param {Map<string, *>} cloudLive the cloud's live parts
+   * @returns {'behind'|'ahead'|'unknown'}
+   */
+  function classifyLegacyFirstRun(snapshot, cloudLive) {
+    const lastHash = getLastSyncedHash();
+    if (!lastHash) return 'unknown';
+    const cloudHash = snapshotHash(partsToSnapshot(cloudLive, null));
+    if (cloudHash === lastHash) return 'ahead';
+    if (snapshotHash(snapshot) === lastHash) return 'behind';
+    return 'unknown';
+  }
+
+  /**
+   * Inside the lock, for a user with no sync record on this device. A browser the old engine
+   * synced is classified by its last-synced hash (classifyLegacyFirstRun):
+   * - ahead: upload the parts that differ from the cloud, on the cloud's revisions; no backup;
+   * - behind: take the cloud for every part it has; no backup;
+   * - otherwise (Stage 2's rule): if any local part differs from the cloud's, back the local
+   *   save up first; then take the cloud for every part it has.
+   * When taking the cloud, the parts only this device has are uploaded.
    * The record is saved only once all of that succeeded, so a failed first run is retried
    * from scratch.
    * @returns {Promise<string>} the engine status afterwards
@@ -879,9 +904,10 @@ export function createSyncEngine({
     const snapshot = await buildLocalSnapshot();
     const localParts = snapshotToParts(snapshot);
     const differs = [...localParts].some(([key, value]) => cloudLive.has(key) && !partsEqual(value, cloudLive.get(key)));
+    const standing = classifyLegacyFirstRun(snapshot, cloudLive);
 
     let backupId = null;
-    if (differs) {
+    if (differs && standing === 'unknown') {
       const backup = await callRpc(supabase, 'tos_create_backup', {
         p_snapshot: snapshot, p_reason: 'collision', p_device: deviceId
       });
@@ -896,6 +922,63 @@ export function createSyncEngine({
         return 'error';
       }
       backupId = backup.data;
+    }
+
+    const recordCloudBase = () => {
+      record.base = {};
+      for (const part of cloudParts) {
+        record.base[part.part_key] = part.deleted
+          ? { revision: part.revision, value: null, deleted: true }
+          : { revision: part.revision, value: part.value };
+      }
+      record.knownRevision = Number(cloud.revision) || 0;
+      record.schemaVersion = Number.isInteger(cloud.schema_version) ? cloud.schema_version : null;
+    };
+    const warnUnsendable = (key) => {
+      if (warnedUnsendable.has(key)) return;
+      warnedUnsendable.add(key);
+      console.warn(`Cloud sync: "${key}" can't be synced (its name contains a "."); it stays on this device only.`);
+    };
+    const finish = async ({ uploads, wrote }) => {
+      record.outbox = Object.keys(uploads).length > 0
+        ? [{ id: newSyncId(), createdAt: new Date().toISOString(), parts: uploads }]
+        : [];
+      if (wrote) {
+        try {
+          await writeSnapshotLocally(snapshotForWrite(wrote.merged, [...cloudLive.keys()], cloud.schema_version));
+        } catch (err) {
+          console.error('Cloud sync: could not write the cloud save locally.', err);
+          setState('blocked', record);
+          return 'blocked';
+        }
+      }
+      await saveSyncRecord(record);
+      // This browser's save now belongs to this account (another account won't start on it).
+      setLastSyncedUserId(userId);
+      setState('synced', record);
+      if (backupId !== null) notice({ kind: 'collision', backupId });
+      if (wrote) hooks.onLocalChanged({ reason: 'first-run' });
+      await flushThenCatchUpLocked();
+      return getStatus().state;
+    };
+
+    if (standing === 'ahead') {
+      // Only this device changed since the last sync: what differs goes up on the cloud's
+      // revisions (a part the cloud has and this device cleared goes up deleted).
+      const uploads = {};
+      for (const [key, value] of localParts) {
+        if (cloudLive.has(key) && partsEqual(value, cloudLive.get(key))) {
+          pageRevisions[key] = cloudRevision.get(key);
+          continue;
+        }
+        if (!isSendablePartKey(key)) { warnUnsendable(key); continue; }
+        uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
+      }
+      for (const key of cloudLive.keys()) {
+        if (!localParts.has(key)) uploads[key] = { base_revision: cloudRevision.get(key), deleted: true };
+      }
+      recordCloudBase();
+      return await finish({ uploads, wrote: null });
     }
 
     // Take the cloud for every part it has (keeping this device's inline covers).
@@ -914,50 +997,17 @@ export function createSyncEngine({
       }
       merged.set(key, incoming);
     }
-    record.base = {};
-    for (const part of cloudParts) {
-      record.base[part.part_key] = part.deleted
-        ? { revision: part.revision, value: null, deleted: true }
-        : { revision: part.revision, value: part.value };
-    }
-    record.knownRevision = Number(cloud.revision) || 0;
-    record.schemaVersion = Number.isInteger(cloud.schema_version) ? cloud.schema_version : null;
+    recordCloudBase();
 
     // Upload what only this device has. A part the cloud holds only as a tombstone counts as
     // local-only here: its value comes back (based on the tombstone's revision), no notice.
     const uploads = {};
     for (const [key, value] of localParts) {
       if (cloudLive.has(key)) continue;
-      if (!isSendablePartKey(key)) {
-        if (!warnedUnsendable.has(key)) {
-          warnedUnsendable.add(key);
-          console.warn(`Cloud sync: "${key}" can't be synced (its name contains a "."); it stays on this device only.`);
-        }
-        continue;
-      }
+      if (!isSendablePartKey(key)) { warnUnsendable(key); continue; }
       uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
     }
-    record.outbox = Object.keys(uploads).length > 0
-      ? [{ id: newSyncId(), createdAt: new Date().toISOString(), parts: uploads }]
-      : [];
-
-    if (wrote) {
-      try {
-        await writeSnapshotLocally(snapshotForWrite(merged, [...cloudLive.keys()], cloud.schema_version));
-      } catch (err) {
-        console.error('Cloud sync: could not write the cloud save locally.', err);
-        setState('blocked', record);
-        return 'blocked';
-      }
-    }
-    await saveSyncRecord(record);
-    // This browser's save now belongs to this account (another account won't start on it).
-    setLastSyncedUserId(userId);
-    setState('synced', record);
-    if (backupId !== null) notice({ kind: 'collision', backupId });
-    if (wrote) hooks.onLocalChanged({ reason: 'first-run' });
-    await flushThenCatchUpLocked();
-    return getStatus().state;
+    return await finish({ uploads, wrote: wrote ? { merged } : null });
   }
 
   /** Inside the lock: the full sync (first run for a new record; else queue, pull, flush). */
