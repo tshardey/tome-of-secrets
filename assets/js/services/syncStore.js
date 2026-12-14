@@ -15,8 +15,8 @@
  * ChangeSet = {
  *   id, createdAt,
  *   parts: { [partKey]: { base_revision?: number, after?: string, value?: any, deleted?: true,
- *                         by?: string } }  // by: the tab that wrote the value, when another
- *                                          // tab queued it (never sent to the server)
+ *                         by?: string } }  // by: the tab whose page wrote the value
+ *                                          // (never sent to the server)
  * }
  *
  * Records live in their own IndexedDB database (`tomeOfSecretsSync`), so the save database's

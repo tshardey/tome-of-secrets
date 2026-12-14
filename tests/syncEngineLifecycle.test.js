@@ -268,7 +268,7 @@ describe('syncEngine lifecycle', () => {
         expect(reload).toHaveBeenCalledTimes(1);
         const queued = (await loadSyncRecord('u1')).outbox;
         expect(queued).toHaveLength(1);
-        expect(queued[0].parts['form.level']).toEqual({ base_revision: 1, value: '3' });
+        expect(queued[0].parts['form.level']).toEqual({ base_revision: 1, value: '3', by: engine._internal.tabId });
         expect(applyCalls(server)).toHaveLength(0);
         engine.stop();
         jest.useRealTimers();

@@ -247,6 +247,69 @@ describe('a current page\'s own writes apply', () => {
     });
 });
 
+describe('which page counts as current after a flush', () => {
+    test('a_set_one_tab_queued_and_another_flushed_leaves_the_flusher_stale', async () => {
+        const { client, server } = await syncedDevice();
+        const writer = await openPage(client); // tab A
+        const other = await openPage(client); // tab B: its memory holds the empty list
+        server.setOffline(true);
+
+        writeAs(writer, STORAGE_KEYS.ACTIVE_ASSIGNMENTS, [QUEST]);
+        await writer.engine.queueLocalChanges(); // A queues its own write; the push fails
+        server.setOffline(false);
+        expect((await other.engine.flush()).status).toBe('applied'); // B's 'online' flushes it
+        expect(server.liveParts()[LIST]).toEqual([QUEST]);
+
+        writeAs(other, STORAGE_KEYS.ACTIVE_ASSIGNMENTS, [OTHER_QUEST]); // B saves from memory
+        await other.engine.queueLocalChanges();
+        expect((await other.engine.flush()).status).toBe('collision');
+        expect(server.liveParts()[LIST]).toEqual([QUEST]);
+    });
+
+    test('the writer tab never reaches the server', async () => {
+        const { client, server } = await syncedDevice();
+        const writer = await openPage(client);
+        const queuer = await openPage(client);
+        writeAs(writer, STORAGE_KEYS.ACTIVE_ASSIGNMENTS, [QUEST]);
+        await queuer.engine.queueLocalChanges();
+        await queuer.engine.flush();
+        expect(applyCalls(server)).toHaveLength(1);
+        for (const change of applyCalls(server)[0].args.p_changes) {
+            expect(Object.keys(change).sort()).toEqual(['base_revision', 'part_key', 'value']);
+        }
+    });
+
+    test('a_write_landing_while_the_snapshot_is_read_waits_for_the_next_queue', async () => {
+        const { client, server } = await syncedDevice();
+        const stale = await openPage(client);
+        await cloudMovesOnAndIsPulled(client, server);
+        const fresh = await openPage(client);
+        writeAs(fresh, STORAGE_KEYS.ACTIVE_ASSIGNMENTS, [QUEST, OTHER_QUEST]); // stamped before
+
+        // While the queue reads the save (after the list, at a later key), the stale tab writes
+        // the list and stamps it: the snapshot holds the fresh value, the stamp is the stale one.
+        const getItem = Storage.prototype.getItem;
+        let fired = false;
+        const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(function (key) {
+            if (!fired && key === STORAGE_KEYS.SELECTED_GENRES) {
+                fired = true;
+                writeAs(stale, STORAGE_KEYS.ACTIVE_ASSIGNMENTS, []);
+            }
+            return getItem.call(this, key);
+        });
+        expect(await fresh.engine.queueLocalChanges()).toBeNull(); // the list waits
+        spy.mockRestore();
+        expect(fired).toBe(true);
+        expect(stamps()[LIST]).toMatchObject({ tabId: stale.engine._internal.tabId, revision: 1 });
+
+        // The next queue sees the stale write, settled, and sends it on its old revision.
+        const set = await fresh.engine.queueLocalChanges();
+        expect(set.parts[LIST]).toMatchObject({ base_revision: 1, value: [] });
+        expect((await fresh.engine.flush()).status).toBe('collision');
+        expect(server.liveParts()[LIST]).toEqual([QUEST]);
+    });
+});
+
 describe('fallback and bookkeeping', () => {
     test('unstamped_write_falls_back_to_replaced', async () => {
         const { client, server } = await syncedDevice();

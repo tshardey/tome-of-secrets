@@ -83,7 +83,7 @@ describe('syncEngine core', () => {
         const { engine, server } = await loadedPage();
         setForm({ 'stepper-value-12': '4', level: '5' });
         const set = await engine.queueLocalChanges();
-        expect(set.parts).toEqual({ 'form.level': { base_revision: 1, value: '5' } });
+        expect(set.parts).toEqual({ 'form.level': { base_revision: 1, value: '5', by: engine._internal.tabId } });
         await engine.flush();
         expect(server.parts.has('form.stepper-value-12')).toBe(false);
     });
@@ -92,7 +92,7 @@ describe('syncEngine core', () => {
         const { engine, server } = await loadedPage();
         setForm({ level: '5' });
         const set = await engine.queueLocalChanges();
-        expect(set.parts).toEqual({ 'form.level': { base_revision: 1, value: '5' } });
+        expect(set.parts).toEqual({ 'form.level': { base_revision: 1, value: '5', by: engine._internal.tabId } });
         expect(engine.getStatus()).toEqual({ state: 'saving', waiting: 1 });
         expect(await engine.flush()).toEqual({ status: 'applied' });
         expect(applyCalls(server)[0].args).toEqual({
@@ -117,7 +117,7 @@ describe('syncEngine core', () => {
         await engine.queueLocalChanges();
         const record = await loadSyncRecord('u1');
         expect(record.outbox).toHaveLength(2);
-        expect(record.outbox[1].parts['form.level']).toEqual({ after: record.outbox[0].id, value: '6' });
+        expect(record.outbox[1].parts['form.level']).toEqual({ after: record.outbox[0].id, value: '6', by: engine._internal.tabId });
 
         server.setOffline(false);
         expect(await engine.flush()).toEqual({ status: 'applied' });

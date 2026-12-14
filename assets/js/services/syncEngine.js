@@ -350,17 +350,38 @@ export function createSyncEngine({
     writeWriteStamps(stamps);
   }
 
+  const sameStamp = (a, b) => Boolean(a && b && a.tabId === b.tabId && a.n === b.n);
+
   /**
-   * Drop the stamps a queue read (it accounted for every stamped write in its snapshot), unless
-   * re-stamped since; also any other account's stamps.
+   * The stamps a queue may use for its snapshot of the save, read before and after it.
+   * - `use` / `spent`: a stamp unchanged across the snapshot; its write is in the snapshot, so
+   *   the value is based on it and the queue spends it.
+   * - `unsettled`: keys stamped (or re-stamped) while the snapshot was read. The snapshot may
+   *   hold the write or the one before it, so neither stamp can vouch for the value: the key
+   *   waits for the next queue, and its stamp stays.
    */
-  function removeUsedStamps(read) {
+  function stampsForSnapshot(before, after) {
+    const use = {};
+    const spent = {};
+    const unsettled = new Set();
+    for (const key of Object.keys(after)) {
+      if (sameStamp(before[key], after[key])) {
+        spent[key] = after[key];
+        const stamp = validStamp(after[key], userId);
+        if (stamp) use[key] = stamp;
+      } else if (validStamp(after[key], userId)) {
+        unsettled.add(key);
+      }
+    }
+    return { use, spent, unsettled };
+  }
+
+  /** Drop the stamps a queue spent (unless re-stamped since), and any other account's stamps. */
+  function removeUsedStamps(spentStamps) {
     const stamps = readWriteStamps();
     let changed = false;
     for (const [key, stamp] of Object.entries(stamps)) {
-      const used = read[key];
-      const spent = used && stamp && stamp.tabId === used.tabId && stamp.n === used.n;
-      if (spent || !stamp || stamp.userId !== userId) {
+      if (sameStamp(stamp, spentStamps[key]) || !stamp || stamp.userId !== userId) {
         delete stamps[key];
         changed = true;
       }
@@ -386,12 +407,18 @@ export function createSyncEngine({
     if (writeGateClosed(record) || localSaveNotMigrated(record)) return null;
     dirty = false;
 
+    // Stamps are read on both sides of the save: a stamp lands right after its write, so every
+    // stamped write in `current` has its stamp in the second read, and one already in the first
+    // read is fully accounted for (see stampsForSnapshot).
+    const stampsBefore = readWriteStamps();
     const current = snapshotToParts(await buildLocalSnapshot());
-    // Read after the save: a stamp is written right after its write, so every stamped write in
-    // `current` has its stamp here. (A stamp re-written after this read stays for the next queue.)
-    const stamps = readWriteStamps();
+    const { use: stamps, spent: spentStamps, unsettled } = stampsForSnapshot(stampsBefore, readWriteStamps());
     const { changed, deleted } = diffParts(current, expectedParts(record));
     const keys = [...changed, ...deleted].filter((key) => {
+      if (unsettled.has(key)) {
+        dirty = true; // written during this queue: the next queue takes it
+        return false;
+      }
       if (isSendablePartKey(key)) return true;
       if (!warnedUnsendable.has(key)) {
         warnedUnsendable.add(key);
@@ -400,7 +427,7 @@ export function createSyncEngine({
       return false;
     }).sort();
     if (keys.length === 0) {
-      removeUsedStamps(stamps);
+      removeUsedStamps(spentStamps);
       setState(state, record);
       return null;
     }
@@ -413,7 +440,7 @@ export function createSyncEngine({
       for (const set of record.outbox) {
         if (Object.prototype.hasOwnProperty.call(set.parts, key)) after = set.id;
       }
-      const stamp = validStamp(stamps[key], userId);
+      const stamp = stamps[key] || null;
       const onPageRevision = () => (after ? { after } : { base_revision: pageRevisions[key] ?? 0 });
       let entry;
       if (stamp && stamp.tabId !== tabId) {
@@ -439,8 +466,9 @@ export function createSyncEngine({
           entry = onPageRevision();
         }
       }
-      // Another tab's value: the tab whose page holds it (absent means the queueing page's).
-      if (stamp && stamp.tabId !== tabId) entry.by = stamp.tabId;
+      // The tab whose page holds the value: only that page may count itself current for the
+      // part once it is accepted, whichever tab flushes it. (Unstamped: the queueing page.)
+      entry.by = stamp ? stamp.tabId : tabId;
       if (deletedSet.has(key)) entry.deleted = true;
       else entry.value = current.get(key);
       parts[key] = entry;
@@ -448,7 +476,7 @@ export function createSyncEngine({
     const changeSet = { id: newSyncId(), createdAt: new Date().toISOString(), parts };
     record.outbox.push(changeSet);
     await saveSyncRecord(record);
-    removeUsedStamps(stamps);
+    removeUsedStamps(spentStamps);
     setState(state === 'synced' ? 'saving' : state, record);
     return changeSet;
   }
@@ -650,9 +678,9 @@ export function createSyncEngine({
   // ---------------------------------------------------------------- flush
 
   /**
-   * A change entry whose value this page wrote (or an unstamped one it queued: no `by`).
-   * Only those values are on this page: flushing another tab's write must not make this page
-   * look current for the part, or its next save of the part from memory would revert it.
+   * A change entry whose value is on this page (entries queued before Stage 3 have no `by`:
+   * taken as the flushing page's, as then). Flushing another tab's write must not make this
+   * page look current for the part, or its next save of the part from memory would revert it.
    */
   function isOwnEntry(entry) {
     return entry.by === undefined || entry.by === tabId;
