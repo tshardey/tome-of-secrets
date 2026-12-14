@@ -1,5 +1,5 @@
 import { safeGetJSON, safeRemoveJSON, safeSetJSON } from '../utils/storage.js';
-import { STORAGE_KEYS } from './storageKeys.js';
+import { LARGE_STATE_KEYS } from './storageKeys.js';
 import { isSchemaWriteSafe, announceSchemaChangedElsewhere } from './dataValidator.js';
 
 /**
@@ -17,21 +17,9 @@ const DB_NAME = 'tomeOfSecrets';
 const DB_VERSION = 1;
 const STORE_NAME = 'state';
 
-// These keys tend to grow without bound (quests, books with covers, curriculum data).
-export const LARGE_STATE_KEYS = new Set([
-    STORAGE_KEYS.ACTIVE_ASSIGNMENTS,
-    STORAGE_KEYS.COMPLETED_QUESTS,
-    STORAGE_KEYS.DISCARDED_QUESTS,
-    STORAGE_KEYS.EQUIPPED_ITEMS,
-    STORAGE_KEYS.INVENTORY_ITEMS,
-    STORAGE_KEYS.LEARNED_ABILITIES,
-    STORAGE_KEYS.ATMOSPHERIC_BUFFS,
-    STORAGE_KEYS.TEMPORARY_BUFFS,
-    STORAGE_KEYS.BUFF_MONTH_COUNTER,
-    STORAGE_KEYS.BOOKS,
-    STORAGE_KEYS.EXTERNAL_CURRICULUM,
-    STORAGE_KEYS.FUND_LEDGER
-]);
+// The "big" keys routed to IndexedDB; defined beside the other storage keys (storage.js
+// derives its event allowlist from them), re-exported here for existing importers.
+export { LARGE_STATE_KEYS };
 
 let dbPromise = null;
 
@@ -155,24 +143,23 @@ export async function setStateKey(key, value, suppressEvents = false) {
             await idbSet(key, value);
             // Keep localStorage from ballooning / hitting quota
             safeRemoveJSON(key);
-            
-            // Emit event for IndexedDB writes (unless suppressed)
-            if (!suppressEvents) {
-                window.dispatchEvent(new CustomEvent('tos:localStateChanged', {
-                    detail: { source: 'indexedDB', key }
-                }));
-            }
-            
+            if (!suppressEvents) announceStateKey('indexedDB', key);
             return true;
         } catch (error) {
             console.error(`Failed to write "${key}" to IndexedDB, falling back to localStorage.`, error);
-            // Fallback to localStorage (will emit via safeSetJSON unless suppressed)
-            return safeSetJSON(key, value, suppressEvents);
         }
     }
 
-    // For non-large keys, use localStorage (will emit via safeSetJSON unless suppressed)
-    return safeSetJSON(key, value, suppressEvents);
+    // localStorage: small keys, or a large key with no (working) IndexedDB. Announced here
+    // rather than by safeSetJSON's allowlist, which leaves the large keys to this function.
+    const written = safeSetJSON(key, value, true);
+    if (written && !suppressEvents) announceStateKey('localStorage', key);
+    return written;
+}
+
+/** Every setStateKey write names its key, so the sync engine can tell which part changed. */
+function announceStateKey(source, key) {
+    window.dispatchEvent(new CustomEvent('tos:localStateChanged', { detail: { source, key } }));
 }
 
 export async function removeStateKey(key) {

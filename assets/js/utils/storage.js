@@ -2,24 +2,19 @@
  * Utilities for safe localStorage operations
  */
 
-// Allowlist of cloud-synced localStorage keys.
-// These keys should trigger sync events when changed.
-// Note: Large state keys (stored in IndexedDB) are handled separately in persistence.js
-// This list includes: form data, monthly books, and small character state keys in localStorage
+import { CHARACTER_STATE_KEYS, LARGE_STATE_KEYS, STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+
+/**
+ * localStorage keys whose writes announce themselves with `tos:localStateChanged` (the cloud
+ * sync engine stamps a part as this tab's write from its event): the form, the monthly
+ * completed books, and every character-state key that lives in localStorage. Derived from
+ * CHARACTER_STATE_KEYS so a new state key can't be missed. IndexedDB-backed keys
+ * (LARGE_STATE_KEYS) are announced by persistence.js's setStateKey.
+ */
 const CLOUD_SYNCED_LOCALSTORAGE_KEYS = new Set([
-    'characterSheet', // STORAGE_KEYS.CHARACTER_SHEET_FORM
-    'monthlyCompletedBooks', // STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS
-    // Small character state keys (not in LARGE_STATE_KEYS, stored in localStorage):
-    'selectedGenres', // STORAGE_KEYS.SELECTED_GENRES
-    'genreDiceSelection', // STORAGE_KEYS.GENRE_DICE_SELECTION
-    'shelfBookColors', // STORAGE_KEYS.SHELF_BOOK_COLORS
-    'dustyBlueprints', // STORAGE_KEYS.DUSTY_BLUEPRINTS
-    'fundBalanceCents', // STORAGE_KEYS.FUND_BALANCE_CENTS
-    'completedRestorationProjects', // STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS
-    'completedWings', // STORAGE_KEYS.COMPLETED_WINGS
-    'passiveItemSlots', // STORAGE_KEYS.PASSIVE_ITEM_SLOTS
-    'passiveFamiliarSlots', // STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS
-    'bookTidy' // STORAGE_KEYS.BOOK_TIDY (schema v20)
+    STORAGE_KEYS.CHARACTER_SHEET_FORM,
+    STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS,
+    ...CHARACTER_STATE_KEYS.filter(key => !LARGE_STATE_KEYS.has(key))
 ]);
 
 /**
