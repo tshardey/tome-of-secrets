@@ -282,7 +282,7 @@
 
 ---
 
-## Stage 2: client engine behind a flag
+## Stage 2: client engine behind a flag (merged in #215; fixes #216–#219)
 
 **Status:** Stage 1 merged (PR #213) and applied to production on 2026-12-12. All 3 saves were split at revision 1, and the parts reassemble to the stored data exactly.
 
@@ -609,16 +609,330 @@
 - Complete a quest on the PC, then open the phone: the quest shows before you touch anything.
 - Edit the same field on both while the phone is offline, then reconnect the phone: you get one notice, and a backup row appears in `tos_save_backups`.
 
-## Stage 3: switch-over (outline)
+## Stage 3: switch-over
 
-- **Make v2 the default,** and remove the old engine's prompts (`window.confirm`).
-- **Legacy first run,** classified by `tos_cloud_lastSyncedHash` per the spec, replacing Stage 2's simple first-run rule. That includes "both differ" producing a backup, never a prompt.
-- **Pill states** in `cloudAuth.js`: Synced, Saving…, Offline · N waiting, Updated · reloading, Action needed. Every outcome is logged.
-- **Cloud sheet › Backups:** list and restore. A restore first backs up the current save with `before_restore`.
-- **Account switch** handling, per user id.
-- **Library tidy:** `checkCloudBaseline` and the deliberate push become a change set.
+**Status:** Stage 2 merged (PR #215) and in use on the maintainer's PC and phone with `?sync=v2`. Fixes since then:
+- #216: stepper outputs aren't saved; the `?sync=` switch; old tabs stand down.
+- #217: the magic-link hash.
+- #218: a redo after a collision applies.
+- #219: `previousLevel` and the form writers.
+
+The 2026-12-14 two-device airplane-mode test behaved as the spec says: the cloud won, the phone's edit was backed up, there was no prompt, and the two devices merged cleanly afterwards.
+
+**Goal:** v2 is the only engine.
+- A legacy device's first run is classified without a prompt.
+- Every account switch is handled.
+- The pill tells the truth.
+- Backups can be listed and restored from the Cloud sheet.
+- The library tidy goes up as a change set.
+- The stale-tab gaps left open in Stage 2 are closed.
+
+### Stage 3 decisions (mine, inside the spec)
+
+- **Every save announces its part.** `tos:localStateChanged` names its key for every character-state key, not just an allowlist that drifted (`series`, `claimedCountries` and `effectCooldowns` fire nothing today). The allowlist in `storage.js` is derived from `CHARACTER_STATE_KEYS`, so a new state key can't be missed again. `LARGE_STATE_KEYS` moves to `storageKeys.js` (with a re-export from `persistence.js`), so `storage.js` can import it without a cycle.
+- **Write stamps close the stale-tab gaps.** The two gaps are:
+  - Stage 2's whole-key write by a stale tab with an edit on top, which goes up on a fresh base.
+  - #218's narrow race, where a stale tab writes inside a current page's debounce.
+
+  How the stamps work:
+  - When this page's engine sees its own `tos:localStateChanged`, it synchronously writes a stamp to `localStorage['tos_sync_writeStamps']`: `{ [partKey]: { tabId, revision } }`. The revision comes from this page's `pageRevisions`.
+  - The form autosave names no field, so it stamps every `form.*` key the page has.
+  - When queueing a part, the stamp decides `base_revision`:
+    - **A stamp from another tab:** use the stamp's revision. That page's view, stale or not, is what the value was based on.
+    - **A stamp from this tab:** use `pageRevisions`.
+    - **No stamp** (a write from a cached older build): fall back to the `replaced` check as today.
+  - A queue removes the stamps it used.
+  - This replaces the own-write marks from #218. `replaced` stays as the fallback for unstamped writes until Stage 4.
+- **The legacy first run** (a v2 record is new for this user, and the browser still has `tos_cloud_lastSyncedHash`) classifies by comparing whole-save hashes, `hashString(canonicalJSON(snapshot.data))`, exactly as the old engine did:
+  - local hash == last synced ≠ cloud hash → **behind**: take the cloud, no backup.
+  - cloud hash == last synced ≠ local hash → **ahead**: upload the parts that differ from the cloud, on the cloud's revisions, no backup.
+  - all three equal → nothing to do.
+  - **Both differ, or no last-synced hash:** Stage 2's rule. Back up if any part differs, take the cloud, upload local-only parts.
+
+  The cloud hash is computed from the assembled parts, `partsToSnapshot`. A device whose hash was taken before #216 stripped the stepper outputs will fail to match, which is safe: it takes the backup path. The hash helpers move out of `cloudSync.js` into `saveSnapshot.js` before the old engine is deleted.
+- **Account switching** replaces Stage 2's `action-needed` stop. Suppose account B signs in on a browser whose `tos_sync_lastUserId` is A:
+  1. **If A's sync record has a non-empty outbox,** A's unsynced work is kept as `record.pendingBackup = { snapshot, createdAt }` on **A's** record. It can't be written to A's cloud while B is signed in. It is uploaded with reason `account_switch` the next time A starts on this browser, before anything else.
+  2. B's save replaces the local save: B's cloud save if it has one, otherwise an empty save (`createEmptyCharacterState()` and an empty form). A's local data is never uploaded into B.
+  3. `tos_sync_lastUserId` becomes B.
+
+  A browser with **no** last user id and no v2 record follows the legacy first run above, so the first account to sign in adopts the local save, as the spec says.
+- **Restore** is an engine method, `restoreBackup(backupId)`. Everything below runs inside the lock:
+  1. Flush.
+  2. Back up the current local save with reason `before_restore`.
+  3. Fetch the backup with `tos_get_backup`, and the cloud with `tos_get_changes(0)`.
+  4. Diff the backup's parts against the cloud: changed parts get its values, and parts it lacks are deleted. The result goes up as one change set on the cloud's current revisions.
+  5. On a conflict (another device wrote in between), repeat steps 3–4 once, then give up with `error`.
+  6. On success, write it locally and reload.
+
+  If the backup's schema version is newer than this build, refuse it with `blocked` before writing anything. If it's older, migrate it with `migrateState` from its version, as `snapshotForWrite` already does.
+- **Pill states**, set by `setCloudStatus(text, state)`:
+
+  | state | label |
+  |---|---|
+  | `signed-in` | Synced |
+  | `saving` | Saving… |
+  | `offline` | Offline · N (N waiting, omitted when 0) |
+  | `reloading` | Updated · reloading |
+  | `action-needed` | Action needed |
+  | `error` | Sync error |
+  | `signed-out` | Sign in |
+  | `disabled` | Off |
+
+  - The engine reports `reloading` just before `doReload`.
+  - The engine's `blocked` (newer build, or the write gate) maps to `action-needed`.
+  - Client-only outcomes are logged best-effort to `tos_sync_events` with the existing insert shape, **once per state change**, never repeatedly. The event types are `offline`, `blocked`, `action_needed` and `error`.
+- **Switch-over:** v2 is the only engine.
+  - Delete the old paths: `syncNow`/`syncAuto`, push/pull, `AutoSyncScheduler`, `window.confirm`, the v1 branch of `cloudAuth.js`, `SWITCHED_TO_V2`, the flag (`isSyncV2Enabled`, `applySyncFlagFromUrl`, `tos_sync_v2`, which is removed from storage once), and v1 tests that test only deleted code.
+  - The library tidy's deliberate push moves to the engine first, in its own task.
+  - Rollback is reverting the PR. Old cached pages keep working through the Stage 1 trigger until Stage 4.
+- **Library tidy:**
+  - `checkReady` becomes `engine.prepareDeliberateChange()`. Inside the lock it queues, flushes and pulls. It returns `{ ok: true }` only when:
+    - the outbox is empty;
+    - the pull wrote nothing;
+    - no reload is pending;
+    - the write gate is open.
+
+    Otherwise it returns `{ ok: false, reason: 'offline'|'unsynced'|'newer-schema' }`, the same reasons as today.
+  - `push(declaration)` becomes `engine.pushDeliberateChange(declaration)`: it queues and flushes. It resolves `true` only when the change set applied. It then logs best-effort an event `push` with detail `"<reason>: books <before>→<after>"`.
+  - The controller reaches the engine through `getActiveSyncEngine()`, which returns `null` when signed out (then the tidy behaves as signed out today). It lives in a new `syncEngineRegistry.js`, set and cleared by `cloudAuth.js`.
+
+### File structure
+
+- **Create:**
+  - `assets/js/services/syncEngineRegistry.js`
+  - `assets/js/ui/cloudBackups.js`: the Backups list renderer and actions.
+  - `tests/storageEvents.test.js`, `tests/syncWriteStamps.test.js`, `tests/syncLegacyFirstRun.test.js`, `tests/syncAccountSwitch.test.js`, `tests/syncRestore.test.js`, `tests/cloudBackups.test.js`
+- **Modify:**
+  - `assets/js/utils/storage.js`, `assets/js/character-sheet/storageKeys.js`, `assets/js/character-sheet/persistence.js` (Task 1)
+  - `assets/js/services/syncEngine.js` (Tasks 2–5, 7, 9), `assets/js/services/syncStore.js` (Task 4: `pendingBackup`), `assets/js/services/saveSnapshot.js` (Task 3: the hash helpers)
+  - `assets/js/auth/cloudAuth.js` (Tasks 4, 6, 7), `assets/js/services/cloudSync.js` (Task 6: reduced to nothing, then deleted, or left as a stub re-export if a test helper still needs it)
+  - `_includes/shell/sheets.html` and `assets/css/shell.css` (Tasks 7, 8)
+  - `assets/js/controllers/LibraryTidyController.js` (Task 9)
+
+### Global constraints added for Stage 3
+
+- No server changes. The RPCs, backup reasons (`collision`, `before_restore`, `account_switch`) and the 10-backup cap are fixed by Stage 1.
+- No `window.confirm`/`alert`/`prompt` anywhere in sync, restore or account switching. A restore asks for confirmation with an in-sheet two-step button, where Cancel changes nothing.
+- The engine writes local storage only through `writeSnapshotLocally`.
+- UI copy: plain, second person, no "conflict"/"collision" jargon. Use "clash", "backup", "your other device". Mirror the Cloud sheet's existing Dark Academia styles.
+- **Jest baseline:** 135 suites, 2825 passed, 1 skipped. Deleting the v1 tests in Task 6 lowers the count; the PR states the before and after numbers.
+
+### Stage 3 Review Focus
+
+1. **A legacy device whose last-synced hash was taken before #216** (stepper junk in the old form): it must take the backup path, never "ahead" (which would upload junk) and never "behind" (which would drop local edits). *(Task 3, `pre_216_hash_takes_backup_path`)*
+2. **Account B signs in while A has offline changes waiting:** none of A's data reaches B's cloud. A's work survives as a `pendingBackup` and becomes an `account_switch` backup on A's next sign-in. *(Task 4, `switch_keeps_previous_accounts_queued_work`)*
+3. **Restoring a backup made by an older schema, or a newer one:** an older backup is migrated; a newer one is refused with nothing written. *(Task 5, `restore_migrates_older_backup`, `restore_refuses_newer_backup`)*
+4. **Restore fails halfway** (offline, the backup fetch fails, or a conflict twice): the local save and the cloud are unchanged except for the `before_restore` backup, and the status says why. *(Task 5, `restore_failure_changes_nothing`)*
+5. **The library tidy runs while changes are waiting offline:** it is refused with `offline` or `unsynced`, and no book is removed. *(Task 9, `tidy_refused_while_outbox_waits`)*
+
+---
+
+### Task 1: Every save announces its part
+
+**Files:** `assets/js/utils/storage.js`, `assets/js/character-sheet/storageKeys.js`, `assets/js/character-sheet/persistence.js`, `tests/storageEvents.test.js`
+
+**Interfaces:**
+- Produces:
+  - `LARGE_STATE_KEYS` exported from `storageKeys.js` (and still from `persistence.js`).
+  - The `storage.js` allowlist = `characterSheet`, `monthlyCompletedBooks`, and every `CHARACTER_STATE_KEYS` key not in `LARGE_STATE_KEYS`.
+
+- [ ] **Step 1:** Test `every_character_state_key_announces_its_key`. For each key in `CHARACTER_STATE_KEYS`, `await setStateKey(key, sample)` dispatches exactly one `tos:localStateChanged` whose `detail.key === key`. Also test `suppressed_writes_stay_silent`.
+- [ ] **Step 2:** Run `docker compose run --rm dev npx jest storageEvents`. Expected: FAIL for `series`, `claimedCountries` and `effectCooldowns` (at least).
+- [ ] **Step 3:** Move `LARGE_STATE_KEYS`, derive the allowlist, and delete the hand list. `cloudAuth.js`'s `CLOUD_SYNCED_KEYS` goes in Task 6.
+- [ ] **Step 4:** The test passes, and the full Jest suite is green.
+- [ ] **Step 5:** Commit `fix(storage): every character-state key announces its saves`.
+
+### Task 2: Write stamps
+
+**Files:** `assets/js/services/syncEngine.js`, `tests/syncWriteStamps.test.js`
+
+**Interfaces:**
+- Consumes: Task 1's per-key events.
+- Produces:
+  - The `tos_sync_writeStamps` localStorage key, shaped `{ [partKey]: { tabId: string, revision: number } }`.
+  - `queueLocked` reads it.
+  - The `ownWrites` marks from #218 are removed.
+
+- [ ] **Step 1:** Tests, using two engine instances on one fake server and one shared storage:
+  - `stale_tab_whole_key_write_with_edit_goes_up_on_its_old_base`: tab S is stale on `state.activeAssignments` at revision r1, and the cloud is at r2. S writes the list with an extra edit, and fresh tab F queues first. The set carries `base_revision: r1`, the result is a collision with one backup, and the cloud is unchanged.
+  - `stale_write_inside_fresh_pages_debounce_clashes`: #218's documented race. Fails on main.
+  - `closed_tab_leftover_stamp_still_clashes`: S writes and stops without queueing; F starts and queues. Clash.
+  - `own_edit_uses_page_revision`, `redo_after_collision_still_applies`: #218's tests stay green.
+  - `unstamped_write_falls_back_to_replaced`.
+  - `queue_removes_used_stamps`.
+- [ ] **Step 2:** The new race tests fail on main.
+- [ ] **Step 3:** Implement as in the decisions. Write the stamp inside the event listener, synchronously. The form stamp covers every `form.*` key in `pageRevisions`.
+- [ ] **Step 4:** `npx jest syncEngine syncWriteStamps` passes; the full suite is green.
+- [ ] **Step 5:** Commit `fix(sync): write stamps base a tab's writes on what that tab saw`.
+
+### Task 3: Legacy first run
+
+**Files:** `assets/js/services/syncEngine.js` (`firstRunLocked`), `assets/js/services/saveSnapshot.js`, `assets/js/services/cloudSync.js` (re-import), `tests/syncLegacyFirstRun.test.js`
+
+**Interfaces:**
+- Produces: `snapshotHash(snapshot) -> string` and `getLastSyncedHash() -> string` (`''` when absent), exported from `saveSnapshot.js`. `cloudSync.js` imports them.
+
+- [ ] **Step 1:** Tests:
+  - `behind_takes_cloud_without_backup`
+  - `ahead_uploads_only_differing_parts_without_backup`: the change set's `base_revision`s equal the cloud's.
+  - `all_equal_does_nothing`
+  - `both_differ_backs_up_then_takes_cloud`
+  - `no_hash_uses_stage2_rule`
+  - `pre_216_hash_takes_backup_path`
+  - `cloud_hash_from_parts_matches_v1_hash`: for each fixture in `tests/fixtures/save-parts-cases.json`, `snapshotHash(partsToSnapshot(snapshotToParts(s)))` equals `snapshotHash(s)`.
+- [ ] **Step 2:** The behind and ahead tests fail on main (they get a backup today).
+- [ ] **Step 3:** Implement. The old engine's hash and storage key are reused unchanged.
+- [ ] **Step 4:** The tests pass; the full suite is green.
+- [ ] **Step 5:** Commit `feat(sync): classify a legacy device's first run by its last-synced hash`.
+
+### Task 4: Account switching
+
+**Files:** `assets/js/services/syncEngine.js`, `assets/js/services/syncStore.js`, `assets/js/auth/cloudAuth.js` (stop/start the engine on user change, which it does already), `tests/syncAccountSwitch.test.js`
+
+**Interfaces:**
+- Produces:
+  - `SyncRecord.pendingBackup?: { snapshot, createdAt }`.
+  - The engine status `action-needed` is no longer used for account mismatch.
+
+- [ ] **Step 1:** Tests:
+  - `switch_to_account_with_cloud_save_replaces_local`
+  - `switch_to_account_without_cloud_save_starts_empty`: no upload of A's data.
+  - `switch_keeps_previous_accounts_queued_work`
+  - `pending_backup_uploads_on_next_start_of_that_account`: reason `account_switch`, then cleared.
+  - `pending_backup_upload_failure_keeps_it`
+  - `first_account_on_fresh_browser_adopts_local_save`
+- [ ] **Step 2:** These fail on main, where the engine stops with `action-needed`.
+- [ ] **Step 3:** Implement as in the decisions.
+- [ ] **Step 4:** The tests pass; the full suite is green.
+- [ ] **Step 5:** Commit `feat(sync): switching accounts keeps each account's save its own`.
+
+### Task 5: Restore (engine)
+
+**Files:** `assets/js/services/syncEngine.js`, `tests/syncRestore.test.js`
+
+**Interfaces:**
+- Produces:
+  - `engine.restoreBackup(backupId: number) -> Promise<{ status: 'restored'|'offline'|'blocked'|'error' }>`.
+  - `engine.listBackups() -> Promise<{ status: 'ok', backups: Array<{id, created_at, reason, device_id, bytes}> }|{ status: 'offline'|'error' }>`.
+
+- [ ] **Step 1:** Tests:
+  - `restore_backs_up_current_first`: a `before_restore` backup exists before any change set.
+  - `restore_applies_backup_as_one_change_set_on_current_revisions`: parts the backup lacks are sent `deleted`.
+  - `restore_retries_once_on_conflict_then_errors`
+  - `restore_migrates_older_backup`
+  - `restore_refuses_newer_backup`
+  - `restore_failure_changes_nothing`
+  - `restore_flushes_waiting_changes_first`
+  - `list_backups_marks_offline`
+- [ ] **Step 2:** They fail (no such methods).
+- [ ] **Step 3:** Implement, inside `runExclusiveSync`. Reload after a successful restore through the existing refresh path.
+- [ ] **Step 4:** The tests pass; the full suite is green.
+- [ ] **Step 5:** Commit `feat(sync): restore a backup as a change set, after backing up the current save`.
+
+### Task 6: Switch-over (v2 only)
+
+**Files:** `assets/js/auth/cloudAuth.js`, `assets/js/services/cloudSync.js`, `assets/js/services/syncBoot.js`, `assets/js/auth/autoSyncScheduler.js` (delete), the v1-only tests, `assets/js/services/syncEngineRegistry.js` (create)
+
+**Interfaces:**
+- Produces: `setActiveSyncEngine(engine|null)`, `getActiveSyncEngine() -> engine|null`.
+- Consumes: Task 3's hash helpers, now in `saveSnapshot.js`.
+
+- [ ] **Step 1:** Tests in `tests/cloudAuth.test.js`:
+  - `signed_in_starts_v2_without_a_flag`
+  - `sync_now_runs_engine_syncNow`
+  - `old_flag_key_is_removed_once`
+  - `no_window_confirm_in_sync_code`: a static test that greps `assets/js/auth` and `assets/js/services/sync*.js` for `confirm(`.
+  - Port any still-meaningful assertion from the v1 tests (e.g. the event logging shape) to the engine. List each deleted test file in the PR.
+- [ ] **Step 2:** The new tests fail on main.
+- [ ] **Step 3:**
+  - Delete the v1 code.
+  - `cloudAuth.js` always uses the engine branch. Sign-out stops the engine and clears the registry.
+  - `?sync=v1`/`v2` is now ignored, and stripped from the address.
+  - Keep `syncLock.js`, `saveSnapshot.js` and the pre-render gate (now always on when signed in).
+- [ ] **Step 4:** Run the full Jest suite and `npm run test:e2e`; both green. Search for leftover references: `git grep -n "syncAuto\|tos_sync_v2\|AutoSyncScheduler\|SWITCHED_TO_V2"` returns only the one-time flag cleanup.
+- [ ] **Step 5:** Commit `feat(sync)!: the change-set engine is the only cloud sync`.
+
+### Task 7: Truthful pill and logged outcomes
+
+**Files:** `assets/js/auth/cloudAuth.js`, `assets/js/services/syncEngine.js` (the `reloading` status and the log hook), `assets/css/shell.css`, `tests/cloudAuth.test.js`
+
+- [ ] **Step 1:** Tests:
+  - `pill_labels_match_table`: each engine state maps to the table above, including `Offline · 2`.
+  - `pill_never_synced_with_waiting_changes`
+  - `reloading_shows_before_reload`
+  - `blocked_maps_to_action_needed`
+  - `client_outcomes_logged_once_per_state_change`: offline → offline → online logs exactly one `offline` event.
+- [ ] **Step 2:** They fail on main.
+- [ ] **Step 3:** Implement. Add `[data-state="saving"|"offline"|"reloading"|"action-needed"]` styles beside the existing ones in `shell.css`, reusing its colour tokens.
+- [ ] **Step 4:** The tests pass. In e2e, the header pill still renders on chrome and phone.
+- [ ] **Step 5:** Commit `feat(sync): the Cloud pill says what the engine is doing`.
+
+### Task 8: Backups in the Cloud sheet
+
+**Files:** `_includes/shell/sheets.html` (a "Backups" section under `#auth-panel`, shown only when signed in), `assets/js/ui/cloudBackups.js`, `assets/css/shell.css`, `tests/cloudBackups.test.js`
+
+**Interfaces:**
+- Consumes: Task 5's `listBackups`/`restoreBackup`, and Task 6's registry.
+- Produces: `initCloudBackups({ getEngine })`, called by `cloudAuth.js` when the Cloud sheet opens.
+
+- [ ] **Step 1:** Tests (jsdom, fake engine):
+  - `lists_newest_first_with_reason_and_device_labels`:
+    - reasons: `collision` → "Clash", `before_restore` → "Before restore", `account_switch` → "Account switch";
+    - device: "This device" when `device_id` equals `getDeviceId()`, else "Other device";
+    - the date in the reader's locale.
+  - `restore_needs_two_clicks_and_cancel_changes_nothing`
+  - `restore_shows_result_message`
+  - `offline_list_shows_message_not_error_dump`
+  - `empty_list_says_no_backups_yet`
+- [ ] **Step 2:** They fail.
+- [ ] **Step 3:** Implement. Mirror the auth panel's markup and classes. The restore result copy is:
+  - "Restored. Your previous save is kept as a backup."
+  - "Couldn't restore: you're offline."
+  - "This backup was made by a newer version. Reload to update first."
+- [ ] **Step 4:** The tests pass; e2e is green. Take a screenshot of the Cloud sheet with backups at phone and desktop widths for the PR, using the local Jekyll server and a fake engine. Never sign in to the real cloud.
+- [ ] **Step 5:** Commit `feat(cloud): list and restore backups from the Cloud sheet`.
+
+### Task 9: Library tidy as a change set
+
+**Files:** `assets/js/services/syncEngine.js`, `assets/js/controllers/LibraryTidyController.js`, `tests/libraryTidyController.test.js`, `tests/syncEngine.test.js`
+
+**Interfaces:**
+- Produces:
+  - `engine.prepareDeliberateChange() -> Promise<{ ok: true }|{ ok: false, reason: 'offline'|'unsynced'|'newer-schema' }>`
+  - `engine.pushDeliberateChange({ reason, booksBefore, booksAfter }) -> Promise<boolean>`
+
+- [ ] **Step 1:** Tests:
+  - `tidy_refused_while_outbox_waits`
+  - `tidy_refused_when_pull_brings_changes`
+  - `tidy_ok_when_current`
+  - `deliberate_push_applies_as_change_set_and_logs_declaration`
+  - `signed_out_tidy_unchanged`
+  - The existing `libraryTidy*` tests pass, with only their cloud adapter swapped.
+- [ ] **Step 2:** The new tests fail.
+- [ ] **Step 3:** Implement. `_makeCloud` uses `getActiveSyncEngine()`.
+- [ ] **Step 4:** Run the full Jest suite and e2e; both green.
+- [ ] **Step 5:** Commit `feat(library): the tidy's cloud check and push go through the sync engine`.
+
+**Order:** Task 9 runs before Task 6 deletes `pushDeliberateChange`/`checkReadyForDeliberateChange`. Run the tasks in this order: 1, 2, 3, 4, 5, 9, 6, 7, 8.
+
+**PR:** one PR for Stage 3, after a whole-branch review. Its body lists:
+- the deleted v1 files and tests;
+- the manual check for the maintainer after merge:
+  - both devices on the new build, no `?sync=` needed;
+  - a fresh browser signs in and gets the cloud save;
+  - an offline clash makes one backup, which appears in Cloud › Backups;
+  - restoring it brings the edit back, and a "Before restore" backup appears.
 
 ## Stage 4: Phase C migration (outline, after one deploy cycle)
 
 - **Drop the `tos_saves` insert and update policies** and the legacy re-split trigger. Old clients then get a clear error, which the pill shows as "Reload to update".
 - **DB tests:** a direct client upsert is refused, and the RPC path is unaffected.
+
+## Possible Stage 5: per-entry parts (not planned; the maintainer decides)
+
+Today a part is a whole list (`state.activeAssignments`, `state.books`), so two devices editing *different* quests still clash. Making each quest or book its own part needs:
+- a server migration: a part-key pattern allowing `state.activeAssignments.<id>`, and `tos_assemble_save` building arrays back in order;
+- order tracking for lists;
+- a client split and join.
+
+It is worth doing only if real two-device play keeps producing clashes after Stage 3.
