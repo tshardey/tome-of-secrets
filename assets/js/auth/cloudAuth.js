@@ -21,7 +21,8 @@ function engineStatusView({ state, waiting = 0 }) {
     case 'saving':
       return view('saving');
     case 'reloading':
-      return view('reloading', 'Updated on another device or tab. Reloading to show it.');
+      // No hint of its own: a clash hint set just before the reload stays readable.
+      return view('reloading');
     case 'offline':
       return view('offline', waiting > 0
         ? `Offline · ${changes} waiting. They upload when you’re back online.`

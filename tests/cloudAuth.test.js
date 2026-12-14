@@ -360,6 +360,13 @@ describe('the Cloud pill tells the truth (Stage 3 Task 7)', () => {
         expect(pill().dataset.state).toBe('saving');
     });
 
+    test('a clash hint stays while the page reloads', async () => {
+        const emit = await signedInWithEngine();
+        window.dispatchEvent(new CustomEvent('tos:syncNotice', { detail: { kind: 'collision', backupId: 4 } }));
+        emit({ state: 'reloading', waiting: 0 });
+        expect(hint()).toMatch(/clashed/);
+    });
+
     test('blocked_maps_to_action_needed', async () => {
         const emit = await signedInWithEngine();
         emit({ state: 'blocked', waiting: 0 });
