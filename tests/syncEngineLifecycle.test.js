@@ -559,3 +559,57 @@ describe('syncEngine lifecycle', () => {
         });
     });
 });
+
+describe('what the engine reports (Stage 3 Task 7)', () => {
+    test('reloading_shows_before_reload', async () => {
+        const { client, server } = await syncedDevice();
+        const seen = [];
+        const onStatus = (e) => seen.push(e.detail.state);
+        window.addEventListener('tos:syncStatus', onStatus);
+        let stateAtReload = null;
+        const engine = makeEngine(client, { reload: jest.fn(() => { stateAtReload = seen[seen.length - 1]; }) });
+        await engine.start();
+        server.otherDevice({ 'form.level': '9' });
+        await engine.syncNow(); // pulled, not mid-edit: reloads now
+        window.removeEventListener('tos:syncStatus', onStatus);
+        expect(stateAtReload).toBe('reloading');
+        expect(engine.getStatus().state).toBe('reloading');
+    });
+
+    test('client_outcomes_logged_once_per_state_change', async () => {
+        const { client, server } = await syncedDevice();
+        const engine = makeEngine(client);
+        await engine.start();
+        const inserts = [];
+        client.from.mockImplementation(() => ({ insert: jest.fn(async (row) => { inserts.push(row); return { error: null }; }) }));
+
+        server.setOffline(true, 'error');
+        setForm({ level: '4' });
+        await engine.syncNow(); // offline
+        await engine.syncNow(); // still offline: no second event
+        await engine.flush();
+        server.setOffline(false);
+        await engine.syncNow(); // online again
+        expect(inserts.map(r => r.event_type)).toEqual(['offline']);
+        expect(inserts[0]).toMatchObject({ user_id: 'u1', event_type: 'offline', schema_version: SCHEMA_VERSION });
+
+        server.setOffline(true, 'error');
+        await engine.syncNow(); // a new change of state: logged again
+        expect(inserts.map(r => r.event_type)).toEqual(['offline', 'offline']);
+    });
+
+    test.each([
+        ['blocked', (s) => { s.schemaVersion = SCHEMA_VERSION + 1; s.otherDevice({ 'form.level': '9' }); }],
+        ['error', (s) => s.failRpc('tos_get_changes')]
+    ])('a %s outcome is logged once', async (type, breakIt) => {
+        const { client, server } = await syncedDevice();
+        const engine = makeEngine(client);
+        await engine.start();
+        const inserts = [];
+        client.from.mockImplementation(() => ({ insert: jest.fn(async (row) => { inserts.push(row); return { error: null }; }) }));
+        breakIt(server);
+        await engine.syncNow();
+        await engine.syncNow();
+        expect(inserts.map(r => r.event_type)).toEqual([type]);
+    });
+});

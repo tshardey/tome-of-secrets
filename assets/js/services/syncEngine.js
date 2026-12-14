@@ -261,6 +261,25 @@ export function createSyncEngine({
     if (record) waiting = record.outbox.length;
     state = next;
     emitStatus();
+    logOutcome(next);
+  }
+
+  /**
+   * Client-only outcomes the server never sees, logged best effort to `tos_sync_events`
+   * once per change of state: an engine that stays offline (retrying, so passing through
+   * `saving`) logs one `offline`; once it is synced again, the next outcome is logged anew.
+   */
+  const LOGGED_OUTCOMES = { offline: 'offline', blocked: 'blocked', 'action-needed': 'action_needed', error: 'error' };
+  let lastLoggedOutcome = null;
+  function logOutcome(next) {
+    if (next === 'synced') lastLoggedOutcome = null;
+    const eventType = LOGGED_OUTCOMES[next];
+    if (!eventType || eventType === lastLoggedOutcome) return;
+    lastLoggedOutcome = eventType;
+    void logSyncEvent(supabase, userId, eventType, {
+      schemaVersion: SCHEMA_VERSION,
+      detail: waiting > 0 ? `${waiting} waiting` : null
+    });
   }
 
   function notice(detail) {
@@ -1440,6 +1459,7 @@ export function createSyncEngine({
     if (reloaded) return;
     reloaded = true;
     pendingReload = false;
+    setState('reloading'); // the pill says so just before the page goes
     reload();
   }
 

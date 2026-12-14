@@ -698,7 +698,17 @@
     color: #b89f62;
 }
 
-.cloud-pill[data-state="syncing"] .cloud-pill__icon {
+.cloud-pill[data-state="saving"] .cloud-pill__icon,
+.cloud-pill[data-state="reloading"] .cloud-pill__icon {
+    color: #cca352;
+}
+
+.cloud-pill[data-state="offline"] {
+    color: #b3a68c;
+}
+
+.cloud-pill[data-state="action-needed"] {
+    border-color: #b89f62;
     color: #cca352;
 }
 

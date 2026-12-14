@@ -290,7 +290,7 @@ describe('syncEngine core', () => {
         expect((await loadSyncRecord('u1')).outbox).toEqual([]);
         expect(form()).toEqual(FORM_WITH({ level: '9' }));
         expect(applyCalls(server)).toHaveLength(1); // the second set never went up
-        expect(engine.getStatus()).toEqual({ state: 'synced', waiting: 0 });
+        expect(engine.getStatus()).toEqual({ state: 'reloading', waiting: 0 }); // took the cloud: reloads
         expect(await engine.queueLocalChanges()).toBeNull();
     });
 });

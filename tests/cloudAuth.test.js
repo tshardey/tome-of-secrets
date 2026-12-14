@@ -77,7 +77,7 @@ describe('setCloudStatus', () => {
         ['disabled', 'Off'],
         ['signed-out', 'Sign in'],
         ['signed-in', 'Synced'],
-        ['syncing', 'Syncing…'],
+        ['saving', 'Saving…'],
         ['error', 'Sync error'],
     ])('%s shows %s on the pill', (state, label) => {
         setCloudStatus('Full status text', state);
@@ -156,7 +156,7 @@ describe('initializeCloudAuth', () => {
         expect(createSyncEngine).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1' }));
         expect(getActiveSyncEngine()).toBe(engine);
         expect(open).toBe(false);
-        expect(pill().dataset.state).toBe('syncing');
+        expect(pill().dataset.state).toBe('saving');
 
         engine.finishStart();
         await done;
@@ -187,7 +187,7 @@ describe('initializeCloudAuth', () => {
         engine.syncNow.mockImplementation(() => new Promise((_, reject) => { rejectSync = reject; }));
         document.getElementById('auth-sync-now').click();
         await flush();
-        expect(pill().dataset.state).toBe('syncing');
+        expect(pill().dataset.state).toBe('saving');
         rejectSync(new Error('boom'));
         await flush();
         expect(pill().dataset.state).toBe('error');
@@ -204,7 +204,7 @@ describe('initializeCloudAuth', () => {
         await flush();
         client.auth.onAuthStateChange.mock.calls[0][0](); // INITIAL_SESSION / TOKEN_REFRESHED
         await flush();
-        expect(pill().dataset.state).toBe('syncing');
+        expect(pill().dataset.state).toBe('saving');
         expect(createSyncEngine).toHaveBeenCalledTimes(1);
         engine.finishStart();
         await done;
@@ -295,5 +295,91 @@ describe('sync code never asks with a browser dialog', () => {
 
     test.each(files.map(f => [path.basename(f), f]))('no_window_confirm_in_sync_code: %s', (_name, file) => {
         expect(fs.readFileSync(file, 'utf8')).not.toMatch(/\b(?:confirm|alert|prompt)\s*\(/);
+    });
+});
+
+describe('the Cloud pill tells the truth (Stage 3 Task 7)', () => {
+    beforeEach(() => {
+        document.body.innerHTML = PILL + AUTH_PANEL;
+        document.head.innerHTML = '';
+        localStorage.clear();
+        __resetInitialPullGateForTests();
+        getSupabaseClient.mockReset();
+        createSyncEngine.mockReset();
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        console.error.mockRestore();
+        __resetInitialPullGateForTests();
+    });
+
+    test.each([
+        ['signed-in', 0, 'Synced'],
+        ['saving', 0, 'Saving…'],
+        ['offline', 0, 'Offline'],
+        ['offline', 2, 'Offline · 2'],
+        ['reloading', 0, 'Updated · reloading'],
+        ['action-needed', 0, 'Action needed'],
+        ['error', 0, 'Sync error'],
+        ['signed-out', 0, 'Sign in'],
+        ['disabled', 0, 'Off'],
+    ])('pill_labels_match_table: %s (%i waiting) shows %s', (state, waiting, label) => {
+        setCloudStatus('Signed in as reader@example.com', state, { waiting });
+        expect(pill().dataset.state).toBe(state);
+        expect(pillLabel()).toBe(label);
+        expect(pill().getAttribute('aria-label')).toBe(`Cloud save: ${label}. Signed in as reader@example.com`);
+    });
+
+    /** Signed in with a fake engine; returns a function that emits an engine status. */
+    async function signedInWithEngine() {
+        setConfig('https://example.supabase.co', 'key');
+        getSupabaseClient.mockResolvedValue(fakeSupabase(SIGNED_IN));
+        fakeEngine();
+        await initializeCloudAuth();
+        return (detail) => window.dispatchEvent(new CustomEvent('tos:syncStatus', { detail }));
+    }
+
+    test.each([
+        ['synced', 0, 'signed-in', 'Synced'],
+        ['saving', 1, 'saving', 'Saving…'],
+        ['offline', 2, 'offline', 'Offline · 2'],
+        ['reloading', 0, 'reloading', 'Updated · reloading'],
+        ['error', 1, 'error', 'Sync error'],
+    ])('engine %s (%i waiting) shows %s', async (engineState, waiting, pillState, label) => {
+        const emit = await signedInWithEngine();
+        emit({ state: engineState, waiting });
+        expect(pill().dataset.state).toBe(pillState);
+        expect(pillLabel()).toBe(label);
+    });
+
+    test('pill_never_synced_with_waiting_changes', async () => {
+        const emit = await signedInWithEngine();
+        emit({ state: 'synced', waiting: 3 });
+        expect(pillLabel()).not.toBe('Synced');
+        expect(pill().dataset.state).toBe('saving');
+    });
+
+    test('blocked_maps_to_action_needed', async () => {
+        const emit = await signedInWithEngine();
+        emit({ state: 'blocked', waiting: 0 });
+        expect(pill().dataset.state).toBe('action-needed');
+        expect(pillLabel()).toBe('Action needed');
+        expect(hint()).toMatch(/Reload/);
+    });
+
+    test('a manual sync shows Saving… while it runs', async () => {
+        setConfig('https://example.supabase.co', 'key');
+        getSupabaseClient.mockResolvedValue(fakeSupabase(SIGNED_IN));
+        const engine = fakeEngine();
+        await initializeCloudAuth();
+        let finish;
+        engine.syncNow.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+        document.getElementById('auth-sync-now').click();
+        await flush();
+        expect(pillLabel()).toBe('Saving…');
+        finish({ state: 'synced', waiting: 0 });
+        await flush();
+        expect(pillLabel()).toBe('Synced');
     });
 });

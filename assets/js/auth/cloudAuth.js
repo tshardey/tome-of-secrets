@@ -5,40 +5,34 @@ import { createSyncEngine } from '../services/syncEngine.js';
 import { setActiveSyncEngine } from '../services/syncEngineRegistry.js';
 
 /**
- * The engine's status, for the pill and the hint. Never "Synced" while changes wait: the
- * engine reports `saving` then.
+ * The engine's status, for the pill and the hint (the Stage 3 pill table). Never "Synced"
+ * while changes wait: a `synced` status with changes waiting shows as `saving`.
+ * - synced → signed-in, saving → saving, offline → offline (with the waiting count),
+ *   reloading → reloading, blocked or action-needed → action-needed, anything else → error.
  * @param {{state: string, waiting: number}} status
- * @returns {{pill: 'signed-in'|'syncing'|'error', hint: string|null}}
+ * @returns {{pill: 'signed-in'|'saving'|'offline'|'reloading'|'action-needed'|'error', hint: string|null, waiting: number}}
  */
-function engineStatusView({ state, waiting }) {
+function engineStatusView({ state, waiting = 0 }) {
   const changes = waiting === 1 ? '1 change' : `${waiting} changes`;
+  const view = (pill, hint = null) => ({ pill, hint, waiting });
   switch (state) {
     case 'synced':
-      return { pill: 'signed-in', hint: null };
+      return view(waiting > 0 ? 'saving' : 'signed-in');
     case 'saving':
-      return { pill: 'syncing', hint: null };
+      return view('saving');
+    case 'reloading':
+      return view('reloading', 'Updated on another device or tab. Reloading to show it.');
     case 'offline':
-      return {
-        pill: 'error',
-        hint: waiting > 0
-          ? `Offline · ${changes} waiting. They upload when you’re back online.`
-          : 'Offline. Cloud sync resumes when you’re back online.'
-      };
+      return view('offline', waiting > 0
+        ? `Offline · ${changes} waiting. They upload when you’re back online.`
+        : 'Offline. Cloud sync resumes when you’re back online.');
     case 'blocked':
-      return {
-        pill: 'error',
-        hint: 'This save was made by a newer Tome of Secrets, or changed in another tab. Reload to update; cloud sync is paused until then.'
-      };
     case 'action-needed':
-      return {
-        pill: 'error',
-        hint: 'This browser’s save belongs to another account, so cloud sync is paused for this one. Sign in with that account to sync it.'
-      };
+      return view('action-needed',
+        'This save was made by a newer Tome of Secrets, or changed in another tab. Reload to update; cloud sync is paused until then.');
     default:
-      return {
-        pill: 'error',
-        hint: `Cloud sync hit a problem${waiting > 0 ? ` (${changes} waiting)` : ''}. Your changes are kept on this device and sync retries. See the console for details.`
-      };
+      return view('error',
+        `Cloud sync hit a problem${waiting > 0 ? ` (${changes} waiting)` : ''}. Your changes are kept on this device and sync retries. See the console for details.`);
   }
 }
 
@@ -65,28 +59,33 @@ function setText(id, text) {
   if (node) node.textContent = text;
 }
 
-/** Short labels for the header's Cloud Save pill, by state. */
+/** Short labels for the header's Cloud Save pill, by state (the Stage 3 pill table). */
 const CLOUD_PILL_LABELS = {
-  disabled: 'Off',
-  'signed-out': 'Sign in',
   'signed-in': 'Synced',
-  syncing: 'Syncing…',
+  saving: 'Saving…',
+  offline: 'Offline',
+  reloading: 'Updated · reloading',
+  'action-needed': 'Action needed',
   error: 'Sync error',
+  'signed-out': 'Sign in',
+  disabled: 'Off',
 };
 
 /**
  * The one place cloud-save status is written: the Cloud sheet's `#auth-status` line and
  * the header pill `#cloud-pill` (its `data-state`, short label and accessible name).
  * @param {string} text full status, e.g. "Signed in as reader@example.com"
- * @param {'disabled'|'signed-out'|'signed-in'|'syncing'|'error'} state
+ * @param {'signed-in'|'saving'|'offline'|'reloading'|'action-needed'|'error'|'signed-out'|'disabled'} state
+ * @param {{ waiting?: number }} [options] changes waiting to upload: "Offline · N" (omitted at 0)
  */
-export function setCloudStatus(text, state) {
+export function setCloudStatus(text, state, { waiting = 0 } = {}) {
   setText('auth-status', text);
   const pill = el('cloud-pill');
   if (!pill) return;
-  const label = CLOUD_PILL_LABELS[state] || CLOUD_PILL_LABELS['signed-out'];
+  let label = CLOUD_PILL_LABELS[state] || CLOUD_PILL_LABELS['signed-out'];
+  if (state === 'offline' && waiting > 0) label = `${label} · ${waiting}`;
   pill.dataset.state = state;
-  // The accessible name leads with the visible label (WCAG 2.5.3) so "Syncing…" and
+  // The accessible name leads with the visible label (WCAG 2.5.3) so "Saving…" and
   // "Sync error" are announced, then adds the full line when it says more.
   const name = text && text !== label ? `Cloud save: ${label}. ${text}` : `Cloud save: ${label}`;
   pill.setAttribute('aria-label', name);
@@ -176,20 +175,20 @@ async function initializeCloudAuthInner() {
   let engine = null;
   let engineUserId = null;
   let engineListeners = null;
-  // True once the current engine's start() finished: until then the pill says Syncing….
+  // True once the current engine's start() finished: until then the pill says Saving….
   let engineReady = false;
   // The full "Signed in as …" line, kept so the pill can show syncing/error and come back.
   let signedInText = 'Signed in';
   let signedIn = false;
   // Sync progress only shows while signed in: a sync that finishes after sign-out must not
   // flip the pill back to "Synced".
-  function setSyncState(state) {
-    if (signedIn) setCloudStatus(signedInText, state);
+  function setSyncState(state, waiting = 0) {
+    if (signedIn) setCloudStatus(signedInText, state, { waiting });
   }
 
   function applyEngineStatus(status) {
     const view = engineStatusView(status);
-    setSyncState(view.pill);
+    setSyncState(view.pill, view.waiting);
     if (view.hint) {
       setHint(view.hint);
     } else if (status.state === 'synced') {
@@ -219,7 +218,7 @@ async function initializeCloudAuthInner() {
       window.removeEventListener('tos:syncStatus', onStatus);
       window.removeEventListener('tos:syncNotice', onNotice);
     };
-    setSyncState('syncing');
+    setSyncState('saving');
     const current = engine;
     try {
       await current.start();
@@ -262,7 +261,8 @@ async function initializeCloudAuthInner() {
     signedIn = true;
     // The engine's status decides the pill (never "Synced" before the first sync). On a token
     // refresh for the same account the engine keeps running, and the pill keeps its state.
-    setCloudStatus(signedInText, engine && engineReady ? engineStatusView(engine.getStatus()).pill : 'syncing');
+    const view = engine && engineReady ? engineStatusView(engine.getStatus()) : { pill: 'saving', waiting: 0 };
+    setCloudStatus(signedInText, view.pill, { waiting: view.waiting });
     if (!engine) setHint('Sync writes a single “cloud save” per account. Local-first; you can keep playing offline.');
     setEnabled('auth-sync-now', true);
     setEnabled('auth-sign-out', true);
@@ -307,7 +307,7 @@ async function initializeCloudAuthInner() {
     const current = engine;
     try {
       setHint('Syncing…');
-      setSyncState('syncing');
+      setSyncState('saving');
       const status = await current.syncNow();
       if (engine !== current) return;
       applyEngineStatus(status);
