@@ -14,7 +14,7 @@
  * Each account has its own fake server, so "nothing of A's reaches B" is checked directly.
  */
 import { createSyncEngine } from '../assets/js/services/syncEngine.js';
-import { __resetInitialPullGateForTests } from '../assets/js/services/syncBoot.js';
+import { __resetInitialPullGateForTests, beginInitialPullGate } from '../assets/js/services/syncBoot.js';
 import { buildLocalSnapshot } from '../assets/js/services/saveSnapshot.js';
 import { snapshotToParts } from '../assets/js/services/saveParts.js';
 import {
@@ -46,11 +46,18 @@ function writeLocal(formData, bookMap) {
 const sentText = (server) => JSON.stringify(server.calls.map(c => c.args));
 
 let engines;
-async function start(client, userId) {
+/**
+ * A page load: as in production, the sheet waits for the engine's first sync (the pre-render
+ * gate), so a switch happens before anything renders. `rendered: true` starts the engine on a
+ * page that already shows the local save (an account change after the page loaded).
+ */
+async function start(client, userId, { rendered = false } = {}) {
     const reload = jest.fn();
     const engine = createSyncEngine({ supabase: client, userId, reload });
     engines.push(engine);
+    const gate = rendered ? null : beginInitialPullGate(60000);
     const result = await engine.start();
+    if (gate) gate.settle();
     return { engine, reload, result };
 }
 
@@ -259,5 +266,93 @@ describe('switching accounts', () => {
         const page = await start(b.client, 'B');
         expect(page.engine.getStatus().state).not.toBe('action-needed');
         expect(b.client.rpc).toHaveBeenCalled();
+    });
+
+    test('a page already showing the previous save reloads instead of switching under it', async () => {
+        await accountASynced();
+        const b = await accountBWithSave();
+        document.body.innerHTML = '<input id="name" type="text">';
+        document.getElementById('name').focus(); // mid-edit: the reload waits
+
+        const page = await start(b.client, 'B', { rendered: true });
+        expect(form()).toEqual(A_FORM);
+        expect(getLastSyncedUserId()).toBe('A');
+        expect((await loadSyncRecord('B')).isNew).toBe(true);
+        expect(page.reload).not.toHaveBeenCalled();
+
+        // The stale page saves its form (A's) and keeps syncing: nothing of it reaches B.
+        writeLocal({ ...A_FORM, level: '8' }, A_BOOKS);
+        window.dispatchEvent(new CustomEvent('tos:localStateChanged', { detail: { source: 'form' } }));
+        await page.engine.queueLocalChanges();
+        await page.engine.flush();
+        await page.engine.syncNow();
+        expect(sentText(b.server)).not.toContain('Ada');
+        expect(b.server.backups).toHaveLength(0);
+
+        // The edit ends: the page reloads, and the reloaded page switches before it renders.
+        document.getElementById('name').blur();
+        document.body.innerHTML = '';
+        page.engine.stop();
+        const reloaded = await start(b.client, 'B');
+        expect(reloaded.result).toBe('ready');
+        expect(form()).toEqual(B_FORM);
+        expect((await loadSyncRecord('A')).pendingBackups[0].snapshot.data.formData.level).toBe('8');
+        expect(sentText(b.server)).not.toContain('Ada');
+    });
+
+    test('a rendered page that is not mid-edit reloads at once', async () => {
+        await accountASynced();
+        const b = await accountBWithSave();
+        const page = await start(b.client, 'B', { rendered: true });
+        expect(page.reload).toHaveBeenCalledTimes(1);
+        expect(form()).toEqual(A_FORM);
+    });
+
+    test('an engine for an account that is no longer signed in never switches', async () => {
+        await accountASynced();
+        const b = await accountBWithSave();
+        b.client.auth.getSession.mockResolvedValue({ data: { session: { user: { id: 'A' } } }, error: null });
+        await start(b.client, 'B');
+        expect(form()).toEqual(A_FORM);
+        expect(getLastSyncedUserId()).toBe('A');
+    });
+
+    test('a retried switch keeps one pending backup of the same save', async () => {
+        const a = await accountASynced();
+        const pageA = await start(a.client, 'A');
+        a.server.setOffline(true);
+        writeLocal({ ...A_FORM, level: '8' }, A_BOOKS);
+        await pageA.engine.queueLocalChanges();
+        pageA.engine.stop();
+        const b = await accountBWithSave();
+
+        // The first attempt sees the save change under it (after the pending backup was kept).
+        const getItem = Storage.prototype.getItem;
+        let formReads = 0;
+        const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(function (key) {
+            const value = getItem.call(this, key);
+            if (key === STORAGE_KEYS.CHARACTER_SHEET_FORM && ++formReads === 2) {
+                return JSON.stringify({ ...A_FORM, level: 'changing' });
+            }
+            return value;
+        });
+        const first = await start(b.client, 'B');
+        spy.mockRestore();
+        expect(first.result).toBe('offline');
+        expect(form().level).toBe('8');
+        expect((await loadSyncRecord('A')).pendingBackups).toHaveLength(1);
+        first.engine.stop();
+
+        await start(b.client, 'B');
+        expect(form()).toEqual(B_FORM);
+        expect((await loadSyncRecord('A')).pendingBackups).toHaveLength(1);
+    });
+
+    test('the switch forgets the old engine last-synced hash', async () => {
+        await accountASynced();
+        localStorage.setItem('tos_cloud_lastSyncedHash', 'abc');
+        const b = await accountBWithSave();
+        await start(b.client, 'B');
+        expect(localStorage.getItem('tos_cloud_lastSyncedHash')).toBeNull();
     });
 });

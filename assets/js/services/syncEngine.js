@@ -20,7 +20,7 @@
  */
 import { runExclusiveSync } from './syncLock.js';
 import {
-  buildLocalSnapshot, writeSnapshotLocally, canonicalJSON, snapshotHash, getLastSyncedHash
+  buildLocalSnapshot, writeSnapshotLocally, canonicalJSON, snapshotHash, getLastSyncedHash, LAST_SYNCED_HASH_KEY
 } from './saveSnapshot.js';
 import {
   snapshotToParts,
@@ -1045,6 +1045,16 @@ export function createSyncEngine({
     return Boolean(last && last !== userId);
   }
 
+  /** The signed-in account is this engine's (a tab whose engine missed a sign-out must not act). */
+  async function isSessionUser() {
+    try {
+      const { data } = await supabase.auth.getSession();
+      return data?.session?.user?.id === userId;
+    } catch (_e) {
+      return false;
+    }
+  }
+
   /**
    * Inside the lock: the local save belongs to `previousUserId`; this account takes over.
    * 1. The previous account's unsynced work (queued, or saved but not queued) is kept on its
@@ -1052,9 +1062,15 @@ export function createSyncEngine({
    * 2. This account's cloud save (or an empty save) replaces the local save.
    * 3. This browser's last account becomes this one.
    * The cloud save is fetched first: offline, or a save from a newer build, changes nothing.
-   * @returns {Promise<'switched'|'offline'|'error'|'blocked'>}
+   * The local save is only replaced before the sheet renders (inside the pre-render gate). A
+   * page already showing the previous account's save would write it back (its form autosave),
+   * so it reloads instead, and the reloaded page switches before it renders.
+   * Known gap: a page that dies between writing the new save and recording the new account
+   * leaves the new account's save looking like the previous one's (a pending backup of it).
+   * @returns {Promise<'switched'|'reload'|'offline'|'error'|'blocked'>}
    */
   async function switchAccountLocked(previousUserId) {
+    if (!(await isSessionUser())) return 'error';
     const res = await getChanges(supabase, 0);
     if (res.offline) {
       setState('offline');
@@ -1074,6 +1090,11 @@ export function createSyncEngine({
       setState('blocked');
       return 'blocked';
     }
+    if (!isInitialPullPending()) {
+      setState('saving');
+      requestRefresh();
+      return 'reload';
+    }
 
     // 1. The previous account's unsynced work stays its own.
     const previous = await loadSyncRecord(previousUserId);
@@ -1084,8 +1105,12 @@ export function createSyncEngine({
       || [...unqueued.changed, ...unqueued.deleted].some(isSendablePartKey);
     if (unsynced) {
       const pending = Array.isArray(previous.pendingBackups) ? previous.pendingBackups : [];
-      previous.pendingBackups = [...pending, { snapshot: localSnapshot, createdAt: new Date().toISOString() }]
-        .slice(-PENDING_BACKUPS_CAP);
+      const newest = pending[pending.length - 1];
+      // A retried switch (the last one failed after this step) adds no copy of the same save.
+      if (!newest || canonicalJSON(newest.snapshot.data) !== canonicalJSON(localSnapshot.data)) {
+        previous.pendingBackups = [...pending, { snapshot: localSnapshot, createdAt: new Date().toISOString() }]
+          .slice(-PENDING_BACKUPS_CAP);
+      }
     }
     if (unsynced || !previous.isNew) {
       // Its queued work is in the pending backup now; the next switch back rebuilds the rest.
@@ -1103,14 +1128,28 @@ export function createSyncEngine({
       merged.set(part.part_key, part.value);
       incomingKeys.push(part.part_key);
     }
-    const record = await loadSyncRecord(userId);
+    // A save made (by another tab) since the pending backup isn't in it: try again next sync.
+    if (canonicalJSON((await buildLocalSnapshot()).data) !== canonicalJSON(localSnapshot.data)) {
+      console.error('Cloud sync: the save changed while switching accounts; trying again next time.');
+      setState('error');
+      return 'error';
+    }
     try {
       await writeSnapshotLocally(snapshotForWrite(merged, incomingKeys, cloud.schema_version));
     } catch (err) {
       console.error('Cloud sync: could not write this account\'s save locally.', err);
-      setState('blocked', record);
+      setState('blocked');
       return 'blocked';
     }
+    // 3. The local save is this account's now (recorded at once, before anything else).
+    setLastSyncedUserId(userId);
+    try {
+      localStorage.removeItem(LAST_SYNCED_HASH_KEY); // the old engine's hash was the previous save's
+    } catch (_e) {
+      // Storage unavailable: nothing to forget.
+    }
+
+    const record = await loadSyncRecord(userId);
     record.base = {};
     for (const part of cloudParts) {
       record.base[part.part_key] = part.deleted
@@ -1122,10 +1161,7 @@ export function createSyncEngine({
     record.outbox = [];
     record.replaced = {};
     await saveSyncRecord(record);
-
-    // 3. The local save is this account's now.
-    setLastSyncedUserId(userId);
-    capturePageRevisions(record);
+    capturePageRevisions(record); // the sheet hasn't rendered: it will show this save
     setState('synced', record);
     hooks.onLocalChanged({ reason: 'account-switch' });
     return 'switched';
@@ -1144,9 +1180,11 @@ export function createSyncEngine({
       const res = await callRpc(supabase, 'tos_create_backup', {
         p_snapshot: entry.snapshot, p_reason: 'account_switch', p_device: deviceId
       });
-      if (res.offline || res.error || res.data === null || res.data === undefined) {
+      if (res.offline) break; // the rest wait too
+      if (res.error || res.data === null || res.data === undefined) {
+        // Kept for the next sync; a refused one doesn't hold back the others.
         console.error('Cloud sync: backing up the work from before the account switch failed; it is kept for the next sync.', res.error);
-        break;
+        continue;
       }
       uploaded.add(entry.createdAt);
     }
