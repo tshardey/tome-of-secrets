@@ -186,8 +186,9 @@ describe('redoing an edit after a collision', () => {
         expect(server.liveParts()['state.activeAssignments']).toEqual([QUEST]);
         expect(server.revision).toBe(2);
 
-        // An old-build device writes the whole save; tos_saves_split_legacy_write re-splits it
-        // into a new revision of the list (r3), by device 'legacy'.
+        // An old-build device writes the whole save; until Stage 4, tos_saves_split_legacy_write
+        // re-split it into a new revision of the list (r3), by device 'legacy'. Here it stands in
+        // for any other-device write.
         server.otherDevice({ 'state.activeAssignments': [QUEST] }, 'legacy');
         expect(server.revision).toBe(3);
 

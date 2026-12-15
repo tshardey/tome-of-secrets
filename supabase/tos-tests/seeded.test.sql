@@ -63,12 +63,16 @@ begin
     format('FAIL seeded_new_client_reads: %s', res);
   res := public.tos_apply_change_set('[{"part_key": "form.level", "base_revision": 1, "value": "7"}]', 'new', 20);
   assert res = '{"status": "applied", "revision": 2}'::jsonb, format('FAIL seeded_new_client_writes: %s', res);
-  -- And an old client's next upsert still works and is re-split.
-  perform tests.legacy_upsert(jsonb_set((select data from public.tos_saves where user_id = a),
-                                        '{data,formData,smp}', '"1"'));
+  -- An old cached client's next upsert is refused (Phase C) and changes nothing.
+  begin
+    perform tests.legacy_upsert(jsonb_set((select data from public.tos_saves where user_id = a),
+                                          '{data,formData,smp}', '"1"'));
+    raise exception 'FAIL seeded_old_client_refused: upsert succeeded';
+  exception when insufficient_privilege then null;
+  end;
   res := public.tos_get_changes(2);
-  assert res->'parts' = '[{"part_key": "form.smp", "value": "1", "deleted": false, "revision": 3}]'::jsonb,
-    format('FAIL seeded_old_client_still_works: %s', res);
+  assert res = '{"revision": 2, "schema_version": 20, "reset": false, "parts": []}'::jsonb,
+    format('FAIL seeded_old_client_refused: %s', res);
   perform tests.as_owner();
 end;
 $$;

@@ -83,7 +83,8 @@ as $$
 $$;
 
 -- What an old client does: PostgREST upsert of the whole save, as the
--- signed-in user (INSERT ... ON CONFLICT DO UPDATE).
+-- signed-in user (INSERT ... ON CONFLICT DO UPDATE). Since Phase C this is
+-- refused; tests use it to prove that.
 create or replace function tests.legacy_upsert(p_data jsonb)
 returns void
 language sql
