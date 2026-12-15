@@ -21,8 +21,8 @@ describe('Table Renderer', () => {
     
     describe('Link Processing', () => {
         beforeEach(() => {
-            // Set up the DOM with a meta tag for baseurl
-            document.head.innerHTML = '<meta name="baseurl" content="/tome-of-secrets">';
+            // The site is served at the root: the layout emits an empty baseurl meta.
+            document.head.innerHTML = '<meta name="baseurl" content="">';
         });
 
         test('dungeon rooms should contain links with {{ site.baseurl }} template', () => {
@@ -66,10 +66,24 @@ describe('Table Renderer', () => {
             const sideQuestsEl = document.getElementById('side-quests-table');
 
             expect(dungeonRoomsEl.innerHTML).not.toContain('{{ site.baseurl }}');
-            expect(dungeonRoomsEl.innerHTML).toContain('/tome-of-secrets/rewards.html');
-            
+            expect(dungeonRoomsEl.innerHTML).toContain('href="/rewards.html');
+            // No protocol-relative "//rewards.html" from an empty base.
+            expect(dungeonRoomsEl.innerHTML).not.toContain('href="//');
+
             expect(sideQuestsEl.innerHTML).not.toContain('{{ site.baseurl }}');
-            expect(sideQuestsEl.innerHTML).toContain('/tome-of-secrets/rewards.html');
+            expect(sideQuestsEl.innerHTML).toContain('href="/rewards.html');
+            expect(sideQuestsEl.innerHTML).not.toContain('href="//');
+        });
+
+        test('initializeTables still prefixes a non-empty baseurl from the meta tag', async () => {
+            document.head.innerHTML = '<meta name="baseurl" content="/sub">';
+            document.body.innerHTML = '<div id="dungeon-rooms-table"></div>';
+
+            initializeTables();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            const dungeonRoomsEl = document.getElementById('dungeon-rooms-table');
+            expect(dungeonRoomsEl.innerHTML).toContain('href="/sub/rewards.html');
         });
 
         test('initializeTables should handle missing meta tag by inferring from URL', async () => {
@@ -78,7 +92,7 @@ describe('Table Renderer', () => {
             
             // Mock window.location
             delete window.location;
-            window.location = { pathname: '/tome-of-secrets/dungeons.html' };
+            window.location = { pathname: '/sub/dungeons.html' };
 
             // Set up DOM element
             document.body.innerHTML = '<div id="dungeon-rooms-table"></div>';
@@ -91,7 +105,7 @@ describe('Table Renderer', () => {
             
             // Should have inferred baseurl from path
             expect(dungeonRoomsEl.innerHTML).not.toContain('{{ site.baseurl }}');
-            expect(dungeonRoomsEl.innerHTML).toContain('/tome-of-secrets/rewards.html');
+            expect(dungeonRoomsEl.innerHTML).toContain('href="/sub/rewards.html');
         });
 
         test('initializeTables should use empty baseurl for root-level sites', async () => {

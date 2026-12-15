@@ -1,8 +1,10 @@
 title: Tome of Secrets
 description: A solo TBR reading game, inspired by solo role playing games.
 
-baseurl: "/tome-of-secrets" 
-url: "https://tshardey.github.io"
+# Served at the domain root (custom domain set in the repo's Pages settings).
+# Keep baseurl empty: every link and asset is built as "{{ site.baseurl }}/...".
+baseurl: ""
+url: "https://tome-of-secrets.com"
 
 # ==============================
 # Supabase (optional cloud sync)

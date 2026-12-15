@@ -1,10 +1,10 @@
 // @ts-check
 const { defineConfig, devices } = require('@playwright/test');
 
-// The site is served under Jekyll's `baseurl`, so every relative path in a spec
-// resolves beneath it. Keep the trailing slash — Playwright joins baseURL and
-// path with URL semantics, and dropping it would strip the last segment.
-const BASE_URL = 'http://127.0.0.1:4000/tome-of-secrets/';
+// The site is served at the root (`baseurl: ""`), so every relative path in a
+// spec resolves against it. If a `baseurl` is ever reintroduced, put it here
+// with a trailing slash — Playwright joins baseURL and path with URL semantics.
+const BASE_URL = 'http://127.0.0.1:4000/';
 
 // Ubuntu noble blocks the unprivileged user namespaces Chrome's
 // sandbox needs; /dev/shm is small in containers.

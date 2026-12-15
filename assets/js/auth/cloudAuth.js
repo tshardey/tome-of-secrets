@@ -45,8 +45,9 @@ function getRedirectTo() {
   // For magic links, Supabase is very strict: `emailRedirectTo` must be allowlisted
   // and should match the current environment (localhost vs production).
   //
-  // Using the exact current page URL (minus hash) avoids baseurl/path mismatches
-  // when running locally with a GitHub Pages `baseurl` configured.
+  // Using the exact current page URL (minus hash) keeps the redirect on whatever
+  // origin and path the player is on (localhost or the production domain), with
+  // or without a `baseurl`.
   const url = new URL(window.location.href);
   url.hash = '';
   return url.toString();

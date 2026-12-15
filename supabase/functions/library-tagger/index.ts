@@ -16,8 +16,8 @@ import { anthropicTagger, chooseTagger, fakeTagger } from "./tagger.ts";
 
 const ENV = { secretKeys: {} };
 
-/** The published ToS tag list (GitHub Pages: _config.yml url + baseurl). */
-const DEFAULT_TOS_TAGS_URL = "https://tshardey.github.io/tome-of-secrets/assets/data/bookTags.json";
+/** The published ToS tag list (GitHub Pages custom domain: _config.yml url + baseurl). */
+const DEFAULT_TOS_TAGS_URL = "https://tome-of-secrets.com/assets/data/bookTags.json";
 const tosTagsUrl = Deno.env.get("LIBRARY_TOS_TAGS_URL") || DEFAULT_TOS_TAGS_URL;
 
 const tagger = chooseTagger((name) => Deno.env.get(name)) === "fake"
