@@ -14,7 +14,7 @@ jest.mock('../assets/js/services/BookMetadataService.js', () => ({
 
 describe('Page Renderers Hydration', () => {
   test('sanctum list hydrates from JSON and uses meta baseurl for hero images', () => {
-    document.head.innerHTML = '<meta name="baseurl" content="/tome-of-secrets">';
+    document.head.innerHTML = '<meta name="baseurl" content="/sub">';
     delete window.__BASEURL;
     document.body.innerHTML = '<div id="sanctum-list"></div>';
     initializeSanctumPage();
@@ -27,8 +27,17 @@ describe('Page Renderers Hydration', () => {
     const hero = container.querySelector('.sanctum-hero');
     expect(hero).toBeTruthy();
     const bg = hero.style.backgroundImage;
-    expect(bg).toContain('/tome-of-secrets/');
-    expect(bg).toContain('spire-of-whispers-hero.png');
+    expect(bg).toContain('/sub/assets/images/spire-of-whispers-hero.png');
+  });
+
+  test('sanctum hero images resolve from the root when baseurl is empty', () => {
+    document.head.innerHTML = '<meta name="baseurl" content="">';
+    delete window.__BASEURL;
+    document.body.innerHTML = '<div id="sanctum-list"></div>';
+    initializeSanctumPage();
+    const bg = document.querySelector('#sanctum-list .sanctum-hero').style.backgroundImage;
+    expect(bg).toContain('/assets/images/spire-of-whispers-hero.png');
+    expect(bg).not.toMatch(/url\("?\/\//);
   });
 
   test('keeper sections hydrate from JSON', () => {

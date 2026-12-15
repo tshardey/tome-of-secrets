@@ -45,6 +45,14 @@ After adding or changing secrets, re-run the workflow or push a commit so the ne
 
 **Local development (Gallery):** To use the Google Books API when running Jekyll locally, add `google_books_api_key: "your-key-here"` to your existing `_config.supabase.yml` (same file you use for Supabase). You can copy the value from `.devcontainer/.env` (`GOOGLE_BOOKS_API_KEY`). Do not commit secrets.
 
+### Custom domain
+
+The site is served at the root of **https://tome-of-secrets.com**.
+
+- The domain is set in **Settings → Pages → Custom domain**. Workflow builds ignore the repo's `CNAME` file, which only documents the domain.
+- `_config.yml` must keep `baseurl: ""` and `url: "https://tome-of-secrets.com"`. If `baseurl` is non-empty while Pages serves the domain root, every link and asset 404s.
+- The workflow writes its own `_config.supabase.yml`, so a local copy of that file never affects production. If your local copy still sets `baseurl`, remove it, or your local server keeps serving under that path.
+
 ### Why This Is Necessary
 
 - `data.json-exports.js` is **auto-generated** and should not be committed to git

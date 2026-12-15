@@ -668,7 +668,7 @@ export function processLinks(html) {
         // Infer from current path (works for GitHub Pages)
         const path = window.location.pathname;
         // Match a directory path, not a file path
-        // e.g., /tome-of-secrets/dungeons.html -> /tome-of-secrets
+        // e.g., /sub/dungeons.html -> /sub (only when the layout meta is missing)
         // but /dungeons.html -> empty (root level)
         const match = path.match(/^(\/[^\/]+)(?=\/)/);
         if (match) {

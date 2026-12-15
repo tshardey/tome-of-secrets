@@ -72,7 +72,9 @@ export function toLocalOrCdnUrl(path, baseurl = (window.__BASEURL || '')) {
   const cdn = toCdnImageUrlIfConfigured(path);
   if (cdn !== path) return cdn;
 
-  const cleanBase = normalizeBase(baseurl || '');
+  // Callers often pass `window.__BASEURL`, which only rewards.md sets; fall back to
+  // the layout's baseurl meta so a non-empty baseurl still resolves on every page.
+  const cleanBase = normalizeBase(baseurl || getMetaContent('baseurl') || '');
   const cleanPath = String(path).replace(/^\/+/, '');
   return cleanBase ? `${cleanBase}/${cleanPath}` : `/${cleanPath}`;
 }

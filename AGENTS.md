@@ -126,7 +126,7 @@ This project ships a Docker Compose development environment (`docker-compose.yml
     This runs `bundle exec jekyll serve --config _config.yml,_config.supabase.yml --host 0.0.0.0 --livereload --force_polling` (polling makes auto-regeneration work on a Windows bind mount).
 
     **Always pass both config files.** `_config.yml` ships `images_cdn_base: ""`, `supabase_url: ""` and the other environment values blank so they are safe to commit; the real values live in `_config.supabase.yml`, which is git-ignored. Serving with `_config.yml` alone builds a site where **every image 404s** (they resolve to repo paths that do not exist — the art is hosted in Supabase Storage, not committed), and cloud sync and Gallery book search are disabled. If a fresh clone has no `_config.supabase.yml`, copy `_config.supabase.yml.example` to that name and fill it in; the `jekyll` service will not start without it.
-4.  The site will be available at `http://localhost:4000/tome-of-secrets/`. The server will auto-reload on file changes.
+4.  The site will be available at `http://localhost:4000/`. The server will auto-reload on file changes.
 5.  For a shell inside the container use `docker compose run --rm dev` (starts in `tests/`; the repo is at `/workspace`).
 6.  To serve a different checkout or worktree, point `TOS_SRC` at it and give it its own project name: `TOS_SRC=../other-worktree docker compose -p tos-other up jekyll` (PowerShell: `$env:TOS_SRC='../other-worktree'; docker compose -p tos-other up jekyll`).
 7.  After editing `assets/data/*.json`, restart the `jekyll` service (or run `node scripts/generate-data.js` in a `dev` shell); the entrypoint regenerates the exports only at container start.

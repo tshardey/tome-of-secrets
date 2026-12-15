@@ -10,7 +10,7 @@ This project is built as a static website using Jekyll and is hosted on GitHub P
 
 The website is built from a collection of Markdown files and a few key structural folders and files. Here is a breakdown of the important parts:
 
-* **`_config.yml`**: This is the main configuration file for the Jekyll site. It contains settings like the site's title, description, and the `baseurl` which is crucial for making sure links work correctly on GitHub Pages.
+* **`_config.yml`**: This is the main configuration file for the Jekyll site. It contains settings like the site's title, description, and the `baseurl`. The site is served at the root of its custom domain (`https://tome-of-secrets.com`), so `baseurl` is empty; links and assets are still written as `{{ site.baseurl }}/...` so a sub-path deploy keeps working.
 
 * **`_layouts/default.html`**: This is the master template for the entire site. Every page is built by injecting its content into this layout. It contains the site's overall HTML structure, including the header, the sidebar navigation, the footer, and the links to the CSS and JavaScript files.
 
@@ -87,7 +87,7 @@ docker compose down                     # stop the containers (gems/node_modules
 ```
 
 1.  **Start the Server:** `docker compose up jekyll` runs `bundle exec jekyll serve --config _config.yml,_config.supabase.yml` with polling enabled, so edits made on the host (including Windows) trigger a rebuild. The first start installs the gems and test dependencies and generates `data.json-exports.js`; later starts are fast.
-2.  **View Your Site:** Open **`http://localhost:4000/tome-of-secrets/`** in your browser. LiveReload is enabled, and any change you save triggers a rebuild — refresh to see it.
+2.  **View Your Site:** Open **`http://localhost:4000/`** in your browser. LiveReload is enabled, and any change you save triggers a rebuild — refresh to see it.
 
 Gems and `tests/node_modules` live in Docker named volumes, so they never land in your working tree or clash with a host `node_modules`. The `dev` container's home directory is a volume too, so `gh auth login` / `supabase login` survive between `docker compose run --rm dev` sessions. `docker compose down -v` deletes these volumes if you want a clean reinstall.
 

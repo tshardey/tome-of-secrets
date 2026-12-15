@@ -29,9 +29,8 @@ Keys:
 
 Configure **redirect URLs** in Supabase Auth settings to include your site URLs, e.g.:
 
-- Local dev: `http://localhost:4000/character-sheet.html`
-- If you browse locally with a baseurl in the path: `http://localhost:4000/tome-of-secrets/character-sheet.html`
-- GitHub pages: `https://<user>.github.io/<repo>/character-sheet.html`
+- Local dev: `http://localhost:4000/**`
+- Production: `https://tome-of-secrets.com/**` (and `https://www.tome-of-secrets.com/**`)
 
 Tip: this code uses the **exact current page URL** as `emailRedirectTo`, so you must allowlist the URL you see in your browser’s address bar.
 
