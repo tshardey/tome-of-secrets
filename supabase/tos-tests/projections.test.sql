@@ -31,10 +31,10 @@ do $$
 declare
   a uuid := tests.make_user();
 begin
-  perform tests.as_user(a);
-  perform tests.legacy_upsert(jsonb_set(tests.legacy_snapshot('4', '{}'), '{data,characterState,equippedItems}',
-                                        '[{"name": "Lantern"}]'));
-  perform tests.as_owner();
+  -- Written as the owner (no client direct writes since Phase C).
+  insert into public.tos_saves (user_id, data)
+  values (a, jsonb_set(tests.legacy_snapshot('4', '{}'), '{data,characterState,equippedItems}',
+                       '[{"name": "Lantern"}]'));
   assert (select level from public.tos_save_summary where user_id = a) = '4'
      and (select items_count from public.tos_save_summary where user_id = a) = 1
      and exists (select 1 from public.tos_inventory where user_id = a and item_key = 'Lantern'),

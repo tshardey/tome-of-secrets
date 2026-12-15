@@ -1,19 +1,18 @@
 -- Pins the existing tos_saves behaviour the save-parts migration relies on.
 -- The runner wraps this file in begin; ... rollback;
 
--- projection_trigger_runs_on_legacy_upsert
+-- projection_trigger_runs_on_insert (written as the owner: since Phase C,
+-- clients cannot write tos_saves directly; see phase-c.test.sql)
 do $$
 declare
   a uuid := tests.make_user();
   v_level text;
 begin
-  perform tests.as_user(a);
   insert into public.tos_saves (user_id, data)
   values (a, tests.legacy_snapshot('6', '{}'));
   select level into v_level from public.tos_save_summary where user_id = a;
   assert v_level = '6',
-    format('FAIL projection_trigger_runs_on_legacy_upsert: level %s', v_level);
-  perform tests.as_owner();
+    format('FAIL projection_trigger_runs_on_insert: level %s', v_level);
 end;
 $$;
 
@@ -23,7 +22,6 @@ declare
   a uuid := tests.make_user();
   n int;
 begin
-  perform tests.as_user(a);
   insert into public.tos_saves (user_id, data)
   values (a, tests.legacy_snapshot('2', '{}'));
   perform tests.as_anon();

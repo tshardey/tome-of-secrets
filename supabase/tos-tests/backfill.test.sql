@@ -10,11 +10,9 @@ declare
   b_parts jsonb;
   n int;
 begin
-  alter table public.tos_saves disable trigger tos_saves_split_legacy_write;
   insert into public.tos_saves (user_id, data, snapshot_hash, schema_version)
   values (a, snap, 'client-hash', 20),
          (c, '{"version": 20}'::jsonb, 'h', 20);
-  alter table public.tos_saves enable trigger tos_saves_split_legacy_write;
 
   perform tests.as_user(b);
   perform public.tos_apply_change_set('[{"part_key": "form.level", "base_revision": 0, "value": "2"}]', 'new', 20);
@@ -44,9 +42,6 @@ begin
   assert (select revision from public.tos_saves where user_id = c) = 0
      and not exists (select 1 from public.tos_save_parts where user_id = c),
     'FAIL backfill_splits_existing_saves: empty save changed';
-  -- The trigger did not also run (it would have stamped device 'legacy').
-  assert not exists (select 1 from public.tos_save_parts where device_id = 'legacy'),
-    'FAIL backfill_splits_existing_saves: legacy trigger re-split the backfill';
   -- The flag is cleared again afterwards.
   assert coalesce(current_setting('tos.rpc_write', true), '') <> 'on',
     'FAIL backfill_splits_existing_saves: tos.rpc_write left on';

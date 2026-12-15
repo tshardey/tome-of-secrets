@@ -923,10 +923,12 @@ The 2026-12-14 two-device airplane-mode test behaved as the spec says: the cloud
   - an offline clash makes one backup, which appears in Cloud › Backups;
   - restoring it brings the edit back, and a "Before restore" backup appears.
 
-## Stage 4: Phase C migration (outline, after one deploy cycle)
+## Stage 4: Phase C migration ✅ done (2026-12-15)
 
-- **Drop the `tos_saves` insert and update policies** and the legacy re-split trigger. Old clients then get a clear error, which the pill shows as "Reload to update".
-- **DB tests:** a direct client upsert is refused, and the RPC path is unaffected.
+- [x] **Drop the `tos_saves` insert and update policies** and the legacy re-split trigger. Old clients then get a clear error, which the pill shows as "Reload to update".
+  - Done in `supabase/migrations/20261215184519_tos-saves-phase-c.sql`. It drops `tos_saves_insert_own`, `tos_saves_update_own`, the trigger `tos_saves_split_legacy_write` and `public.tos_split_legacy_write()`, and revokes `insert, update, delete` on `tos_saves` from `anon` and `authenticated`, so a direct write fails with `permission denied for table tos_saves` (42501).
+  - Kept: RLS, `tos_saves_select_own`, `tos_saves_set_updated_at`, `tos_saves_project_on_upsert` and every RPC. The RPCs' `tos.rpc_write` flag is left in place, now read by nothing.
+- [x] **DB tests:** a direct client upsert is refused, and the RPC path is unaffected (`supabase/tos-tests/phase-c.test.sql`). `legacy.test.sql` and the six old-client cases in `race.sh` went with the trigger.
 
 ## Possible Stage 5: per-entry parts (not planned; the maintainer decides)
 
