@@ -119,7 +119,7 @@ Dashboard → Database → Backups → **Restore to a new project**. Non-destruc
 
 The Management API cannot do this — `POST /v1/projects/{ref}/restore` and `restore-pitr` are both in-place. It is a dashboard action.
 
-Then copy the row across, staging it rather than writing directly (writing to `tos_saves` fires the projection trigger):
+*(Superseded since Stage 4: see the note below. The update recipe here no longer reaches the player.)* Then copy the row across, staging it rather than writing directly (writing to `tos_saves` fires the projection trigger):
 
 ```sql
 create table if not exists public.tos_saves_restore (like public.tos_saves);
@@ -133,6 +133,8 @@ where t.user_id = '<uuid>';
 Grafting only the IndexedDB keys preserves the player's newer localStorage half. Delete the clone as soon as the row is out.
 
 `snapshot_hash` on the row is cosmetic — the client recomputes the remote hash from `data` on every sync — so it need not be correct after a merge.
+
+> **Since Stage 4 of the cloud save sync redesign (2026-12-15):** don't update `tos_saves.data` as above. Clients read their save from `tos_save_parts`, and every sync rebuilds `tos_saves.data` from the parts, so a direct update is never seen and is overwritten on the next write (the re-split trigger that used to carry such writes into the parts is gone). Instead, as the owner, add the recovered save as a backup and let the player restore it from Cloud › Backups: `insert into public.tos_save_backups (user_id, snapshot, reason) values ('<uuid>', '<save>', 'before_restore');`. The save is in the shape of `tos_saves.data`, `{version, data: {formData, characterState, monthlyCompletedBooks}}`, and `version` must not be newer than the deployed build's schema version, or the restore is refused. Use one of the reasons `tos_create_backup` accepts (`collision`, `before_restore`, `account_switch`); the Backups list shows it. Only the newest 5 backups are kept, and the next backup the player makes trims the oldest.
 
 ## Putting players back in sync
 

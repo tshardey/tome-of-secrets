@@ -88,7 +88,7 @@ A signed-in player never has to think about which copy wins:
 **Rollout must not break a phone still running cached old JavaScript.**
 1. **Phase A (migration):** add the table, the column, the RPCs and the backfill. Add a trigger so a *direct* `tos_saves` write from an old client re-splits into parts and bumps the revision. Old and new clients then interoperate.
 2. **Phase B:** deploy the new client.
-3. **Phase C (a later migration, after a deploy cycle):** drop the old clients' direct-write path. Remove the `tos_saves` insert and update policies, and with them the re-split trigger. An old cached client then gets a clear error, which the pill shows as "Reload to update", never a silent overwrite.
+3. **Phase C (a later migration, after a deploy cycle):** drop the old clients' direct-write path. Remove the `tos_saves` insert and update policies, and with them the re-split trigger. An old cached client then gets a clear error, which the pill shows as "Reload to update", never a silent overwrite. *(Done 2026-12-15 in `20261215184519_tos-saves-phase-c.sql`: clients also lose the `insert, update, delete` grants, so a direct write fails with a permission error.)*
 
 ### Client
 

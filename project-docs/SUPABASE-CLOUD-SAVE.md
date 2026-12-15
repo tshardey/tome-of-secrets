@@ -81,6 +81,8 @@ using (auth.uid() = user_id)
 with check (auth.uid() = user_id);
 ```
 
+> **Phase C (2026-12-15):** the insert and update policies above are historical. `supabase/migrations/20261215184519_tos-saves-phase-c.sql` drops them and revokes `insert, update, delete` on `tos_saves` from `anon` and `authenticated`; clients write through the `tos_apply_change_set` RPC and only read `tos_saves`.
+
 > **CLI baseline:** the block above is also committed as `supabase/migrations/20260407000000_baseline-tos-saves.sql`, so `supabase start` can replay migrations on an empty local database. The remote project already has this table, so mark the baseline as applied before the next `db push`: `supabase migration repair --status applied 20260407000000`.
 
 ## 4) Use it

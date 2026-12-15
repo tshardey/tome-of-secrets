@@ -3,7 +3,7 @@
 **Date:** 2026-02-02  
 **Technical Story:** Cloud save (Supabase), local-first persistence (IndexedDB), and event-driven sync
 
-> **Superseded in part (2026-12, cloud save sync redesign):** the whole-save sync described in sections 3 and the conflict prompt (`cloudSync.js`, `autoSyncScheduler.js`) were replaced by the change-set engine (`assets/js/services/syncEngine.js`): revisioned save parts, an outbox, a pull before render, clashes kept as server-side backups (restorable from Cloud › Backups), and no prompts. Every character-state key now announces its writes. See `docs/superpowers/specs/2026-12-12-cloud-save-sync-redesign-design.md` and the plan beside it. Persistence, IndexedDB and loop prevention below still hold.
+> **Superseded in part (2026-12, cloud save sync redesign):** the whole-save sync described in sections 3 and the conflict prompt (`cloudSync.js`, `autoSyncScheduler.js`) were replaced by the change-set engine (`assets/js/services/syncEngine.js`): revisioned save parts, an outbox, a pull before render, clashes kept as server-side backups (restorable from Cloud › Backups), and no prompts. Every character-state key now announces its writes. See `docs/superpowers/specs/2026-12-12-cloud-save-sync-redesign-design.md` and the plan beside it. Persistence, IndexedDB and loop prevention below still hold. Since Stage 4 (`20261215184519_tos-saves-phase-c.sql`), clients cannot write `tos_saves` directly at all: it is rebuilt from `tos_save_parts` by the RPCs, and clients only read it.
 
 ## Context and Problem Statement
 
