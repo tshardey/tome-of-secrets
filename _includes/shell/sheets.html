@@ -98,8 +98,9 @@ shellNav.js handles them in place.
         {%- comment -%} Shown only while signed in; assets/js/ui/cloudBackups.js fills it. {%- endcomment %}
         <section class="cloud-backups" id="cloud-backups" aria-labelledby="cloud-backups-title" hidden>
             <h3 id="cloud-backups-title" class="cloud-backups__title">Backups</h3>
-            <p class="auth-panel__meta cloud-backups__intro">Your save is kept here when your devices clash, before a restore, and when another account signs in on this browser. The newest 10 are kept.</p>
+            <p class="auth-panel__meta cloud-backups__intro">Your save is kept here when your devices clash, before a restore, and when another account signs in on this browser. The newest 5 are kept.</p>
             <ul class="cloud-backups__list" id="cloud-backups-list"></ul>
+            <button type="button" class="auth-panel__button cloud-backups__toggle" id="cloud-backups-toggle" aria-controls="cloud-backups-list" aria-expanded="false" hidden>Show all</button>
             <div class="auth-panel__hint" id="cloud-backups-message" aria-live="polite"></div>
         </section>
     </div>
