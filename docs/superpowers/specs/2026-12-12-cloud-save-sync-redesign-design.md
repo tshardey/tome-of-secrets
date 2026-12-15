@@ -130,7 +130,7 @@ Two offline sessions on two devices will almost always collide, because both cha
   - That run is saved as **one backup**: a full copy of the device's save as it stood.
   - The losing device then takes the cloud state.
 - **What still merges:** change sets that went up before the first collision are already merged. Inside the losing run, nothing is merged part by part, so the all-or-nothing rule holds.
-- **Where backups live** (*my call*): on the server, in a new `tos_save_backups` table so both devices can see them. RLS limits it to the owner, writes go through an RPC, and the server keeps the last 10 per user.
+- **Where backups live** (*my call*): on the server, in a new `tos_save_backups` table so both devices can see them. RLS limits it to the owner, writes go through an RPC, and the server keeps the last 5 per user (10 until `20261215175424_tos-backups-keep-five`; no age limit, so an old backup survives a long quiet spell). The Backups list shows the newest 3, with Show all.
 - **Restoring a backup:** swaps it in as the save. The current save is backed up first, so restoring never loses anything either. A restore is a deliberate action from Cloud › Backups. It goes up as a change set over the current revisions, and merging the two copies is not attempted.
 - **Notice:** one non-blocking message, e.g. "This phone's offline changes clashed with your other device's; they're saved under Cloud › Backups."
 - **No OK/Cancel prompt anywhere.**
@@ -180,7 +180,7 @@ Two offline sessions on two devices will almost always collide, because both cha
 - **Refreshing the page:** a reload, or re-hydrating state and re-rendering. A reload is simplest and matches today's behaviour.
 - **The exact pill wording and the Backups UI** in the Cloud sheet. Match the Dark Academia sheet style.
 - **Whether to add Supabase Realtime** for instant updates. Optional.
-- **The Backups list design** in the Cloud sheet (the cap is fixed above: the last 10).
+- **The Backups list design** in the Cloud sheet (the cap is fixed above: the last 5).
 - **Stage order.** A natural split is:
   1. Phase A migration plus RPC tests
   2. the client engine behind a flag

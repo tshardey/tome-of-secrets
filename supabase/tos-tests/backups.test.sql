@@ -1,4 +1,5 @@
--- Task 6: server-side save backups (last 10 per user).
+-- Task 6: server-side save backups (newest 5 per user since
+-- 20261215175424_tos-backups-keep-five; it was 10).
 
 -- backup_round_trip
 do $$
@@ -34,7 +35,7 @@ begin
 end;
 $$;
 
--- backups_capped_at_ten (newest first)
+-- backups_capped_at_five (newest first)
 do $$
 declare
   a uuid := tests.make_user();
@@ -42,18 +43,31 @@ declare
   listed bigint[];
 begin
   perform tests.as_user(a);
-  for i in 1..12 loop
+  for i in 1..7 loop
     ids := ids || public.tos_create_backup(jsonb_build_object('n', i), 'collision', 'd');
   end loop;
   select array_agg(l.id) into listed from public.tos_list_backups() l;
-  assert cardinality(listed) = 10, format('FAIL backups_capped_at_ten: %s listed', cardinality(listed));
-  assert listed = (select array_agg(x order by x desc) from unnest(ids[3:12]) x),
-    format('FAIL backups_capped_at_ten: wrong ones kept %s', listed);
+  assert cardinality(listed) = 5, format('FAIL backups_capped_at_five: %s listed', cardinality(listed));
+  assert listed = (select array_agg(x order by x desc) from unnest(ids[3:7]) x),
+    format('FAIL backups_capped_at_five: wrong ones kept %s', listed);
   assert public.tos_get_backup(ids[1]) is null and public.tos_get_backup(ids[2]) is null,
-    'FAIL backups_capped_at_ten: oldest two still readable';
+    'FAIL backups_capped_at_five: oldest two still readable';
   perform tests.as_owner();
-  assert (select count(*) from public.tos_save_backups where user_id = a) = 10,
-    'FAIL backups_capped_at_ten: rows not deleted';
+  assert (select count(*) from public.tos_save_backups where user_id = a) = 5,
+    'FAIL backups_capped_at_five: rows not deleted';
+end;
+$$;
+
+-- backups_trim_closed_to_clients
+do $$
+begin
+  perform tests.as_user(tests.make_user());
+  begin
+    perform public.tos_trim_backups(gen_random_uuid());
+    raise exception 'FAIL backups_trim_closed_to_clients: authenticated ran it';
+  exception when insufficient_privilege then null;
+  end;
+  perform tests.as_owner();
 end;
 $$;
 
@@ -66,7 +80,7 @@ begin
   perform tests.as_user(b);
   perform public.tos_create_backup('{"b": 1}'::jsonb, 'collision', 'b');
   perform tests.as_user(a);
-  for i in 1..11 loop
+  for i in 1..6 loop
     perform public.tos_create_backup(jsonb_build_object('n', i), 'collision', 'a');
   end loop;
   perform tests.as_user(b);
@@ -263,5 +277,73 @@ begin
     assert sqlerrm = 'not_authenticated', 'FAIL anon_cannot_backup: no-uid get ' || sqlerrm;
   end;
   perform tests.as_owner();
+end;
+$$;
+
+
+-- backups_keep_five_one_time_trim: the migration trims existing backups to the
+-- newest 5 per user (by id), leaves users at or under 5 alone, and a second
+-- run changes nothing. Rows are inserted as the owner, past the cap, as
+-- production holds them before the migration; then the migration file itself
+-- is applied again.
+create temp table keep_five_fixture (who text, user_id uuid, ids bigint[]) on commit drop;
+do $$
+declare
+  a uuid := tests.make_user();
+  b uuid := tests.make_user();
+  c uuid := tests.make_user();
+  new_id bigint;
+  ids bigint[];
+begin
+  perform tests.as_owner();
+  -- A: 10 backups, inserted out of created_at order to prove "newest" is by id.
+  ids := '{}';
+  for i in 1..10 loop
+    insert into public.tos_save_backups (user_id, snapshot, reason, created_at)
+    values (a, jsonb_build_object('n', i), 'collision', now() - make_interval(days => i))
+    returning id into new_id;
+    ids := ids || new_id;
+  end loop;
+  insert into keep_five_fixture values ('a', a, ids);
+  -- B: 3 backups. C: exactly 5.
+  ids := '{}';
+  for i in 1..3 loop
+    insert into public.tos_save_backups (user_id, snapshot, reason)
+    values (b, jsonb_build_object('n', i), 'before_restore') returning id into new_id;
+    ids := ids || new_id;
+  end loop;
+  insert into keep_five_fixture values ('b', b, ids);
+  ids := '{}';
+  for i in 1..5 loop
+    insert into public.tos_save_backups (user_id, snapshot, reason)
+    values (c, jsonb_build_object('n', i), 'account_switch') returning id into new_id;
+    ids := ids || new_id;
+  end loop;
+  insert into keep_five_fixture values ('c', c, ids);
+end;
+$$;
+
+\set keep_five_migration `ls "${TESTDB_ROOT:-/workspace}"/supabase/migrations/*_tos-backups-keep-five.sql`
+\set QUIET on
+set client_min_messages = warning;
+\i :keep_five_migration
+\i :keep_five_migration
+reset client_min_messages;
+
+do $$
+declare
+  f record;
+  kept bigint[];
+begin
+  for f in select * from keep_five_fixture loop
+    select array_agg(b.id order by b.id desc) into kept from public.tos_save_backups b where b.user_id = f.user_id;
+    if f.who = 'a' then
+      assert kept = (select array_agg(x order by x desc) from unnest(f.ids[6:10]) x),
+        format('FAIL backups_keep_five_one_time_trim: A kept %s', kept);
+    else
+      assert kept = (select array_agg(x order by x desc) from unnest(f.ids) x),
+        format('FAIL backups_keep_five_one_time_trim: %s changed to %s', f.who, kept);
+    end if;
+  end loop;
 end;
 $$;

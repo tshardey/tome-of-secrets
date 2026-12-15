@@ -1030,12 +1030,31 @@ body.sidebar-collapsed .shell-sidebar .nav-link:focus-visible .nav-link__label {
     color: #b89f62;
 }
 
+/* Its own scroll, so a long list (Show all) never stretches the Cloud sheet. The padding keeps
+   focus rings inside the scroll box; the max-height still fits the three rows shown at first. */
 .cloud-backups__list {
     display: grid;
     gap: 8px;
+    max-height: min(28rem, 55vh);
     margin: 0;
-    padding: 0;
+    padding: 3px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(184, 159, 98, 0.5) rgba(139, 115, 85, 0.1);
     list-style: none;
+}
+
+.cloud-backups__item[hidden] {
+    display: none;
+}
+
+.cloud-backups__toggle {
+    margin-top: 8px;
+}
+
+.cloud-backups__toggle[hidden] {
+    display: none;
 }
 
 .cloud-backups__item {

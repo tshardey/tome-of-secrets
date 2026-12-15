@@ -4,13 +4,14 @@
  * Backups in the Cloud sheet (cloud save sync, Stage 3 Task 8): the list, and a restore that
  * asks first with an in-sheet two-step button (never a browser dialog).
  */
-import { initCloudBackups, BACKUP_REASON_LABELS } from '../assets/js/ui/cloudBackups.js';
+import { initCloudBackups, BACKUP_REASON_LABELS, BACKUPS_SHOWN } from '../assets/js/ui/cloudBackups.js';
 import { getDeviceId } from '../assets/js/services/syncStore.js';
 
 const SECTION = `
     <section class="cloud-backups" id="cloud-backups" hidden>
         <h3 class="cloud-backups__title">Backups</h3>
         <ul class="cloud-backups__list" id="cloud-backups-list"></ul>
+        <button type="button" class="auth-panel__button cloud-backups__toggle" id="cloud-backups-toggle" aria-controls="cloud-backups-list" aria-expanded="false" hidden>Show all</button>
         <div class="auth-panel__hint" id="cloud-backups-message" aria-live="polite"></div>
     </section>`;
 
@@ -227,5 +228,136 @@ describe('backups: review follow-ups', () => {
         finishList({ status: 'ok', backups: BACKUPS() });
         await pending;
         expect(rows()).toHaveLength(0);
+    });
+});
+
+describe('show the newest few, with Show all', () => {
+    /** n backups, ids 1..n, so the newest is id n. */
+    const many = (n) => Array.from({ length: n }, (_, i) => ({
+        id: i + 1,
+        created_at: new Date(Date.UTC(2026, 11, 1 + i)).toISOString(),
+        reason: 'collision',
+        device_id: 'phone-123',
+        bytes: 100
+    }));
+    const toggle = () => document.getElementById('cloud-backups-toggle');
+    const visible = () => rows().filter(r => !r.hidden).map(r => r.dataset.backupId);
+
+    test('shows three at first', () => {
+        expect(BACKUPS_SHOWN).toBe(3);
+    });
+
+    test.each([
+        [0, [], true],
+        [3, ['3', '2', '1'], true],
+        [4, ['4', '3', '2'], false],
+        [10, ['10', '9', '8'], false]
+    ])('%i backups: the newest three show, and a toggle only when there are more', async (n, shown, toggleHidden) => {
+        await open({ status: 'ok', backups: many(n) });
+        expect(rows()).toHaveLength(n);
+        expect(visible()).toEqual(shown);
+        expect(toggle().hidden).toBe(toggleHidden);
+        if (!toggleHidden) {
+            expect(toggle().textContent).toBe(`Show all (${n})`);
+            expect(toggle().getAttribute('aria-expanded')).toBe('false');
+            expect(toggle().getAttribute('aria-controls')).toBe('cloud-backups-list');
+            expect(toggle().tagName).toBe('BUTTON');
+        }
+    });
+
+    test('the toggle opens and closes the list', async () => {
+        await open({ status: 'ok', backups: many(10) });
+        toggle().click();
+        expect(visible()).toEqual(['10', '9', '8', '7', '6', '5', '4', '3', '2', '1']);
+        expect(toggle().textContent).toBe('Show fewer');
+        expect(toggle().getAttribute('aria-expanded')).toBe('true');
+        toggle().click();
+        expect(visible()).toEqual(['10', '9', '8']);
+        expect(toggle().textContent).toBe('Show all (10)');
+        expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    test('a reload starts collapsed again', async () => {
+        await open({ status: 'ok', backups: many(4) });
+        toggle().click();
+        expect(visible()).toHaveLength(4);
+        await backups.refresh(); // the sheet opened again
+        expect(visible()).toEqual(['4', '3', '2']);
+        expect(toggle().getAttribute('aria-expanded')).toBe('false');
+        expect(toggle().textContent).toBe('Show all (4)');
+    });
+
+    test('a reload with fewer backups hides the toggle', async () => {
+        await open({ status: 'ok', backups: many(5) });
+        toggle().click();
+        engine.listBackups.mockResolvedValue({ status: 'ok', backups: many(2) });
+        await backups.refresh();
+        expect(visible()).toEqual(['2', '1']);
+        expect(toggle().hidden).toBe(true);
+    });
+
+    test('a failed reload or sign-out hides the toggle', async () => {
+        await open({ status: 'ok', backups: many(5) });
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        engine.listBackups.mockRejectedValue(new Error('down'));
+        await backups.refresh();
+        expect(toggle().hidden).toBe(true);
+        engine.listBackups.mockResolvedValue({ status: 'ok', backups: many(5) });
+        await backups.refresh();
+        expect(toggle().hidden).toBe(false);
+        backups.setSignedIn(false);
+        expect(toggle().hidden).toBe(true);
+    });
+
+    test('collapsing cancels a restore being asked on a hidden row', async () => {
+        await open({ status: 'ok', backups: many(5) });
+        toggle().click();
+        const fourth = rows()[3];
+        button(fourth, 'Restore').click();
+        expect(fourth.querySelector('.cloud-backups__ask')).not.toBeNull();
+        toggle().click();
+        expect(fourth.hidden).toBe(true);
+        expect(fourth.querySelector('.cloud-backups__ask')).toBeNull();
+        expect(button(fourth, 'Restore')).toBeDefined();
+        toggle().click();
+        expect(fourth.querySelector('.cloud-backups__ask')).toBeNull();
+        expect(engine.restoreBackup).not.toHaveBeenCalled();
+    });
+
+    test('a restore asked on a shown row survives the toggle', async () => {
+        await open({ status: 'ok', backups: many(5) });
+        const first = rows()[0];
+        button(first, 'Restore').click();
+        toggle().click();
+        toggle().click();
+        expect(first.querySelector('.cloud-backups__ask')).not.toBeNull();
+        button(first, 'Yes, restore').click();
+        await flush();
+        expect(engine.restoreBackup).toHaveBeenCalledWith(5);
+    });
+
+    test('restore works from the expanded list', async () => {
+        await open({ status: 'ok', backups: many(10) });
+        engine.restoreBackup.mockResolvedValue({ status: 'offline' });
+        toggle().click();
+        const last = rows()[9];
+        button(last, 'Restore').click();
+        button(last, 'Yes, restore').click();
+        expect(toggle().disabled).toBe(true);
+        toggle().click(); // ignored while restoring
+        expect(toggle().getAttribute('aria-expanded')).toBe('true');
+        await flush();
+        expect(engine.restoreBackup).toHaveBeenCalledWith(1);
+        expect(message()).toBe('Couldn’t restore: you’re offline.');
+        expect(toggle().disabled).toBe(false);
+        expect(last.hidden).toBe(false);
+    });
+
+    test('after a successful restore the toggle stays off', async () => {
+        await open({ status: 'ok', backups: many(4) });
+        button(rows()[0], 'Restore').click();
+        button(rows()[0], 'Yes, restore').click();
+        await flush();
+        expect(toggle().disabled).toBe(true);
     });
 });

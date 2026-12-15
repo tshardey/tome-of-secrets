@@ -5,9 +5,13 @@
  * a restore, what an account switch set aside) and restores one. A restore asks first with an
  * in-row two-step button; Cancel changes nothing. Never a browser dialog.
  *
+ * Only the newest BACKUPS_SHOWN rows show at first; a "Show all (N)" button under the list
+ * shows the rest, and every reload of the list starts collapsed again. The client never assumes
+ * how many the server keeps.
+ *
  * Markup (in _includes/shell/sheets.html): #cloud-backups (the section, hidden while signed
- * out), #cloud-backups-list, #cloud-backups-message. Rows are built with DOM APIs, never
- * innerHTML, so nothing from the server is parsed as markup.
+ * out), #cloud-backups-list, #cloud-backups-toggle, #cloud-backups-message. Rows are built with
+ * DOM APIs, never innerHTML, so nothing from the server is parsed as markup.
  */
 import { getDeviceId } from '../services/syncStore.js';
 
@@ -17,6 +21,9 @@ export const BACKUP_REASON_LABELS = Object.freeze({
   before_restore: 'Before restore',
   account_switch: 'Account switch'
 });
+
+/** How many backups show before "Show all". */
+export const BACKUPS_SHOWN = 3;
 
 const MESSAGES = {
   empty: 'No backups yet. When your devices clash, or before a restore, your save is kept here.',
@@ -78,11 +85,14 @@ export function initCloudBackups({ getEngine }) {
   const section = document.getElementById('cloud-backups');
   const list = document.getElementById('cloud-backups-list');
   const messageNode = document.getElementById('cloud-backups-message');
+  const toggle = document.getElementById('cloud-backups-toggle');
   let signedIn = false;
   let busy = false;
   /** A restore succeeded: the page reloads in a moment, and nothing more can be asked of it. */
   let restored = false;
   let loadToken = 0;
+  /** "Show all" is on. Every reload of the list starts collapsed. */
+  let expanded = false;
 
   const setMessage = (text) => {
     if (messageNode) messageNode.textContent = text || '';
@@ -91,6 +101,7 @@ export function initCloudBackups({ getEngine }) {
   const setButtonsDisabled = (disabled) => {
     if (!list) return;
     list.querySelectorAll('button').forEach((b) => { b.disabled = disabled; });
+    if (toggle) toggle.disabled = disabled;
   };
 
   /** Put a row's actions back to a single Restore button (named for its row). */
@@ -150,6 +161,30 @@ export function initCloudBackups({ getEngine }) {
     } else if (target.classList.contains('cloud-backups__confirm')) void restore(row);
   }
 
+  /**
+   * Show the newest BACKUPS_SHOWN rows, or all of them, and label the toggle. Collapsing puts
+   * back a restore that was being asked on a row it hides, so no question is left out of sight.
+   */
+  function applyExpanded() {
+    if (!list) return;
+    const items = [...list.querySelectorAll('.cloud-backups__item')];
+    items.forEach((row, index) => {
+      const hide = !expanded && index >= BACKUPS_SHOWN;
+      if (hide && row.querySelector('.cloud-backups__ask')) showRestoreButton(row);
+      row.hidden = hide;
+    });
+    if (!toggle) return;
+    toggle.hidden = items.length <= BACKUPS_SHOWN;
+    toggle.textContent = expanded ? 'Show fewer' : `Show all (${items.length})`;
+    toggle.setAttribute('aria-expanded', String(expanded));
+  }
+
+  function onToggleClick() {
+    if (busy || restored) return;
+    expanded = !expanded;
+    applyExpanded();
+  }
+
   function render(backups) {
     const deviceId = getDeviceId();
     const rows = [...backups]
@@ -175,6 +210,8 @@ export function initCloudBackups({ getEngine }) {
         return row;
       });
     list.replaceChildren(...rows);
+    expanded = false;
+    applyExpanded();
   }
 
   /** Load and show the list (only while signed in). */
@@ -198,7 +235,7 @@ export function initCloudBackups({ getEngine }) {
       render(result.backups || []);
       setMessage(result.backups && result.backups.length > 0 ? '' : MESSAGES.empty);
     } else {
-      list.replaceChildren();
+      render([]);
       setMessage(result && result.status === 'offline' ? MESSAGES.offline : MESSAGES.listError);
     }
   }
@@ -209,6 +246,7 @@ export function initCloudBackups({ getEngine }) {
     if (opener) void refresh();
   };
   list?.addEventListener('click', onListClick);
+  toggle?.addEventListener('click', onToggleClick);
   document.addEventListener('click', onDocumentClick);
 
   return {
@@ -217,13 +255,14 @@ export function initCloudBackups({ getEngine }) {
       if (section) section.hidden = !signedIn;
       if (!signedIn) {
         loadToken += 1;
-        list?.replaceChildren();
+        if (list) render([]);
         setMessage('');
       }
     },
     refresh,
     destroy() {
       list?.removeEventListener('click', onListClick);
+      toggle?.removeEventListener('click', onToggleClick);
       document.removeEventListener('click', onDocumentClick);
     }
   };

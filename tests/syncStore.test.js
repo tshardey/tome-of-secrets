@@ -190,8 +190,8 @@ describe('fakeSyncServer', () => {
         for (let i = 0; i < 12; i += 1) {
             await client.rpc('tos_create_backup', { p_snapshot: { n: i }, p_reason: 'collision', p_device: 'd1' });
         }
-        expect(server.backups).toHaveLength(10);
-        expect(server.backups[0].snapshot).toEqual({ n: 2 });
+        expect(server.backups).toHaveLength(5);
+        expect(server.backups[0].snapshot).toEqual({ n: 7 });
         const bad = await client.rpc('tos_create_backup', { p_snapshot: {}, p_reason: 'nope', p_device: 'd1' });
         expect(bad.error.message).toBe('invalid_reason');
     });

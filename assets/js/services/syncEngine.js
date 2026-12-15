@@ -1289,7 +1289,7 @@ export function createSyncEngine({
   /**
    * Inside the lock: restore backup `backupId` (see restoreBackup). Every failure leaves the
    * local save and the cloud as they were, apart from the `before_restore` backup.
-   * Known limit: the server keeps the newest 10 backups, so the `before_restore` backup can
+   * Known limit: the server keeps the newest 5 backups, so the `before_restore` backup can
    * push out the oldest one. Restoring that one still works (it was fetched first), but if the
    * restore then fails it can't be tried again.
    * @returns {Promise<{status: 'restored'|'offline'|'blocked'|'reload'|'error'}>}

@@ -238,7 +238,7 @@
   - Table `public.tos_save_backups`: `id bigint generated always as identity primary key`, `user_id uuid not null references auth.users(id) on delete cascade`, `snapshot jsonb not null`, `reason text not null`, `device_id text`, `created_at timestamptz not null default now()`. RLS select-own, no client writes.
   - `public.tos_create_backup(p_snapshot jsonb, p_reason text, p_device text) returns bigint`:
     - `p_reason` must be one of `'collision'`, `'before_restore'` or `'account_switch'`; otherwise raise `invalid_reason`.
-    - It inserts the backup, then deletes the user's backups beyond the newest 10, and returns the new id.
+    - It inserts the backup, then deletes the user's backups beyond the newest 10, and returns the new id. (Cut to the newest 5 by `20261215175424_tos-backups-keep-five`.)
     - It refuses a snapshot over 4194304 bytes (`too_large`).
   - `public.tos_list_backups() returns table(id bigint, created_at timestamptz, reason text, device_id text, bytes int)` returns the caller's backups, newest first.
   - `public.tos_get_backup(p_id bigint) returns jsonb` returns the caller's snapshot, or null if the id isn't theirs.
@@ -451,7 +451,7 @@
     - Conflicts are sorted by part key, as `{part_key, revision, value, deleted}`.
     - `applied` bumps the revision by 1.
     - `tos_get_changes` returns `reset` when `p_since > revision`.
-    - Backups keep the newest 10.
+    - Backups keep the newest 10 (5 since `20261215175424_tos-backups-keep-five`).
   - `server` provides:
     - `revision`
     - `parts` (a Map)
@@ -711,7 +711,7 @@ The 2026-12-14 two-device airplane-mode test behaved as the spec says: the cloud
 
 ### Global constraints added for Stage 3
 
-- No server changes. The RPCs, backup reasons (`collision`, `before_restore`, `account_switch`) and the 10-backup cap are fixed by Stage 1.
+- No server changes. The RPCs, backup reasons (`collision`, `before_restore`, `account_switch`) and the backup cap are fixed by Stage 1 (10 then; 5 since `20261215175424_tos-backups-keep-five`).
 - No `window.confirm`/`alert`/`prompt` anywhere in sync, restore or account switching. A restore asks for confirmation with an in-sheet two-step button, where Cancel changes nothing.
 - The engine writes local storage only through `writeSnapshotLocally`.
 - UI copy: plain, second person, no "conflict"/"collision" jargon. Use "clash", "backup", "your other device". Mirror the Cloud sheet's existing Dark Academia styles.

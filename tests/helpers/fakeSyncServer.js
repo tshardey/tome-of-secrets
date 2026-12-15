@@ -215,7 +215,8 @@ export function createFakeSyncServer({ userId = 'u1', schemaVersion = 20 } = {})
       device_id: typeof p_device === 'string' ? p_device.slice(0, 200) : null,
       created_at: new Date().toISOString()
     });
-    server.backups = server.backups.sort((a, b) => b.id - a.id).slice(0, 10).sort((a, b) => a.id - b.id);
+    // The server keeps the newest 5 (tos_trim_backups, 20261215175424_tos-backups-keep-five).
+    server.backups = server.backups.sort((a, b) => b.id - a.id).slice(0, 5).sort((a, b) => a.id - b.id);
     return id;
   }
 
