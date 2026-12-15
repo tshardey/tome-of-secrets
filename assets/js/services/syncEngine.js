@@ -1,5 +1,5 @@
 /**
- * Change-set cloud sync engine (cloud save sync, Stage 2; on only behind `tos_sync_v2`).
+ * Change-set cloud sync engine: the only cloud sync (Stage 3 retired the whole-save engine).
  *
  * The save is split into parts (saveParts.js), each with the cloud revision that last wrote
  * it. Local edits are found by diffing the local save against the expected values (the cloud
@@ -19,7 +19,9 @@
  * - A pull never overwrites a part the outbox touches; the flush turns it into a conflict.
  */
 import { runExclusiveSync } from './syncLock.js';
-import { buildLocalSnapshot, writeSnapshotLocally, canonicalJSON } from './saveSnapshot.js';
+import {
+  buildLocalSnapshot, writeSnapshotLocally, canonicalJSON, snapshotHash, getLastSyncedHash, LAST_SYNCED_HASH_KEY
+} from './saveSnapshot.js';
 import {
   snapshotToParts,
   partsToSnapshot,
@@ -37,8 +39,12 @@ import {
   setLastSyncedUserId
 } from './syncStore.js';
 import { isInitialPullPending } from './syncBoot.js';
+import { logSyncEvent } from './syncEvents.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
-import { migrateState, isRetiredFormField } from '../character-sheet/dataMigrator.js';
+import { migrateState, isRetiredFormField, stripRetiredFormFields } from '../character-sheet/dataMigrator.js';
+import { healTidyStatus } from './LibraryTidyService.js';
+import { STORAGE_KEYS, createEmptyCharacterState } from '../character-sheet/storageKeys.js';
+import { safeGetJSON } from '../utils/storage.js';
 
 const MAX_REBASES = 3;
 /** Overwritten values remembered per part (record.replaced), newest last. */
@@ -48,9 +54,8 @@ const REPLACED_CAP = 3;
  * Remember a local value an engine write is about to overwrite, with the base revision it was
  * based on. A stale page (or the next load) may write it back later; queueLocked then sends it
  * on that old revision, so the server's revision check turns it into a collision with a
- * backup, never a silent revert of the newer value. The one exception is a value the queueing
- * page wrote itself while current for the part (isOwnCurrentEdit): a deliberate redo, which
- * would otherwise collide every time it is made.
+ * backup, never a silent revert of the newer value. Only unstamped writes are checked this way
+ * (see the write stamps below): a stamped write carries the revision its page saw.
  * @param {Object} record SyncRecord (its optional `replaced` is created as needed)
  * @param {string} key
  * @param {*} value the local value as it would be uploaded (covers stripped); undefined: none
@@ -79,28 +84,65 @@ function forgetReplaced(record, key) {
 }
 
 /**
- * Own-write mark for every form.* part: the form autosave writes the whole form at once and
- * its event names no field. So an own edit of one field vouches for all of them until the next
- * queue; a stale tab's whole-form write landing inside that debounce could carry a remembered
- * old value of another field up on the current revision (the documented narrow race).
- * State keys that emit no event at all (outside LARGE_STATE_KEYS and storage.js's allowlist)
- * never get a mark: a redo of those still clashes once, safely.
+ * Write stamps (Stage 3): `localStorage['tos_sync_writeStamps']` =
+ * `{ [partKey]: { tabId, userId, revision, n } }`. When a page sees its own
+ * `tos:localStateChanged` it stamps the parts it wrote, synchronously, with the revision its
+ * view of each part was based on (its page revision). Whichever tab queues the value later
+ * bases it on the stamp: a stale tab's whole-key write (even with an edit on top) goes up on
+ * that tab's old revision and can only clash. A write with no stamp (an older cached build)
+ * falls back to the `replaced` check. `n` tells a re-stamp from the stamp a queue read.
  */
-const OWN_FORM = 'form.*';
+const WRITE_STAMPS_KEY = 'tos_sync_writeStamps';
+
+function readWriteStamps() {
+  try {
+    const stamps = JSON.parse(localStorage.getItem(WRITE_STAMPS_KEY));
+    return stamps && typeof stamps === 'object' && !Array.isArray(stamps) ? stamps : {};
+  } catch (_e) {
+    return {};
+  }
+}
+
+function writeWriteStamps(stamps) {
+  try {
+    if (Object.keys(stamps).length === 0) localStorage.removeItem(WRITE_STAMPS_KEY);
+    else localStorage.setItem(WRITE_STAMPS_KEY, JSON.stringify(stamps));
+  } catch (_e) {
+    // Storage unavailable: unstamped writes fall back to the replaced check.
+  }
+}
+
+/** A stamp is usable when it is well-formed and this user's. */
+function validStamp(stamp, userId) {
+  return stamp && typeof stamp === 'object' && typeof stamp.tabId === 'string'
+    && stamp.userId === userId && Number.isInteger(stamp.revision) ? stamp : null;
+}
 
 /**
- * The own-write mark a `tos:localStateChanged` event stands for, or null when it names no
- * known part. Storage keys are part names: `characterSheet` (or source 'form') is the whole
- * form, `monthlyCompletedBooks` is its own part, any other key is `state.<key>`.
+ * The part keys a `tos:localStateChanged` event wrote, or [] when it names no known part.
+ * Storage keys are part names: `characterSheet` (or source 'form') is the whole form, which
+ * names no field, so it covers every form field the page knows of (`formKeys`);
+ * `monthlyCompletedBooks` is its own part; any other key is `state.<key>`.
  * @param {*} detail the event's detail
- * @returns {string|null}
+ * @param {() => string[]} formKeys
+ * @returns {string[]}
  */
-function ownWriteMark(detail) {
-  if (!detail || typeof detail !== 'object') return null;
-  if (detail.source === 'form' || detail.key === 'characterSheet') return OWN_FORM;
-  if (typeof detail.key !== 'string' || detail.key === '') return null;
-  if (detail.key === 'monthlyCompletedBooks') return detail.key;
-  return `state.${detail.key}`;
+function writtenPartKeys(detail, formKeys) {
+  if (!detail || typeof detail !== 'object') return [];
+  if (detail.source === 'form' || detail.key === STORAGE_KEYS.CHARACTER_SHEET_FORM) return formKeys();
+  if (typeof detail.key !== 'string' || detail.key === '') return [];
+  if (detail.key === STORAGE_KEYS.MONTHLY_COMPLETED_BOOKS) return [detail.key];
+  return [`state.${detail.key}`];
+}
+
+/** Pending account-switch backups kept per account (newest last). */
+const PENDING_BACKUPS_CAP = 3;
+
+/** An empty save as parts: what an account with no cloud save starts from. */
+function emptySaveParts() {
+  return snapshotToParts({
+    data: { formData: {}, characterState: createEmptyCharacterState(), monthlyCompletedBooks: [] }
+  });
 }
 
 /** Quiet time before a deferred reload: longer than the form autosave's 500 ms debounce. */
@@ -158,24 +200,22 @@ function entryValue(entry) {
  * @param {() => void} [options.reload]
  * @param {number} [options.debounceMs]
  * @param {number} [options.pollMs]
+ * @param {number} [options.restoreReloadMs] how long a restore's result shows before the reload
  */
 export function createSyncEngine({
   supabase,
   userId,
   reload = () => location.reload(),
   debounceMs = 2000,
-  pollMs = 180000
+  pollMs = 180000,
+  restoreReloadMs = 1500
 }) {
   const deviceId = getDeviceId();
+  /** This page's id: its write stamps and the change sets it queues carry it. */
+  const tabId = newSyncId();
   /** Part revisions this page loaded with ({ [partKey]: revision }); null until captured. */
   let pageRevisions = null;
-  /**
-   * Parts this page itself wrote since it last queued ({ mark: sequence }; see ownWriteMark).
-   * Events are per window, so a write by another tab, or by a page that has closed, is never
-   * here. Only these may put a remembered overwritten value back on the current revision.
-   */
-  const ownWrites = new Map();
-  let ownWriteSeq = 0;
+  let stampSeq = 0;
   const warnedUnsendable = new Set();
 
   let state = 'synced';
@@ -221,6 +261,25 @@ export function createSyncEngine({
     if (record) waiting = record.outbox.length;
     state = next;
     emitStatus();
+    logOutcome(next);
+  }
+
+  /**
+   * Client-only outcomes the server never sees, logged best effort to `tos_sync_events`
+   * once per change of state: an engine that stays offline (retrying, so passing through
+   * `saving`) logs one `offline`; once it is synced again, the next outcome is logged anew.
+   */
+  const LOGGED_OUTCOMES = { offline: 'offline', blocked: 'blocked', 'action-needed': 'action_needed', error: 'error' };
+  let lastLoggedOutcome = null;
+  function logOutcome(next) {
+    if (next === 'synced') lastLoggedOutcome = null;
+    const eventType = LOGGED_OUTCOMES[next];
+    if (!eventType || eventType === lastLoggedOutcome) return;
+    lastLoggedOutcome = eventType;
+    void logSyncEvent(supabase, userId, eventType, {
+      schemaVersion: SCHEMA_VERSION,
+      detail: waiting > 0 ? `${waiting} waiting` : null
+    });
   }
 
   function notice(detail) {
@@ -305,20 +364,78 @@ export function createSyncEngine({
   // ---------------------------------------------------------------- queue
 
   /**
-   * This page wrote `key` itself (an own-write mark in `claimed`), and shows the cloud value
-   * the part's base holds: it isn't waiting to reload, and its revision for the part is the
-   * base's. A stale page fails the second test; a write left by another tab, or by a page
-   * that closed in its debounce, fails the first.
+   * Stamp the parts this page just wrote (its own `tos:localStateChanged`) with the revision
+   * its view of each was based on. Synchronous, so the stamp lands before any queue can read
+   * the write. Events are per window: another tab's write is never stamped as this one's.
    */
-  function isOwnCurrentEdit(record, key, claimed) {
-    const own = claimed.has(key) || (key.startsWith('form.') && claimed.has(OWN_FORM));
-    if (!own || pendingReload || reloaded || pageRevisions === null) return false;
-    const baseRevision = record.base[key] ? record.base[key].revision : 0;
-    return (pageRevisions[key] ?? 0) === baseRevision;
+  function stampOwnWrite(detail) {
+    if (pageRevisions === null) return;
+    const formKeys = () => {
+      const keys = new Set(Object.keys(pageRevisions).filter(k => k.startsWith('form.')));
+      const form = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
+      if (form && typeof form === 'object') Object.keys(form).forEach(field => keys.add(`form.${field}`));
+      return [...keys].filter(k => !isIgnoredPart(k));
+    };
+    const keys = writtenPartKeys(detail, formKeys);
+    if (keys.length === 0) return;
+    const stamps = readWriteStamps();
+    for (const key of keys) {
+      stamps[key] = { tabId, userId, revision: pageRevisions[key] ?? 0, n: ++stampSeq };
+    }
+    writeWriteStamps(stamps);
+  }
+
+  const sameStamp = (a, b) => Boolean(a && b && a.tabId === b.tabId && a.n === b.n);
+
+  /**
+   * The stamps a queue may use for its snapshot of the save, read before and after it.
+   * - `use` / `spent`: a stamp unchanged across the snapshot; its write is in the snapshot, so
+   *   the value is based on it and the queue spends it.
+   * - `unsettled`: keys stamped (or re-stamped) while the snapshot was read. The snapshot may
+   *   hold the write or the one before it, so neither stamp can vouch for the value: the key
+   *   waits for the next queue, and its stamp stays.
+   */
+  function stampsForSnapshot(before, after) {
+    const use = {};
+    const spent = {};
+    const unsettled = new Set();
+    for (const key of Object.keys(after)) {
+      if (sameStamp(before[key], after[key])) {
+        spent[key] = after[key];
+        const stamp = validStamp(after[key], userId);
+        if (stamp) use[key] = stamp;
+      } else if (validStamp(after[key], userId)) {
+        unsettled.add(key);
+      }
+    }
+    return { use, spent, unsettled };
+  }
+
+  /** Drop the stamps a queue spent (unless re-stamped since), and any other account's stamps. */
+  function removeUsedStamps(spentStamps) {
+    const stamps = readWriteStamps();
+    let changed = false;
+    for (const [key, stamp] of Object.entries(stamps)) {
+      if (sameStamp(stamp, spentStamps[key]) || !stamp || stamp.userId !== userId) {
+        delete stamps[key];
+        changed = true;
+      }
+    }
+    if (changed) writeWriteStamps(stamps);
+  }
+
+  /** The base revision of the outbox's first set touching `key` (the run later sets go after). */
+  function chainBaseRevision(record, key) {
+    for (const set of record.outbox) {
+      const entry = set.parts[key];
+      if (entry) return Number.isInteger(entry.base_revision) ? entry.base_revision : 0;
+    }
+    return 0;
   }
 
   /** Inside the lock. Diffs local against expected; appends one change set if anything differs. */
   async function queueLocked() {
+    if (belongsToAnotherAccount()) return null; // the local save isn't this account's yet
     const record = await loadSyncRecord(userId);
     if (pageRevisions === null) capturePageRevisions(record);
     // No record yet: the first run (start / syncNow) decides what goes up, not a blind diff.
@@ -326,15 +443,18 @@ export function createSyncEngine({
     if (writeGateClosed(record) || localSaveNotMigrated(record)) return null;
     dirty = false;
 
-    // The own writes this queue accounts for (taken before reading the save). A mark set while
-    // the read is out stays for the next queue.
-    const claimed = new Map(ownWrites);
+    // Stamps are read on both sides of the save: a stamp lands right after its write, so every
+    // stamped write in `current` has its stamp in the second read, and one already in the first
+    // read is fully accounted for (see stampsForSnapshot).
+    const stampsBefore = readWriteStamps();
     const current = snapshotToParts(await buildLocalSnapshot());
-    for (const [mark, seq] of claimed) {
-      if (ownWrites.get(mark) === seq) ownWrites.delete(mark);
-    }
+    const { use: stamps, spent: spentStamps, unsettled } = stampsForSnapshot(stampsBefore, readWriteStamps());
     const { changed, deleted } = diffParts(current, expectedParts(record));
     const keys = [...changed, ...deleted].filter((key) => {
+      if (unsettled.has(key)) {
+        dirty = true; // written during this queue: the next queue takes it
+        return false;
+      }
       if (isSendablePartKey(key)) return true;
       if (!warnedUnsendable.has(key)) {
         warnedUnsendable.add(key);
@@ -343,6 +463,7 @@ export function createSyncEngine({
       return false;
     }).sort();
     if (keys.length === 0) {
+      removeUsedStamps(spentStamps);
       setState(state, record);
       return null;
     }
@@ -355,20 +476,35 @@ export function createSyncEngine({
       for (const set of record.outbox) {
         if (Object.prototype.hasOwnProperty.call(set.parts, key)) after = set.id;
       }
-      // A value an engine write overwrote coming back (a stale page, or the tab closed in the
-      // debounce): send it on the revision it was based on, so it can only clash. Unless this
-      // page wrote it itself while current for the part: then it is a deliberate edit (say, the
-      // player redoing the edit a collision dropped), and goes up on the current revision.
-      const staleRevision = deletedSet.has(key) || isOwnCurrentEdit(record, key, claimed)
-        ? null
-        : replacedRevision(record, key, current.get(key));
+      const stamp = stamps[key] || null;
+      const onPageRevision = () => (after ? { after } : { base_revision: pageRevisions[key] ?? 0 });
       let entry;
-      if (staleRevision !== null) {
-        entry = { base_revision: staleRevision };
+      if (stamp && stamp.tabId !== tabId) {
+        // Another tab wrote it (maybe one that has closed): based on what that tab saw. On top
+        // of a queued run only if that tab saw at least what the run is based on.
+        forgetReplaced(record, key);
+        entry = after && stamp.revision >= chainBaseRevision(record, key)
+          ? { after }
+          : { base_revision: stamp.revision };
+      } else if (stamp && !pendingReload && !reloaded) {
+        // This page wrote it, and shows the save as its revisions say.
+        forgetReplaced(record, key);
+        entry = onPageRevision();
       } else {
-        forgetReplaced(record, key); // a new value: no longer a stale one
-        entry = after ? { after } : { base_revision: pageRevisions[key] ?? 0 };
+        // Unstamped (an older cached build), or this page is waiting to reload: a value an
+        // engine write overwrote coming back goes up on the revision it was based on, so it
+        // can only clash.
+        const staleRevision = deletedSet.has(key) ? null : replacedRevision(record, key, current.get(key));
+        if (staleRevision !== null) {
+          entry = { base_revision: staleRevision };
+        } else {
+          forgetReplaced(record, key); // a new value: no longer a stale one
+          entry = onPageRevision();
+        }
       }
+      // The tab whose page holds the value: only that page may count itself current for the
+      // part once it is accepted, whichever tab flushes it. (Unstamped: the queueing page.)
+      entry.by = stamp ? stamp.tabId : tabId;
       if (deletedSet.has(key)) entry.deleted = true;
       else entry.value = current.get(key);
       parts[key] = entry;
@@ -376,6 +512,7 @@ export function createSyncEngine({
     const changeSet = { id: newSyncId(), createdAt: new Date().toISOString(), parts };
     record.outbox.push(changeSet);
     await saveSyncRecord(record);
+    removeUsedStamps(spentStamps);
     setState(state === 'synced' ? 'saving' : state, record);
     return changeSet;
   }
@@ -388,6 +525,7 @@ export function createSyncEngine({
    * @returns {Promise<{status: 'ok'|'offline'|'blocked', changedLocal: boolean}>}
    */
   async function pullLocked() {
+    if (await notThisAccount()) return { status: 'offline', changedLocal: false };
     let record = await loadSyncRecord(userId);
     // Before anything is applied: what this page loaded with (a pull that writes new values
     // must not make the page look current, its form still shows the old ones).
@@ -576,6 +714,15 @@ export function createSyncEngine({
 
   // ---------------------------------------------------------------- flush
 
+  /**
+   * A change entry whose value is on this page (entries queued before Stage 3 have no `by`:
+   * taken as the flushing page's, as then). Flushing another tab's write must not make this
+   * page look current for the part, or its next save of the part from memory would revert it.
+   */
+  function isOwnEntry(entry) {
+    return entry.by === undefined || entry.by === tabId;
+  }
+
   /** A conflicting part whose cloud value equals the one we send. */
   function sameAsCloud(entry, conflict) {
     // A junk part (queued before this build ignored them) never makes a collision.
@@ -591,6 +738,7 @@ export function createSyncEngine({
    * @returns {Promise<{status: 'idle'|'applied'|'offline'|'collision'|'blocked'|'error', needPull?: boolean}>}
    */
   async function flushLocked() {
+    if (await notThisAccount()) return { status: 'offline' };
     let record = await loadSyncRecord(userId);
     if (record.outbox.length === 0) {
       // Nothing to send. A pull's error stays until a pull succeeds; a refused set is gone.
@@ -645,7 +793,7 @@ export function createSyncEngine({
           record.base[key] = entry.deleted
             ? { revision, value: null, deleted: true }
             : { revision, value: entry.value };
-          if (pageRevisions) pageRevisions[key] = revision;
+          if (pageRevisions && isOwnEntry(entry)) pageRevisions[key] = revision;
           forgetReplaced(record, key); // our own value is the cloud's now
         }
         record.outbox.shift();
@@ -681,7 +829,7 @@ export function createSyncEngine({
             record.base[c.part_key] = c.deleted
               ? { revision: c.revision, value: null, deleted: true }
               : { revision: c.revision, value: c.value };
-            if (pageRevisions) pageRevisions[c.part_key] = c.revision;
+            if (pageRevisions && isOwnEntry(entry)) pageRevisions[c.part_key] = c.revision;
           }
           record.outbox[0] = set;
           await saveSyncRecord(record);
@@ -720,26 +868,59 @@ export function createSyncEngine({
   /** Inside the lock: flush, then catch up if another writer slipped in between. */
   async function flushThenCatchUpLocked() {
     const result = await flushLocked();
+    let changedLocal = false;
     if (result.needPull) {
       await queueLocked();
-      await pullLocked();
+      changedLocal = (await pullLocked()).changedLocal;
     }
-    return { status: result.status };
+    return { status: result.status, changedLocal };
   }
 
   // ---------------------------------------------------------------- first run
 
   /**
-   * Inside the lock, for a user with no sync record on this device (Stage 2's simple rule;
-   * Stage 3 replaces it with the lastSyncedHash classification):
-   * - the cloud has no parts: upload every local part;
-   * - otherwise: if any local part differs from the cloud's, back the local save up first;
-   *   then take the cloud for every part it has, and upload the local-only parts.
+   * How a legacy device's local save stands against the cloud, from the whole-save hash the
+   * old engine stored when it last synced (`tos_cloud_lastSyncedHash`):
+   * - 'behind': local == last synced != cloud (only the cloud changed since);
+   * - 'ahead': cloud == last synced (only this device changed since, or nothing did);
+   * - 'unknown': both changed, or there is no hash.
+   * The cloud's hash is taken over its assembled parts. A hash from before #216 (stepper
+   * outputs in the form) matches neither side, so it is 'unknown': the backup path.
+   * The old hash names no account. 'behind' also needs the cloud to know every part this
+   * device has (live or deleted): a part the cloud never had means the local save isn't a past
+   * version of this account's (say, another account last synced this browser), so it takes the
+   * backup path rather than being merged in silently.
+   * @param {Object} snapshot the local snapshot, as uploaded
+   * @param {Map<string, *>} cloudLive the cloud's live parts
+   * @param {Set<string>} cloudKeys every part key the cloud has, deleted ones included
+   * @returns {'behind'|'ahead'|'unknown'}
+   */
+  function classifyLegacyFirstRun(snapshot, cloudLive, cloudKeys) {
+    const lastHash = getLastSyncedHash();
+    if (!lastHash) return 'unknown';
+    const cloudHash = snapshotHash(partsToSnapshot(cloudLive, null));
+    if (cloudHash === lastHash) return 'ahead';
+    if (snapshotHash(snapshot) !== lastHash) return 'unknown';
+    const unknownToCloud = [...snapshotToParts(snapshot).keys()]
+      .some(key => isSendablePartKey(key) && !cloudKeys.has(key));
+    return unknownToCloud ? 'unknown' : 'behind';
+  }
+
+  /**
+   * Inside the lock, for a user with no sync record on this device. A browser the old engine
+   * synced is classified by its last-synced hash (classifyLegacyFirstRun):
+   * - ahead: upload the parts that differ from the cloud, on the cloud's revisions; no backup;
+   * - behind: take the cloud for every part it has; no backup;
+   * - otherwise (Stage 2's rule): if any local part differs from the cloud's, back the local
+   *   save up first; then take the cloud for every part it has.
+   * When taking the cloud, the parts only this device has are uploaded.
    * The record is saved only once all of that succeeded, so a failed first run is retried
    * from scratch.
    * @returns {Promise<string>} the engine status afterwards
    */
   async function firstRunLocked() {
+    // Another account's local save is never adopted: syncLocked switches accounts first.
+    if (belongsToAnotherAccount()) return await syncLocked();
     let record = await loadSyncRecord(userId);
     if (pageRevisions === null) capturePageRevisions(record);
     if (writeGateClosed(record)) return 'blocked';
@@ -769,9 +950,10 @@ export function createSyncEngine({
     const snapshot = await buildLocalSnapshot();
     const localParts = snapshotToParts(snapshot);
     const differs = [...localParts].some(([key, value]) => cloudLive.has(key) && !partsEqual(value, cloudLive.get(key)));
+    const standing = classifyLegacyFirstRun(snapshot, cloudLive, new Set(cloudRevision.keys()));
 
     let backupId = null;
-    if (differs) {
+    if (differs && standing === 'unknown') {
       const backup = await callRpc(supabase, 'tos_create_backup', {
         p_snapshot: snapshot, p_reason: 'collision', p_device: deviceId
       });
@@ -786,6 +968,65 @@ export function createSyncEngine({
         return 'error';
       }
       backupId = backup.data;
+    }
+
+    const recordCloudBase = () => {
+      record.base = {};
+      for (const part of cloudParts) {
+        record.base[part.part_key] = part.deleted
+          ? { revision: part.revision, value: null, deleted: true }
+          : { revision: part.revision, value: part.value };
+      }
+      record.knownRevision = Number(cloud.revision) || 0;
+      record.schemaVersion = Number.isInteger(cloud.schema_version) ? cloud.schema_version : null;
+    };
+    const warnUnsendable = (key) => {
+      if (warnedUnsendable.has(key)) return;
+      warnedUnsendable.add(key);
+      console.warn(`Cloud sync: "${key}" can't be synced (its name contains a "."); it stays on this device only.`);
+    };
+    const finish = async ({ uploads, wrote }) => {
+      record.outbox = Object.keys(uploads).length > 0
+        ? [{ id: newSyncId(), createdAt: new Date().toISOString(), parts: uploads }]
+        : [];
+      if (wrote) {
+        try {
+          await writeSnapshotLocally(snapshotForWrite(wrote.merged, [...cloudLive.keys()], cloud.schema_version));
+        } catch (err) {
+          console.error('Cloud sync: could not write the cloud save locally.', err);
+          setState('blocked', record);
+          return 'blocked';
+        }
+      }
+      await saveSyncRecord(record);
+      // This browser's save now belongs to this account (another account won't start on it).
+      setLastSyncedUserId(userId);
+      setState('synced', record);
+      if (backupId !== null) notice({ kind: 'collision', backupId });
+      if (wrote) hooks.onLocalChanged({ reason: 'first-run' });
+      await flushThenCatchUpLocked();
+      return getStatus().state;
+    };
+
+    if (standing === 'ahead') {
+      // Only this device changed since the last sync: what differs goes up on the cloud's
+      // revisions (a part the cloud has and this device cleared goes up deleted).
+      const uploads = {};
+      for (const [key, value] of localParts) {
+        if (cloudLive.has(key) && partsEqual(value, cloudLive.get(key))) {
+          pageRevisions[key] = cloudRevision.get(key);
+          continue;
+        }
+        if (!isSendablePartKey(key)) { warnUnsendable(key); continue; }
+        uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
+      }
+      for (const key of cloudLive.keys()) {
+        if (!localParts.has(key) && isSendablePartKey(key)) {
+          uploads[key] = { base_revision: cloudRevision.get(key), deleted: true };
+        }
+      }
+      recordCloudBase();
+      return await finish({ uploads, wrote: null });
     }
 
     // Take the cloud for every part it has (keeping this device's inline covers).
@@ -804,6 +1045,151 @@ export function createSyncEngine({
       }
       merged.set(key, incoming);
     }
+    recordCloudBase();
+
+    // Upload what only this device has. Behind (this device unchanged since the last sync), a
+    // part the cloud holds only as a tombstone was deleted elsewhere since: it goes here too.
+    // Otherwise a tombstone counts as local-only: its value comes back (based on the
+    // tombstone's revision), no notice.
+    const uploads = {};
+    for (const [key, value] of localParts) {
+      if (cloudLive.has(key)) continue;
+      if (standing === 'behind' && cloudRevision.has(key)) {
+        merged.delete(key);
+        wrote = true;
+        continue;
+      }
+      if (!isSendablePartKey(key)) { warnUnsendable(key); continue; }
+      uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
+    }
+    return await finish({ uploads, wrote: wrote ? { merged } : null });
+  }
+
+  // ---------------------------------------------------------------- accounts
+
+  /**
+   * This browser's local save last synced with another account. Until switchAccountLocked has
+   * replaced it, nothing of it is read into, or sent to, this account.
+   */
+  function belongsToAnotherAccount() {
+    const last = getLastSyncedUserId();
+    return Boolean(last && last !== userId);
+  }
+
+  /**
+   * Nothing may be read into, or sent for, this account right now: the local save belongs to
+   * another account, or the shared client is signed in as another one (another tab signed in
+   * and this tab hasn't stopped its engine yet; every RPC would act for that account).
+   */
+  async function notThisAccount() {
+    return belongsToAnotherAccount() || !(await isSessionUser());
+  }
+
+  /** The signed-in account is this engine's (a tab whose engine missed a sign-out must not act). */
+  async function isSessionUser() {
+    try {
+      const { data } = await supabase.auth.getSession();
+      return data?.session?.user?.id === userId;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  /**
+   * Inside the lock: the local save belongs to `previousUserId`; this account takes over.
+   * 1. The previous account's unsynced work (queued, or saved but not queued) is kept on its
+   *    own record as a pending backup, uploaded when it next starts here.
+   * 2. This account's cloud save (or an empty save) replaces the local save.
+   * 3. This browser's last account becomes this one.
+   * The cloud save is fetched first: offline, or a save from a newer build, changes nothing.
+   * The local save is only replaced before the sheet renders (inside the pre-render gate). A
+   * page already showing the previous account's save would write it back (its form autosave),
+   * so it reloads instead, and the reloaded page switches before it renders.
+   * Known gap: a page that dies between writing the new save and recording the new account
+   * leaves the new account's save looking like the previous one's (a pending backup of it).
+   * @returns {Promise<'switched'|'reload'|'offline'|'error'|'blocked'>}
+   */
+  async function switchAccountLocked(previousUserId) {
+    if (!(await isSessionUser())) return 'error';
+    const res = await getChanges(supabase, 0);
+    if (res.offline) {
+      setState('offline');
+      return 'offline';
+    }
+    if (res.error) {
+      console.error('Cloud sync: fetching this account\'s cloud save failed.', res.error);
+      setState('error');
+      return 'error';
+    }
+    const cloud = res.data || {};
+    if (Number.isInteger(cloud.schema_version) && cloud.schema_version > SCHEMA_VERSION) {
+      setState('blocked');
+      return 'blocked';
+    }
+    if (!isSchemaWriteSafe()) {
+      setState('blocked');
+      return 'blocked';
+    }
+    if (!isInitialPullPending()) {
+      setState('saving');
+      requestRefresh();
+      return 'reload';
+    }
+
+    // 1. The previous account's unsynced work stays its own.
+    const previous = await loadSyncRecord(previousUserId);
+    const localSnapshot = await buildLocalSnapshot();
+    const localParts = snapshotToParts(localSnapshot);
+    const unqueued = diffParts(localParts, expectedParts(previous));
+    const unsynced = previous.isNew || previous.outbox.length > 0
+      || [...unqueued.changed, ...unqueued.deleted].some(isSendablePartKey);
+    if (unsynced) {
+      const pending = Array.isArray(previous.pendingBackups) ? previous.pendingBackups : [];
+      const newest = pending[pending.length - 1];
+      // A retried switch (the last one failed after this step) adds no copy of the same save.
+      if (!newest || canonicalJSON(newest.snapshot.data) !== canonicalJSON(localSnapshot.data)) {
+        previous.pendingBackups = [...pending, { snapshot: localSnapshot, createdAt: new Date().toISOString() }]
+          .slice(-PENDING_BACKUPS_CAP);
+      }
+    }
+    if (unsynced || !previous.isNew) {
+      // Its queued work is in the pending backup now; the next switch back rebuilds the rest.
+      previous.outbox = [];
+      previous.replaced = {};
+      await saveSyncRecord(previous);
+    }
+
+    // 2. This account's save replaces the local one (nothing of the previous one is kept).
+    const cloudParts = Array.isArray(cloud.parts) ? cloud.parts : [];
+    const merged = emptySaveParts();
+    const incomingKeys = [];
+    for (const part of cloudParts) {
+      if (part.deleted) continue;
+      merged.set(part.part_key, part.value);
+      incomingKeys.push(part.part_key);
+    }
+    // A save made (by another tab) since the pending backup isn't in it: try again next sync.
+    if (canonicalJSON((await buildLocalSnapshot()).data) !== canonicalJSON(localSnapshot.data)) {
+      console.error('Cloud sync: the save changed while switching accounts; trying again next time.');
+      setState('error');
+      return 'error';
+    }
+    try {
+      await writeSnapshotLocally(snapshotForWrite(merged, incomingKeys, cloud.schema_version));
+    } catch (err) {
+      console.error('Cloud sync: could not write this account\'s save locally.', err);
+      setState('blocked');
+      return 'blocked';
+    }
+    // 3. The local save is this account's now (recorded at once, before anything else).
+    setLastSyncedUserId(userId);
+    try {
+      localStorage.removeItem(LAST_SYNCED_HASH_KEY); // the old engine's hash was the previous save's
+    } catch (_e) {
+      // Storage unavailable: nothing to forget.
+    }
+
+    const record = await loadSyncRecord(userId);
     record.base = {};
     for (const part of cloudParts) {
       record.base[part.part_key] = part.deleted
@@ -812,46 +1198,57 @@ export function createSyncEngine({
     }
     record.knownRevision = Number(cloud.revision) || 0;
     record.schemaVersion = Number.isInteger(cloud.schema_version) ? cloud.schema_version : null;
-
-    // Upload what only this device has. A part the cloud holds only as a tombstone counts as
-    // local-only here: its value comes back (based on the tombstone's revision), no notice.
-    const uploads = {};
-    for (const [key, value] of localParts) {
-      if (cloudLive.has(key)) continue;
-      if (!isSendablePartKey(key)) {
-        if (!warnedUnsendable.has(key)) {
-          warnedUnsendable.add(key);
-          console.warn(`Cloud sync: "${key}" can't be synced (its name contains a "."); it stays on this device only.`);
-        }
-        continue;
-      }
-      uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
-    }
-    record.outbox = Object.keys(uploads).length > 0
-      ? [{ id: newSyncId(), createdAt: new Date().toISOString(), parts: uploads }]
-      : [];
-
-    if (wrote) {
-      try {
-        await writeSnapshotLocally(snapshotForWrite(merged, [...cloudLive.keys()], cloud.schema_version));
-      } catch (err) {
-        console.error('Cloud sync: could not write the cloud save locally.', err);
-        setState('blocked', record);
-        return 'blocked';
-      }
-    }
+    record.outbox = [];
+    record.replaced = {};
     await saveSyncRecord(record);
-    // This browser's save now belongs to this account (another account won't start on it).
-    setLastSyncedUserId(userId);
+    capturePageRevisions(record); // the sheet hasn't rendered: it will show this save
     setState('synced', record);
-    if (backupId !== null) notice({ kind: 'collision', backupId });
-    if (wrote) hooks.onLocalChanged({ reason: 'first-run' });
-    await flushThenCatchUpLocked();
-    return getStatus().state;
+    hooks.onLocalChanged({ reason: 'account-switch' });
+    return 'switched';
   }
 
-  /** Inside the lock: the full sync (first run for a new record; else queue, pull, flush). */
+  /**
+   * Inside the lock: upload this account's pending backups (its unsynced work from before
+   * another account took over this browser), oldest first, with reason `account_switch`.
+   * A failure keeps the rest for the next sync; it doesn't stop this one.
+   */
+  async function uploadPendingBackupsLocked() {
+    const pending = (await loadSyncRecord(userId)).pendingBackups;
+    if (!Array.isArray(pending) || pending.length === 0) return;
+    const uploaded = new Set();
+    for (const entry of pending) {
+      const res = await callRpc(supabase, 'tos_create_backup', {
+        p_snapshot: entry.snapshot, p_reason: 'account_switch', p_device: deviceId
+      });
+      if (res.offline) break; // the rest wait too
+      if (res.error || res.data === null || res.data === undefined) {
+        // Kept for the next sync; a refused one doesn't hold back the others.
+        console.error('Cloud sync: backing up the work from before the account switch failed; it is kept for the next sync.', res.error);
+        continue;
+      }
+      uploaded.add(entry.createdAt);
+    }
+    if (uploaded.size === 0) return;
+    const record = await loadSyncRecord(userId);
+    const rest = (record.pendingBackups || []).filter(entry => !uploaded.has(entry.createdAt));
+    if (rest.length > 0) record.pendingBackups = rest;
+    else delete record.pendingBackups;
+    await saveSyncRecord(record);
+  }
+
+  /**
+   * Inside the lock: the full sync. Pending account-switch backups go up first; a local save
+   * that belongs to another account is switched over; then the first run for a new record,
+   * else queue, pull, flush.
+   */
   async function syncLocked() {
+    // Another tab signed another account in: this engine is about to stop. Send nothing.
+    if (!(await isSessionUser())) return getStatus().state;
+    await uploadPendingBackupsLocked();
+    if (belongsToAnotherAccount()) {
+      const switched = await switchAccountLocked(getLastSyncedUserId());
+      if (switched !== 'switched') return getStatus().state;
+    }
     const record = await loadSyncRecord(userId);
     if (record.isNew) return await firstRunLocked();
     await queueLocked();
@@ -860,17 +1257,187 @@ export function createSyncEngine({
     return getStatus().state;
   }
 
+  // ---------------------------------------------------------------- restore
+
+  /**
+   * A backup's save as parts at this build's schema, or null when it is from a newer build.
+   * State from an older build is migrated from the backup's version (as a cloud snapshot's
+   * would be), retired form fields are dropped, and the review is healed like any applied save.
+   * @param {{version: number|null, data: Object}} snapshot
+   * @returns {Map<string, *>|null}
+   */
+  function backupToParts(snapshot) {
+    const version = Number.isInteger(snapshot.version) ? snapshot.version : null;
+    if (version !== null && version > SCHEMA_VERSION) return null;
+    const data = snapshot.data && typeof snapshot.data === 'object' ? snapshot.data : {};
+    const state = data.characterState && typeof data.characterState === 'object' ? data.characterState : {};
+    // Over an empty save: a state key the backup lacks is reset (locally and in the cloud) rather
+    // than left as it is here, where the next queue would send it back up.
+    const parts = emptySaveParts();
+    for (const [key, value] of snapshotToParts({
+      data: {
+        formData: stripRetiredFormFields(data.formData && typeof data.formData === 'object' ? data.formData : {}),
+        characterState: healTidyStatus(migrateState(state, version !== null ? { fromVersion: version } : {})),
+        monthlyCompletedBooks: Array.isArray(data.monthlyCompletedBooks) ? data.monthlyCompletedBooks : []
+      }
+    })) {
+      parts.set(key, value);
+    }
+    return parts;
+  }
+
+  /**
+   * Inside the lock: restore backup `backupId` (see restoreBackup). Every failure leaves the
+   * local save and the cloud as they were, apart from the `before_restore` backup.
+   * Known limit: the server keeps the newest 10 backups, so the `before_restore` backup can
+   * push out the oldest one. Restoring that one still works (it was fetched first), but if the
+   * restore then fails it can't be tried again.
+   * @returns {Promise<{status: 'restored'|'offline'|'blocked'|'reload'|'error'}>}
+   */
+  async function restoreLocked(backupId) {
+    if (await notThisAccount()) return { status: 'error' };
+    // 1. What waits goes up first, so the backup below holds it and nothing sent later clashes.
+    await queueLocked();
+    const flushed = await flushThenCatchUpLocked();
+    if (flushed.status === 'offline') return { status: 'offline' };
+    if (flushed.status === 'blocked') return { status: 'blocked' };
+    // A clash (backed up, the cloud taken), a catch-up pull that changed this save, or a set
+    // still waiting: this page is about to reload or isn't current. Nothing is restored.
+    // A clash (backed up, the cloud taken) or a set still waiting: nothing is restored.
+    if ((flushed.status !== 'idle' && flushed.status !== 'applied')
+      || (await loadSyncRecord(userId)).outbox.length > 0) {
+      return { status: 'error' };
+    }
+    // This page shows a save older than the local one: it has to reload before a restore.
+    if (pendingReload || reloaded) return { status: 'reload' };
+    if (!isSchemaWriteSafe()) return { status: 'blocked' };
+
+    // The backup, refused before anything is written if this build can't read it.
+    const fetched = await callRpc(supabase, 'tos_get_backup', { p_id: backupId });
+    if (fetched.offline) return { status: 'offline' };
+    if (fetched.error || !fetched.data || typeof fetched.data !== 'object') {
+      console.error('Cloud sync: fetching the backup failed.', fetched.error);
+      return { status: 'error' };
+    }
+    const restored = backupToParts(fetched.data);
+    if (restored === null) return { status: 'blocked' };
+
+    // 2. The current save, kept.
+    const current = await buildLocalSnapshot();
+    const kept = await callRpc(supabase, 'tos_create_backup', {
+      p_snapshot: current, p_reason: 'before_restore', p_device: deviceId
+    });
+    if (kept.offline) return { status: 'offline' };
+    if (kept.error || kept.data === null || kept.data === undefined) {
+      console.error('Cloud sync: backing up the current save before the restore failed.', kept.error);
+      return { status: 'error' };
+    }
+
+    // 3-5. The backup's differences from the cloud, as one change set on the cloud's revisions.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const res = await getChanges(supabase, 0);
+      if (res.offline) return { status: 'offline' };
+      if (res.error) {
+        console.error('Cloud sync: fetching the cloud save for the restore failed.', res.error);
+        return { status: 'error' };
+      }
+      const cloud = res.data || {};
+      if (Number.isInteger(cloud.schema_version) && cloud.schema_version > SCHEMA_VERSION) return { status: 'blocked' };
+      const cloudParts = Array.isArray(cloud.parts) ? cloud.parts : [];
+      const cloudLive = new Map(cloudParts.filter(p => !p.deleted).map(p => [p.part_key, p.value]));
+      const cloudRevision = new Map(cloudParts.map(p => [p.part_key, p.revision]));
+      const changes = [];
+      for (const [key, value] of restored) {
+        if (!isSendablePartKey(key) || (cloudLive.has(key) && partsEqual(value, cloudLive.get(key)))) continue;
+        changes.push({ part_key: key, base_revision: cloudRevision.get(key) ?? 0, value });
+      }
+      for (const key of cloudLive.keys()) {
+        if (!restored.has(key)) changes.push({ part_key: key, base_revision: cloudRevision.get(key), deleted: true });
+      }
+      changes.sort((a, b) => (a.part_key < b.part_key ? -1 : a.part_key > b.part_key ? 1 : 0));
+
+      let revision = Number(cloud.revision) || 0;
+      if (changes.length > 0) {
+        const applied = await callRpc(supabase, 'tos_apply_change_set', {
+          p_changes: changes, p_device: deviceId, p_client_schema: SCHEMA_VERSION
+        });
+        if (applied.offline) return { status: 'offline' };
+        if (applied.error) {
+          console.error('Cloud sync: uploading the restored save failed.', applied.error);
+          return { status: 'error' };
+        }
+        const result = applied.data || {};
+        if (result.status === 'conflict') continue; // another device wrote in between: once more
+        if (result.status === 'schema_blocked') return { status: 'blocked' };
+        if (result.status !== 'applied') {
+          console.error(`Cloud sync: the cloud refused the restored save (${result.status}).`);
+          return { status: 'error' };
+        }
+        revision = Number(result.revision);
+      }
+
+      // 6. The cloud holds the backup now: write it here, then reload.
+      const record = await loadSyncRecord(userId);
+      record.base = {};
+      for (const part of cloudParts) {
+        record.base[part.part_key] = part.deleted
+          ? { revision: part.revision, value: null, deleted: true }
+          : { revision: part.revision, value: part.value };
+      }
+      for (const change of changes) {
+        record.base[change.part_key] = change.deleted
+          ? { revision, value: null, deleted: true }
+          : { revision, value: change.value };
+      }
+      // Our set landed right after the cloud we read: caught up. Otherwise the next pull is.
+      record.knownRevision = changes.length === 0 || revision === (Number(cloud.revision) || 0) + 1
+        ? revision
+        : Number(cloud.revision) || 0;
+      record.schemaVersion = Math.max(Number.isInteger(cloud.schema_version) ? cloud.schema_version : 0, SCHEMA_VERSION);
+      record.outbox = [];
+      record.replaced = {};
+      const restoredInCloud = () => {
+        // The reloaded page's sync brings the restore here: its pull writes every part newer
+        // than the old record's base, and an edit made meanwhile goes up as an edit (or, if it
+        // clashes, into a backup).
+        broadcastChanged();
+        reloadAfterRestore();
+        return { status: 'restored' };
+      };
+      if (canonicalJSON((await buildLocalSnapshot()).data) !== canonicalJSON(current.data)) {
+        // Saved here while the restore was out: never overwritten unseen.
+        return restoredInCloud();
+      }
+      const local = snapshotToParts(await buildLocalSnapshot({ stripImages: false }));
+      const merged = new Map();
+      for (const [key, value] of restored) merged.set(key, keepLocalCovers(key, value, local.get(key)));
+      for (const [key, value] of local) {
+        if (!isSendablePartKey(key)) merged.set(key, value);
+      }
+      try {
+        await writeSnapshotLocally(snapshotForWrite(merged, [], SCHEMA_VERSION));
+      } catch (err) {
+        console.error('Cloud sync: could not write the restored save here; the reloaded page brings it from the cloud.', err);
+        return restoredInCloud();
+      }
+      await saveSyncRecord(record);
+      flushRefused = false;
+      setState('synced', record);
+      broadcastChanged();
+      reloadAfterRestore();
+      return { status: 'restored' };
+    }
+    console.error('Cloud sync: the restore clashed twice with another device\'s changes; nothing was restored.');
+    return { status: 'error' };
+  }
+
   // ---------------------------------------------------------------- lifecycle
 
-  const tabId = newSyncId();
   let started = false;
   let stopped = false;
   let pendingReload = false;
   let reloaded = false;
   let pendingNoticeSent = false;
-  /** This browser's save belongs to another account: read and write nothing at all. */
-  let accountBlocked = false;
-  const refuseIfAccountBlocked = (value) => (accountBlocked ? Promise.resolve(value) : null);
   let debounceTimer = null;
   let quietTimer = null;
   let pollTimer = null;
@@ -884,9 +1451,10 @@ export function createSyncEngine({
 
   /** Run a locked operation from a trigger: never throws, never runs after stop(). */
   function runFromTrigger(fn) {
-    if (stopped || accountBlocked) return Promise.resolve();
+    // A page that is reloading syncs as it starts again, not now.
+    if (stopped || reloaded) return Promise.resolve();
     return runExclusiveSync(async () => {
-      if (stopped) return;
+      if (stopped || reloaded) return;
       await fn();
     }).catch((err) => {
       console.error('Cloud sync failed.', err);
@@ -913,6 +1481,7 @@ export function createSyncEngine({
     if (reloaded) return;
     reloaded = true;
     pendingReload = false;
+    setState('reloading'); // the pill says so just before the page goes
     reload();
   }
 
@@ -978,6 +1547,17 @@ export function createSyncEngine({
     }
   }
 
+  /**
+   * A restore asked for by the player reloads even mid-edit (they're in the Cloud sheet), once
+   * its result has shown for a moment.
+   */
+  function reloadAfterRestore() {
+    pendingReload = true;
+    setTimeout(() => {
+      if (!stopped) doReload();
+    }, restoreReloadMs);
+  }
+
   hooks.onLocalChanged = () => {
     broadcastChanged();
     requestRefresh();
@@ -988,8 +1568,7 @@ export function createSyncEngine({
 
   function installTriggers() {
     listen(window, 'tos:localStateChanged', (event) => {
-      const mark = ownWriteMark(event && event.detail);
-      if (mark !== null) ownWrites.set(mark, ++ownWriteSeq);
+      stampOwnWrite(event && event.detail);
       dirty = true;
       emitStatus();
       deferPendingReload();
@@ -1058,29 +1637,23 @@ export function createSyncEngine({
 
   const engine = {
     /**
-     * Start syncing this user's save: check the account, sync once (first run for a new
-     * record), capture the page's revisions, then install the triggers.
+     * Start syncing this user's save: sync once (pending account-switch backups, the account
+     * switch, the first run for a new record), capture the page's revisions, then install the
+     * triggers.
      * @returns {Promise<'ready'|'offline'|'blocked'|'action-needed'>}
      */
     async start() {
       if (started) return toStartResult(getStatus().state);
       started = true;
       stopped = false;
-      accountBlocked = false;
-      const lastUser = getLastSyncedUserId();
-      if (lastUser && lastUser !== userId) {
-        // This browser's save belongs to another account: read and write nothing (Stage 3
-        // adds account switching). Every public operation refuses from now on.
-        accountBlocked = true;
-        setState('action-needed');
-        return 'action-needed';
-      }
       await runFromTrigger(() => syncLocked());
       await runFromTrigger(async () => {
         const record = await loadSyncRecord(userId);
         // The sheet hasn't loaded yet, so it will show the save as it is now.
         if (isInitialPullPending()) capturePageRevisions(record);
-        if (!record.isNew) setLastSyncedUserId(userId);
+        // A record from before the last account was remembered: this account's save. (Never
+        // while the local save still belongs to another account: the switch didn't happen.)
+        if (!record.isNew && !getLastSyncedUserId()) setLastSyncedUserId(userId);
       });
       if (!stopped) installTriggers();
       return toStartResult(getStatus().state);
@@ -1093,7 +1666,6 @@ export function createSyncEngine({
       debounceTimer = null;
       if (quietTimer !== null) clearTimeout(quietTimer);
       quietTimer = null;
-      ownWrites.clear();
       if (pollTimer !== null) clearInterval(pollTimer);
       pollTimer = null;
       listeners.splice(0).forEach(off => off());
@@ -1104,22 +1676,106 @@ export function createSyncEngine({
     },
     /** @returns {Promise<Object|null>} the new ChangeSet, or null when nothing differs */
     queueLocalChanges() {
-      return refuseIfAccountBlocked(null) || runExclusiveSync(() => queueLocked());
+      return runExclusiveSync(() => queueLocked());
     },
     /** @returns {Promise<{status: 'ok'|'offline'|'blocked', changedLocal: boolean}>} */
     pull() {
-      return refuseIfAccountBlocked({ status: 'blocked', changedLocal: false }) || runExclusiveSync(() => pullLocked());
+      return runExclusiveSync(() => pullLocked());
     },
     /** @returns {Promise<{status: 'idle'|'applied'|'offline'|'collision'|'blocked'|'error'}>} */
     flush() {
-      return refuseIfAccountBlocked({ status: 'blocked' }) || runExclusiveSync(() => flushThenCatchUpLocked());
+      return runExclusiveSync(async () => ({ status: (await flushThenCatchUpLocked()).status }));
     },
     /** Queue, then pull, then flush (the first run for a new record), in one turn of the lock. */
     syncNow() {
-      return refuseIfAccountBlocked(getStatus()) || runExclusiveSync(async () => {
+      return runExclusiveSync(async () => {
         await syncLocked();
         return getStatus();
       });
+    },
+    /**
+     * Restore backup `backupId`: flush, back up the current save (`before_restore`), send the
+     * backup's differences from the cloud as one change set on the cloud's revisions (once more
+     * on a conflict), write it here and reload.
+     * @param {number} backupId
+     * @returns {Promise<{status: 'restored'|'offline'|'blocked'|'error'}>}
+     */
+    restoreBackup(backupId) {
+      return runExclusiveSync(() => restoreLocked(backupId)).catch((err) => {
+        console.error('Cloud sync: the restore failed.', err);
+        return { status: 'error' };
+      });
+    },
+    /**
+     * This account's backups, newest first.
+     * @returns {Promise<{status: 'ok', backups: Array<{id, created_at, reason, device_id, bytes}>}|{status: 'offline'|'error'}>}
+     */
+    async listBackups() {
+      const res = await callRpc(supabase, 'tos_list_backups', {});
+      if (res.offline) return { status: 'offline' };
+      if (res.error) {
+        console.error('Cloud sync: listing the backups failed.', res.error);
+        return { status: 'error' };
+      }
+      const backups = (Array.isArray(res.data) ? res.data : [])
+        .map(({ id, created_at, reason, device_id, bytes }) => ({ id, created_at, reason, device_id, bytes }))
+        .sort((a, b) => b.id - a.id);
+      return { status: 'ok', backups };
+    },
+    /**
+     * Before a deliberate change that shrinks the save (the library tidy): is this device's
+     * save the cloud's, with nothing waiting? Queues, flushes and pulls; ok only when nothing
+     * waits to go up, the pull wrote nothing, no reload is pending and the write gate is open.
+     * Call only while holding the sync lock (applyTidy does): it doesn't take it again.
+     * @returns {Promise<{ok: true}|{ok: false, reason: 'offline'|'unsynced'|'newer-schema'}>}
+     */
+    async prepareDeliberateChange() {
+      const no = (reason) => ({ ok: false, reason });
+      try {
+        if (await notThisAccount()) return no('unsynced');
+        if (!isSchemaWriteSafe()) return no('newer-schema');
+        if ((await loadSyncRecord(userId)).isNew) return no('unsynced');
+        await queueLocked();
+        const flushed = await flushThenCatchUpLocked();
+        if (flushed.status === 'offline') return no('offline');
+        if (flushed.status === 'blocked') return no('newer-schema');
+        if (flushed.status === 'collision' || flushed.changedLocal) return no('unsynced');
+        const pulled = await pullLocked();
+        if (pulled.status === 'offline') return no('offline');
+        if (pulled.status === 'blocked') return no('newer-schema');
+        if (pulled.changedLocal) return no('unsynced');
+        if ((await loadSyncRecord(userId)).outbox.length > 0) return no(state === 'offline' ? 'offline' : 'unsynced');
+        if (pendingReload || reloaded) return no('unsynced');
+        if (!isSchemaWriteSafe()) return no('newer-schema');
+        return { ok: true };
+      } catch (err) {
+        console.error('Cloud sync: the check before a deliberate change failed.', err);
+        return no('offline');
+      }
+    },
+    /**
+     * Upload a deliberate change (the library tidy wrote it locally): queue and flush. True
+     * only when its change set applied; then the declaration is logged (best effort) as a
+     * `push` event, "<reason>: books <before>→<after>". Otherwise it stays queued for the
+     * next sync. Call only while holding the sync lock (applyTidy does).
+     * @param {{ reason: string, booksBefore: number, booksAfter: number }} declaration
+     * @returns {Promise<boolean>}
+     */
+    async pushDeliberateChange({ reason, booksBefore, booksAfter } = {}) {
+      try {
+        if (await notThisAccount()) return false;
+        await queueLocked();
+        const flushed = await flushThenCatchUpLocked();
+        if (flushed.status !== 'applied' || (await loadSyncRecord(userId)).outbox.length > 0) return false;
+        await logSyncEvent(supabase, userId, 'push', {
+          schemaVersion: SCHEMA_VERSION,
+          detail: `${reason}: books ${booksBefore}→${booksAfter}`
+        });
+        return true;
+      } catch (err) {
+        console.error('Cloud sync: uploading a deliberate change failed.', err);
+        return false;
+      }
     },
     getStatus,
     /** @internal for the lifecycle in this module and tests */
@@ -1132,6 +1788,8 @@ export function createSyncEngine({
       flushThenCatchUpLocked,
       setState,
       markDirty() { dirty = true; emitStatus(); },
+      stampOwnWrite,
+      tabId,
       options: { reload, debounceMs, pollMs, deviceId }
     }
   };

@@ -159,6 +159,8 @@ A player pulling a restored save must not touch the sheet before the sync comple
 
 Verify from the database, not from the player's screen. The "Last synced" label reads `tos_cloud_lastSyncedAt` out of localStorage and survives a rollback, so it will happily show a fresh time when nothing has synced.
 
+> **Since Stage 3 of the cloud save sync redesign (2026-12):** the steps above describe the retired whole-save engine. The change-set engine has no prompt and no `Sync now` direction choice: a clash is kept as a server-side backup, restorable from Cloud › Backups. `tos_cloud_lastSyncedHash` is read only once, by a browser's first run on the new engine (clearing it there means "no hash", the safe backup path), and `tos_cloud_lastSyncedAt` is no longer written: the "Last synced" line shows the time of this page's last successful sync.
+
 ## Incident: 2026-08-30
 
 A player returning after ~4 months found his books, quests and archives gone.

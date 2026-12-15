@@ -20,10 +20,6 @@ jest.mock('../assets/js/character-sheet/persistence.js', () => {
 jest.mock('../assets/js/ui/confirmDialog.js', () => ({
   confirmDialog: jest.fn(() => Promise.resolve(true))
 }));
-jest.mock('../assets/js/services/cloudSync.js', () => ({
-  checkReadyForDeliberateChange: jest.fn(() => Promise.resolve({ ok: true })),
-  pushDeliberateChange: jest.fn(() => Promise.resolve({ action: 'push', detail: 'library-tidy: books 52→7' }))
-}));
 jest.mock('../assets/js/tabs.js', () => ({
   switchToTab: jest.fn()
 }));
@@ -31,7 +27,7 @@ jest.mock('../assets/js/tabs.js', () => ({
 import { applyTidy, restoreRemovedBooks } from '../assets/js/services/LibraryTidyService.js';
 import { setStateKey } from '../assets/js/character-sheet/persistence.js';
 import { confirmDialog } from '../assets/js/ui/confirmDialog.js';
-import { checkReadyForDeliberateChange, pushDeliberateChange } from '../assets/js/services/cloudSync.js';
+import { setActiveSyncEngine } from '../assets/js/services/syncEngineRegistry.js';
 import { switchToTab } from '../assets/js/tabs.js';
 import { LibraryTidyController, TIDY_REMIND_AFTER_DAYS, tidyConfirmBody } from '../assets/js/controllers/LibraryTidyController.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
@@ -157,6 +153,10 @@ async function start(adapter, { client = signedOutClient(), catalogService = nul
 
 const panel = () => document.getElementById('library-tidy-panel');
 const banner = () => document.getElementById('library-tidy-banner');
+// The signed-in account's sync engine (only its deliberate-change methods are used here).
+const checkReadyForDeliberateChange = jest.fn(() => Promise.resolve({ ok: true }));
+const pushDeliberateChange = jest.fn(() => Promise.resolve(true));
+
 const row = (id) => document.querySelector(`.library-tidy-row[data-book-id="${id}"]`);
 const message = () => document.getElementById('library-tidy-message').textContent.trim();
 const applyBtn = () => document.querySelector('.library-tidy-apply-btn');
@@ -167,7 +167,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   confirmDialog.mockImplementation(() => Promise.resolve(true));
   checkReadyForDeliberateChange.mockImplementation(() => Promise.resolve({ ok: true }));
-  pushDeliberateChange.mockImplementation(() => Promise.resolve({ action: 'push', detail: '' }));
+  pushDeliberateChange.mockImplementation(() => Promise.resolve(true));
+  setActiveSyncEngine({ prepareDeliberateChange: checkReadyForDeliberateChange, pushDeliberateChange });
   const actual = jest.requireActual('../assets/js/services/LibraryTidyService.js');
   applyTidy.mockImplementation((...args) => actual.applyTidy(...args));
   restoreRemovedBooks.mockImplementation((...args) => actual.restoreRemovedBooks(...args));
@@ -414,11 +415,22 @@ describe('rows (signed in, library ready)', () => {
     expect(dialog.body).toBe('Remove 45 books from Tome of Secrets. They stay in the household library. Your save goes from 52 to 7 books. You can restore them from this panel.');
     expect(dialog.cancelLabel).toBeTruthy();
     expect(checkReadyForDeliberateChange).toHaveBeenCalledTimes(1);
-    expect(pushDeliberateChange).toHaveBeenCalledWith(expect.anything(), { reason: 'library-tidy', booksBefore: 52, booksAfter: 7 });
+    expect(pushDeliberateChange).toHaveBeenCalledWith({ reason: 'library-tidy', booksBefore: 52, booksAfter: 7 });
     expect(Object.keys(adapter.state[STORAGE_KEYS.BOOKS])).toHaveLength(7);
     expect(message()).toBe('Done. 45 removed, 0 linked to the library, 0 typed.');
     expect(document.querySelectorAll('.library-tidy-row')).toHaveLength(7);
     expect(document.querySelector('.library-tidy-restore-btn').textContent).toBe('Restore removed books (45)');
+  });
+
+  test('signed in with no sync engine running yet, a removal is blocked as offline and nothing changes', async () => {
+    setActiveSyncEngine(null);
+    const { adapter, catalogService } = scenario52();
+    await start(adapter, { client: signedInClient(), catalogService });
+    applyBtn().click();
+    await settle();
+    expect(confirmDialog).not.toHaveBeenCalled();
+    expect(Object.keys(adapter.state[STORAGE_KEYS.BOOKS])).toHaveLength(52);
+    expect(message()).toBe("You're offline. Nothing was changed; removals need a connection. Your choices are still here.");
   });
 
   test('a mix of choices: typed and kept rows, with only the chosen ones applied', async () => {
@@ -454,7 +466,7 @@ describe('rows (signed in, library ready)', () => {
   });
 
   test('a push that cannot go up says it will upload with the next sync', async () => {
-    pushDeliberateChange.mockImplementation(() => Promise.resolve({ action: 'manual_required', detail: 'x' }));
+    pushDeliberateChange.mockImplementation(() => Promise.resolve(false));
     const { adapter, catalogService } = scenario52();
     await start(adapter, { client: signedInClient(), catalogService });
     applyBtn().click();
@@ -653,7 +665,7 @@ describe('simple version', () => {
     expect(row(bookId(1)).querySelector('input.library-tidy-preselect').checked).toBe(true);
   });
 
-  test('signed out, a drop confirms in-page and removes the book without any cloud call', async () => {
+  test('signed_out_tidy_unchanged: a drop confirms in-page and removes the book without any cloud call', async () => {
     const adapter = makeAdapter([makeBook(1), makeBook(2)]);
     await start(adapter, { client: signedOutClient() });
     row(bookId(1)).querySelector('.library-tidy-drop-btn').click();

@@ -15,7 +15,7 @@ import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { STORAGE_KEYS, createEmptyCharacterState } from '../assets/js/character-sheet/storageKeys.js';
 import { SCHEMA_VERSION, resetSchemaWriteGateForTests } from '../assets/js/character-sheet/dataValidator.js';
 import { loadState, resetStateLoadedForTests } from '../assets/js/character-sheet/state.js';
-import { applySnapshot } from '../assets/js/services/cloudSync.js';
+import { writeSnapshotLocally as applySnapshot } from '../assets/js/services/saveSnapshot.js';
 import { runExclusiveSync } from '../assets/js/services/syncLock.js';
 import { bookTags } from '../assets/js/character-sheet/data.js';
 import {
@@ -370,7 +370,7 @@ describe('applyTidy, signed in and in sync', () => {
     await flush();
     expect(confirm).toHaveBeenCalled();
 
-    // runAutoSyncOnce goes through runExclusiveSync(() => syncAuto(...)).
+    // The sync engine's triggers go through runExclusiveSync too.
     const auto = runExclusiveSync(async () => { events.push('auto-sync'); });
     await flush();
     expect(events).toEqual([]);

@@ -5,14 +5,12 @@ import { createSyncEngine } from '../assets/js/services/syncEngine.js';
 import {
     beginInitialPullGate,
     waitForInitialPull,
-    isSyncV2Enabled,
     __resetInitialPullGateForTests
 } from '../assets/js/services/syncBoot.js';
 import { buildLocalSnapshot } from '../assets/js/services/saveSnapshot.js';
 import { snapshotToParts } from '../assets/js/services/saveParts.js';
 import {
     loadSyncRecord,
-    setLastSyncedUserId,
     getLastSyncedUserId,
     __setSyncStoreBackendForTests
 } from '../assets/js/services/syncStore.js';
@@ -87,12 +85,6 @@ afterEach(() => {
 });
 
 describe('syncBoot', () => {
-    test('flag_reads_localStorage', () => {
-        expect(isSyncV2Enabled()).toBe(false);
-        localStorage.setItem('tos_sync_v2', '1');
-        expect(isSyncV2Enabled()).toBe(true);
-    });
-
     test('gate_resolves_on_timeout_when_cloud_never_answers', async () => {
         jest.useFakeTimers();
         beginInitialPullGate();
@@ -268,7 +260,7 @@ describe('syncEngine lifecycle', () => {
         expect(reload).toHaveBeenCalledTimes(1);
         const queued = (await loadSyncRecord('u1')).outbox;
         expect(queued).toHaveLength(1);
-        expect(queued[0].parts['form.level']).toEqual({ base_revision: 1, value: '3' });
+        expect(queued[0].parts['form.level']).toEqual({ base_revision: 1, value: '3', by: engine._internal.tabId });
         expect(applyCalls(server)).toHaveLength(0);
         engine.stop();
         jest.useRealTimers();
@@ -312,24 +304,6 @@ describe('syncEngine lifecycle', () => {
         await new Promise(r => setTimeout(r, 10));
         expect(server.liveParts()['form.level']).toBe('4');
         expect(engine.getStatus()).toEqual({ state: 'synced', waiting: 0 });
-    });
-
-    test('other_account_does_not_start', async () => {
-        seedLocal();
-        setLastSyncedUserId('u2');
-        const { client, server } = createFakeSyncServer();
-        const engine = makeEngine(client);
-        expect(await engine.start()).toBe('action-needed');
-        expect(engine.getStatus().state).toBe('action-needed');
-        expect(client.rpc).not.toHaveBeenCalled();
-        // "Sync now" and every other operation also read and write nothing.
-        expect(await engine.syncNow()).toEqual({ state: 'action-needed', waiting: 0 });
-        await engine.flush();
-        await engine.pull();
-        expect(await engine.queueLocalChanges()).toBeNull();
-        window.dispatchEvent(new CustomEvent('tos:localStateChanged'));
-        expect(client.rpc).not.toHaveBeenCalled();
-        expect(server.backups).toHaveLength(0);
     });
 
     test('debounce_groups_writes_of_one_action', async () => {
@@ -583,5 +557,59 @@ describe('syncEngine lifecycle', () => {
             expect(server.backups).toHaveLength(2);
             expect(form().level).toBe('9');
         });
+    });
+});
+
+describe('what the engine reports (Stage 3 Task 7)', () => {
+    test('reloading_shows_before_reload', async () => {
+        const { client, server } = await syncedDevice();
+        const seen = [];
+        const onStatus = (e) => seen.push(e.detail.state);
+        window.addEventListener('tos:syncStatus', onStatus);
+        let stateAtReload = null;
+        const engine = makeEngine(client, { reload: jest.fn(() => { stateAtReload = seen[seen.length - 1]; }) });
+        await engine.start();
+        server.otherDevice({ 'form.level': '9' });
+        await engine.syncNow(); // pulled, not mid-edit: reloads now
+        window.removeEventListener('tos:syncStatus', onStatus);
+        expect(stateAtReload).toBe('reloading');
+        expect(engine.getStatus().state).toBe('reloading');
+    });
+
+    test('client_outcomes_logged_once_per_state_change', async () => {
+        const { client, server } = await syncedDevice();
+        const engine = makeEngine(client);
+        await engine.start();
+        const inserts = [];
+        client.from.mockImplementation(() => ({ insert: jest.fn(async (row) => { inserts.push(row); return { error: null }; }) }));
+
+        server.setOffline(true, 'error');
+        setForm({ level: '4' });
+        await engine.syncNow(); // offline
+        await engine.syncNow(); // still offline: no second event
+        await engine.flush();
+        server.setOffline(false);
+        await engine.syncNow(); // online again
+        expect(inserts.map(r => r.event_type)).toEqual(['offline']);
+        expect(inserts[0]).toMatchObject({ user_id: 'u1', event_type: 'offline', schema_version: SCHEMA_VERSION });
+
+        server.setOffline(true, 'error');
+        await engine.syncNow(); // a new change of state: logged again
+        expect(inserts.map(r => r.event_type)).toEqual(['offline', 'offline']);
+    });
+
+    test.each([
+        ['blocked', (s) => { s.schemaVersion = SCHEMA_VERSION + 1; s.otherDevice({ 'form.level': '9' }); }],
+        ['error', (s) => s.failRpc('tos_get_changes')]
+    ])('a %s outcome is logged once', async (type, breakIt) => {
+        const { client, server } = await syncedDevice();
+        const engine = makeEngine(client);
+        await engine.start();
+        const inserts = [];
+        client.from.mockImplementation(() => ({ insert: jest.fn(async (row) => { inserts.push(row); return { error: null }; }) }));
+        breakIt(server);
+        await engine.syncNow();
+        await engine.syncNow();
+        expect(inserts.map(r => r.event_type)).toEqual([type]);
     });
 });

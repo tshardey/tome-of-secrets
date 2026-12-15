@@ -26,7 +26,7 @@ import {
 import { resolveLibraryCatalog, LIBRARY_TIMEOUT_MS } from '../services/LibraryCatalogService.js';
 import { searchShelf, listedCatalog } from '../services/ShelfBookService.js';
 import { getSupabaseClient } from '../services/supabaseClient.js';
-import { checkReadyForDeliberateChange, pushDeliberateChange } from '../services/cloudSync.js';
+import { getActiveSyncEngine } from '../services/syncEngineRegistry.js';
 import { runExclusiveSync } from '../services/syncLock.js';
 import { confirmDialog } from '../ui/confirmDialog.js';
 import { switchToTab } from '../tabs.js';
@@ -358,11 +358,11 @@ export class LibraryTidyController extends BaseController {
                 this._catalog = null;
                 this._source = 'unavailable';
             } else if (!userId || !this._catalogService) {
-                this._cloud = userId ? this._makeCloud(client) : null;
+                this._cloud = userId ? this._makeCloud() : null;
                 this._catalog = null;
                 this._source = 'signed-out';
             } else {
-                this._cloud = this._makeCloud(client);
+                this._cloud = this._makeCloud();
                 let catalog = null;
                 try {
                     catalog = await this._catalogService.getCatalog(force ? { force: true } : undefined);
@@ -440,13 +440,20 @@ export class LibraryTidyController extends BaseController {
         }
     }
 
-    /** The cloud adapter applyTidy expects: push resolves true only when the save went up. */
-    _makeCloud(client) {
+    /**
+     * The cloud adapter applyTidy expects, through the signed-in account's sync engine: push
+     * resolves true only when the change set applied. With no engine running yet (signed in,
+     * but the engine hasn't started), a removal is blocked as offline: nothing is written.
+     */
+    _makeCloud() {
         return {
-            checkReady: () => checkReadyForDeliberateChange(client),
+            checkReady: async () => {
+                const engine = getActiveSyncEngine();
+                return engine ? engine.prepareDeliberateChange() : { ok: false, reason: 'offline' };
+            },
             push: async (declaration) => {
-                const result = await pushDeliberateChange(client, declaration);
-                return Boolean(result && result.action === 'push');
+                const engine = getActiveSyncEngine();
+                return engine ? (await engine.pushDeliberateChange(declaration)) === true : false;
             }
         };
     }

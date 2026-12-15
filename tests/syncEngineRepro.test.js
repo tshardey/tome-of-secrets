@@ -4,7 +4,7 @@
  * The 2026-12-11 cloud-sync investigation's repro scenarios (git stash@{0} on
  * investigate/cloud-sync, tests/cloudSyncStaleDevice.repro.test.js and a cloudAuth hunk),
  * rewritten against the v2 change-set engine and the fake Stage 1 server. They failed on the
- * old engine; with tos_sync_v2 on they must pass.
+ * old engine; the change-set engine must pass them.
  *   - a stale phone shows the PC's newer save before it renders, with no prompt and no reload;
  *   - a background pull refreshes the page (the old engine pulled silently, nothing re-rendered);
  *   - the stale page's form fields never go up over the newer cloud save;
@@ -113,7 +113,6 @@ describe('REPRO (v2): stale device after another device pushed', () => {
     test('stale_phone_shows_newer_save_before_render', async () => {
         const { client, server } = await stalePhone();
         pcPushes(server);
-        localStorage.setItem('tos_sync_v2', '1');
         await signedInPage(client);
 
         // main.js: cloud auth first (it installs the gate), then the sheet's loadState.
@@ -128,8 +127,8 @@ describe('REPRO (v2): stale device after another device pushed', () => {
         expect(window.confirm).not.toHaveBeenCalled();
         expect(server.backups).toHaveLength(0);
         // loadState's own rewrites count as unchecked changes until the debounce (or Sync now)
-        // finds nothing to send: "Syncing…", never "Synced", meanwhile.
-        expect(pill().dataset.state).toBe('syncing');
+        // finds nothing to send: "Saving…", never "Synced", meanwhile.
+        expect(pill().dataset.state).toBe('saving');
         document.getElementById('auth-sync-now').click();
         await tick(); await tick(); await tick();
         expect(pill().dataset.state).toBe('signed-in');
@@ -178,7 +177,6 @@ describe('REPRO (v2): stale device after another device pushed', () => {
 
     test.each(['throw', 'error'])('pill_never_says_synced_with_waiting_changes (offline: %s)', async (mode) => {
         const { client, server } = await stalePhone();
-        localStorage.setItem('tos_sync_v2', '1');
         await signedInPage(client);
         await initializeCloudAuth();
         expect(pill().dataset.state).toBe('signed-in');
@@ -187,10 +185,10 @@ describe('REPRO (v2): stale device after another device pushed', () => {
         jest.useFakeTimers();
         safeSetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, { ...OLD_FORM, level: '4' }, true);
         window.dispatchEvent(new CustomEvent('tos:localStateChanged', { detail: { source: 'form' } }));
-        expect(pill().dataset.state).toBe('syncing'); // waiting in the debounce
+        expect(pill().dataset.state).toBe('saving'); // waiting in the debounce
         await jest.advanceTimersByTimeAsync(2000);
         await jest.advanceTimersByTimeAsync(0);
-        expect(pill().dataset.state).toBe('error');
+        expect(pill().dataset.state).toBe('offline');
         expect(document.getElementById('auth-hint').textContent).toContain('1 change waiting');
 
         // "Sync now" while still offline: not Synced.

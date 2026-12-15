@@ -90,6 +90,25 @@ export const CHARACTER_STATE_KEYS = Object.freeze([
     STORAGE_KEYS.BOOK_TIDY
 ]);
 
+/**
+ * Character-state keys that tend to grow without bound (quests, books with covers, curriculum
+ * data). persistence.js stores them in IndexedDB; every other key lives in localStorage.
+ */
+export const LARGE_STATE_KEYS = new Set([
+    STORAGE_KEYS.ACTIVE_ASSIGNMENTS,
+    STORAGE_KEYS.COMPLETED_QUESTS,
+    STORAGE_KEYS.DISCARDED_QUESTS,
+    STORAGE_KEYS.EQUIPPED_ITEMS,
+    STORAGE_KEYS.INVENTORY_ITEMS,
+    STORAGE_KEYS.LEARNED_ABILITIES,
+    STORAGE_KEYS.ATMOSPHERIC_BUFFS,
+    STORAGE_KEYS.TEMPORARY_BUFFS,
+    STORAGE_KEYS.BUFF_MONTH_COUNTER,
+    STORAGE_KEYS.BOOKS,
+    STORAGE_KEYS.EXTERNAL_CURRICULUM,
+    STORAGE_KEYS.FUND_LEDGER
+]);
+
 /** The bookTidy of a save with nothing to sort. */
 export function createDefaultBookTidy() {
     return { status: 'done', postponedAt: null, completedAt: null, removedBooks: {} };
