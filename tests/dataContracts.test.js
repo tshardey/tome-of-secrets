@@ -275,14 +275,15 @@ describe('Data contracts for assets/data JSON catalogs', () => {
     });
 
     test('levelRewards.json matches the spec Levels table', () => {
-        const expectedFor = (level) => {
-            if (level === 1) return { dollars: 0, blueprints: 0 };
-            if (level <= 4) return { dollars: 10, blueprints: 10 };
-            if (level <= 9) return { dollars: 15, blueprints: 10 };
-            if (level <= 14) return { dollars: 20, blueprints: 15 };
-            if (level <= 19) return { dollars: 25, blueprints: 15 };
-            return { dollars: 50, blueprints: 25 };
+        // Fund paid on reaching each level: steep on purpose, so a level-up feels like a milestone.
+        const fundByLevel = [0, 0, 10, 15, 20, 30, 40, 50, 60, 75, 90, 100, 110, 125, 140, 155, 175, 200, 230, 250, 300];
+        const blueprintsFor = (level) => {
+            if (level === 1) return 0;
+            if (level <= 9) return 10;
+            if (level <= 19) return 15;
+            return 25;
         };
+        const expectedFor = (level) => ({ dollars: fundByLevel[level], blueprints: blueprintsFor(level) });
         const smpLevels = [3, 5, 7, 10, 13, 15, 17, 20];
         const slotLevels = [4, 8, 12, 16, 19];
         for (let level = 1; level <= 20; level += 1) {
