@@ -132,6 +132,87 @@ export function saveSchemaVersion() {
     }
 }
 
+const periodString = (value) => (value != null ? (typeof value === 'string' ? value : String(value)) : '');
+const trimmedStringOrNull = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+const wholeNumberOrNull = (value) => (typeof value === 'number' && !isNaN(value) ? Math.max(0, Math.floor(value)) : null);
+
+/**
+ * Every field a saved quest keeps, and how each is cleaned. This table is the single
+ * source of truth for validateQuest: the rebuilt quest has exactly these keys, and any
+ * other key is dropped with a console warning (see warnUnknownQuestKeys).
+ *
+ * To add a quest field, add it here; otherwise it is lost on the next load.
+ * A validator that returns undefined leaves the key off the quest (for fields whose
+ * readers treat "absent" as a default, such as isBefriend).
+ */
+const QUEST_FIELDS = {
+    type: (quest) => (typeof quest.type === 'string' ? quest.type : ''),
+    prompt: (quest) => (typeof quest.prompt === 'string' ? quest.prompt : ''),
+    book: (quest) => (typeof quest.book === 'string' ? quest.book : ''),
+    bookAuthor: (quest) => (typeof quest.bookAuthor === 'string' ? quest.bookAuthor : ''),
+    // Numeric month/year (legacy data) become strings; normalizeQuestPeriod fixes them afterwards
+    month: (quest) => periodString(quest.month),
+    year: (quest) => periodString(quest.year),
+    status: (quest) => (typeof quest.status === 'string' ? quest.status : 'active'),
+    notes: (quest) => (typeof quest.notes === 'string' ? quest.notes : ''),
+    buffs: (quest) => (Array.isArray(quest.buffs) ? quest.buffs.filter(b => typeof b === 'string') : []),
+    rewards: (quest, context) => validateRewards(quest.rewards, `${context}.rewards`),
+    isEncounter: (quest) => (typeof quest.isEncounter === 'boolean' ? quest.isEncounter : false),
+    roomNumber: (quest) => quest.roomNumber || null,
+    encounterName: (quest) => (typeof quest.encounterName === 'string' ? quest.encounterName : null),
+    // Befriend or defeat, for dungeon encounters. Absent stays absent: completeActiveQuest,
+    // RewardCalculator and postLoadRepair all treat a missing value as "befriend".
+    isBefriend: (quest) => (typeof quest.isBefriend === 'boolean' ? quest.isBefriend : undefined),
+    // Quest tags (RewardCalculator merges them into the quest-completed trigger payload)
+    tags: (quest) => (Array.isArray(quest.tags) ? quest.tags.filter(t => typeof t === 'string') : undefined),
+    // Preserve restorationData for restoration project quests
+    restorationData: (quest) => (quest.restorationData && typeof quest.restorationData === 'object' ? quest.restorationData : null),
+    // Date tracking fields (Schema v3)
+    dateAdded: (quest) => (typeof quest.dateAdded === 'string' ? quest.dateAdded : null),
+    dateCompleted: (quest) => (typeof quest.dateCompleted === 'string' ? quest.dateCompleted : null),
+    // Grimoire Gallery metadata (Schema v4)
+    coverUrl: (quest) => (typeof quest.coverUrl === 'string' ? quest.coverUrl : null),
+    pageCountRaw: (quest) => wholeNumberOrNull(quest.pageCountRaw),
+    pageCountEffective: (quest) => wholeNumberOrNull(quest.pageCountEffective),
+    // Book-First (Schema v5)
+    id: (quest) => trimmedStringOrNull(quest.id),
+    bookId: (quest) => trimmedStringOrNull(quest.bookId),
+    // Stable side-quest identifier (Schema v15)
+    sideQuestId: (quest) => trimmedStringOrNull(quest.sideQuestId),
+    // Branching side quests: which branch was taken, and (Schema v17) the country the
+    // Exchange's register claims on completion. Without these the branch is lost on reload.
+    branchKey: (quest) => trimmedStringOrNull(quest.branchKey),
+    branchName: (quest) => trimmedStringOrNull(quest.branchName),
+    branchCountry: (quest) => trimmedStringOrNull(quest.branchCountry),
+    // The reward receipt written by completeActiveQuest. renderComponents, QuestService
+    // and questViewModel all read it, so dropping it here made the reward breakdown and
+    // the modified-indicator vanish after the first reload.
+    receipt: (quest) => (quest.receipt && typeof quest.receipt === 'object' && !Array.isArray(quest.receipt)
+        ? quest.receipt
+        : null)
+};
+
+/** Unknown quest keys already reported this page load (one warning per key name). */
+const warnedUnknownQuestKeys = new Set();
+
+/**
+ * Warn, once per key name per page load, about quest keys validateQuest will drop.
+ * @param {Object} quest - Raw quest object
+ * @param {string} context - Where the quest came from (e.g., 'activeAssignments[0]')
+ */
+function warnUnknownQuestKeys(quest, context) {
+    for (const key of Object.keys(quest)) {
+        if (Object.prototype.hasOwnProperty.call(QUEST_FIELDS, key) || warnedUnknownQuestKeys.has(key)) continue;
+        warnedUnknownQuestKeys.add(key);
+        console.warn(`Dropping unrecognised quest field "${key}" in ${context}; add it to QUEST_FIELDS in dataValidator.js to keep it.`);
+    }
+}
+
+/** For tests: forget which unknown quest keys have been reported. */
+export function resetUnknownQuestKeyWarningsForTests() {
+    warnedUnknownQuestKeys.clear();
+}
+
 /**
  * Validate and fix a quest object
  * @param {*} quest - Quest object to validate
@@ -144,52 +225,13 @@ function validateQuest(quest, context = 'quest') {
         return null;
     }
 
-    // Handle month/year - convert numeric values to strings (legacy data support)
-    // normalizeQuestPeriod will handle the conversion, but we need to preserve numeric values here
-    const monthValue = quest.month != null ? (typeof quest.month === 'string' ? quest.month : String(quest.month)) : '';
-    const yearValue = quest.year != null ? (typeof quest.year === 'string' ? quest.year : String(quest.year)) : '';
+    warnUnknownQuestKeys(quest, context);
 
-    // Required fields with defaults
-    const validated = {
-        type: typeof quest.type === 'string' ? quest.type : '',
-        prompt: typeof quest.prompt === 'string' ? quest.prompt : '',
-        book: typeof quest.book === 'string' ? quest.book : '',
-        bookAuthor: typeof quest.bookAuthor === 'string' ? quest.bookAuthor : '',
-        month: monthValue,
-        year: yearValue,
-        status: typeof quest.status === 'string' ? quest.status : 'active',
-        notes: typeof quest.notes === 'string' ? quest.notes : '',
-        buffs: Array.isArray(quest.buffs) ? quest.buffs.filter(b => typeof b === 'string') : [],
-        rewards: validateRewards(quest.rewards, `${context}.rewards`),
-        isEncounter: typeof quest.isEncounter === 'boolean' ? quest.isEncounter : false,
-        roomNumber: quest.roomNumber || null,
-        encounterName: typeof quest.encounterName === 'string' ? quest.encounterName : null,
-        // Preserve restorationData for restoration project quests
-        restorationData: quest.restorationData && typeof quest.restorationData === 'object' ? quest.restorationData : null,
-        // Date tracking fields (Schema v3)
-        dateAdded: typeof quest.dateAdded === 'string' ? quest.dateAdded : null,
-        dateCompleted: typeof quest.dateCompleted === 'string' ? quest.dateCompleted : null,
-        // Grimoire Gallery metadata (Schema v4)
-        coverUrl: typeof quest.coverUrl === 'string' ? quest.coverUrl : null,
-        pageCountRaw: typeof quest.pageCountRaw === 'number' && !isNaN(quest.pageCountRaw) ? Math.max(0, Math.floor(quest.pageCountRaw)) : null,
-        pageCountEffective: typeof quest.pageCountEffective === 'number' && !isNaN(quest.pageCountEffective) ? Math.max(0, Math.floor(quest.pageCountEffective)) : null,
-        // Book-First (Schema v5)
-        id: typeof quest.id === 'string' && quest.id.trim() ? quest.id.trim() : null,
-        bookId: typeof quest.bookId === 'string' && quest.bookId.trim() ? quest.bookId.trim() : null,
-        // Stable side-quest identifier (Schema v15)
-        sideQuestId: typeof quest.sideQuestId === 'string' && quest.sideQuestId.trim() ? quest.sideQuestId.trim() : null,
-        // Branching side quests: which branch was taken, and (Schema v17) the country the
-        // Exchange's register claims on completion. Without these the branch is lost on reload.
-        branchKey: typeof quest.branchKey === 'string' && quest.branchKey.trim() ? quest.branchKey.trim() : null,
-        branchName: typeof quest.branchName === 'string' && quest.branchName.trim() ? quest.branchName.trim() : null,
-        branchCountry: typeof quest.branchCountry === 'string' && quest.branchCountry.trim() ? quest.branchCountry.trim() : null,
-        // The reward receipt written by completeActiveQuest. renderComponents, QuestService
-        // and questViewModel all read it, so dropping it here made the reward breakdown and
-        // the modified-indicator vanish after the first reload.
-        receipt: quest.receipt && typeof quest.receipt === 'object' && !Array.isArray(quest.receipt)
-            ? quest.receipt
-            : null
-    };
+    const validated = {};
+    for (const [key, validateField] of Object.entries(QUEST_FIELDS)) {
+        const value = validateField(quest, context);
+        if (value !== undefined) validated[key] = value;
+    }
 
     // Normalize month/year if they're invalid but dates are available (Phase 2.2)
     // This fixes quests with typos, abbreviations, numeric values, or invalid month/year values
