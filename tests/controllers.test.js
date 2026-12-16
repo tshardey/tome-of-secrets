@@ -213,16 +213,16 @@ describe('Controllers', () => {
                 smpInput.value = '0';
                 levelInput.dispatchEvent(new Event('change'));
 
-                // Levels 2, 3, 4: $10 each, +10 Blueprints each, SMP at 3
+                // Levels 2, 3, 4: $10 + $15 + $20 = $45, +10 Blueprints each, SMP at 3
                 levelInput.value = '4';
                 levelInput.dispatchEvent(new Event('change'));
 
-                expect(stateAdapter.getFundBalanceCents()).toBe(3000);
+                expect(stateAdapter.getFundBalanceCents()).toBe(4500);
                 expect(stateAdapter.getDustyBlueprints()).toBe(30);
                 expect(parseInt(smpInput.value)).toBe(1);
             });
 
-            it('handleLevelUp pays only the new level (level 9 -> 10: $20, +15 Blueprints, +1 SMP)', () => {
+            it('handleLevelUp pays only the new level (level 9 -> 10: $90, +15 Blueprints, +1 SMP)', () => {
                 const controller = new CharacterController(stateAdapter, form, dependencies);
                 controller.initialize();
 
@@ -240,7 +240,7 @@ describe('Controllers', () => {
                 controller.handleLevelUp();
 
                 expect(levelInput.value).toBe('10');
-                expect(stateAdapter.getFundBalanceCents()).toBe(2000);
+                expect(stateAdapter.getFundBalanceCents()).toBe(9000);
                 expect(stateAdapter.getDustyBlueprints()).toBe(15);
                 expect(parseInt(smpInput.value)).toBe(1);
             });
@@ -363,8 +363,8 @@ describe('Controllers', () => {
 
                 levelInput.value = '3';
                 levelInput.dispatchEvent(new Event('change'));
-                // level 3 only ($10); level 2 is not paid twice
-                expect(stateAdapter.getFundBalanceCents()).toBe(2000);
+                // level 3 only ($15); level 2 is not paid twice
+                expect(stateAdapter.getFundBalanceCents()).toBe(2500);
             });
         });
 

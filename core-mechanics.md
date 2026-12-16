@@ -55,7 +55,7 @@ Your progress is measured in XP and Dusty Blueprints, but the currency you spend
     *  Clearing a second quest with the same book through an ability (**$10** base for that second quest)
     *  Triggering *Atmospheric Buffs* (**$1** per buff per active day, or **$2** per day if the buff matches your Sanctum)
     *  Equipped items, your background, your school, and mastery abilities whose conditions the book meets (flat bonuses, usually $1 to $5, up to $10 for rare ones)
-    *  Leveling up ($10 to $50 per level; see the Leveling Rewards table in the Character Sheet)
+    *  Leveling up ($10 at level 2, rising to $300 at level 20; see the Leveling Rewards table in the Character Sheet)
     *  Completing a library wing (+$25)
 
     Marking a library book complete earns XP but no dollars. The money comes from the quest the book completes.
