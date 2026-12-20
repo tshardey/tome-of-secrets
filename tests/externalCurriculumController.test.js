@@ -4,7 +4,8 @@
  * Tests for ExternalCurriculumController: add curriculum/category/prompts,
  * batch prompt entry, link book, mark complete, delete, render.
  */
-import { ExternalCurriculumController } from '../assets/js/controllers/ExternalCurriculumController.js';
+import { ExternalCurriculumController, curriculumCollapseKey } from '../assets/js/controllers/ExternalCurriculumController.js';
+import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 
 const mockBookSelectorInstance = {
     render: jest.fn(),
@@ -403,6 +404,154 @@ describe('ExternalCurriculumController', () => {
                     onSelect: expect.any(Function)
                 })
             );
+        });
+    });
+
+    describe('collapsed state persistence (#197)', () => {
+        const readCollapsed = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.COLLAPSED_PANELS) || '{}');
+        const card = (id) => form.querySelector(`.curriculum-card[data-curriculum-id="${id}"]`);
+        const toggleOf = (id) => card(id).querySelector('.curriculum-collapse-toggle');
+        const bodyOf = (id) => card(id).querySelector('.curriculum-card-body');
+
+        const expectCollapsed = (id) => {
+            expect(card(id).classList.contains('collapsed')).toBe(true);
+            expect(bodyOf(id).style.display).toBe('none');
+            expect(toggleOf(id).textContent).toBe('+');
+            expect(toggleOf(id).getAttribute('aria-expanded')).toBe('false');
+        };
+        const expectExpanded = (id) => {
+            expect(card(id).classList.contains('collapsed')).toBe(false);
+            expect(bodyOf(id).style.display).toBe('');
+            expect(toggleOf(id).textContent).toBe('−');
+            expect(toggleOf(id).getAttribute('aria-expanded')).toBe('true');
+        };
+
+        let curriculums;
+        beforeEach(() => {
+            localStorage.clear();
+            curriculums = {
+                'curriculum-1': { id: 'curriculum-1', name: 'Prompts', type: 'prompt', categories: {} },
+                'curriculum-2': { id: 'curriculum-2', name: 'Club', type: 'book-club', categories: {} },
+                'curriculum-3': { id: 'curriculum-3', name: 'Bingo', type: 'bingo', categories: {} }
+            };
+            stateAdapter.getExternalCurriculum = jest.fn(() => curriculums);
+        });
+
+        afterEach(() => localStorage.clear());
+
+        it('points aria-controls at the card body', () => {
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+            const controlsId = toggleOf('curriculum-1').getAttribute('aria-controls');
+            expect(controlsId).toBeTruthy();
+            expect(document.getElementById(controlsId)).toBe(bodyOf('curriculum-1'));
+        });
+
+        it('keeps a collapsed card collapsed after the list re-renders', () => {
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+            expectExpanded('curriculum-1');
+
+            toggleOf('curriculum-1').click();
+            expectCollapsed('curriculum-1');
+            expect(readCollapsed()[curriculumCollapseKey('curriculum-1')]).toBe(true);
+
+            controller.renderCurriculums();
+            expectCollapsed('curriculum-1');
+        });
+
+        it('restores the collapsed state in a fresh controller (reload)', () => {
+            localStorage.setItem(STORAGE_KEYS.COLLAPSED_PANELS, JSON.stringify({ [curriculumCollapseKey('curriculum-1')]: true }));
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+            expectCollapsed('curriculum-1');
+        });
+
+        it('expanding again clears the entry and survives a re-render', () => {
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+            toggleOf('curriculum-1').click();
+            toggleOf('curriculum-1').click();
+            expectExpanded('curriculum-1');
+            expect(readCollapsed()).not.toHaveProperty([curriculumCollapseKey('curriculum-1')]);
+
+            controller.renderCurriculums();
+            expectExpanded('curriculum-1');
+        });
+
+        it('collapsing one curriculum leaves the others expanded', () => {
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+            toggleOf('curriculum-1').click();
+            controller.renderCurriculums();
+
+            expectCollapsed('curriculum-1');
+            expectExpanded('curriculum-2');
+            expectExpanded('curriculum-3');
+        });
+
+        it.each([
+            ['book club', 'curriculum-2'],
+            ['bingo', 'curriculum-3']
+        ])('persists collapse for the %s card type', (_label, id) => {
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+            toggleOf(id).click();
+            controller.renderCurriculums();
+            expectCollapsed(id);
+        });
+
+        it('deleting a curriculum removes its entry and keeps the others', () => {
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+            toggleOf('curriculum-1').click();
+            toggleOf('curriculum-2').click();
+
+            stateAdapter.deleteCurriculum = jest.fn((id) => {
+                delete curriculums[id];
+                return true;
+            });
+            form.querySelector('.curriculum-delete-curriculum-btn[data-curriculum-id="curriculum-1"]').click();
+
+            const stored = readCollapsed();
+            expect(stored).not.toHaveProperty([curriculumCollapseKey('curriculum-1')]);
+            expect(stored[curriculumCollapseKey('curriculum-2')]).toBe(true);
+            expect(card('curriculum-1')).toBeNull();
+        });
+
+        it('a stale entry for a curriculum that no longer exists is harmless', () => {
+            localStorage.setItem(STORAGE_KEYS.COLLAPSED_PANELS, JSON.stringify({ [curriculumCollapseKey('gone')]: true }));
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+            expectExpanded('curriculum-1');
+            expect(form.querySelectorAll('.curriculum-card.collapsed')).toHaveLength(0);
+        });
+
+        it('treats a corrupt stored value as nothing collapsed and repairs it on toggle', () => {
+            localStorage.setItem(STORAGE_KEYS.COLLAPSED_PANELS, JSON.stringify(['curriculum:curriculum-1']));
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+            expectExpanded('curriculum-1');
+
+            toggleOf('curriculum-1').click();
+            expect(readCollapsed()).toEqual({ [curriculumCollapseKey('curriculum-1')]: true });
+        });
+
+        it('leaves other COLLAPSED_PANELS entries (sidebar, panels) untouched', () => {
+            const others = { 'shell-sidebar': true, 'temporary-buffs-panel-body': true };
+            localStorage.setItem(STORAGE_KEYS.COLLAPSED_PANELS, JSON.stringify(others));
+            const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
+            controller.initialize();
+
+            toggleOf('curriculum-1').click();
+            expect(readCollapsed()).toEqual({ ...others, [curriculumCollapseKey('curriculum-1')]: true });
+
+            toggleOf('curriculum-1').click();
+            expect(readCollapsed()).toEqual(others);
+
+            toggleOf('curriculum-2').click();
+            form.querySelector('.curriculum-delete-curriculum-btn[data-curriculum-id="curriculum-2"]').click();
+            expect(readCollapsed()).toEqual(others);
         });
     });
 

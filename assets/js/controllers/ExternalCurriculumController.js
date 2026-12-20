@@ -15,6 +15,12 @@ import { createBookSelector } from '../utils/bookSelector.js';
 import { resolveLibraryCatalog } from '../services/LibraryCatalogService.js';
 import { searchBooks } from '../services/BookMetadataService.js';
 import { trimOrEmpty } from '../utils/helpers.js';
+import { isPanelCollapsed, setPanelCollapsed } from '../character-sheet/collapsiblePanels.js';
+
+/** COLLAPSED_PANELS entry for one curriculum card; the prefix keeps it apart from fixed panel ids. */
+export function curriculumCollapseKey(curriculumId) {
+    return `curriculum:${curriculumId}`;
+}
 
 function escapeAttr(s) {
     if (s == null) return '';
@@ -71,14 +77,11 @@ export class ExternalCurriculumController extends BaseController {
             if (collapseBtn) {
                 e.preventDefault();
                 const card = collapseBtn.closest('.curriculum-card');
-                if (card) {
-                    card.classList.toggle('collapsed');
-                    const body = card.querySelector('.curriculum-card-body');
-                    if (body) {
-                        const isCollapsed = card.classList.contains('collapsed');
-                        body.style.display = isCollapsed ? 'none' : '';
-                        collapseBtn.textContent = isCollapsed ? '+' : '−';
-                    }
+                const curriculumId = card?.dataset.curriculumId;
+                if (card && curriculumId) {
+                    const isCollapsed = !card.classList.contains('collapsed');
+                    setPanelCollapsed(curriculumCollapseKey(curriculumId), isCollapsed);
+                    this._applyCardCollapsed(card, isCollapsed);
                 }
                 return;
             }
@@ -321,6 +324,7 @@ export class ExternalCurriculumController extends BaseController {
 
     handleDeleteCurriculum(curriculumId) {
         this.stateAdapter.deleteCurriculum(curriculumId);
+        setPanelCollapsed(curriculumCollapseKey(curriculumId), false);
         this.renderCurriculums();
         this.saveState();
     }
@@ -449,39 +453,62 @@ export class ExternalCurriculumController extends BaseController {
         return this._renderPromptBasedCurriculum(curriculum);
     }
 
+    /** Applies a card's collapsed state to its DOM: class, hidden body, glyph and aria-expanded. */
+    _applyCardCollapsed(card, isCollapsed) {
+        card.classList.toggle('collapsed', isCollapsed);
+        const body = card.querySelector('.curriculum-card-body');
+        if (body) body.style.display = isCollapsed ? 'none' : '';
+        const toggle = card.querySelector('.curriculum-collapse-toggle');
+        if (toggle) {
+            toggle.textContent = isCollapsed ? '+' : '−';
+            toggle.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+        }
+    }
+
+    /**
+     * The card around every curriculum type. Its collapsed state comes from COLLAPSED_PANELS,
+     * so a re-render (tab switch, reload, any edit) keeps what the keeper chose.
+     */
+    _renderCardShell(curriculum, typeLabel, bodyHtml) {
+        const id = curriculum.id;
+        const collapsed = isPanelCollapsed(curriculumCollapseKey(id));
+        const bodyId = `curriculum-card-body-${id}`;
+        return `
+            <div class="curriculum-card${collapsed ? ' collapsed' : ''}" data-curriculum-id="${escapeAttr(id)}">
+                <div class="curriculum-card-header">
+                    <button type="button" class="curriculum-collapse-toggle" aria-label="Toggle curriculum details" title="Toggle details" aria-expanded="${collapsed ? 'false' : 'true'}" aria-controls="${escapeAttr(bodyId)}">${collapsed ? '+' : '−'}</button>
+                    <input type="text" class="curriculum-name-input-inline curriculum-name-input" data-curriculum-id="${escapeAttr(id)}" value="${escapeAttr(curriculum.name || '')}" aria-label="Curriculum name" />
+                    <span class="curriculum-type-pill">${escapeHtml(typeLabel)}</span>
+                    <button type="button" class="rpg-btn rpg-btn-secondary curriculum-delete-curriculum-btn" data-curriculum-id="${escapeAttr(id)}" aria-label="Delete curriculum" title="Delete curriculum">Delete</button>
+                </div>
+                <div class="curriculum-card-body" id="${escapeAttr(bodyId)}"${collapsed ? ' style="display: none;"' : ''}>
+${bodyHtml}
+                </div>
+            </div>`;
+    }
+
     _renderPromptBasedCurriculum(curriculum) {
         const id = curriculum.id;
         const categories = curriculum.categories || {};
         const categoryIds = Object.keys(categories);
         const type = curriculum.type || 'prompt';
         let typeLabel = 'Prompt-based';
-        const deleteBtn = `<button type="button" class="rpg-btn rpg-btn-secondary curriculum-delete-curriculum-btn" data-curriculum-id="${escapeAttr(id)}" aria-label="Delete curriculum" title="Delete curriculum">Delete</button>`;
         const addCategoryRow = `
             <div class="curriculum-add-category-row form-row">
                 <input type="text" class="curriculum-add-category-input" placeholder="Category name" aria-label="New category name" />
                 <button type="button" class="rpg-btn rpg-btn-secondary curriculum-add-category-btn" data-curriculum-id="${escapeAttr(id)}" aria-label="Add category">Add Category</button>
             </div>`;
         const categoriesHtml = categoryIds.map((catId) => this._renderCategory(id, categories[catId])).join('');
-        return `
-            <div class="curriculum-card" data-curriculum-id="${escapeAttr(id)}">
-                <div class="curriculum-card-header">
-                    <button type="button" class="curriculum-collapse-toggle" aria-label="Toggle curriculum details" title="Toggle details">−</button>
-                    <input type="text" class="curriculum-name-input-inline curriculum-name-input" data-curriculum-id="${escapeAttr(id)}" value="${escapeAttr(curriculum.name || '')}" aria-label="Curriculum name" />
-                    <span class="curriculum-type-pill">${escapeHtml(typeLabel)}</span>
-                    ${deleteBtn}
-                </div>
-                <div class="curriculum-card-body">
+        const bodyHtml = `
                     ${addCategoryRow}
-                    <div class="curriculum-categories-list">${categoriesHtml}</div>
-                </div>
-            </div>`;
+                    <div class="curriculum-categories-list">${categoriesHtml}</div>`;
+        return this._renderCardShell(curriculum, typeLabel, bodyHtml);
     }
 
     _renderBookClubCurriculum(curriculum) {
         const id = curriculum.id;
         const categories = curriculum.categories || {};
         const typeLabel = 'Book Club';
-        const deleteBtn = `<button type="button" class="rpg-btn rpg-btn-secondary curriculum-delete-curriculum-btn" data-curriculum-id="${escapeAttr(id)}" aria-label="Delete curriculum" title="Delete curriculum">Delete</button>`;
         const promptEntries = [];
         Object.keys(categories).forEach((catId) => {
             const category = categories[catId] || {};
@@ -493,21 +520,12 @@ export class ExternalCurriculumController extends BaseController {
         const rowsHtml = promptEntries
             .map(({ categoryId, prompt }) => this._renderBookClubRow(id, categoryId, prompt))
             .join('');
-        return `
-            <div class="curriculum-card" data-curriculum-id="${escapeAttr(id)}">
-                <div class="curriculum-card-header">
-                    <button type="button" class="curriculum-collapse-toggle" aria-label="Toggle curriculum details" title="Toggle details">−</button>
-                    <input type="text" class="curriculum-name-input-inline curriculum-name-input" data-curriculum-id="${escapeAttr(id)}" value="${escapeAttr(curriculum.name || '')}" aria-label="Curriculum name" />
-                    <span class="curriculum-type-pill">${escapeHtml(typeLabel)}</span>
-                    ${deleteBtn}
-                </div>
-                <div class="curriculum-card-body">
+        const bodyHtml = `
                     <ul class="curriculum-prompts-list curriculum-book-club-list" aria-label="Books in this club">
                         ${rowsHtml || ''}
                     </ul>
-                    <div class="curriculum-book-club-add-selector" data-curriculum-id="${escapeAttr(id)}" aria-label="Link a new book"></div>
-                </div>
-            </div>`;
+                    <div class="curriculum-book-club-add-selector" data-curriculum-id="${escapeAttr(id)}" aria-label="Link a new book"></div>`;
+        return this._renderCardShell(curriculum, typeLabel, bodyHtml);
     }
 
     _renderBookClubRow(curriculumId, categoryId, prompt) {
@@ -532,7 +550,6 @@ export class ExternalCurriculumController extends BaseController {
     _renderBingoCurriculum(curriculum) {
         const id = curriculum.id;
         const typeLabel = 'Bingo Board';
-        const deleteBtn = `<button type="button" class="rpg-btn rpg-btn-secondary curriculum-delete-curriculum-btn" data-curriculum-id="${escapeAttr(id)}" aria-label="Delete curriculum" title="Delete curriculum">Delete</button>`;
         const categories = curriculum.categories || {};
         const flat = [];
         Object.keys(categories).forEach((catId) => {
@@ -581,15 +598,7 @@ export class ExternalCurriculumController extends BaseController {
             }
         }
 
-        return `
-            <div class="curriculum-card" data-curriculum-id="${escapeAttr(id)}">
-                <div class="curriculum-card-header">
-                    <button type="button" class="curriculum-collapse-toggle" aria-label="Toggle curriculum details" title="Toggle details">−</button>
-                    <input type="text" class="curriculum-name-input-inline curriculum-name-input" data-curriculum-id="${escapeAttr(id)}" value="${escapeAttr(curriculum.name || '')}" aria-label="Curriculum name" />
-                    <span class="curriculum-type-pill">${escapeHtml(typeLabel)}</span>
-                    ${deleteBtn}
-                </div>
-                <div class="curriculum-card-body">
+        const bodyHtml = `
                     <div class="curriculum-bingo-controls">
                         <div class="curriculum-bingo-controls-header">
                             <span class="curriculum-bingo-controls-title"><strong>Add prompts</strong></span>
@@ -606,9 +615,8 @@ export class ExternalCurriculumController extends BaseController {
                     </div>
                     <div class="curriculum-bingo-grid" aria-label="Bingo board">
                         ${cells.join('')}
-                    </div>
-                </div>
-            </div>`;
+                    </div>`;
+        return this._renderCardShell(curriculum, typeLabel, bodyHtml);
     }
 
     _renderCategory(curriculumId, category) {
