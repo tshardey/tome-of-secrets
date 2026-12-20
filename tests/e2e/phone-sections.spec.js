@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const { findOverflow } = require('./helpers/overflow');
+const { fallbackQuest, archiveFallbackEscapes } = require('./helpers/tomeCardFallback');
 
 /**
  * Every character-sheet section at phone width (390x844, `phone` project): nothing wider
@@ -53,6 +54,8 @@ const STATE = {
     completedQuests: [
         { ...quest('c1', null, 'Piranesi'), dateCompleted: '2026-12-02', rewards: { xp: 15, dollars: 0, items: [] } },
         { ...quest('c2', null, LONG_TITLE), dateCompleted: '2026-11-14', rewards: { xp: 15, dollars: 0, items: [] } },
+        // No cover and no poster art: the Archive shows the text fallback (#209).
+        fallbackQuest('c3', 'The House in the Cerulean Sea', monthYear()),
     ],
     temporaryBuffs: [
         { name: 'Long Read Focus', description: 'Earn +10 XP on your next book over 400 pages.', duration: 'one-time', monthsRemaining: 0, status: 'active', usesLeft: 1 },
@@ -137,6 +140,16 @@ test.describe('sections at phone width', () => {
         }
         expect(failures, failures.join('\n')).toEqual([]);
     });
+
+    test('Archive tome-card fallback stays inside its card', async ({ page }) => {
+        await seed(page);
+        await page.goto(SHEET);
+        await page.waitForLoadState('networkidle');
+        const { count, escapes } = await archiveFallbackEscapes(page);
+        expect(count).toBeGreaterThan(0);
+        expect(escapes, escapes.join('\n')).toEqual([]);
+    });
+
     test('Quests shows active quests first', async ({ page }) => {
         await seed(page);
         await page.goto(`${SHEET}#quests`);
