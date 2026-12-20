@@ -1,6 +1,29 @@
 import { safeGetJSON, safeSetJSON } from '../utils/storage.js';
 import { STORAGE_KEYS } from './storageKeys.js';
 
+/**
+ * Per-device collapsed state, stored as `{ [panelKey]: true }` under STORAGE_KEYS.COLLAPSED_PANELS.
+ * It is a UI preference: the key is not in CHARACTER_STATE_KEYS, so it never reaches cloud saves.
+ * Callers that store many dynamic entries should namespace their keys (e.g. `curriculum:<id>`).
+ */
+function readCollapsedPanels() {
+    const stored = safeGetJSON(STORAGE_KEYS.COLLAPSED_PANELS, {});
+    // A corrupt value (string, array, null) is treated as "nothing collapsed".
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+}
+
+export function isPanelCollapsed(panelKey) {
+    return Boolean(readCollapsedPanels()[panelKey]);
+}
+
+/** Saves one entry; expanding deletes it, so the stored map only holds collapsed panels. */
+export function setPanelCollapsed(panelKey, isCollapsed) {
+    const next = { ...readCollapsedPanels() };
+    if (isCollapsed) next[panelKey] = true;
+    else delete next[panelKey];
+    safeSetJSON(STORAGE_KEYS.COLLAPSED_PANELS, next);
+}
+
 export function initializeCollapsiblePanels() {
     const configs = [
         { buttonSelector: '.rpg-library-add-panel .panel-toggle-btn', storageKey: 'library-add-panel-body' },
@@ -11,15 +34,6 @@ export function initializeCollapsiblePanels() {
         { buttonSelector: '.rpg-quest-draw-helpers-panel .panel-toggle-btn', storageKey: 'quest-draw-helpers-panel-body' }
     ];
 
-    const stored = safeGetJSON(STORAGE_KEYS.COLLAPSED_PANELS, {});
-
-    const saveCollapsed = (bodyId, isCollapsed) => {
-        const next = { ...safeGetJSON(STORAGE_KEYS.COLLAPSED_PANELS, {}) };
-        if (isCollapsed) next[bodyId] = true;
-        else delete next[bodyId];
-        safeSetJSON(STORAGE_KEYS.COLLAPSED_PANELS, next);
-    };
-
     configs.forEach((cfg, index) => {
         const btn = document.querySelector(cfg.buttonSelector);
         if (!btn) return;
@@ -29,7 +43,7 @@ export function initializeCollapsiblePanels() {
 
         // Derive a stable storage key even if id/target attributes are missing
         const bodyKey = body.id || targetId || cfg.storageKey || `${cfg.buttonSelector || 'panel'}-${index}`;
-        let collapsed = Boolean(stored[bodyKey]);
+        let collapsed = isPanelCollapsed(bodyKey);
 
         const applyState = () => {
             body.style.display = collapsed ? 'none' : '';
@@ -41,7 +55,7 @@ export function initializeCollapsiblePanels() {
 
         btn.addEventListener('click', () => {
             collapsed = !collapsed;
-            saveCollapsed(bodyKey, collapsed);
+            setPanelCollapsed(bodyKey, collapsed);
             applyState();
         });
     });
