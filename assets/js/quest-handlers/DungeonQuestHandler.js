@@ -109,7 +109,13 @@ export class DungeonQuestHandler extends BaseQuestHandler {
         // Create encounter quest if an encounter was selected
         if (encounterName) {
             const encounterData = roomData.encounters[encounterName];
-            const isBefriend = this.formElements.dungeonActionToggle.checked;
+            // The befriend/defeat toggle is shown only when the encounter offers both, and it
+            // keeps its last value while hidden. Read it only when there is a choice (same rule
+            // as DungeonDeckController), so a stale "Defeat" can't turn a familiar into a defeat.
+            const hasChoice = encounterData.befriend && encounterData.defeat;
+            const isBefriend = hasChoice
+                ? this.formElements.dungeonActionToggle.checked
+                : !!encounterData.befriend;
             const encounterPrompt = (isBefriend && encounterData.befriend)
                 ? encounterData.befriend
                 : (encounterData.defeat || encounterData.befriend);
