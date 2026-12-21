@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 /**
  * The Library 🔗 (Link quest) popover stays inside the viewport (#193): a card near the bottom

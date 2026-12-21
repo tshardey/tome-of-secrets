@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect, waitForAppReady } = require('./fixtures');
 
 /**
  * The site shell (layout overhaul stage 1) in a real browser, at phone width
@@ -224,7 +224,7 @@ test.describe('desktop shell', () => {
     test('rules page shares the shell', async ({ page }) => {
         const errors = collectErrors(page);
         await page.goto('core-mechanics.html');
-        await page.waitForLoadState('networkidle');
+        await waitForAppReady(page);
 
         const sidebar = page.locator('.shell-sidebar');
         await expect(sidebar).toBeVisible();
@@ -236,7 +236,7 @@ test.describe('desktop shell', () => {
         await expect(page).toHaveURL(/character-sheet\.html#quests$/);
         await expect(page.locator('[data-tab-panel="quests"]')).toBeVisible();
         await expect(sidebar.getByRole('link', { name: 'Quests' })).toHaveAttribute('aria-current', 'page');
-        await page.waitForLoadState('networkidle');
+        await waitForAppReady(page);
 
         expect(errors, `errors:\n${errors.join('\n')}`).toEqual([]);
     });

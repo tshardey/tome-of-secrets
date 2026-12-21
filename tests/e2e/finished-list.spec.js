@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 /**
  * The All-finished list (layout overhaul stage 4): reached from Today's "All ›", grouped by

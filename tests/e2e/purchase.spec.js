@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 /**
  * ＋ → Log a purchase (layout overhaul stage 4): a Fund deduction from the quick actions, the
