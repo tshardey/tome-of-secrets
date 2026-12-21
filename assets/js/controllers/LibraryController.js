@@ -25,6 +25,7 @@ import { renderTagPicker, readTagPicker, applyTagPickerChanges } from '../utils/
 import { allItems, keeperBackgrounds, schoolBenefits, masteryAbilities, temporaryBuffsFromRewards, temporaryBuffs } from '../character-sheet/data.js';
 import { trimOrEmpty } from '../utils/helpers.js';
 import { DrawerManager } from '../ui/DrawerManager.js';
+import { computeAnchoredPosition, readViewport } from '../ui/anchoredPosition.js';
 import {
     getUnlinkedActiveQuests,
     linkExistingQuestToBook,
@@ -1236,12 +1237,25 @@ export class LibraryController extends BaseController {
             }
         });
 
-        // Position popover using fixed positioning relative to viewport
-        const rect = anchorEl.getBoundingClientRect();
+        // Fixed to the viewport: append hidden, measure, then place it where it fits (#193).
         popover.style.position = 'fixed';
-        popover.style.top = `${rect.bottom + 4}px`;
-        popover.style.right = `${window.innerWidth - rect.right}px`;
+        popover.style.top = '0px';
+        popover.style.left = '0px';
+        popover.style.visibility = 'hidden';
         document.body.appendChild(popover);
+        const { width, height } = popover.getBoundingClientRect();
+        const pos = computeAnchoredPosition(anchorEl.getBoundingClientRect(), { width, height }, readViewport());
+        popover.style.top = `${pos.top}px`;
+        popover.style.left = `${pos.left}px`;
+        if (pos.maxHeight !== null) {
+            // maxHeight is for the whole box; CSS max-height (content-box) excludes padding and border.
+            const cs = window.getComputedStyle(popover);
+            const chrome = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth']
+                .reduce((sum, prop) => sum + (parseFloat(cs[prop]) || 0), 0);
+            popover.style.maxHeight = `${Math.max(0, pos.maxHeight - chrome)}px`;
+        }
+        popover.dataset.placement = pos.placement;
+        popover.style.visibility = '';
 
         this._linkQuestPopoverEl = popover;
 

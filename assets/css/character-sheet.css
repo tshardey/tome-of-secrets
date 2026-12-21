@@ -5204,8 +5204,12 @@
     display: flex;
     flex-direction: column;
     max-height: 360px;
-    min-width: 280px;
-    max-width: 340px;
+    /* Never wider than the viewport less its 16px gutters (narrow phones);
+       52px = 2 x 16px gutter + 2 x (8px padding + 2px border). */
+    min-width: min(280px, calc(100vw - 52px));
+    max-width: min(340px, calc(100vw - 52px));
+    /* Backstop when its height is capped below the header + button: scroll, never spill. */
+    overflow-y: auto;
     background: #2a231d;
     border: 2px solid #54483b;
     border-radius: 6px;
@@ -5225,6 +5229,12 @@
     overflow-y: auto;
     max-height: 220px;
     margin-bottom: 8px;
+}
+
+/* When the popover's height is capped to fit the viewport, the list is what shrinks and scrolls. */
+.library-link-quest-popover .link-quest-list {
+    min-height: 0;
+    flex: 0 1 auto;
 }
 
 .link-quest-option {

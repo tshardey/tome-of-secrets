@@ -325,6 +325,64 @@ describe('Library Quest Linking — Card Popover', () => {
         const options = document.querySelectorAll('.link-quest-option');
         expect(options.length).toBe(0);
     });
+
+    describe('positioning inside the viewport (#193)', () => {
+        const realRect = Element.prototype.getBoundingClientRect;
+        const realSize = { width: window.innerWidth, height: window.innerHeight };
+        const rect = (top, left, width, height) => ({
+            top, left, width, height, right: left + width, bottom: top + height, x: left, y: top
+        });
+
+        beforeEach(() => {
+            window.innerWidth = 390;
+            window.innerHeight = 844;
+        });
+
+        afterEach(() => {
+            Element.prototype.getBoundingClientRect = realRect;
+            window.innerWidth = realSize.width;
+            window.innerHeight = realSize.height;
+        });
+
+        function openWithAnchorAt(anchorRect) {
+            Element.prototype.getBoundingClientRect = function () {
+                if (this.classList.contains('library-link-quest-btn')) return anchorRect;
+                if (this.classList.contains('library-link-quest-popover')) return rect(0, 0, 300, 360);
+                return rect(0, 0, 0, 0);
+            };
+            initController();
+            document.querySelector('.library-link-quest-btn').click();
+            return document.querySelector('.library-link-quest-popover');
+        }
+
+        it('opens above an anchor near the bottom edge, clamped to the gutter, and is visible', () => {
+            const popover = openWithAnchorAt(rect(780, 330, 44, 44));
+            expect(popover.style.position).toBe('fixed');
+            expect(popover.dataset.placement).toBe('above');
+            expect(popover.style.top).toBe(`${780 - 4 - 360}px`);
+            // right-aligned with the anchor (374 - 300 = 74), inside the 16px gutter
+            expect(popover.style.left).toBe('74px');
+            expect(popover.style.right).toBe('');
+            expect(popover.style.maxHeight).toBe('');
+            expect(popover.style.visibility).toBe('');
+        });
+
+        it('opens below an anchor with room under it', () => {
+            const popover = openWithAnchorAt(rect(100, 10, 44, 44));
+            expect(popover.dataset.placement).toBe('below');
+            expect(popover.style.top).toBe('148px');
+            expect(popover.style.left).toBe('16px');
+        });
+
+        it('caps its height when it fits neither above nor below', () => {
+            window.innerHeight = 500;
+            const popover = openWithAnchorAt(rect(200, 330, 44, 44));
+            // below: 500 - 16 - 248 = 236; above: 196 - 16 = 180
+            expect(popover.dataset.placement).toBe('below');
+            expect(popover.style.maxHeight).toBe('236px');
+            expect(popover.style.top).toBe('248px');
+        });
+    });
 });
 
 describe('Book Edit Drawer — Links Section', () => {
