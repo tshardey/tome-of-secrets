@@ -1227,6 +1227,93 @@ describe('Controllers', () => {
             promptSpy.mockRestore();
         });
 
+        describe('every-2-months activations (GH #172)', () => {
+            const MONTHS = ['November', 'December', 'January', 'February', 'March'];
+            const setup = (state) => {
+                const monthInput = document.createElement('select');
+                monthInput.id = 'quest-month';
+                monthInput.innerHTML = MONTHS.map((m) => `<option value="${m}">${m}</option>`).join('');
+                form.appendChild(monthInput);
+                const yearInput = document.createElement('select');
+                yearInput.id = 'quest-year';
+                yearInput.innerHTML = '<option value="2026">2026</option><option value="2027">2027</option>';
+                form.appendChild(yearInput);
+                const realStateAdapter = new StateAdapter(state);
+                const controller = new QuestController(realStateAdapter, form, {
+                    ui: { renderActivatedAbilities: jest.fn(), renderActiveAssignments: jest.fn() },
+                    saveState: jest.fn()
+                });
+                controller.initialize(new Set(), jest.fn(), jest.fn(), jest.fn());
+                const goTo = (month, year) => {
+                    monthInput.value = month;
+                    yearInput.value = year;
+                };
+                return { controller, realStateAdapter, goTo };
+            };
+
+            it('re-renders the Activated Abilities tiles when the tracker month or year changes', () => {
+                const renderActivatedAbilities = jest.fn();
+                const monthInput = document.createElement('select');
+                monthInput.id = 'quest-month';
+                form.appendChild(monthInput);
+                const yearInput = document.createElement('select');
+                yearInput.id = 'quest-year';
+                form.appendChild(yearInput);
+                const controller = new QuestController(new StateAdapter(createEmptyCharacterState()), form, {
+                    ui: { renderActivatedAbilities, renderActiveAssignments: jest.fn() },
+                    saveState: jest.fn()
+                });
+                controller.initialize(new Set(), jest.fn(), jest.fn(), jest.fn());
+                renderActivatedAbilities.mockClear();
+                monthInput.dispatchEvent(new Event('change', { bubbles: true }));
+                yearInput.dispatchEvent(new Event('change', { bubbles: true }));
+                expect(renderActivatedAbilities).toHaveBeenCalledTimes(2);
+            });
+
+            it('records the use, blocks December and January, and frees February across End of Month', () => {
+                const successSpy = jest.spyOn(toast, 'success').mockImplementation(() => {});
+                const infoSpy = jest.spyOn(toast, 'info').mockImplementation(() => {});
+                const state = createEmptyCharacterState();
+                state[STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS] = [{ slotId: 'f1', itemName: 'The Crossroads Fox' }];
+                const { controller, realStateAdapter, goTo } = setup(state);
+                const button = document.createElement('button');
+                Object.assign(button.dataset, {
+                    action: 'fox_chooses_from_tbr',
+                    sourceType: 'item',
+                    sourceId: 'the-crossroads-fox',
+                    cooldown: 'every-2-months',
+                    abilityName: 'The Crossroads Fox'
+                });
+                const key = 'item:the-crossroads-fox';
+
+                goTo('December', '2026');
+                controller.handleActivateAbility(button);
+                expect(successSpy).toHaveBeenCalledTimes(1);
+                expect(realStateAdapter.getEffectCooldownEntry(key)).toEqual({
+                    month: 'December', year: '2026', cadence: 'every-2-months'
+                });
+
+                controller.handleActivateAbility(button);
+                expect(successSpy).toHaveBeenCalledTimes(1);
+                expect(infoSpy).toHaveBeenLastCalledWith('The Crossroads Fox is on cooldown until February 2027.');
+
+                realStateAdapter.resetMonthlyCooldowns();
+                goTo('January', '2027');
+                controller.handleActivateAbility(button);
+                expect(successSpy).toHaveBeenCalledTimes(1);
+
+                realStateAdapter.resetMonthlyCooldowns();
+                goTo('February', '2027');
+                controller.handleActivateAbility(button);
+                expect(successSpy).toHaveBeenCalledTimes(2);
+                expect(realStateAdapter.getEffectCooldownEntry(key)).toEqual({
+                    month: 'February', year: '2027', cadence: 'every-2-months'
+                });
+                successSpy.mockRestore();
+                infoSpy.mockRestore();
+            });
+        });
+
         describe('Transmutation and Philosopher\'s Stone activations', () => {
             const setupActivation = (state) => {
                 const monthInput = document.createElement('select');

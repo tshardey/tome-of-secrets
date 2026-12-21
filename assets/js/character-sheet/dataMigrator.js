@@ -629,6 +629,27 @@ export function migrateToVersion20(state) {
 }
 
 /**
+ * Migration from schema version 20 to version 21: every-2-months effect cooldowns.
+ * effectCooldowns entries may now carry `cadence: 'every-2-months'` beside { month, year }, which
+ * End of Month keeps. Existing { month, year } / { used } entries are already valid v21 entries,
+ * so this only makes sure effectCooldowns is an object. The bump itself is the point: a build at
+ * v20 would strip `cadence` while validating, so the schema write gate (and the server's
+ * schema_blocked check) stops an older tab or device from writing a v21 save back.
+ * Idempotent: v21 data passes through unchanged.
+ * @param {Object} state
+ * @returns {Object}
+ */
+export function migrateToVersion21(state) {
+    const migrated = { ...state };
+    const key = STORAGE_KEYS.EFFECT_COOLDOWNS;
+    const value = migrated[key];
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        migrated[key] = {};
+    }
+    return migrated;
+}
+
+/**
  * Delete the retired state keys from every store (IndexedDB and localStorage).
  * activeCurses/completedCurses used to be IndexedDB-backed, so old copies may be
  * orphaned there as well as in localStorage.
@@ -954,6 +975,9 @@ export function migrateState(state, { fromVersion } = {}) {
                 break;
             case 20:
                 migratedState = migrateToVersion20(migratedState);
+                break;
+            case 21:
+                migratedState = migrateToVersion21(migratedState);
                 break;
             default:
                 console.warn(`No migration defined for version ${nextVersion}`);

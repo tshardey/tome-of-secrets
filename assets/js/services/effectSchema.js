@@ -1,3 +1,5 @@
+import { isKnownCooldown } from './effectCooldowns.js';
+
 export const TRIGGERS = Object.freeze({
     ON_QUEST_COMPLETED: 'ON_QUEST_COMPLETED',
     ON_QUEST_DRAFTED: 'ON_QUEST_DRAFTED',
@@ -79,6 +81,11 @@ export function validateEffect(effect) {
 
     if (!VALID_MODIFIER_SET.has(modifier.type)) {
         return { valid: false, error: `Invalid modifier type: ${modifier.type}` };
+    }
+
+    // `cooldown` is optional; when present it must be a known cadence (effectCooldowns.COOLDOWNS).
+    if (effect.cooldown != null && !isKnownCooldown(effect.cooldown)) {
+        return { valid: false, error: `Invalid cooldown: ${effect.cooldown}` };
     }
 
     return { valid: true };

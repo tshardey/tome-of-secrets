@@ -13,6 +13,7 @@ import { normalizeQuestPeriod, PERIOD_TYPES } from '../services/PeriodService.js
 import { validateHelperState } from './helperDiscoveryShared.js';
 import { deriveBookType, normalizeBookStatus, normalizeLibraryFields } from '../utils/bookTypes.js';
 import { withoutTypeDerivedTags } from '../utils/bookTagRules.js';
+import { isMultiMonthCooldown, normalizeCooldown } from '../services/effectCooldowns.js';
 
 /**
  * Current schema version - increment when data structure changes
@@ -35,8 +36,9 @@ import { withoutTypeDerivedTags } from '../utils/bookTagRules.js';
  * Version 18: Dollar economy (retired curse/shopping/book-box keys and the inkDrops, paperScraps and journal-entries-completed form fields are removed; Fund starts at $0)
  * Version 19: Books linked to two quests before one book, one quest keep both at the full quest base (links.grandfatheredQuestIds)
  * Version 20: Book types (type, libraryBookId, libraryTagsBase, shelfMatchDismissed); audiobook replaces the audio tag and every other book is Unsorted; status 'other' becomes 'reading'; shelfCategory is removed; bookTidy
+ * Version 21: Every-2-months effect cooldowns (effectCooldowns entries may carry cadence: 'every-2-months')
  */
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 21;
 
 /**
  * Schema version key in localStorage
@@ -911,8 +913,10 @@ function validateFundLedger(ledger) {
 }
 
 /**
- * Validate effect cooldown state (Schema v13).
- * Shape: { [sourceKey: string]: { month: string, year: string } }
+ * Validate effect cooldown state (Schema v13; cadence since v21).
+ * Shape: { [sourceKey: string]: { month: string, year: string, cadence?: 'every-2-months' } }
+ * `cadence` is kept only for a multi-month cadence (see effectCooldowns.buildCooldownEntry), so
+ * End of Month knows to keep the entry; monthly entries keep their { month, year } shape.
  */
 function validateEffectCooldownState(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -927,7 +931,9 @@ function validateEffectCooldownState(raw) {
         const month = typeof entry.month === 'string' ? entry.month.trim() : '';
         const year = typeof entry.year === 'string' ? entry.year.trim() : '';
         if (!month || !year) continue;
-        validated[sourceKey] = { month, year };
+        validated[sourceKey] = isMultiMonthCooldown(entry.cadence)
+            ? { month, year, cadence: normalizeCooldown(entry.cadence) }
+            : { month, year };
     }
     return validated;
 }

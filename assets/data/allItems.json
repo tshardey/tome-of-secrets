@@ -246,7 +246,17 @@
                     "type": "ACTIVATE",
                     "action": "reroll_prompt_or_die"
                 },
-                "cooldown": "monthly"
+                "cooldown": "monthly",
+                "slot": "equipped"
+            },
+            {
+                "trigger": "ON_ACTIVATE",
+                "modifier": {
+                    "type": "ACTIVATE",
+                    "action": "reroll_prompt_or_die"
+                },
+                "cooldown": "every-2-months",
+                "slot": "passive"
             }
         ]
     },
@@ -266,7 +276,17 @@
                     "type": "ACTIVATE",
                     "action": "ignore_prompt_read_nonfiction"
                 },
-                "cooldown": "monthly"
+                "cooldown": "monthly",
+                "slot": "equipped"
+            },
+            {
+                "trigger": "ON_ACTIVATE",
+                "modifier": {
+                    "type": "ACTIVATE",
+                    "action": "ignore_prompt_read_nonfiction"
+                },
+                "cooldown": "every-2-months",
+                "slot": "passive"
             }
         ]
     },
@@ -319,6 +339,15 @@
                     "resource": "xp",
                     "value": 5
                 },
+                "slot": "passive"
+            },
+            {
+                "trigger": "ON_ACTIVATE",
+                "modifier": {
+                    "type": "ACTIVATE",
+                    "action": "switch_genre_quest_to_opposing"
+                },
+                "cooldown": "every-2-months",
                 "slot": "passive"
             }
         ]
@@ -986,7 +1015,7 @@
         "type": "Familiar",
         "img": "assets/images/rewards/the-crossroads-fox.png",
         "bonus": "Books recommended by another person grant +20 XP and +$5. Once a month the Fox may choose for you: pick from your TBR at random and take +30 XP for accepting.",
-        "passiveBonus": "Books recommended by another person grant +10 XP and +$2 (passive).",
+        "passiveBonus": "Books recommended by another person grant +10 XP and +$2 (passive). Once every 2 months the Fox may choose for you.",
         "rewardModifier": {},
         "passiveRewardModifier": {},
         "effects": [
@@ -1013,6 +1042,12 @@
                 "modifier": { "type": "ACTIVATE", "action": "fox_chooses_from_tbr" },
                 "cooldown": "monthly",
                 "slot": "equipped"
+            },
+            {
+                "trigger": "ON_ACTIVATE",
+                "modifier": { "type": "ACTIVATE", "action": "fox_chooses_from_tbr" },
+                "cooldown": "every-2-months",
+                "slot": "passive"
             },
             {
                 "trigger": "ON_QUEST_COMPLETED",

@@ -38,6 +38,7 @@ import { classifyBonusCardState, extractPageCountCondition, listQuestBonusCards,
 import { EffectRegistry } from '../services/EffectRegistry.js';
 import { ModifierPipeline } from '../services/ModifierPipeline.js';
 import { TRIGGERS } from '../services/effectSchema.js';
+import { cooldownLabel, isPeriodCooldown } from '../services/effectCooldowns.js';
 import { formatCents } from '../services/FundLedgerService.js';
 
 /**
@@ -951,7 +952,7 @@ function getCurrentAbilityPeriod() {
     };
 }
 
-function sourceBenefitText(source) {
+function sourceBenefitText(source, slot = null) {
     if (!source || typeof source !== 'object') return '';
     if (source.sourceType === 'school') {
         const school = data.schoolBenefits?.[source.id] || data.schoolBenefits?.[source.name];
@@ -965,7 +966,8 @@ function sourceBenefitText(source) {
     }
     if (source.sourceType === 'item') {
         const item = data.allItems?.[source.name] || Object.values(data.allItems || {}).find((row) => row?.id === source.id);
-        return item?.bonus || '';
+        // A passive-slot activation shows the passive wording (its cadence can differ, e.g. every 2 months).
+        return (slot === 'passive' && item?.passiveBonus) || item?.bonus || '';
     }
     return '';
 }
@@ -981,7 +983,8 @@ function actionDisplayName(action) {
         auto_complete_encounter: 'Auto-complete encounter',
         complete_adjacent_quest: 'Complete adjacent quest',
         same_book_room_and_encounter: 'Same book for room + encounter',
-        fox_chooses_from_tbr: 'Fox chooses from your TBR'
+        fox_chooses_from_tbr: 'Fox chooses from your TBR',
+        switch_genre_quest_to_opposing: 'Switch a genre quest to its opposing genre'
     };
     return names[action] || action || 'Activate ability';
 }
@@ -1011,7 +1014,7 @@ function getActiveActivatedEffects() {
             sourceName: source?.name || sourceId,
             action,
             cooldown: effect?.cooldown || null,
-            effectText: sourceBenefitText(source),
+            effectText: sourceBenefitText(source, effect?.slot || null),
             dedupeKey: dedupe,
             dollars: Number(effect?.modifier?.dollars) || 0
         });
@@ -1037,7 +1040,8 @@ function getActiveActivatedEffects() {
             eligible: mod.eligible !== false,
             reason: mod.reason || '',
             cooldownKey: mod.cooldownKey || '',
-            cooldown: mod.cooldown || null
+            cooldown: mod.cooldown || null,
+            availableFrom: mod.availableFrom || null
         });
     }
 
@@ -1047,6 +1051,7 @@ function getActiveActivatedEffects() {
             ...entry,
             eligible: eligibility ? eligibility.eligible : true,
             eligibilityReason: eligibility ? eligibility.reason : '',
+            availableFrom: eligibility ? eligibility.availableFrom : null,
             cooldownKey: eligibility ? eligibility.cooldownKey : `${entry.sourceType}:${entry.sourceId}`
         };
     });
@@ -1075,11 +1080,12 @@ export function renderActivatedAbilities() {
     const period = getCurrentAbilityPeriod();
     const hasExplicitPeriod = !!(period.month && period.year);
     entries.forEach((entry) => {
+        const periodCooldown = isPeriodCooldown(entry.cooldown);
         const tile = document.createElement('div');
         tile.className = 'helper-tile';
         tile.setAttribute('role', 'listitem');
         const cooldownKey = entry.cooldownKey || `${entry.sourceType}:${entry.sourceId}`;
-        const used = entry.cooldown === 'monthly' ? !entry.eligible : !entry.eligible;
+        const used = !entry.eligible;
 
         const title = document.createElement('h4');
         title.className = 'helper-tile__title';
@@ -1088,7 +1094,7 @@ export function renderActivatedAbilities() {
 
         const cadence = document.createElement('span');
         cadence.className = 'helper-tile__cadence';
-        cadence.textContent = entry.cooldown === 'monthly' ? 'Monthly' : 'No cooldown';
+        cadence.textContent = cooldownLabel(entry.cooldown);
         tile.appendChild(cadence);
 
         const effect = document.createElement('p');
@@ -1098,7 +1104,7 @@ export function renderActivatedAbilities() {
 
         const status = document.createElement('p');
         status.className = 'helper-tile__status';
-        if (!hasExplicitPeriod && entry.cooldown === 'monthly') {
+        if (!hasExplicitPeriod && periodCooldown) {
             status.textContent = 'Set Month/Year in Quests tracker';
         } else {
             status.textContent = used
@@ -1119,7 +1125,10 @@ export function renderActivatedAbilities() {
         btn.dataset.abilityName = entry.sourceName;
         if (entry.dollars > 0) btn.dataset.dollars = String(entry.dollars);
         btn.textContent = used ? 'On cooldown' : 'Activate';
-        btn.disabled = used || (entry.cooldown === 'monthly' && !hasExplicitPeriod);
+        btn.disabled = used || (periodCooldown && !hasExplicitPeriod);
+        if (used && entry.availableFrom) {
+            btn.title = `Available again ${entry.availableFrom.month} ${entry.availableFrom.year}`;
+        }
         actions.appendChild(btn);
         tile.appendChild(actions);
 

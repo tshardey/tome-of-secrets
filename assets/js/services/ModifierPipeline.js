@@ -1,5 +1,13 @@
 import { Reward } from './RewardCalculator.js';
 import { MODIFIER_TYPES, RESOLUTION_ORDER, validateEffect } from './effectSchema.js';
+import {
+    COOLDOWNS,
+    cooldownLabel,
+    isCooldownEntryAvailable,
+    isPeriodCooldown,
+    nextAvailablePeriod,
+    normalizeCooldown
+} from './effectCooldowns.js';
 
 function matchesConditionValue(payloadValue, expectedValue) {
     if (Array.isArray(expectedValue)) {
@@ -215,60 +223,59 @@ export class ModifierPipeline {
         return `${sourceType}:${sourceId}`;
     }
 
-    static _isCooldownAvailable(cooldownKey, cadence, payload = {}) {
+    /** The stored cooldown entry for a key: from the StateAdapter when given one, else payload.effectCooldowns. */
+    static _cooldownEntry(cooldownKey, payload = {}) {
         const stateAdapter = payload?.stateAdapter;
-        if (typeof stateAdapter?.isEffectCooldownAvailable === 'function') {
-            const period = { month: payload?.month, year: payload?.year };
-            return stateAdapter.isEffectCooldownAvailable(cooldownKey, cadence, period);
+        if (typeof stateAdapter?.getEffectCooldownEntry === 'function') {
+            return stateAdapter.getEffectCooldownEntry(cooldownKey);
         }
-
         const cooldowns =
             payload && typeof payload.effectCooldowns === 'object' && !Array.isArray(payload.effectCooldowns)
                 ? payload.effectCooldowns
                 : {};
-        const entry =
-            cooldowns && typeof cooldowns[cooldownKey] === 'object' && !Array.isArray(cooldowns[cooldownKey])
-                ? cooldowns[cooldownKey]
-                : null;
+        const entry = cooldowns[cooldownKey];
+        return entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : null;
+    }
 
-        if (!entry) {
-            return true;
+    static _isCooldownAvailable(cooldownKey, cadence, payload = {}) {
+        const period = { month: payload?.month, year: payload?.year };
+        const stateAdapter = payload?.stateAdapter;
+        if (typeof stateAdapter?.isEffectCooldownAvailable === 'function') {
+            return stateAdapter.isEffectCooldownAvailable(cooldownKey, cadence, period);
         }
-
-        if (cadence === 'per-use' || cadence === 'per_use') {
-            return entry.used !== true;
-        }
-
-        const month = typeof payload?.month === 'string' ? payload.month.trim() : '';
-        const year = typeof payload?.year === 'string' ? payload.year.trim() : '';
-        if (!month || !year) {
-            return false;
-        }
-        return entry.month !== month || entry.year !== year;
+        return isCooldownEntryAvailable(this._cooldownEntry(cooldownKey, payload), cadence, period);
     }
 
     static _applyActivate(reward, entry, payload = {}) {
         const action = entry?.effect?.modifier?.action || '';
-        const cadenceRaw = entry?.effect?.cooldown || null;
-        const cadence = cadenceRaw === 'per_use' ? 'per-use' : cadenceRaw;
+        const cadence = normalizeCooldown(entry?.effect?.cooldown || null);
         const cooldownKey = this._cooldownKey(entry?.source);
         let eligible = true;
         let reason = 'Activation available';
+        let availableFrom = null;
 
-        if (cadence === 'monthly') {
+        if (isPeriodCooldown(cadence)) {
             const month = typeof payload?.month === 'string' ? payload.month.trim() : '';
             const year = typeof payload?.year === 'string' ? payload.year.trim() : '';
             if (!month || !year) {
                 eligible = false;
-                reason = 'Set month/year to evaluate monthly cooldown';
+                reason = `Set month/year to evaluate ${cooldownLabel(cadence).toLowerCase()} cooldown`;
             } else if (!cooldownKey) {
                 eligible = false;
                 reason = 'Missing cooldown key';
             } else {
                 eligible = this._isCooldownAvailable(cooldownKey, cadence, payload);
-                reason = eligible ? 'Activation available' : `Already used for ${month} ${year}`;
+                if (eligible) {
+                    reason = 'Activation available';
+                } else {
+                    const used = this._cooldownEntry(cooldownKey, payload);
+                    availableFrom = nextAvailablePeriod(used, cadence);
+                    reason = availableFrom
+                        ? `Used ${used.month} ${used.year}; available again ${availableFrom.month} ${availableFrom.year}`
+                        : `Already used for ${month} ${year}`;
+                }
             }
-        } else if (cadence === 'per-use' || cadence === 'per_use') {
+        } else if (cadence === COOLDOWNS.PER_USE) {
             if (!cooldownKey) {
                 eligible = false;
                 reason = 'Missing cooldown key';
@@ -289,6 +296,7 @@ export class ModifierPipeline {
             reason,
             cooldown: cadence,
             cooldownKey,
+            availableFrom,
             sourceType: entry?.source?.sourceType || null,
             sourceId: entry?.source?.id || null
         });
