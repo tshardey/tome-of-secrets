@@ -1011,13 +1011,40 @@ hardcoded `{ genre, content }` and silently discarded everything else, which mad
 unselectable and every item bonus keyed to them unreachable — assert your new tags actually
 render, not just that they exist in the JSON.
 
-### Activated abilities support only two cadences
+### Effect cooldown cadences
 
-`ModifierPipeline._isCooldownAvailable()` understands **`monthly`** and **`per-use`**. There is
-no bimonthly or seasonal cadence. An item whose `bonus` / `passiveBonus` string promises
-"once every 2 months" is making a claim nothing enforces — the ability is simply available
-monthly. If an `ON_ACTIVATE` effect has no `slot`, `EffectRegistry` offers it in **both**
-equipped and passive slots at the same rate.
+An effect's optional `cooldown` must be one of the ids in `COOLDOWNS`
+(`assets/js/services/effectCooldowns.js`); `validateEffect()` rejects anything else, so
+`EffectRegistry` drops it and `dataContracts.test.js` fails. The period math lives in that one
+module, and both `ModifierPipeline._isCooldownAvailable()` and `StateAdapter.isEffectCooldownAvailable()`
+use it.
+
+| `cooldown` | Rule | Stored in `effectCooldowns[<sourceType>:<sourceId>]` |
+|---|---|---|
+| `monthly` | Once per Quest tracker month and year | `{ month, year }` |
+| `every-2-months` | A use in month M blocks M and M+1; available again from M+2 (December → February) | `{ month, year, cadence: 'every-2-months' }` |
+| `per-use` (`per_use` accepted) | Once, until cleared | `{ used: true }` |
+
+"Month" is the Quest tracker's month and year (`#quest-month` / `#quest-year`), not the wall clock.
+End of Month (`resetMonthlyCooldowns()`) clears monthly and per-use entries but keeps
+`every-2-months` entries, which is why those record their `cadence` (schema v21). If the tracker is
+moved before the recorded use, or a month name can't be parsed, `every-2-months` falls back to the
+monthly rule rather than locking the ability. When an activation is on cooldown, the pipeline's
+`effect:activate` receipt line carries `availableFrom: { month, year }`, and the Activated Abilities
+tile shows it.
+
+If an `ON_ACTIVATE` effect has no `slot`, `EffectRegistry` offers it in **both** equipped and
+passive slots at the same rate. When the passive wording promises a slower rate ("once every 2
+months"), author two effects with the same `action`: `"slot": "equipped"` with `monthly` and
+`"slot": "passive"` with `every-2-months` (Lantern of Foresight, The Scepter of Knowledge, The
+Crossroads Fox). Both share one cooldown key (an item is never equipped and in a passive slot at
+once). A stored `every-2-months` entry keeps its two-month block even when checked as `monthly`, so
+moving the item from the passive slot to equipped can't skip it.
+
+The Quest tab's draw/dice helpers (`questDrawHelperDiscovery.js`) are a separate, older
+tracker: they match `bonus` / `passiveBonus` text and count End of Month cycles in
+`questDrawHelperState`. Lantern of Foresight and Celestial Koi Fish appear there as well as in
+Activated Abilities, and the two trackers do not share usage.
 
 `ACTIVATE` effects do not compute anything: the pipeline owns the cooldown, and the player
 performs the action and adjusts their own currencies. That is the established pattern for all

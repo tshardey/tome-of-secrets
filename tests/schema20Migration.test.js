@@ -119,8 +119,8 @@ describe('schema 20 migration (book types)', () => {
         resetSchemaWriteGateForTests();
     });
 
-    it('is schema 20', () => {
-        expect(SCHEMA_VERSION).toBe(20);
+    it('is schema 20 or later', () => {
+        expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(20);
     });
 
     it('types audiobooks from the audio tag, everything else unsorted, and keeps all other data', () => {
@@ -209,7 +209,7 @@ describe('schema 20 migration (book types)', () => {
         expect(characterState[STORAGE_KEYS.BOOK_TIDY].status).toBe('pending');
 
         const snapshot = await buildLocalSnapshot();
-        expect(snapshot.version).toBe(20);
+        expect(snapshot.version).toBe(SCHEMA_VERSION);
         expect(snapshot.data.characterState[STORAGE_KEYS.BOOK_TIDY].status).toBe('pending');
     });
 
@@ -223,7 +223,7 @@ describe('schema 20 migration (book types)', () => {
 
         expectMigratedShape(v19, characterState);
         expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.BOOK_TIDY)).status).toBe('pending');
-        expect(localStorage.getItem(SCHEMA_VERSION_KEY)).toBe('20');
+        expect(localStorage.getItem(SCHEMA_VERSION_KEY)).toBe(String(SCHEMA_VERSION));
     });
 
     it('applySnapshot of a v19 cloud snapshot arrives as v20 with a pending review', async () => {
@@ -241,7 +241,7 @@ describe('schema 20 migration (book types)', () => {
         expect(books['b-other']).not.toHaveProperty('shelfCategory');
         const tidy = await getStateKey(STORAGE_KEYS.BOOK_TIDY, null);
         expect(tidy.status).toBe('pending');
-        expect(localStorage.getItem(SCHEMA_VERSION_KEY)).toBe('20');
+        expect(localStorage.getItem(SCHEMA_VERSION_KEY)).toBe(String(SCHEMA_VERSION));
     });
 });
 
@@ -371,11 +371,11 @@ describe('StateAdapter book types and bookTidy (schema 20)', () => {
     });
 
     it('setBookTidy refuses to write when the schema write gate is closed', () => {
-        localStorage.setItem(SCHEMA_VERSION_KEY, '20');
+        localStorage.setItem(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION));
         resetSchemaWriteGateForTests();
         adapter.getBookTidy();
         // Another tab (or a newer build) moves the stored version on
-        localStorage.setItem(SCHEMA_VERSION_KEY, '21');
+        localStorage.setItem(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION + 1));
         expect(adapter.setBookTidy({ status: 'done', postponedAt: null, completedAt: null, removedBooks: {} })).toBeNull();
         expect(localStorage.getItem(STORAGE_KEYS.BOOK_TIDY)).toBeNull();
     });

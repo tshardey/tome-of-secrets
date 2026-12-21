@@ -30,6 +30,7 @@ import { resolveLibraryCatalog } from '../services/LibraryCatalogService.js';
 import { searchBooks } from '../services/BookMetadataService.js';
 import { getApplicableTagIds } from '../utils/applicableTagIds.js';
 import { buildEffectContext } from '../services/effectContext.js';
+import { cooldownLabel, isPeriodCooldown, nextAvailablePeriod } from '../services/effectCooldowns.js';
 import { DrawerManager } from '../ui/DrawerManager.js';
 import { openFinishedSheet } from '../ui/finishedSheet.js';
 import {
@@ -89,6 +90,14 @@ export class QuestController extends BaseController {
         const addQuestButton = document.getElementById('add-quest-button');
         const cancelEditQuestButton = document.getElementById('cancel-edit-quest-button');
         const keeperBackgroundSelect = document.getElementById('keeperBackground');
+
+        // Activation cooldowns are measured in Quest tracker months: re-render the Activated
+        // Abilities tiles when the tracker moves (manually, or End of Month's advance).
+        const rerenderActivatedAbilities = () => uiModule.renderActivatedAbilities?.();
+        ['quest-month', 'quest-year'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) this.addEventListener(el, 'change', rerenderActivatedAbilities);
+        });
 
         // Store elements for use in methods (add-quest form may be absent when using card draw only)
         this.questTypeSelect = questTypeSelect;
@@ -905,17 +914,24 @@ export class QuestController extends BaseController {
         const abilityName = target.dataset.abilityName || 'Ability';
         const cooldownKey = `${sourceType}:${sourceId}`;
         const period = this.getActivationPeriod();
-        if (cooldown === 'monthly' && (!period.month || !period.year)) {
-            toast.warning('Set Month and Year in the Quests monthly tracker before using monthly activated abilities.');
+        // Monthly and every-2-months cooldowns are measured in Quest tracker months.
+        const periodCooldown = isPeriodCooldown(cooldown);
+        if (periodCooldown && (!period.month || !period.year)) {
+            toast.warning(`Set Month and Year in the Quests monthly tracker before using ${cooldownLabel(cooldown).toLowerCase()} activated abilities.`);
             return;
         }
 
         if (
-            cooldown === 'monthly' &&
-            typeof stateAdapter.isCooldownAvailable === 'function' &&
-            !stateAdapter.isCooldownAvailable(cooldownKey, period.month, period.year)
+            periodCooldown &&
+            typeof stateAdapter.isEffectCooldownAvailable === 'function' &&
+            !stateAdapter.isEffectCooldownAvailable(cooldownKey, cooldown, period)
         ) {
-            toast.info(`${abilityName} is already used for ${period.month} ${period.year}.`);
+            const availableFrom = nextAvailablePeriod(stateAdapter.getEffectCooldownEntry?.(cooldownKey), cooldown);
+            toast.info(
+                availableFrom
+                    ? `${abilityName} is on cooldown until ${availableFrom.month} ${availableFrom.year}.`
+                    : `${abilityName} is already used for ${period.month} ${period.year}.`
+            );
             return;
         }
 
@@ -1115,8 +1131,8 @@ export class QuestController extends BaseController {
             return;
         }
 
-        if (cooldown === 'monthly' && typeof stateAdapter.consumeCooldown === 'function') {
-            stateAdapter.consumeCooldown(cooldownKey, period.month, period.year);
+        if (periodCooldown && typeof stateAdapter.consumeEffectCooldown === 'function') {
+            stateAdapter.consumeEffectCooldown(cooldownKey, cooldown, period);
         }
         if (uiModule.renderActivatedAbilities) {
             uiModule.renderActivatedAbilities();

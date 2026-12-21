@@ -90,6 +90,13 @@ Effects are plain JSON objects validated against a schema. Each effect has:
 - `ON_MONTH_START` — fires when a new month begins
 - `ON_ACTIVATE` — fires when the player explicitly activates an ability
 
+**Cooldowns** (`COOLDOWNS` in `assets/js/services/effectCooldowns.js`; optional `cooldown` field):
+- `monthly` — once per Quest tracker month/year
+- `every-2-months` — a use in month M is available again from M+2 (December → February); kept across End of Month
+- `per-use` (`per_use` accepted) — once, until cleared
+
+`validateEffect` rejects any other value. See EXTENDING-THE-CODEBASE.md, "Effect cooldown cadences", for storage and UI.
+
 **Modifier types** (`MODIFIER_TYPES` enum):
 - `ADD_FLAT` / `GRANT_RESOURCE` — additive numeric bonuses on a resource (`xp`, `dollars`, or `blueprints`)
 - `PREVENT` — blocks a penalty from applying
@@ -138,7 +145,7 @@ Entities with subjective mechanics (player decides applicability) retain only `r
 - **Single source of truth**: every automated game mechanic is described in one JSON `effects` array per entity; the Markdown prose description is derived from, not separate from, the data
 - **Testable in isolation**: `realDataIntegration.test.js` loads actual JSON catalogs and asserts pipeline output without DOM or controller mocks
 - **Schema-validated**: `dataContracts.test.js` catches malformed effects (wrong trigger, missing resource, invalid modifier type) at test time
-- **Activation/cooldown model**: `ACTIVATE` effects with `"cooldown": "monthly"` are tracked in character state; `activationCooldown.test.js` asserts that activations are gated and reset at month boundaries
+- **Activation/cooldown model**: `ACTIVATE` effects with a `monthly`, `every-2-months` or `per-use` cooldown are tracked in character state (`effectCooldowns`); `activationCooldown.test.js` and `effectCooldowns.test.js` assert that activations are gated, reset at month boundaries, and that every-2-months uses survive one month end
 - **Slot unlocks data-driven**: `UNLOCK_SLOT` effects allow familiar slots and item slots to be granted by Conjuration school selection or Echo Chamber item without any special-case controller code
 - **Double-application fenced**: `RewardCalculator._collectBuffCardPipelineEffects` skips `[Background]` buff cards because those bonuses are now sourced exclusively from `EffectRegistry` using `keeperBackgrounds.json`; the legacy path and the pipeline never both fire for the same entity
 
