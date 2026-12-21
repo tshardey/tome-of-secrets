@@ -1,6 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const { findOverflow } = require('./helpers/overflow');
 const { seedDesktopState } = require('./helpers/desktopState');
+const { archiveFallbackEscapes } = require('./helpers/tomeCardFallback');
 
 /**
  * Every character-sheet section and the Rules pages at desktop sizes (`chrome` project,
@@ -82,6 +83,18 @@ test.describe('sections at desktop widths', () => {
             });
         }
     }
+
+    test('Archive tome-card fallback stays inside its card at 1280x800', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await seedDesktopState(page);
+        await page.goto(SHEET);
+        await page.waitForLoadState('networkidle');
+        // The seeded Lending Cart quest (c1) has no cover and no poster art, so it shows the fallback.
+        // Desktop already had border-box before #209; this guards it. The phone spec caught the bug.
+        const { count, escapes } = await archiveFallbackEscapes(page);
+        expect(count).toBeGreaterThan(0);
+        expect(escapes, escapes.join('\n')).toEqual([]);
+    });
 
     /** DrawerManager drawers and how each opens (section, opener selector), as on the phone. */
     const DRAWERS = [
