@@ -1,4 +1,4 @@
-import { STORAGE_KEYS } from './storageKeys.js';
+import { STORAGE_KEYS, stampQuestListStatus } from './storageKeys.js';
 import { safeGetJSON } from '../utils/storage.js';
 import { setStateKey, setSaveJSON } from './persistence.js';
 import { validateBookTidy } from './dataValidator.js';
@@ -118,6 +118,8 @@ export class StateAdapter {
         const changed = Boolean(result.changed);
 
         if (changed) {
+            // A quest that enters a quest list carries that list's status (QUEST_LIST_STATUS).
+            stampQuestListStatus(key, list);
             // Persist (large keys go to IndexedDB, small keys remain in localStorage for now)
             void setStateKey(key, list);
             const eventName = LIST_EVENTS[key];
@@ -140,6 +142,7 @@ export class StateAdapter {
         }
 
         const previous = this.state[key];
+        stampQuestListStatus(key, newList);
         this.state[key] = newList;
         void setStateKey(key, newList);
 
@@ -240,6 +243,7 @@ export class StateAdapter {
         const quest = Array.isArray(quests) ? quests.find(q => q.id === questId) : null;
         if (!quest) return false;
         Object.assign(quest, updates);
+        stampQuestListStatus(STORAGE_KEYS.ACTIVE_ASSIGNMENTS, quests);
         const eventName = LIST_EVENTS[STORAGE_KEYS.ACTIVE_ASSIGNMENTS];
         void setStateKey(STORAGE_KEYS.ACTIVE_ASSIGNMENTS, quests);
         if (eventName) {

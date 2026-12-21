@@ -271,7 +271,7 @@ describe('every-2-months cooldowns in the save', () => {
     });
 
     it('the v21 migration passes v20 cooldowns through and repairs a missing map', () => {
-        expect(SCHEMA_VERSION).toBe(21);
+        expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(21);
         const v20 = { ...createEmptyCharacterState(), [STORAGE_KEYS.EFFECT_COOLDOWNS]: { 'school:Evocation': { month: 'May', year: '2026' } } };
         expect(migrateState(clone(v20), { fromVersion: 20 })[STORAGE_KEYS.EFFECT_COOLDOWNS]).toEqual(v20[STORAGE_KEYS.EFFECT_COOLDOWNS]);
         expect(migrateToVersion21({ [STORAGE_KEYS.EFFECT_COOLDOWNS]: [] })[STORAGE_KEYS.EFFECT_COOLDOWNS]).toEqual({});

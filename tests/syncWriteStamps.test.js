@@ -28,8 +28,8 @@ import { createFakeSyncServer } from './helpers/fakeSyncServer.js';
 const STAMPS = 'tos_sync_writeStamps';
 const LIST = 'state.activeAssignments';
 const FORM = { keeperName: 'Keeper', level: '3' };
-const QUEST = { name: 'Organize the Stacks', month: 'December', year: '2026' };
-const OTHER_QUEST = { name: 'Dust the Atlas', month: 'December', year: '2026' };
+const QUEST = { name: 'Organize the Stacks', month: 'December', year: '2026', status: 'active' };
+const OTHER_QUEST = { name: 'Dust the Atlas', month: 'December', year: '2026', status: 'active' };
 
 const list = () => safeGetJSON(STORAGE_KEYS.ACTIVE_ASSIGNMENTS, []);
 const form = () => safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});

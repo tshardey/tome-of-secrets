@@ -130,7 +130,7 @@ describe('StateAdapter', () => {
       (q) => ({ ...q, completed: true })
     );
 
-    expect(transformed).toEqual({ id: 42, type: 'Dungeon', completed: true });
+    expect(transformed).toEqual({ id: 42, type: 'Dungeon', completed: true, status: 'completed' });
     expect(state[STORAGE_KEYS.ACTIVE_ASSIGNMENTS]).toHaveLength(0);
     expect(state[STORAGE_KEYS.COMPLETED_QUESTS]).toHaveLength(1);
     expect(handlerCompleted).toHaveBeenCalledWith(state[STORAGE_KEYS.COMPLETED_QUESTS]);
