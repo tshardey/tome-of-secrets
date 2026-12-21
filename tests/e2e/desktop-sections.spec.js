@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect, waitForAppReady } = require('./fixtures');
 const { findOverflow } = require('./helpers/overflow');
 const { seedDesktopState } = require('./helpers/desktopState');
 const { archiveFallbackEscapes } = require('./helpers/tomeCardFallback');
@@ -61,8 +61,7 @@ test.describe('sections at desktop widths', () => {
                 await page.goto(SHEET);
                 await expect(page.locator('[data-tab-panel="today"]')).toBeVisible();
                 await expect(page.locator('body')).toHaveClass(collapsed ? /sidebar-collapsed/ : /^(?!.*sidebar-collapsed)/);
-                // Let the async controllers (library, tidy) render before measuring.
-                await page.waitForLoadState('networkidle');
+                await waitForAppReady(page);
 
                 const failures = [];
                 const check = async (name) => {
@@ -76,7 +75,9 @@ test.describe('sections at desktop widths', () => {
                 }
                 for (const path of PAGES) {
                     await page.goto(path);
-                    await page.waitForLoadState('networkidle');
+                    await waitForAppReady(page);
+                    // rewards.html hydrates its card grids in one pass after its own state read.
+                    if (path === 'rewards.html') await expect(page.locator('#rewards-wearable .rewards-cards-container > *').first()).toBeAttached();
                     await check(path);
                 }
                 expect(failures, failures.join('\n')).toEqual([]);
@@ -88,7 +89,7 @@ test.describe('sections at desktop widths', () => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await seedDesktopState(page);
         await page.goto(SHEET);
-        await page.waitForLoadState('networkidle');
+        await waitForAppReady(page);
         // The seeded Lending Cart quest (c1) has no cover and no poster art, so it shows the fallback.
         // Desktop already had border-box before #209; this guards it. The phone spec caught the bug.
         const { count, escapes } = await archiveFallbackEscapes(page);
@@ -138,7 +139,7 @@ test.describe('sections at desktop widths', () => {
         await seedDesktopState(page);
         await page.goto(SHEET);
         // The info drawers are wired after the rolling tables load.
-        await page.waitForLoadState('networkidle');
+        await waitForAppReady(page);
 
         const failures = [];
         for (const [section, opener] of DRAWERS) {

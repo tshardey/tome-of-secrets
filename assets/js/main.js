@@ -21,11 +21,18 @@ initializeCloudAuth().catch((error) => {
 
 // Character sheet boot may be async (IndexedDB-backed state load).
 // We intentionally don't block the rest of the site on it.
-initializeCharacterSheet().catch((error) => {
+const characterSheetBoot = initializeCharacterSheet().catch((error) => {
   console.error('Failed to initialize character sheet:', error);
 });
 
 // Header stats (level, XP, Fund, Dusty Blueprints, SMP) on every page
-initializeHeaderStatus().catch((error) => {
+const headerStatusBoot = initializeHeaderStatus().catch((error) => {
   console.error('Failed to initialize header status:', error);
+});
+
+// Boot finished (sheet controllers, rolling tables and info drawers wired; header stats drawn):
+// <html data-app-ready>. The e2e specs wait on it instead of network idle. Background work
+// that is never awaited (tidy review, library sync, cloud auth) is not part of it.
+Promise.allSettled([characterSheetBoot, headerStatusBoot]).then(() => {
+  document.documentElement.dataset.appReady = 'true';
 });

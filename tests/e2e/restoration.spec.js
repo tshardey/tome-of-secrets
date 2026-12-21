@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 /**
  * Library Restoration as a character-sheet section (layout overhaul stage 5): phone

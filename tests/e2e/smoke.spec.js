@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect, waitForAppReady } = require('./fixtures');
 
 const ORIGIN = 'http://127.0.0.1:4000/';
 
@@ -38,9 +38,9 @@ test.describe('site smoke', () => {
       }
     });
     page.on('pageerror', (err) => consoleErrors.push(`uncaught: ${err.message}`));
-    // Only the site's own assets. Third-party CDNs (fonts, the decorative
-    // texture in style.scss, the favicon) fail for reasons outside this repo
-    // and would make the smoke test a flake detector for other people's hosts.
+    // Only the site's own assets. Third-party hosts (fonts, the decorative
+    // texture in style.scss) fail for reasons outside this repo, and fixtures.js
+    // aborts all off-site requests except Google Fonts anyway.
     page.on('requestfailed', (req) => {
       if (!req.url().startsWith(ORIGIN)) return;
       failedRequests.push(`${req.url()} — ${req.failure()?.errorText}`);
@@ -54,7 +54,7 @@ test.describe('site smoke', () => {
     });
 
     await page.goto('./');
-    await page.waitForLoadState('networkidle');
+    await waitForAppReady(page);
 
     expect(consoleErrors, `console errors:\n${consoleErrors.join('\n')}`).toEqual([]);
     expect(failedRequests, `failed requests:\n${failedRequests.join('\n')}`).toEqual([]);

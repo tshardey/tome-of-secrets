@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect, waitForAppReady } = require('./fixtures');
 const { findOverflow } = require('./helpers/overflow');
 const { fallbackQuest, archiveFallbackEscapes } = require('./helpers/tomeCardFallback');
 
@@ -97,8 +97,7 @@ test.describe('sections at phone width', () => {
         await seed(page);
         await page.goto(SHEET);
         await expect(page.locator('[data-tab-panel="today"]')).toBeVisible();
-        // Let the async controllers (library, tidy) render before measuring.
-        await page.waitForLoadState('networkidle');
+        await waitForAppReady(page);
 
         const failures = [];
         for (const id of SECTIONS) {
@@ -118,7 +117,7 @@ test.describe('sections at phone width', () => {
     test('section controls are at least 44px tall', async ({ page }) => {
         await seed(page);
         await page.goto(SHEET);
-        await page.waitForLoadState('networkidle');
+        await waitForAppReady(page);
         const failures = [];
         for (const id of SECTIONS) {
             await goToSection(page, id);
@@ -144,7 +143,7 @@ test.describe('sections at phone width', () => {
     test('Archive tome-card fallback stays inside its card', async ({ page }) => {
         await seed(page);
         await page.goto(SHEET);
-        await page.waitForLoadState('networkidle');
+        await waitForAppReady(page);
         const { count, escapes } = await archiveFallbackEscapes(page);
         expect(count).toBeGreaterThan(0);
         expect(escapes, escapes.join('\n')).toEqual([]);
@@ -210,7 +209,7 @@ test.describe('sections at phone width', () => {
         await seed(page);
         await page.goto(SHEET);
         // The info drawers are wired after the rolling tables load.
-        await page.waitForLoadState('networkidle');
+        await waitForAppReady(page);
 
         const failures = [];
         for (const [section, opener] of DRAWERS) {

@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 
 /**
  * The Finished sheet (layout overhaul stage 3) in a real browser: phone (390x844, `phone`
