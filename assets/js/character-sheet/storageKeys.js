@@ -55,6 +55,39 @@ export const STORAGE_KEYS = Object.freeze({
     ABILITY_COOLDOWNS: 'effectCooldowns'
 });
 
+/**
+ * The quest lists and the `status` a quest in each one carries (schema v22). The list a quest
+ * is in is the source of truth; `status` mirrors it so stored state and queries against it read
+ * correctly. StateAdapter stamps it on every list write and validateCharacterState enforces it
+ * on load, both through stampQuestListStatus. The same three words are the quest_type the
+ * tos_quests projection uses.
+ */
+export const QUEST_LIST_STATUS = Object.freeze({
+    [STORAGE_KEYS.ACTIVE_ASSIGNMENTS]: 'active',
+    [STORAGE_KEYS.COMPLETED_QUESTS]: 'completed',
+    [STORAGE_KEYS.DISCARDED_QUESTS]: 'discarded'
+});
+
+/**
+ * Set `status` on each quest in a quest list to that list's status, in place. A key that is not
+ * a quest list, or a value that is not an array, is left alone.
+ * @param {string} listKey - A STORAGE_KEYS quest list key
+ * @param {Array} quests
+ * @returns {boolean} true when any quest's status changed
+ */
+export function stampQuestListStatus(listKey, quests) {
+    if (!Object.prototype.hasOwnProperty.call(QUEST_LIST_STATUS, listKey) || !Array.isArray(quests)) return false;
+    const status = QUEST_LIST_STATUS[listKey];
+    let changed = false;
+    for (const quest of quests) {
+        if (quest && typeof quest === 'object' && quest.status !== status) {
+            quest.status = status;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 export const CHARACTER_STATE_KEYS = Object.freeze([
     STORAGE_KEYS.LEARNED_ABILITIES,
     STORAGE_KEYS.EQUIPPED_ITEMS,

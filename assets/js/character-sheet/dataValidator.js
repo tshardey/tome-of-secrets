@@ -7,7 +7,7 @@
  * **CRITICAL:** Never lose player data. If data is invalid, fix it or use safe defaults.
  */
 
-import { STORAGE_KEYS, createEmptyCharacterState, createDefaultBookTidy } from './storageKeys.js';
+import { STORAGE_KEYS, createEmptyCharacterState, createDefaultBookTidy, stampQuestListStatus } from './storageKeys.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { normalizeQuestPeriod, PERIOD_TYPES } from '../services/PeriodService.js';
 import { validateHelperState } from './helperDiscoveryShared.js';
@@ -37,8 +37,9 @@ import { isMultiMonthCooldown, normalizeCooldown } from '../services/effectCoold
  * Version 19: Books linked to two quests before one book, one quest keep both at the full quest base (links.grandfatheredQuestIds)
  * Version 20: Book types (type, libraryBookId, libraryTagsBase, shelfMatchDismissed); audiobook replaces the audio tag and every other book is Unsorted; status 'other' becomes 'reading'; shelfCategory is removed; bookTidy
  * Version 21: Every-2-months effect cooldowns (effectCooldowns entries may carry cadence: 'every-2-months')
+ * Version 22: A quest's status matches its list ('active' | 'completed' | 'discarded', QUEST_LIST_STATUS)
  */
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 /**
  * Schema version key in localStorage
@@ -155,6 +156,8 @@ const QUEST_FIELDS = {
     // Numeric month/year (legacy data) become strings; normalizeQuestPeriod fixes them afterwards
     month: (quest) => periodString(quest.month),
     year: (quest) => periodString(quest.year),
+    // validateQuestArray then sets it from the quest's list (QUEST_LIST_STATUS); outside a list,
+    // a missing status reads as 'active'.
     status: (quest) => (typeof quest.status === 'string' ? quest.status : 'active'),
     notes: (quest) => (typeof quest.notes === 'string' ? quest.notes : ''),
     buffs: (quest) => (Array.isArray(quest.buffs) ? quest.buffs.filter(b => typeof b === 'string') : []),
@@ -375,26 +378,30 @@ function validateAtmosphericBuffs(atmosphericBuffs) {
 }
 
 /**
- * Validate and fix an array of quests
+ * Validate and fix one of the quest lists, and set each quest's status from the list
+ * (schema v22, QUEST_LIST_STATUS).
  * @param {Array} quests - Array of quest objects
- * @param {string} context - Context for error messages
+ * @param {string} listKey - The list's storage key (STORAGE_KEYS.ACTIVE_ASSIGNMENTS,
+ *   COMPLETED_QUESTS or DISCARDED_QUESTS); also used as the context in warnings
  * @returns {Array} - Array of validated quest objects
  */
-function validateQuestArray(quests, context = 'quests') {
+function validateQuestArray(quests, listKey) {
     if (!Array.isArray(quests)) {
-        console.warn(`Invalid ${context}: not an array, using empty array`);
+        console.warn(`Invalid ${listKey}: not an array, using empty array`);
         return [];
     }
 
     const validated = [];
     quests.forEach((quest, index) => {
-        const validatedQuest = validateQuest(quest, `${context}[${index}]`);
+        const validatedQuest = validateQuest(quest, `${listKey}[${index}]`);
         if (validatedQuest) {
             validated.push(validatedQuest);
         } else {
-            console.warn(`Skipping invalid quest at ${context}[${index}]`);
+            console.warn(`Skipping invalid quest at ${listKey}[${index}]`);
         }
     });
+    // The list is the source of truth for status.
+    stampQuestListStatus(listKey, validated);
     return validated;
 }
 

@@ -173,6 +173,14 @@ displayed a reward they never paid.
 either way. Write one that pushes a quest through `validateCharacterState()` and asserts the
 field survives — see `tests/sideQuestCompletionSeam.test.js`.
 
+**A quest's `status` mirrors its list (schema v22).** `activeAssignments` → `'active'`,
+`completedQuests` → `'completed'`, `discardedQuests` → `'discarded'` (`QUEST_LIST_STATUS` in
+`storageKeys.js`, the same words as the `tos_quests` projection's `quest_type`). You never set it
+by hand: the StateAdapter list writes (`addActiveQuests`, `addCompletedQuests`,
+`addDiscardedQuests`, `moveQuest`, `updateQuest`, …) and `validateCharacterState()` both apply
+`stampQuestListStatus()`. The list stays the source of truth: code should branch on which list a
+quest is in, not on `quest.status`. A new quest list needs an entry in `QUEST_LIST_STATUS`.
+
 ### Where state actually lives: localStorage vs IndexedDB
 
 Persisted state is **split across two stores**, which is not obvious from `storageKeys.js`:

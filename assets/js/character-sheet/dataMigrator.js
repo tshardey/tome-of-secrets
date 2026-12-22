@@ -7,7 +7,7 @@
  * **CRITICAL:** Migrations should preserve all player data. Never lose progress.
  */
 
-import { STORAGE_KEYS, createDefaultBookTidy } from './storageKeys.js';
+import { STORAGE_KEYS, QUEST_LIST_STATUS, createDefaultBookTidy, stampQuestListStatus } from './storageKeys.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { getStoredSchemaVersion, SCHEMA_VERSION, saveSchemaVersion } from './dataValidator.js';
 import { safeGetJSON, safeRemoveJSON } from '../utils/storage.js';
@@ -650,6 +650,29 @@ export function migrateToVersion21(state) {
 }
 
 /**
+ * Migration from schema version 21 to version 22: a quest's `status` matches its list (GH #177).
+ * Before v22 every quest carried `status: 'active'` (the validator's default), whichever list it
+ * was in. Each quest in activeAssignments / completedQuests / discardedQuests now gets that list's
+ * status from QUEST_LIST_STATUS: 'active', 'completed' or 'discarded'. Quests are copied, never
+ * mutated, and a key that is absent stays absent (sync migrates incoming parts on their own).
+ * The bump also fences older builds out: a v21 build would add new quests with no status and
+ * let its validator default them to 'active', so it must not write a v22 save (the schema write
+ * gate and the server's schema_blocked check stop it). Idempotent.
+ * @param {Object} state
+ * @returns {Object}
+ */
+export function migrateToVersion22(state) {
+    const migrated = { ...state };
+    for (const key of Object.keys(QUEST_LIST_STATUS)) {
+        if (!Array.isArray(migrated[key])) continue;
+        const quests = migrated[key].map(q => (q && typeof q === 'object' ? { ...q } : q));
+        stampQuestListStatus(key, quests);
+        migrated[key] = quests;
+    }
+    return migrated;
+}
+
+/**
  * Delete the retired state keys from every store (IndexedDB and localStorage).
  * activeCurses/completedCurses used to be IndexedDB-backed, so old copies may be
  * orphaned there as well as in localStorage.
@@ -978,6 +1001,9 @@ export function migrateState(state, { fromVersion } = {}) {
                 break;
             case 21:
                 migratedState = migrateToVersion21(migratedState);
+                break;
+            case 22:
+                migratedState = migrateToVersion22(migratedState);
                 break;
             default:
                 console.warn(`No migration defined for version ${nextVersion}`);

@@ -29,7 +29,7 @@ import { SCHEMA_VERSION, resetSchemaWriteGateForTests } from '../assets/js/chara
 import { createFakeSyncServer } from './helpers/fakeSyncServer.js';
 
 const FORM = { keeperName: 'Keeper', level: '3', 'xp-current': '10', smp: '2' };
-const QUEST = { name: 'Organize the Stacks', prompt: 'A book with a map', month: 'December', year: '2026', bookId: null };
+const QUEST = { name: 'Organize the Stacks', prompt: 'A book with a map', month: 'December', year: '2026', bookId: null, status: 'active' };
 const LINKED_QUEST = { ...QUEST, bookId: 'b1', book: 'Piranesi' };
 const BOOK = { id: 'b1', title: 'Piranesi', status: 'reading', links: [] };
 const LINKED_BOOK = { ...BOOK, links: ['quest:Organize the Stacks'] };
