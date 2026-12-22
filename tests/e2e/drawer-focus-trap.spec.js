@@ -82,3 +82,21 @@ test('book edit drawer keeps keyboard focus inside and returns it on Escape', as
     await expect(edit).toBeVisible();
     await expectModalDrawer(page, edit, 'book-edit-drawer', /Edit/);
 });
+
+test('book edit Save returns focus to the re-rendered book edit control, not <body>', async ({ page }) => {
+    await seed(page);
+    await page.goto(`${SHEET}#library`);
+    await waitForAppReady(page);
+    const edit = page.locator('[data-tab-panel="library"] .library-edit-book-btn[data-book-id="b1"]');
+    await expect(edit).toBeVisible();
+    await edit.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#book-edit-drawer')).toBeVisible();
+
+    await page.locator('#save-book-edit-btn').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#book-edit-drawer')).toBeHidden();
+    // Save re-renders the cards, so this is the new button, not the one that opened the drawer.
+    await expect(edit).toBeFocused();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+});

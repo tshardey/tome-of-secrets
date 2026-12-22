@@ -681,8 +681,17 @@ describe('DrawerManager', () => {
         });
 
         it('stops trapping after destroy', () => {
-            manager.open('test');
-            manager.destroy();
+            // destroy() also clears the active drawer, so a leftover listener would sit idle and a
+            // behaviour-only check could not see it: assert the trap handler itself is removed.
+            const removeSpy = jest.spyOn(document, 'removeEventListener');
+            const trapHandler = manager._onTrapTab;
+            try {
+                manager.open('test');
+                manager.destroy();
+                expect(removeSpy).toHaveBeenCalledWith('keydown', trapHandler);
+            } finally {
+                removeSpy.mockRestore();
+            }
             save.focus();
             expect(press().defaultPrevented).toBe(false);
             expect(document.activeElement).toBe(save);
