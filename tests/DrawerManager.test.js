@@ -451,4 +451,241 @@ describe('DrawerManager', () => {
             expect(onAfterClose).not.toHaveBeenCalled();
         });
     });
+
+    // #182: drawers are modal — keyboard focus stays inside while one is open.
+    describe('focus trap', () => {
+        const CONFIG = { test: { backdrop: 'test-backdrop', drawer: 'test-drawer', closeBtn: 'close-test' } };
+        let opener;
+        let behind;
+        let field;
+        let save;
+
+        function press(shiftKey = false) {
+            const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+            (document.activeElement || document.body).dispatchEvent(event);
+            return event;
+        }
+
+        beforeEach(() => {
+            opener = document.createElement('button');
+            opener.id = 'opener';
+            document.body.appendChild(opener);
+            const { drawer } = createDrawerDOM('test');
+            const heading = document.createElement('h2');
+            heading.textContent = 'Editing Quest';
+            drawer.prepend(heading);
+            field = document.createElement('input');
+            save = document.createElement('button');
+            save.id = 'save';
+            drawer.append(field, save);
+            behind = document.createElement('button');
+            behind.id = 'behind';
+            document.body.appendChild(behind);
+            manager = new DrawerManager(CONFIG);
+        });
+
+        it('marks the drawer as a modal dialog labelled by its heading', () => {
+            manager.open('test');
+            const drawer = document.getElementById('test-drawer');
+            expect(drawer.getAttribute('role')).toBe('dialog');
+            expect(drawer.getAttribute('aria-modal')).toBe('true');
+            const label = document.getElementById(drawer.getAttribute('aria-labelledby'));
+            expect(label.textContent).toBe('Editing Quest');
+        });
+
+        it('keeps an existing heading id as the label', () => {
+            document.querySelector('#test-drawer h2').id = 'my-title';
+            manager.open('test');
+            expect(document.getElementById('test-drawer').getAttribute('aria-labelledby')).toBe('my-title');
+        });
+
+        it('moves focus to the first control when it opens', () => {
+            opener.focus();
+            manager.open('test');
+            expect(document.activeElement.id).toBe('close-test');
+        });
+
+        it('focuses the drawer itself when it has no controls', () => {
+            document.getElementById('close-test').remove();
+            field.remove();
+            save.remove();
+            manager.open('test');
+            expect(document.activeElement.id).toBe('test-drawer');
+            const event = press();
+            expect(event.defaultPrevented).toBe(true);
+            expect(document.activeElement.id).toBe('test-drawer');
+        });
+
+        it('wraps Tab from the last control to the first', () => {
+            manager.open('test');
+            save.focus();
+            const event = press();
+            expect(event.defaultPrevented).toBe(true);
+            expect(document.activeElement.id).toBe('close-test');
+        });
+
+        it('wraps Shift+Tab from the first control to the last', () => {
+            manager.open('test');
+            const event = press(true);
+            expect(event.defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(save);
+        });
+
+        it('leaves Tab between controls inside the drawer to the browser', () => {
+            manager.open('test');
+            field.focus();
+            expect(press().defaultPrevented).toBe(false);
+        });
+
+        it('pulls stray focus back into the drawer', () => {
+            manager.open('test');
+            behind.focus();
+            press();
+            expect(document.activeElement.id).toBe('close-test');
+        });
+
+        it('skips hidden controls when finding the ends', () => {
+            const hiddenBtn = document.createElement('button');
+            hiddenBtn.hidden = true;
+            document.getElementById('test-drawer').appendChild(hiddenBtn);
+            manager.open('test');
+            save.focus();
+            press();
+            expect(document.activeElement.id).toBe('close-test');
+        });
+
+        it('returns focus to the opener when it closes', () => {
+            opener.focus();
+            manager.open('test');
+            manager.close('test');
+            expect(document.activeElement).toBe(opener);
+        });
+
+        it('returns focus to the opener on Escape', () => {
+            opener.focus();
+            manager.open('test');
+            document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            expect(manager.isOpen('test')).toBe(false);
+            expect(document.activeElement).toBe(opener);
+        });
+
+        it('does not steal focus the user moved outside the drawer before it closed', () => {
+            opener.focus();
+            manager.open('test');
+            behind.focus(); // e.g. a tab-bar button whose click closed the drawer
+            manager.close('test');
+            expect(document.activeElement).toBe(behind);
+        });
+
+        it('skips the opener when it left the page while the drawer was open', () => {
+            opener.focus();
+            manager.open('test');
+            opener.remove();
+            manager.close('test');
+            expect(document.activeElement).not.toBe(opener);
+        });
+
+        it('returns focus to the re-rendered twin of an opener a Save replaced', () => {
+            const list = document.createElement('div');
+            list.innerHTML = '<button class="edit-quest-btn" data-list="activeAssignments" data-index="0">Edit</button>'
+                + '<button class="edit-quest-btn" data-list="activeAssignments" data-index="1">Edit</button>';
+            document.body.appendChild(list);
+            list.children[1].focus();
+            manager.open('test');
+            list.innerHTML = list.innerHTML; // the save handler re-renders the list
+            manager.close('test');
+            expect(document.activeElement).toBe(list.children[1]);
+        });
+
+        it('skips controls the browser does not render (display: none)', () => {
+            const hiddenSection = document.createElement('div');
+            hiddenSection.style.display = 'none';
+            const hiddenBtn = document.createElement('button');
+            hiddenSection.appendChild(hiddenBtn);
+            document.getElementById('test-drawer').appendChild(hiddenSection);
+            // jsdom has no layout or checkVisibility; stand in for the browser's answer.
+            HTMLElement.prototype.checkVisibility = function () { return !this.closest('[style*="display: none"]'); };
+            try {
+                manager.open('test');
+                save.focus();
+                expect(press().defaultPrevented).toBe(true);
+                expect(document.activeElement.id).toBe('close-test');
+            } finally {
+                delete HTMLElement.prototype.checkVisibility;
+            }
+        });
+
+        it('keeps a popover rendered inside the drawer reachable', () => {
+            manager.open('test');
+            // e.g. the book selector dropdown (appendTo: 'container')
+            const dropdown = document.createElement('div');
+            const option = document.createElement('button');
+            option.id = 'option';
+            dropdown.appendChild(option);
+            document.getElementById('test-drawer').appendChild(dropdown);
+            save.focus();
+            expect(press().defaultPrevented).toBe(false); // the browser moves on to the option
+            option.focus();
+            press();
+            expect(document.activeElement.id).toBe('close-test');
+        });
+
+        it('includes open toasts in the cycle', () => {
+            manager.open('test');
+            const container = document.createElement('div');
+            container.id = 'toast-container';
+            const dismiss = document.createElement('button');
+            dismiss.className = 'toast-close';
+            container.appendChild(dismiss);
+            document.body.appendChild(container);
+
+            save.focus();
+            press();
+            expect(document.activeElement).toBe(dismiss);
+            press();
+            expect(document.activeElement.id).toBe('close-test');
+            press(true);
+            expect(document.activeElement).toBe(dismiss);
+            press(true);
+            expect(document.activeElement).toBe(save);
+        });
+
+        it('yields Tab to a modal opened over the drawer', () => {
+            manager.open('test');
+            const dialog = document.createElement('div');
+            dialog.setAttribute('aria-modal', 'true');
+            const a = document.createElement('button');
+            const b = document.createElement('button');
+            dialog.append(a, b);
+            document.body.appendChild(dialog);
+            b.focus();
+            const event = press();
+            expect(event.defaultPrevented).toBe(false);
+            expect(document.activeElement).toBe(b);
+        });
+
+        it('ignores Tab once a capture-phase trap has handled it', () => {
+            manager.open('test');
+            behind.focus();
+            const capture = (e) => e.preventDefault();
+            document.addEventListener('keydown', capture, true);
+            press();
+            document.removeEventListener('keydown', capture, true);
+            expect(document.activeElement).toBe(behind);
+        });
+
+        it('does not trap Tab when no drawer is open', () => {
+            behind.focus();
+            expect(press().defaultPrevented).toBe(false);
+            expect(document.activeElement).toBe(behind);
+        });
+
+        it('stops trapping after destroy', () => {
+            manager.open('test');
+            manager.destroy();
+            save.focus();
+            expect(press().defaultPrevented).toBe(false);
+            expect(document.activeElement).toBe(save);
+        });
+    });
 });
