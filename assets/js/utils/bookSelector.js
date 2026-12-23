@@ -43,6 +43,15 @@ const DROPDOWN_MIN_HEIGHT = 170;
 const DROPDOWN_MIN_WIDTH = 236;
 const VIEWPORT_GUTTER = 16;
 
+/**
+ * False for a button that was removed or is under display: none (a hidden tab). One that is only
+ * scrolled out of view, or behind the phone keyboard, is still rendered. jsdom has no checkVisibility.
+ */
+function isRendered(el) {
+    if (!el || !el.isConnected) return false;
+    return typeof el.checkVisibility !== 'function' || el.checkVisibility();
+}
+
 /** Library books whose edition suggestion was shown on this page (shown once each). */
 const suggestedEditions = new Set();
 
@@ -363,8 +372,12 @@ export function createBookSelector(container, stateAdapter, options = {}) {
 
     /** Put the dropdown beside its button, inside the visible viewport; long lists scroll inside it. */
     function positionDropdown() {
+        if (!dropdownEl) return;
         const trigger = container.querySelector('.book-selector-trigger');
-        if (!dropdownEl || !trigger) return;
+        if (!isRendered(trigger)) {
+            closeDropdown();
+            return;
+        }
         const listEl = dropdownEl.querySelector('.book-selector-options-list');
         const scrollTop = listEl.scrollTop;
         const anchorRect = trigger.getBoundingClientRect();
@@ -389,13 +402,17 @@ export function createBookSelector(container, stateAdapter, options = {}) {
         listEl.scrollTop = scrollTop;
     }
 
-    /** Keep the open dropdown beside its button; returns the function that stops. */
+    /** Keep the open dropdown beside its button, closing it if the button goes away; returns the function that stops. */
     function followTrigger() {
         const onScroll = (e) => {
             // Scrolling the dropdown's own list moves nothing
             if (dropdownEl && e.target instanceof Node && dropdownEl.contains(e.target)) return;
             positionDropdown();
         };
+        // Reports the button's size dropping to nothing when it is hidden or removed, which no
+        // scroll or resize event does (e.g. browser Back to another tab)
+        const observer = typeof window.ResizeObserver === 'function' ? new window.ResizeObserver(() => positionDropdown()) : null;
+        observer?.observe(container.querySelector('.book-selector-trigger'));
         const visualViewport = window.visualViewport;
         window.addEventListener('scroll', onScroll, true);
         window.addEventListener('resize', positionDropdown);
@@ -405,6 +422,7 @@ export function createBookSelector(container, stateAdapter, options = {}) {
         visualViewport?.addEventListener('resize', positionDropdown);
         visualViewport?.addEventListener('scroll', positionDropdown);
         return () => {
+            observer?.disconnect();
             window.removeEventListener('scroll', onScroll, true);
             window.removeEventListener('resize', positionDropdown);
             document.removeEventListener('animationend', positionDropdown);
@@ -572,6 +590,7 @@ export function createBookSelector(container, stateAdapter, options = {}) {
 
         // Render (and position) now from what is cached; the library's answer fills in when it lands.
         renderList();
+        if (!dropdownEl) return;
         loadCatalog(false);
 
         const searchInput = dropdownEl.querySelector('.book-selector-search-input');
@@ -704,8 +723,8 @@ export function createBookSelector(container, stateAdapter, options = {}) {
     }
 
     function render() {
-        // Clearing the container would remove an open dropdown mounted in it but leave its listeners
-        if (dropdownEl && container.contains(dropdownEl)) closeDropdown();
+        // The button an open dropdown belongs to is about to be replaced
+        closeDropdown();
         container.innerHTML = '';
         container.className = 'book-selector';
 

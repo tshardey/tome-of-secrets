@@ -171,6 +171,39 @@ describe('bookSelector', () => {
             expect(dropdown.style.left).toBe('200px');
         });
 
+        it.each(['body', 'container'])('watches the button and closes when it is no longer rendered (%s mode)', (appendTo) => {
+            const observers = [];
+            window.ResizeObserver = class {
+                constructor(callback) { this.fire = callback; this.live = false; observers.push(this); }
+                observe(el) { this.target = el; this.live = true; }
+                disconnect() { this.live = false; }
+            };
+            try {
+                selectorApi = createBookSelector(container, stateAdapter, { appendTo });
+                const trigger = container.querySelector('.book-selector-trigger');
+                let rendered = true;
+                trigger.checkVisibility = () => rendered;
+                trigger.click();
+                expect(observers.map((o) => [o.target === trigger, o.live])).toEqual([[true, true]]);
+                observers[0].fire([]);
+                expect(document.querySelector('.book-selector-dropdown')).toBeTruthy();
+
+                rendered = false;
+                observers[0].fire([]);
+                expect(document.querySelector('.book-selector-dropdown')).toBeNull();
+                expect(observers[0].live).toBe(false);
+            } finally {
+                delete window.ResizeObserver;
+            }
+        });
+
+        it.each(['body', 'container'])('a re-render of the button closes it (%s mode)', (appendTo) => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo });
+            container.querySelector('.book-selector-trigger').click();
+            selectorApi.render();
+            expect(document.querySelector('.book-selector-dropdown')).toBeNull();
+        });
+
         it('container mode mounts inside the container, fixed to the viewport', () => {
             selectorApi = createBookSelector(container, stateAdapter, { appendTo: 'container' });
             container.querySelector('.book-selector-trigger').click();

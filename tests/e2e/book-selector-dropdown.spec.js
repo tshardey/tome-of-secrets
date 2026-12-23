@@ -216,3 +216,50 @@ test('drawer mode: Tab from the dropdown stays in the drawer and reaches its opt
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.getElementById('quest-edit-drawer').contains(document.activeElement))).toBe(true);
 });
+
+test.describe('closing when the button goes away (body mode)', () => {
+    async function openOnCurriculum(page) {
+        await open(page, 'quests', 3);
+        await page.evaluate(() => { window.location.hash = '#external-curriculum'; });
+        const trigger = await bodyTrigger(page, 300);
+        await trigger.click();
+        await expect(page.locator(DROPDOWN)).toBeVisible();
+        return trigger;
+    }
+
+    test('browser Back to another section closes it', async ({ page }) => {
+        const trigger = await openOnCurriculum(page);
+        await page.goBack();
+        await expect(trigger).toBeHidden();
+        await expect(page.locator(DROPDOWN)).toHaveCount(0);
+    });
+
+    test('choosing another section in the nav closes it', async ({ page }) => {
+        const trigger = await openOnCurriculum(page);
+        await page.locator('a[href*="#quests"]:visible').first().click();
+        await expect(trigger).toBeHidden();
+        await expect(page.locator(DROPDOWN)).toHaveCount(0);
+    });
+
+    test('removing the button closes it', async ({ page }) => {
+        const trigger = await openOnCurriculum(page);
+        await trigger.evaluate((el) => el.closest('.curriculum-bingo-cell').remove());
+        await expect(page.locator(DROPDOWN)).toHaveCount(0);
+    });
+});
+
+for (const mode of MODES) {
+    test(`${mode.name} mode: scrolling the button out of view does not close it`, async ({ page }) => {
+        await open(page, mode.section, 14);
+        const trigger = await mode.trigger(page, 80);
+        await trigger.click();
+        await trigger.evaluate((el) => {
+            const by = el.getBoundingClientRect().bottom + 60;
+            (el.closest('.quest-edit-body') || window).scrollBy(0, by);
+        });
+        await expect.poll(async () => (await trigger.boundingBox()).y).toBeLessThan(0);
+        await page.waitForTimeout(100);
+        await expect(page.locator(DROPDOWN)).toBeVisible();
+        await expectInViewport(page, page.locator(DROPDOWN));
+    });
+}
