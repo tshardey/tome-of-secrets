@@ -18,14 +18,7 @@
  * `.sheet__body` and a `.sheet__footer` of actions (shell.css).
  */
 
-const FOCUSABLE = [
-    'a[href]',
-    'button:not([disabled])',
-    'input:not([disabled]):not([type="hidden"])',
-    'select:not([disabled])',
-    'textarea:not([disabled])',
-    '[tabindex]:not([tabindex="-1"])',
-].join(',');
+import { tabbablesIn, trapTab } from './focusTrap.js';
 
 /** Open sheets, bottom → top. Only the last one handles Escape and Tab. */
 const openStack = [];
@@ -42,12 +35,6 @@ export function lockScroll() {
 export function unlockScroll() {
     scrollLocks = Math.max(0, scrollLocks - 1);
     if (scrollLocks === 0) document.body.style.overflow = '';
-}
-
-function isTabbable(el) {
-    if (el.getAttribute('tabindex') === '-1') return false;
-    // jsdom has no layout, so the `hidden`/`inert` attributes are the portable check.
-    return !el.closest('[hidden], [inert]');
 }
 
 export class Sheet {
@@ -137,26 +124,10 @@ export class Sheet {
     }
 
     _focusables() {
-        return Array.from(this.panel.querySelectorAll(FOCUSABLE)).filter(isTabbable);
+        return tabbablesIn(this.panel);
     }
 
     _trapTab(event) {
-        const items = this._focusables();
-        if (items.length === 0) {
-            event.preventDefault();
-            this.panel.focus();
-            return;
-        }
-        const first = items[0];
-        const last = items[items.length - 1];
-        const active = document.activeElement;
-        const inside = this.panel.contains(active);
-        if (event.shiftKey && (active === first || !inside)) {
-            event.preventDefault();
-            last.focus();
-        } else if (!event.shiftKey && (active === last || !inside)) {
-            event.preventDefault();
-            first.focus();
-        }
+        trapTab(event, [this.panel], this.panel);
     }
 }

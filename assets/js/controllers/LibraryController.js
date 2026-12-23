@@ -791,8 +791,10 @@ export class LibraryController extends BaseController {
         } else {
             this._syncShelfBook(bookId, joinedSeries);
         }
-        this._closeBookEditDrawer();
+        // Re-render before closing: close() then finds the new card's edit button and hands focus
+        // back to it (#182). Closing first focused the old button, which renderBooks() then removed.
         this.renderBooks();
+        this._closeBookEditDrawer();
         this.saveState();
     }
 
