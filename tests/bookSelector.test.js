@@ -338,6 +338,14 @@ describe('bookSelector', () => {
             expect(dropdown.querySelector('.book-selector-empty').textContent).toContain('No books in library');
         });
 
+        it.each(['body', 'container'])('the opening click leaves it open, and the first outside click closes it (%s mode)', (appendTo) => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo });
+            container.querySelector('.book-selector-trigger').click();
+            expect(document.querySelector('.book-selector-dropdown')).toBeTruthy();
+            document.body.click();
+            expect(document.querySelector('.book-selector-dropdown')).toBeNull();
+        });
+
         it('calls onSelect(bookId) and closes dropdown when a book option is clicked', () => {
             const onSelect = jest.fn();
             selectorApi = createBookSelector(container, stateAdapter, { onSelect });

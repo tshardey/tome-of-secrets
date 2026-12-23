@@ -262,4 +262,34 @@ for (const mode of MODES) {
         await expect(page.locator(DROPDOWN)).toBeVisible();
         await expectInViewport(page, page.locator(DROPDOWN));
     });
+
+    for (const how of ['mouse', 'Enter', 'Space', 'touch']) {
+        test(`${mode.name} mode: opening by ${how} keeps it open, and one outside press closes it`, async ({ page, hasTouch }) => {
+            test.skip(how === 'touch' && !hasTouch, 'touch needs the phone project');
+            await open(page, mode.section, 3);
+            const trigger = await mode.trigger(page, 80);
+            if (how === 'mouse') await trigger.click();
+            else if (how === 'touch') await trigger.tap();
+            else {
+                await trigger.focus();
+                await page.keyboard.press(how);
+            }
+            const dropdown = page.locator(DROPDOWN);
+            await page.waitForTimeout(100);
+            await expect(dropdown).toBeVisible();
+            await expect(dropdown.locator('.book-selector-search-input')).toBeFocused();
+
+            const outside = mode.name === 'drawer'
+                ? page.locator('#quest-edit-header-title')
+                : page.locator('[data-prompt-id="p21"] .curriculum-bingo-text');
+            if (how === 'touch') await outside.tap();
+            else await outside.click();
+            await expect(dropdown).toHaveCount(0);
+            if (mode.name === 'drawer') await expectFocusInDrawer(page);
+        });
+    }
+}
+
+async function expectFocusInDrawer(page) {
+    expect(await page.evaluate(() => document.getElementById('quest-edit-drawer').contains(document.activeElement))).toBe(true);
 }

@@ -172,7 +172,6 @@ export function createBookSelector(container, stateAdapter, options = {}) {
     let dropdownEl = null;
     let clickOutsideHandler = null;
     let stopFollowing = null;
-    let ignoreNextDocumentClick = false;
     let tagsPanelOpen = false;
     /** Per-open dropdown state; replaced on every open so a late answer can tell it is stale. */
     let view = null;
@@ -613,16 +612,12 @@ export function createBookSelector(container, stateAdapter, options = {}) {
         }
         dropdownEl.addEventListener('click', handleDropdownClick);
 
+        // The click that opened it never gets here: the button stops it from propagating
         clickOutsideHandler = (e) => {
-            if (ignoreNextDocumentClick) {
-                ignoreNextDocumentClick = false;
-                return;
-            }
             if (dropdownEl && !dropdownEl.contains(e.target) && !container.contains(e.target)) {
                 closeDropdown();
             }
         };
-        ignoreNextDocumentClick = true;
         document.addEventListener('click', clickOutsideHandler);
     }
 
