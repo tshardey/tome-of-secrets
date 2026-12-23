@@ -921,9 +921,10 @@ function validateFundLedger(ledger) {
 
 /**
  * Validate effect cooldown state (Schema v13; cadence since v21).
- * Shape: { [sourceKey: string]: { month: string, year: string, cadence?: 'every-2-months' } }
+ * Shape: { [sourceKey: string]: { month: string, year: string, cadence?: 'every-2-months' } | { used: true } }
  * `cadence` is kept only for a multi-month cadence (see effectCooldowns.buildCooldownEntry), so
  * End of Month knows to keep the entry; monthly entries keep their { month, year } shape.
+ * A consumed per-use effect has no period, only { used: true }. Anything else is dropped.
  */
 function validateEffectCooldownState(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -937,7 +938,10 @@ function validateEffectCooldownState(raw) {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
         const month = typeof entry.month === 'string' ? entry.month.trim() : '';
         const year = typeof entry.year === 'string' ? entry.year.trim() : '';
-        if (!month || !year) continue;
+        if (!month || !year) {
+            if (!month && !year && entry.used === true) validated[sourceKey] = { used: true };
+            continue;
+        }
         validated[sourceKey] = isMultiMonthCooldown(entry.cadence)
             ? { month, year, cadence: normalizeCooldown(entry.cadence) }
             : { month, year };

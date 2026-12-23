@@ -31,6 +31,7 @@ import { migrateState, migrateToVersion21 } from '../assets/js/character-sheet/d
 import { snapshotToParts, partsToSnapshot } from '../assets/js/services/saveParts.js';
 import { writeSnapshotLocally as applySnapshot } from '../assets/js/services/saveSnapshot.js';
 import { getStateKey } from '../assets/js/character-sheet/persistence.js';
+import { characterState, loadState, saveState } from '../assets/js/character-sheet/state.js';
 
 const BIMONTHLY = COOLDOWNS.EVERY_2_MONTHS;
 const at = (month, year) => ({ month, year });
@@ -294,5 +295,62 @@ describe('every-2-months cooldowns in the save', () => {
         const reloaded = new StateAdapter({ ...createEmptyCharacterState(), [STORAGE_KEYS.EFFECT_COOLDOWNS]: stored });
         expect(reloaded.isEffectCooldownAvailable('item:the-crossroads-fox', BIMONTHLY, at('January', '2027'))).toBe(false);
         expect(reloaded.isEffectCooldownAvailable('item:the-crossroads-fox', BIMONTHLY, at('February', '2027'))).toBe(true);
+    });
+});
+
+describe('per-use cooldowns in the save (#234)', () => {
+    const KEY = 'item:test-per-use';
+    const cooldowns = (entries) => validateCharacterState({
+        ...createEmptyCharacterState(),
+        [STORAGE_KEYS.EFFECT_COOLDOWNS]: entries
+    })[STORAGE_KEYS.EFFECT_COOLDOWNS];
+
+    beforeEach(() => {
+        localStorage.clear();
+        resetSchemaWriteGateForTests();
+        document.body.innerHTML = '<form id="character-sheet"></form>';
+        Object.assign(characterState, createEmptyCharacterState());
+    });
+
+    it('a used per-use effect is still unavailable after save and reload, until End of Month', async () => {
+        const form = document.getElementById('character-sheet');
+        const adapter = new StateAdapter(characterState);
+        expect(adapter.isEffectCooldownAvailable(KEY, COOLDOWNS.PER_USE)).toBe(true);
+        expect(adapter.consumeEffectCooldown(KEY, COOLDOWNS.PER_USE)).toBe(true);
+        await saveState(form);
+
+        // Reload twice: the first load must not write a stripped map back over the save.
+        for (let reload = 1; reload <= 2; reload += 1) {
+            Object.assign(characterState, createEmptyCharacterState());
+            await loadState(form);
+            expect(characterState[STORAGE_KEYS.EFFECT_COOLDOWNS]).toEqual({ [KEY]: { used: true } });
+            expect(new StateAdapter(characterState).isEffectCooldownAvailable(KEY, COOLDOWNS.PER_USE)).toBe(false);
+        }
+
+        // Unchanged rule: End of Month clears per-use entries.
+        const reloaded = new StateAdapter(characterState);
+        reloaded.resetMonthlyCooldowns();
+        expect(reloaded.isEffectCooldownAvailable(KEY, COOLDOWNS.PER_USE)).toBe(true);
+    });
+
+    it('stores only the canonical { used: true } shape', () => {
+        expect(cooldowns({ [` ${KEY} `]: { used: true, extra: 1, cadence: 'per-use' } })).toEqual({ [KEY]: { used: true } });
+    });
+
+    it('still drops malformed entries', () => {
+        expect(cooldowns({
+            a: { used: false }, b: { used: 'true' }, c: { used: 1 }, d: {}, e: null, f: [], g: 'used',
+            h: { month: 'May' }, i: { year: '2026' }, ' ': { used: true }
+        })).toEqual({});
+    });
+
+    it('a dated entry keeps its exact shape even with a stray used flag', () => {
+        expect(cooldowns({
+            m: { month: 'May', year: '2026', used: true },
+            b: { month: 'May', year: '2026', cadence: BIMONTHLY, used: true }
+        })).toEqual({
+            m: { month: 'May', year: '2026' },
+            b: { month: 'May', year: '2026', cadence: BIMONTHLY }
+        });
     });
 });
