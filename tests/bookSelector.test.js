@@ -344,6 +344,8 @@ describe('bookSelector', () => {
             expect(document.querySelector('.book-selector-dropdown')).toBeTruthy();
             document.body.click();
             expect(document.querySelector('.book-selector-dropdown')).toBeNull();
+            // Focus was in the search box: it goes back to the button, not to <body>
+            expect(document.activeElement).toBe(container.querySelector('.book-selector-trigger'));
         });
 
         it('calls onSelect(bookId) and closes dropdown when a book option is clicked', () => {

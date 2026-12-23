@@ -293,3 +293,21 @@ for (const mode of MODES) {
 async function expectFocusInDrawer(page) {
     expect(await page.evaluate(() => document.getElementById('quest-edit-drawer').contains(document.activeElement))).toBe(true);
 }
+
+test('drawer mode: picking a book keeps focus in the drawer', async ({ page }) => {
+    await open(page, 'quests', 3);
+    await (await drawerTrigger(page, 80)).click();
+    await page.locator(`${DROPDOWN} .book-selector-option`).first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator(DROPDOWN)).toHaveCount(0);
+    await expect(page.locator('#edit-quest-book-selector-container button').first()).toBeFocused();
+});
+
+test('drawer mode: Escape with the dropdown open returns focus to the edit button', async ({ page }) => {
+    await open(page, 'quests', 3);
+    await (await drawerTrigger(page, 80)).click();
+    await expect(page.locator(`${DROPDOWN} .book-selector-search-input`)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator(DROPDOWN)).toHaveCount(0);
+    await expect(page.locator('[data-tab-panel="quests"] .edit-quest-btn').first()).toBeFocused();
+});

@@ -215,8 +215,11 @@ export function createBookSelector(container, stateAdapter, options = {}) {
             stopFollowing = null;
         }
         if (dropdownEl) {
+            const hadFocus = dropdownEl.contains(document.activeElement);
             dropdownEl.remove();
             dropdownEl = null;
+            // Back to the button, not <body>, which in a drawer is behind the modal
+            if (hadFocus) container.querySelector('.book-selector-trigger')?.focus({ preventScroll: true });
         }
         if (clickOutsideHandler) {
             document.removeEventListener('click', clickOutsideHandler);
@@ -720,6 +723,7 @@ export function createBookSelector(container, stateAdapter, options = {}) {
     function render() {
         // The button an open dropdown belongs to is about to be replaced
         closeDropdown();
+        const hadFocus = container.contains(document.activeElement);
         container.innerHTML = '';
         container.className = 'book-selector';
 
@@ -783,6 +787,8 @@ export function createBookSelector(container, stateAdapter, options = {}) {
                 }, true);
             }
         }
+        // The focused control was replaced (e.g. a book was picked): focus the new first one
+        if (hadFocus) container.querySelector('button')?.focus({ preventScroll: true });
     }
 
     function setSelectedBookId(id) {
