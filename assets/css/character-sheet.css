@@ -1509,7 +1509,11 @@
 .book-selector-dropdown {
     display: flex;
     flex-direction: column;
-    max-height: 320px;
+    box-sizing: border-box;
+    /* Same as DROPDOWN_MAX_HEIGHT in bookSelector.js, which lowers it when there is less room. */
+    max-height: 336px;
+    /* Never wider than the viewport less its 16px gutters. */
+    max-width: min(420px, calc(100vw - 32px));
     background: #2a231d;
     border: 2px solid #54483b;
     border-radius: 6px;

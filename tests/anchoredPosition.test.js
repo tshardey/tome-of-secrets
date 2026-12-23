@@ -107,6 +107,39 @@ describe('computeAnchoredPosition', () => {
     });
 });
 
+describe('computeAnchoredPosition options (book selector, #234)', () => {
+    it('left-aligns with the anchor, and still clamps to the right gutter', () => {
+        expect(computeAnchoredPosition(rect(100, 200), POPOVER, DESKTOP, { align: 'left' }).left).toBe(200);
+        expect(computeAnchoredPosition(rect(100, 1200), POPOVER, DESKTOP, { align: 'left' }).left).toBe(1280 - 16 - 300);
+    });
+
+    it('picks the side for placementHeight, so growing up to it never changes sides', () => {
+        const anchor = rect(600, 200); // 136px below, 580px above
+        const at = (height) => computeAnchoredPosition(anchor, { width: 300, height }, DESKTOP, { placementHeight: 336 });
+        expect(computeAnchoredPosition(anchor, { width: 300, height: 100 }, DESKTOP).placement).toBe('below');
+        expect(at(100)).toMatchObject({ placement: 'above', top: 600 - 4 - 100, maxHeight: null });
+        expect(at(336)).toMatchObject({ placement: 'above', top: 600 - 4 - 336, maxHeight: null });
+    });
+
+    it('does not cap a popover that fits its side although placementHeight does not', () => {
+        const pos = computeAnchoredPosition(rect(140, 200), { width: 300, height: 100 }, { width: 1280, height: 400 }, { placementHeight: 336 });
+        expect(pos).toMatchObject({ placement: 'below', maxHeight: null });
+    });
+
+    it('never caps below minHeight: covers the anchor and stays inside the gutters', () => {
+        const viewport = { width: 390, height: 260 };
+        const pos = computeAnchoredPosition(rect(110, 20), POPOVER, viewport, { minHeight: 170 });
+        expect(pos.maxHeight).toBe(170);
+        expect(pos.top).toBeGreaterThanOrEqual(16);
+        expect(pos.top + 170).toBeLessThanOrEqual(260 - 16);
+    });
+
+    it('minHeight gives way to a viewport shorter than it', () => {
+        const pos = computeAnchoredPosition(rect(50, 20), POPOVER, { width: 390, height: 150 }, { minHeight: 170 });
+        expect(pos).toMatchObject({ top: 16, maxHeight: 150 - 32 });
+    });
+});
+
 describe('readViewport', () => {
     it('prefers visualViewport', () => {
         const win = { innerWidth: 390, innerHeight: 844, visualViewport: { width: 390, height: 700, offsetLeft: 0, offsetTop: 12 } };
