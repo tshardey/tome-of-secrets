@@ -105,6 +105,114 @@ describe('bookSelector', () => {
         });
     });
 
+    describe('dropdown position listeners (#234)', () => {
+        const TYPES = ['scroll', 'resize', 'animationend'];
+
+        beforeEach(() => {
+            // jsdom has no visualViewport
+            window.visualViewport = Object.assign(new EventTarget(), { width: 1024, height: 768, offsetLeft: 0, offsetTop: 0 });
+        });
+        afterEach(() => {
+            delete window.visualViewport;
+        });
+
+        /** Listeners of the followed types currently on window, document and visualViewport. */
+        function trackListeners() {
+            const live = [];
+            const spies = [window, document, window.visualViewport].flatMap((target) => [
+                jest.spyOn(target, 'addEventListener').mockImplementation(function add(type, fn, opts) {
+                    if (TYPES.includes(type)) live.push({ target, type, fn, opts });
+                    return EventTarget.prototype.addEventListener.call(target, type, fn, opts);
+                }),
+                jest.spyOn(target, 'removeEventListener').mockImplementation(function remove(type, fn, opts) {
+                    const i = live.findIndex((l) => l.target === target && l.type === type && l.fn === fn && l.opts === opts);
+                    if (i >= 0) live.splice(i, 1);
+                    return EventTarget.prototype.removeEventListener.call(target, type, fn, opts);
+                })
+            ]);
+            return { live, restore: () => spies.forEach((spy) => spy.mockRestore()) };
+        }
+
+        it.each([
+            ['picking a book', 'body', () => document.querySelector('.book-selector-dropdown [data-book-id="b1"]').click()],
+            ['destroy()', 'container', () => selectorApi.destroy()],
+            ['a re-render that clears the container', 'container', () => selectorApi.setSelectedBookId(null)],
+            ['reopening, then closing', 'body', () => {
+                container.querySelector('.book-selector-trigger').click();
+                selectorApi.destroy();
+            }]
+        ])('are all removed by %s (%s mode)', (_, appendTo, close) => {
+            const { live, restore } = trackListeners();
+            try {
+                selectorApi = createBookSelector(container, stateAdapter, { appendTo });
+                container.querySelector('.book-selector-trigger').click();
+                expect(live.map((l) => l.type).sort()).toEqual(['animationend', 'resize', 'resize', 'scroll', 'scroll']);
+                close();
+                expect(document.querySelector('.book-selector-dropdown')).toBeNull();
+                expect(live.map((l) => l.type)).toEqual([]);
+            } finally {
+                restore();
+            }
+        });
+
+        it.each([
+            ['a drawer finishes sliding in', () => document.body.dispatchEvent(new Event('animationend', { bubbles: true }))],
+            ['the phone keyboard resizes the visual viewport', () => window.visualViewport.dispatchEvent(new Event('resize'))]
+        ])('repositions when %s', (_, fire) => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo: 'container' });
+            const trigger = container.querySelector('.book-selector-trigger');
+            let left = 500;
+            trigger.getBoundingClientRect = () => ({ top: 100, bottom: 140, left, right: left + 100, width: 100, height: 40 });
+            trigger.click();
+            const dropdown = container.querySelector('.book-selector-dropdown');
+            expect(dropdown.style.left).toBe('500px');
+            left = 200;
+            fire();
+            expect(dropdown.style.left).toBe('200px');
+        });
+
+        it.each(['body', 'container'])('watches the button and closes when it is no longer rendered (%s mode)', (appendTo) => {
+            const observers = [];
+            window.ResizeObserver = class {
+                constructor(callback) { this.fire = callback; this.live = false; observers.push(this); }
+                observe(el) { this.target = el; this.live = true; }
+                disconnect() { this.live = false; }
+            };
+            try {
+                selectorApi = createBookSelector(container, stateAdapter, { appendTo });
+                const trigger = container.querySelector('.book-selector-trigger');
+                let rendered = true;
+                trigger.checkVisibility = () => rendered;
+                trigger.click();
+                expect(observers.map((o) => [o.target === trigger, o.live])).toEqual([[true, true]]);
+                observers[0].fire([]);
+                expect(document.querySelector('.book-selector-dropdown')).toBeTruthy();
+
+                rendered = false;
+                observers[0].fire([]);
+                expect(document.querySelector('.book-selector-dropdown')).toBeNull();
+                expect(observers[0].live).toBe(false);
+            } finally {
+                delete window.ResizeObserver;
+            }
+        });
+
+        it.each(['body', 'container'])('a re-render of the button closes it (%s mode)', (appendTo) => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo });
+            container.querySelector('.book-selector-trigger').click();
+            selectorApi.render();
+            expect(document.querySelector('.book-selector-dropdown')).toBeNull();
+        });
+
+        it('container mode mounts inside the container, fixed to the viewport', () => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo: 'container' });
+            container.querySelector('.book-selector-trigger').click();
+            const dropdown = container.querySelector(':scope > .book-selector-dropdown');
+            expect(dropdown).toBeTruthy();
+            expect(dropdown.style.position).toBe('fixed');
+        });
+    });
+
     describe('initial render (no selection)', () => {
         it('renders "Link Book" button when no selectedBookId', () => {
             selectorApi = createBookSelector(container, stateAdapter, {});
@@ -228,6 +336,16 @@ describe('bookSelector', () => {
             expect(dropdown).toBeTruthy();
             expect(dropdown.querySelector('.book-selector-empty')).toBeTruthy();
             expect(dropdown.querySelector('.book-selector-empty').textContent).toContain('No books in library');
+        });
+
+        it.each(['body', 'container'])('the opening click leaves it open, and the first outside click closes it (%s mode)', (appendTo) => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo });
+            container.querySelector('.book-selector-trigger').click();
+            expect(document.querySelector('.book-selector-dropdown')).toBeTruthy();
+            document.body.click();
+            expect(document.querySelector('.book-selector-dropdown')).toBeNull();
+            // Focus was in the search box: it goes back to the button, not to <body>
+            expect(document.activeElement).toBe(container.querySelector('.book-selector-trigger'));
         });
 
         it('calls onSelect(bookId) and closes dropdown when a book option is clicked', () => {
