@@ -148,7 +148,8 @@ test('a short viewport caps the popover height to the roomier side; the list scr
     const box = await expectInViewport(page, popover);
     expect(box.y).toBeGreaterThanOrEqual(16 - 0.5);
     const buttonBox = await button.boundingBox();
-    expect(box.y + box.height).toBeLessThanOrEqual(buttonBox.y - 4 + 0.5);
+    // The hovered button is lifting 1px (.rpg-btn hover transition), into the 4px gap: allow for that.
+    expect(box.y + box.height).toBeLessThanOrEqual(buttonBox.y - 4 + 1 + 0.5);
 
     const list = popover.locator('.link-quest-list');
     const { scrollHeight, clientHeight } = await list.evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));

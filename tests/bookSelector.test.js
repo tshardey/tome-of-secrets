@@ -213,6 +213,139 @@ describe('bookSelector', () => {
         });
     });
 
+    describe('one dropdown at a time (#234)', () => {
+        const MODES = [['body', 'body'], ['container', 'container'], ['body', 'container'], ['container', 'body']];
+        let first;
+        let second;
+        let apis;
+
+        beforeEach(() => {
+            document.body.innerHTML = '<div id="first"></div><div id="second"></div>';
+            first = document.getElementById('first');
+            second = document.getElementById('second');
+            apis = [];
+        });
+        afterEach(() => apis.forEach((api) => api.destroy()));
+
+        function mount(firstMode, secondMode) {
+            apis = [
+                createBookSelector(first, stateAdapter, { appendTo: firstMode }),
+                createBookSelector(second, stateAdapter, { appendTo: secondMode })
+            ];
+        }
+        const press = (el) => el.querySelector('.book-selector-trigger').click();
+        const dropdowns = () => document.querySelectorAll('.book-selector-dropdown');
+
+        it.each(MODES)('opening a second one closes the first and keeps focus in the second (%s, then %s mode)', (firstMode, secondMode) => {
+            mount(firstMode, secondMode);
+            press(first);
+            const firstDropdown = dropdowns()[0];
+            press(second);
+            expect(firstDropdown.isConnected).toBe(false);
+            expect(dropdowns()).toHaveLength(1);
+            expect(document.activeElement).toBe(dropdowns()[0].querySelector('.book-selector-search-input'));
+
+            // And back again
+            press(first);
+            expect(dropdowns()).toHaveLength(1);
+            expect(document.activeElement).toBe(dropdowns()[0].querySelector('.book-selector-search-input'));
+        });
+
+        it('leaves only the second one\'s listeners and observer, and none after it closes', () => {
+            const live = [];
+            const key = (l) => l.type;
+            const spies = [window, document].flatMap((target) => [
+                jest.spyOn(target, 'addEventListener').mockImplementation((type, fn, opts) => {
+                    live.push({ target, type, fn });
+                    EventTarget.prototype.addEventListener.call(target, type, fn, opts);
+                }),
+                jest.spyOn(target, 'removeEventListener').mockImplementation((type, fn, opts) => {
+                    const i = live.findIndex((l) => l.target === target && l.type === type && l.fn === fn);
+                    if (i >= 0) live.splice(i, 1);
+                    EventTarget.prototype.removeEventListener.call(target, type, fn, opts);
+                })
+            ]);
+            const observed = new Set();
+            window.ResizeObserver = class {
+                observe(el) { this.el = el; observed.add(el); }
+                disconnect() { observed.delete(this.el); }
+            };
+            try {
+                mount('body', 'body');
+                press(first);
+                const one = live.map(key).sort();
+                expect(one).toEqual(['animationend', 'click', 'resize', 'scroll']);
+                press(second);
+                expect(live.map(key).sort()).toEqual(one);
+                expect([...observed]).toEqual([second.querySelector('.book-selector-trigger')]);
+                document.body.click();
+                expect(dropdowns()).toHaveLength(0);
+                expect(live).toEqual([]);
+                expect(observed.size).toBe(0);
+            } finally {
+                spies.forEach((spy) => spy.mockRestore());
+                delete window.ResizeObserver;
+            }
+        });
+
+        it('closing or destroying the first one later leaves the open second one alone', () => {
+            mount('body', 'body');
+            press(first);
+            press(second);
+            apis[0].destroy();
+            expect(dropdowns()).toHaveLength(1);
+        });
+
+        it('destroying the first one keeps track of the open second one, so a third still closes it', () => {
+            mount('body', 'body');
+            const third = document.body.appendChild(document.createElement('div'));
+            apis.push(createBookSelector(third, stateAdapter, { appendTo: 'body' }));
+            press(first);
+            press(second);
+            const secondDropdown = dropdowns()[0];
+            apis[0].destroy();
+            press(third);
+            expect(secondDropdown.isConnected).toBe(false);
+            expect(dropdowns()).toHaveLength(1);
+        });
+    });
+
+    describe('the key press that moved focus (#234)', () => {
+        /** Dispatches a key event; returns whether the browser may still act on it. */
+        const key = (el, type, name, repeat = false) =>
+            el.dispatchEvent(new KeyboardEvent(type, { key: name, repeat, bubbles: true, cancelable: true }));
+
+        it.each(['Enter', ' '])('cannot activate the button that receives focus; a fresh press can (%j)', (name) => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo: 'container' });
+            container.querySelector('.book-selector-trigger').click();
+            const option = container.querySelector('[data-book-id="b1"]');
+            option.focus();
+            option.click();
+            const focused = document.activeElement;
+            expect(focused).toBe(container.querySelector('button'));
+
+            expect(key(focused, 'keydown', name, true)).toBe(false);
+            expect(key(focused, 'keyup', name)).toBe(false);
+            // Another key pressed meanwhile is left alone, and doesn't let the held one through
+            expect(key(focused, 'keydown', 'Shift')).toBe(true);
+            expect(key(focused, 'keydown', name, true)).toBe(false);
+
+            expect(key(focused, 'keydown', name)).toBe(true);
+            expect(key(focused, 'keydown', name, true)).toBe(true);
+            expect(key(focused, 'keyup', name)).toBe(true);
+        });
+
+        it('is also ignored by the Link Book button when closing the dropdown returns focus to it', () => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo: 'container' });
+            const trigger = container.querySelector('.book-selector-trigger');
+            trigger.click();
+            document.body.click();
+            expect(document.activeElement).toBe(trigger);
+            expect(key(trigger, 'keydown', 'Enter', true)).toBe(false);
+            expect(key(trigger, 'keydown', 'Enter')).toBe(true);
+        });
+    });
+
     describe('initial render (no selection)', () => {
         it('renders "Link Book" button when no selectedBookId', () => {
             selectorApi = createBookSelector(container, stateAdapter, {});
