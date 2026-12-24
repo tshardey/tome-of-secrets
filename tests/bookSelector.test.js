@@ -295,6 +295,19 @@ describe('bookSelector', () => {
             apis[0].destroy();
             expect(dropdowns()).toHaveLength(1);
         });
+
+        it('destroying the first one keeps track of the open second one, so a third still closes it', () => {
+            mount('body', 'body');
+            const third = document.body.appendChild(document.createElement('div'));
+            apis.push(createBookSelector(third, stateAdapter, { appendTo: 'body' }));
+            press(first);
+            press(second);
+            const secondDropdown = dropdowns()[0];
+            apis[0].destroy();
+            press(third);
+            expect(secondDropdown.isConnected).toBe(false);
+            expect(dropdowns()).toHaveLength(1);
+        });
     });
 
     describe('the key press that moved focus (#234)', () => {
