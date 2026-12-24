@@ -142,7 +142,7 @@ function groupHtml(name, heading, body) {
  * @param {function(string): void} [options.onBookChanged] - after Tags & series saves
  * @param {boolean} [options.showTagsAndSeries] - default: true when libraryCatalog is given
  * @param {function(): Set<string>} [options.getApplicableTags] - tags to highlight in the tag picker
- * @returns {{ render: function(), setSelectedBookId: function(string|null), getSelectedBookId: function(): string|null, destroy: function() }}
+ * @returns {{ render: function(), setSelectedBookId: function(string|null), getSelectedBookId: function(): string|null, hasFocus: function(): boolean, focus: function(), destroy: function() }}
  */
 export function createBookSelector(container, stateAdapter, options = {}) {
     if (!container || !stateAdapter) {
@@ -150,6 +150,8 @@ export function createBookSelector(container, stateAdapter, options = {}) {
             render: () => {},
             setSelectedBookId: () => {},
             getSelectedBookId: () => null,
+            hasFocus: () => false,
+            focus: () => {},
             destroy: () => {}
         };
     }
@@ -788,7 +790,7 @@ export function createBookSelector(container, stateAdapter, options = {}) {
             }
         }
         // The focused control was replaced (e.g. a book was picked): focus the new first one
-        if (hadFocus) container.querySelector('button')?.focus({ preventScroll: true });
+        if (hadFocus) focus();
     }
 
     function setSelectedBookId(id) {
@@ -801,6 +803,17 @@ export function createBookSelector(container, stateAdapter, options = {}) {
         return selectedBookId;
     }
 
+    /** Whether focus is on this selector's controls or in its dropdown, which may be mounted on <body>. */
+    function hasFocus() {
+        const active = document.activeElement;
+        return container.contains(active) || Boolean(dropdownEl && dropdownEl.contains(active));
+    }
+
+    /** Focus the first control (the linked book's, or the Link Book button) without scrolling to it. */
+    function focus() {
+        container.querySelector('button')?.focus({ preventScroll: true });
+    }
+
     function destroy() {
         closeDropdown();
         tagsPanelOpen = false;
@@ -808,5 +821,5 @@ export function createBookSelector(container, stateAdapter, options = {}) {
     }
 
     render();
-    return { render, setSelectedBookId, getSelectedBookId, destroy };
+    return { render, setSelectedBookId, getSelectedBookId, hasFocus, focus, destroy };
 }

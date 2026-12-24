@@ -19,7 +19,7 @@ function book(i) {
 
 const PROMPT_IDS = Array.from({ length: 25 }, (_, i) => `p${i + 1}`);
 
-function state(bookCount) {
+function state(bookCount, moreCurriculums = {}) {
     return {
         books: Object.fromEntries(Array.from({ length: bookCount }, (_, i) => [`b${i + 1}`, book(i + 1)])),
         activeAssignments: [{
@@ -37,20 +37,21 @@ function state(bookCount) {
                             prompts: Object.fromEntries(PROMPT_IDS.map((id) => [id, { id, text: id, bookId: null, completedAt: null }]))
                         }
                     }
-                }
+                },
+                ...moreCurriculums
             }
         },
         bookTidy: { status: 'done', postponedAt: null, completedAt: '2026-12-01T00:00:00.000Z', removedBooks: {} },
     };
 }
 
-async function open(page, section, bookCount) {
+async function open(page, section, bookCount, moreCurriculums) {
     await page.addInitScript((data) => {
         if (sessionStorage.getItem('book-selector-spec-seeded')) return;
         sessionStorage.setItem('book-selector-spec-seeded', '1');
         localStorage.setItem('tomeOfSecrets_schemaVersion', '20');
         for (const [key, value] of Object.entries(data)) localStorage.setItem(key, JSON.stringify(value));
-    }, state(bookCount));
+    }, state(bookCount, moreCurriculums));
     await page.goto(`${SHEET}#${section}`);
     await waitForAppReady(page);
 }
@@ -310,4 +311,41 @@ test('drawer mode: Escape with the dropdown open returns focus to the edit butto
     await page.keyboard.press('Escape');
     await expect(page.locator(DROPDOWN)).toHaveCount(0);
     await expect(page.locator('[data-tab-panel="quests"] .edit-quest-btn').first()).toBeFocused();
+});
+
+test.describe('body mode: picking a book keeps focus on the prompt', () => {
+    /** A prompt list and a book club, beside the bingo board every other test uses. */
+    const MORE_CURRICULUMS = {
+        c2: {
+            id: 'c2', name: 'List', type: 'prompt',
+            categories: { cat2: { id: 'cat2', name: 'Cat', prompts: { list1: { id: 'list1', text: 'List prompt', bookId: null, completedAt: null } } } }
+        },
+        c3: { id: 'c3', name: 'Club', type: 'book-club', categories: {} }
+    };
+
+    const CASES = [
+        { name: 'bingo cell', at: '[data-prompt-id="p25"] .book-selector' },
+        { name: 'prompt list', at: '[data-prompt-id="list1"] .book-selector' },
+        { name: 'book club', at: '.book-selector[data-curriculum-id="c3"]' },
+    ];
+    for (const { name, at } of CASES) {
+        test(`${name}, from the keyboard, without scrolling`, async ({ page }) => {
+            await open(page, 'external-curriculum', 3, MORE_CURRICULUMS);
+            // No scroll anchoring: it shifts scrollY as the linked row grows, whatever focus does.
+            await page.addStyleTag({ content: 'body { padding-bottom: 1500px !important; overflow-anchor: none; }' });
+            const trigger = page.locator(`${at} .book-selector-trigger`);
+            await placeAboveBottom(page, trigger, 300);
+            await trigger.focus();
+            await page.keyboard.press('Enter');
+            await expect(page.locator(`${DROPDOWN} .book-selector-search-input`)).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(page.locator(`${DROPDOWN} .book-selector-option`).first()).toBeFocused();
+            const scrollBefore = await page.evaluate(() => window.scrollY);
+            await page.keyboard.press('Enter');
+            await expect(page.locator(DROPDOWN)).toHaveCount(0);
+            await expect(page.locator('.book-selector-selected')).toHaveCount(1);
+            await expect(page.locator(`${at} button`).first()).toBeFocused();
+            expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+        });
+    }
 });

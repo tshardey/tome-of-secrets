@@ -5,12 +5,15 @@
  * batch prompt entry, link book, mark complete, delete, render.
  */
 import { ExternalCurriculumController, curriculumCollapseKey } from '../assets/js/controllers/ExternalCurriculumController.js';
-import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
+import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
+import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 
 const mockBookSelectorInstance = {
     render: jest.fn(),
     setSelectedBookId: jest.fn(),
     getSelectedBookId: jest.fn(() => null),
+    hasFocus: jest.fn(() => false),
+    focus: jest.fn(),
     destroy: jest.fn()
 };
 
@@ -679,5 +682,102 @@ describe('ExternalCurriculumController and the household library (§6.9)', () =>
             stateAdapter,
             expect.objectContaining({ libraryCatalog, onlineSearch: expect.any(Function) })
         );
+    });
+});
+
+describe('ExternalCurriculumController keeps focus on the prompt when the list re-renders (#234)', () => {
+    let adapter;
+    let controller;
+    let book;
+
+    beforeEach(() => {
+        const { createBookSelector } = require('../assets/js/utils/bookSelector.js');
+        const actual = jest.requireActual('../assets/js/utils/bookSelector.js');
+        createBookSelector.mockImplementation((...args) => actual.createBookSelector(...args));
+        document.body.innerHTML = createCurriculumFormHTML();
+        adapter = new StateAdapter(createEmptyCharacterState());
+        book = adapter.addBook({ title: 'Glass Orchard', type: 'ebook' });
+    });
+
+    afterEach(() => {
+        controller.destroy();
+        const { createBookSelector } = require('../assets/js/utils/bookSelector.js');
+        createBookSelector.mockImplementation(() => mockBookSelectorInstance);
+        document.body.innerHTML = '';
+    });
+
+    /** A curriculum with two prompts; returns the second one's id. */
+    function start(type) {
+        const curriculum = adapter.addCurriculum('Curr', type);
+        const category = adapter.addCategory(curriculum.id, 'Cat');
+        const prompts = type === 'book-club' ? [] : adapter.addPrompts(curriculum.id, category.id, ['One', 'Two']);
+        controller = new ExternalCurriculumController(adapter, document.getElementById('character-sheet'), { saveState: jest.fn() });
+        controller.initialize();
+        return prompts[1]?.id;
+    }
+
+    const dropdown = () => document.querySelector('.book-selector-dropdown');
+    const row = (promptId) => document.querySelector(`[data-prompt-id="${promptId}"]`);
+
+    /** Open from the keyboard (focus, then the click Enter fires) and activate an element the same way. */
+    function press(el) {
+        el.focus();
+        el.click();
+    }
+
+    it.each(['prompt', 'bingo'])('picking a book focuses the same prompt\'s new button, without scrolling (%s)', (type) => {
+        const promptId = start(type);
+        press(row(promptId).querySelector('.book-selector-trigger'));
+        const focusSpy = jest.spyOn(HTMLElement.prototype, 'focus');
+        dropdown().querySelector(`[data-book-id="${book.id}"]`).focus();
+        focusSpy.mockClear();
+        dropdown().querySelector(`[data-book-id="${book.id}"]`).click();
+        const calls = focusSpy.mock.calls.map(([options]) => options);
+        focusSpy.mockRestore();
+
+        expect(row(promptId).querySelector('.book-selector-selected-title').textContent).toBe('Glass Orchard');
+        expect(document.activeElement).toBe(row(promptId).querySelector('.book-selector button'));
+        expect(calls.length).toBeGreaterThan(0);
+        calls.forEach((options) => expect(options).toEqual({ preventScroll: true }));
+    });
+
+    it('adding a new book, which re-renders before the link is made, focuses the same prompt too', () => {
+        const promptId = start('prompt');
+        press(row(promptId).querySelector('.book-selector-trigger'));
+        const input = dropdown().querySelector('.book-selector-search-input');
+        input.value = 'Salt Road';
+        input.dispatchEvent(new Event('input'));
+        press(dropdown().querySelector('[data-action="add-manual"]'));
+        press(dropdown().querySelector('[data-book-type="physical"]'));
+
+        expect(row(promptId).querySelector('.book-selector-selected-title').textContent).toBe('Salt Road');
+        expect(document.activeElement).toBe(row(promptId).querySelector('.book-selector button'));
+    });
+
+    it('unlinking focuses the same prompt\'s Link Book button', () => {
+        const promptId = start('prompt');
+        adapter.linkBookToPrompt(promptId, book.id);
+        press(row(promptId).querySelector('.book-selector-unlink'));
+        expect(document.activeElement).toBe(row(promptId).querySelector('.book-selector-trigger'));
+    });
+
+    it('adding a book to a book club focuses the club\'s Link Book button again', () => {
+        start('book-club');
+        const add = () => document.querySelector('.curriculum-card-body > .book-selector .book-selector-trigger');
+        press(add());
+        press(dropdown().querySelector(`[data-book-id="${book.id}"]`));
+        expect(document.querySelectorAll('.curriculum-book-club-row')).toHaveLength(1);
+        expect(add()).toBeTruthy();
+        expect(document.activeElement).toBe(add());
+    });
+
+    it('does not take focus back when the player has moved elsewhere', () => {
+        const promptId = start('prompt');
+        press(row(promptId).querySelector('.book-selector-trigger'));
+        const elsewhere = document.getElementById('external-curriculum-name');
+        elsewhere.focus();
+        adapter.addBook({ title: 'Late arrival', type: 'ebook' });
+        expect(dropdown()).toBeNull();
+        expect(document.activeElement).toBe(elsewhere);
     });
 });
