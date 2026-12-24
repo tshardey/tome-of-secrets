@@ -707,11 +707,11 @@ describe('ExternalCurriculumController keeps focus on the prompt when the list r
     });
 
     /** A curriculum with two prompts; returns the second one's id. */
-    function start(type) {
+    function start(type, dependencies = {}) {
         const curriculum = adapter.addCurriculum('Curr', type);
         const category = adapter.addCategory(curriculum.id, 'Cat');
         const prompts = type === 'book-club' ? [] : adapter.addPrompts(curriculum.id, category.id, ['One', 'Two']);
-        controller = new ExternalCurriculumController(adapter, document.getElementById('character-sheet'), { saveState: jest.fn() });
+        controller = new ExternalCurriculumController(adapter, document.getElementById('character-sheet'), { saveState: jest.fn(), ...dependencies });
         controller.initialize();
         return prompts[1]?.id;
     }
@@ -752,6 +752,37 @@ describe('ExternalCurriculumController keeps focus on the prompt when the list r
 
         expect(row(promptId).querySelector('.book-selector-selected-title').textContent).toBe('Salt Road');
         expect(document.activeElement).toBe(row(promptId).querySelector('.book-selector button'));
+    });
+
+    it.each(['own', 'shelf'])('with a library catalogue, picking a book and saving its tags focus Tags & series (%s book)', (kind) => {
+        const libraryBook = {
+            id: '00000000-0000-4000-8000-000000000001', title: 'The Salt Road', authors: ['Member A'], coverUrl: null,
+            pageCount: 320, seriesName: null, seriesVolume: null, editionLabels: [], tags: []
+        };
+        const ready = { status: 'ready', userId: 'user-a', householdId: 'h', books: [libraryBook], tagsAvailable: true, fetchedAt: 1 };
+        const libraryCatalog = {
+            peek: () => ready,
+            getCatalog: async () => ready,
+            subscribe: () => () => {},
+            readBookTags: async () => [],
+            addTags: async () => {},
+            removeTags: async () => {}
+        };
+        const promptId = start('prompt', { libraryCatalog });
+        press(row(promptId).querySelector('.book-selector-trigger'));
+        press(dropdown().querySelector(kind === 'own' ? `[data-book-id="${book.id}"]` : `[data-library-book-id="${libraryBook.id}"]`));
+
+        const tagsButton = () => row(promptId).querySelector('.book-selector-tags-btn');
+        expect(row(promptId).querySelector('.book-selector-selected-title').textContent)
+            .toBe(kind === 'own' ? 'Glass Orchard' : 'The Salt Road');
+        expect(tagsButton()).toBeTruthy();
+        expect(document.activeElement).toBe(tagsButton());
+        expect(tagsButton().getAttribute('aria-expanded')).toBe('false');
+
+        press(tagsButton());
+        press(row(promptId).querySelector('.book-selector-tags-save'));
+        expect(row(promptId).querySelector('.book-selector-tags-panel')).toBeNull();
+        expect(document.activeElement).toBe(tagsButton());
     });
 
     it('unlinking focuses the same prompt\'s Link Book button', () => {
