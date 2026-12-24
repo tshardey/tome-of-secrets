@@ -107,9 +107,10 @@ function returnFocus(button) {
     if (!button) return;
     const types = ['keydown', 'keypress', 'keyup'];
     const ignoreHeldKey = (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
         if (e.type === 'keydown' && !e.repeat) {
             types.forEach((type) => button.removeEventListener(type, ignoreHeldKey));
-        } else if (e.key === 'Enter' || e.key === ' ') {
+        } else {
             e.preventDefault();
         }
     };

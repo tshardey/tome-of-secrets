@@ -326,7 +326,9 @@ describe('bookSelector', () => {
 
             expect(key(focused, 'keydown', name, true)).toBe(false);
             expect(key(focused, 'keyup', name)).toBe(false);
-            expect(key(focused, 'keydown', 'Tab', true)).toBe(true);
+            // Another key pressed meanwhile is left alone, and doesn't let the held one through
+            expect(key(focused, 'keydown', 'Shift')).toBe(true);
+            expect(key(focused, 'keydown', name, true)).toBe(false);
 
             expect(key(focused, 'keydown', name)).toBe(true);
             expect(key(focused, 'keydown', name, true)).toBe(true);
