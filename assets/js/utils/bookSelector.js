@@ -96,6 +96,9 @@ function normalizeOnlineResult(result) {
     };
 }
 
+/** Closes the open dropdown, whichever selector it belongs to: only one is open at a time. */
+let closeOpenDropdown = null;
+
 function coverHtml(url, className, placeholderClass) {
     return url
         ? `<img class="${className}" src="${escapeAttr(url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
@@ -210,6 +213,7 @@ export function createBookSelector(container, stateAdapter, options = {}) {
     }
 
     function closeDropdown() {
+        if (closeOpenDropdown === closeDropdown) closeOpenDropdown = null;
         abortOnlineSearch();
         view = null;
         if (stopFollowing) {
@@ -574,7 +578,9 @@ export function createBookSelector(container, stateAdapter, options = {}) {
     }
 
     function openDropdown() {
-        closeDropdown();
+        // This selector's or another's. Before the new one takes focus, so closing can't pull it away
+        closeOpenDropdown?.();
+        closeOpenDropdown = closeDropdown;
         view = { query: '', retrying: false, online: idleOnline() };
         const searchHtml =
             '<div class="book-selector-search-wrap">' +

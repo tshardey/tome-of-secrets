@@ -213,6 +213,90 @@ describe('bookSelector', () => {
         });
     });
 
+    describe('one dropdown at a time (#234)', () => {
+        const MODES = [['body', 'body'], ['container', 'container'], ['body', 'container'], ['container', 'body']];
+        let first;
+        let second;
+        let apis;
+
+        beforeEach(() => {
+            document.body.innerHTML = '<div id="first"></div><div id="second"></div>';
+            first = document.getElementById('first');
+            second = document.getElementById('second');
+            apis = [];
+        });
+        afterEach(() => apis.forEach((api) => api.destroy()));
+
+        function mount(firstMode, secondMode) {
+            apis = [
+                createBookSelector(first, stateAdapter, { appendTo: firstMode }),
+                createBookSelector(second, stateAdapter, { appendTo: secondMode })
+            ];
+        }
+        const press = (el) => el.querySelector('.book-selector-trigger').click();
+        const dropdowns = () => document.querySelectorAll('.book-selector-dropdown');
+
+        it.each(MODES)('opening a second one closes the first and keeps focus in the second (%s, then %s mode)', (firstMode, secondMode) => {
+            mount(firstMode, secondMode);
+            press(first);
+            const firstDropdown = dropdowns()[0];
+            press(second);
+            expect(firstDropdown.isConnected).toBe(false);
+            expect(dropdowns()).toHaveLength(1);
+            expect(document.activeElement).toBe(dropdowns()[0].querySelector('.book-selector-search-input'));
+
+            // And back again
+            press(first);
+            expect(dropdowns()).toHaveLength(1);
+            expect(document.activeElement).toBe(dropdowns()[0].querySelector('.book-selector-search-input'));
+        });
+
+        it('leaves only the second one\'s listeners and observer, and none after it closes', () => {
+            const live = [];
+            const key = (l) => l.type;
+            const spies = [window, document].flatMap((target) => [
+                jest.spyOn(target, 'addEventListener').mockImplementation((type, fn, opts) => {
+                    live.push({ target, type, fn });
+                    EventTarget.prototype.addEventListener.call(target, type, fn, opts);
+                }),
+                jest.spyOn(target, 'removeEventListener').mockImplementation((type, fn, opts) => {
+                    const i = live.findIndex((l) => l.target === target && l.type === type && l.fn === fn);
+                    if (i >= 0) live.splice(i, 1);
+                    EventTarget.prototype.removeEventListener.call(target, type, fn, opts);
+                })
+            ]);
+            const observed = new Set();
+            window.ResizeObserver = class {
+                observe(el) { this.el = el; observed.add(el); }
+                disconnect() { observed.delete(this.el); }
+            };
+            try {
+                mount('body', 'body');
+                press(first);
+                const one = live.map(key).sort();
+                expect(one).toEqual(['animationend', 'click', 'resize', 'scroll']);
+                press(second);
+                expect(live.map(key).sort()).toEqual(one);
+                expect([...observed]).toEqual([second.querySelector('.book-selector-trigger')]);
+                document.body.click();
+                expect(dropdowns()).toHaveLength(0);
+                expect(live).toEqual([]);
+                expect(observed.size).toBe(0);
+            } finally {
+                spies.forEach((spy) => spy.mockRestore());
+                delete window.ResizeObserver;
+            }
+        });
+
+        it('closing or destroying the first one later leaves the open second one alone', () => {
+            mount('body', 'body');
+            press(first);
+            press(second);
+            apis[0].destroy();
+            expect(dropdowns()).toHaveLength(1);
+        });
+    });
+
     describe('initial render (no selection)', () => {
         it('renders "Link Book" button when no selectedBookId', () => {
             selectorApi = createBookSelector(container, stateAdapter, {});

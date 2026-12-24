@@ -349,3 +349,26 @@ test.describe('body mode: picking a book keeps focus on the prompt', () => {
         });
     }
 });
+
+for (const how of ['mouse', 'Enter', 'touch']) {
+    test(`body mode: opening another prompt's dropdown by ${how} closes the first and keeps focus in the second`, async ({ page, hasTouch }) => {
+        test.skip(how === 'touch' && !hasTouch, 'touch needs the phone project');
+        await open(page, 'external-curriculum', 1);
+        // Two buttons in the last row, so the first dropdown (above its button) covers neither.
+        const first = await bodyTrigger(page, 80);
+        await first.click();
+        await expect(page.locator(DROPDOWN)).toHaveCount(1);
+        await page.locator(DROPDOWN).evaluate((el) => { el.dataset.first = '1'; });
+
+        const second = page.locator('[data-prompt-id="p21"] .book-selector-trigger');
+        if (how === 'mouse') await second.click();
+        else if (how === 'touch') await second.tap();
+        else {
+            await second.focus();
+            await page.keyboard.press('Enter');
+        }
+        await expect(page.locator(`${DROPDOWN}[data-first]`)).toHaveCount(0);
+        await expect(page.locator(DROPDOWN)).toHaveCount(1);
+        await expect(page.locator(`${DROPDOWN} .book-selector-search-input`)).toBeFocused();
+    });
+}
