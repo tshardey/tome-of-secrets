@@ -372,3 +372,37 @@ for (const how of ['mouse', 'Enter', 'touch']) {
         await expect(page.locator(`${DROPDOWN} .book-selector-search-input`)).toBeFocused();
     });
 }
+
+for (const mode of [
+    { name: 'body', section: 'external-curriculum', trigger: bodyTrigger, at: '[data-prompt-id="p25"] .book-selector' },
+    { name: 'drawer', section: 'quests', trigger: drawerTrigger, at: '#edit-quest-book-selector-container' },
+]) {
+    for (const key of ['Enter', 'Space']) {
+        test(`${mode.name} mode: holding ${key} acts once, not again on the button that receives focus`, async ({ page }) => {
+            /** One long press: keydown, one auto-repeat (a second would undo a toggle), keyup. */
+            const hold = async () => {
+                await page.keyboard.down(key);
+                await page.keyboard.down(key);
+                await page.keyboard.up(key);
+            };
+            await open(page, mode.section, 3);
+            await (await mode.trigger(page, 300)).click();
+            await page.locator(`${DROPDOWN} .book-selector-option`).first().focus();
+            await hold();
+            const unlink = page.locator(`${mode.at} .book-selector-unlink`);
+            const linkBook = page.locator(`${mode.at} .book-selector-trigger`);
+            await expect(page.locator(DROPDOWN)).toHaveCount(0);
+            await expect(page.locator(`${mode.at} .book-selector-selected-title`)).toHaveText(/Shelf Book/);
+            await expect(page.locator(`${mode.at} button`).first()).toBeFocused();
+            await expect(page.locator('.book-selector-tags-panel')).toHaveCount(0);
+
+            // A fresh press works; held, it still doesn't go on to open the dropdown.
+            await unlink.focus();
+            await hold();
+            await expect(linkBook).toBeFocused();
+            await expect(page.locator(DROPDOWN)).toHaveCount(0);
+            await page.keyboard.press(key);
+            await expect(page.locator(DROPDOWN)).toHaveCount(1);
+        });
+    }
+}

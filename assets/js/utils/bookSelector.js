@@ -99,6 +99,24 @@ function normalizeOnlineResult(result) {
 /** Closes the open dropdown, whichever selector it belongs to: only one is open at a time. */
 let closeOpenDropdown = null;
 
+/**
+ * Focus a button that replaces the control just used, without scrolling to it. The key that did it may
+ * still be down: until a fresh press, its repeats and keyup must not activate this button as well.
+ */
+function returnFocus(button) {
+    if (!button) return;
+    const types = ['keydown', 'keypress', 'keyup'];
+    const ignoreHeldKey = (e) => {
+        if (e.type === 'keydown' && !e.repeat) {
+            types.forEach((type) => button.removeEventListener(type, ignoreHeldKey));
+        } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+        }
+    };
+    types.forEach((type) => button.addEventListener(type, ignoreHeldKey));
+    button.focus({ preventScroll: true });
+}
+
 function coverHtml(url, className, placeholderClass) {
     return url
         ? `<img class="${className}" src="${escapeAttr(url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
@@ -225,7 +243,7 @@ export function createBookSelector(container, stateAdapter, options = {}) {
             dropdownEl.remove();
             dropdownEl = null;
             // Back to the button, not <body>, which in a drawer is behind the modal
-            if (hadFocus) container.querySelector('.book-selector-trigger')?.focus({ preventScroll: true });
+            if (hadFocus) returnFocus(container.querySelector('.book-selector-trigger'));
         }
         if (clickOutsideHandler) {
             document.removeEventListener('click', clickOutsideHandler);
@@ -817,7 +835,7 @@ export function createBookSelector(container, stateAdapter, options = {}) {
 
     /** Focus the first control (the linked book's, or the Link Book button) without scrolling to it. */
     function focus() {
-        container.querySelector('button')?.focus({ preventScroll: true });
+        returnFocus(container.querySelector('button'));
     }
 
     function destroy() {

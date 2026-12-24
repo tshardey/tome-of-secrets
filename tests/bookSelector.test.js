@@ -297,6 +297,40 @@ describe('bookSelector', () => {
         });
     });
 
+    describe('the key press that moved focus (#234)', () => {
+        /** Dispatches a key event; returns whether the browser may still act on it. */
+        const key = (el, type, name, repeat = false) =>
+            el.dispatchEvent(new KeyboardEvent(type, { key: name, repeat, bubbles: true, cancelable: true }));
+
+        it.each(['Enter', ' '])('cannot activate the button that receives focus; a fresh press can (%j)', (name) => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo: 'container' });
+            container.querySelector('.book-selector-trigger').click();
+            const option = container.querySelector('[data-book-id="b1"]');
+            option.focus();
+            option.click();
+            const focused = document.activeElement;
+            expect(focused).toBe(container.querySelector('button'));
+
+            expect(key(focused, 'keydown', name, true)).toBe(false);
+            expect(key(focused, 'keyup', name)).toBe(false);
+            expect(key(focused, 'keydown', 'Tab', true)).toBe(true);
+
+            expect(key(focused, 'keydown', name)).toBe(true);
+            expect(key(focused, 'keydown', name, true)).toBe(true);
+            expect(key(focused, 'keyup', name)).toBe(true);
+        });
+
+        it('is also ignored by the Link Book button when closing the dropdown returns focus to it', () => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo: 'container' });
+            const trigger = container.querySelector('.book-selector-trigger');
+            trigger.click();
+            document.body.click();
+            expect(document.activeElement).toBe(trigger);
+            expect(key(trigger, 'keydown', 'Enter', true)).toBe(false);
+            expect(key(trigger, 'keydown', 'Enter')).toBe(true);
+        });
+    });
+
     describe('initial render (no selection)', () => {
         it('renders "Link Book" button when no selectedBookId', () => {
             selectorApi = createBookSelector(container, stateAdapter, {});
