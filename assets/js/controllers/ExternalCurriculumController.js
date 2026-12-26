@@ -16,6 +16,7 @@ import { resolveLibraryCatalog } from '../services/LibraryCatalogService.js';
 import { searchBooks } from '../services/BookMetadataService.js';
 import { trimOrEmpty } from '../utils/helpers.js';
 import { isPanelCollapsed, setPanelCollapsed } from '../character-sheet/collapsiblePanels.js';
+import { isTap, returnFocus } from '../ui/returnFocus.js';
 
 /** COLLAPSED_PANELS entry for one curriculum card; the prefix keeps it apart from fixed panel ids. */
 export function curriculumCollapseKey(curriculumId) {
@@ -87,7 +88,7 @@ export class ExternalCurriculumController extends BaseController {
             }
             if (bingoAddBtn && bingoAddBtn.dataset.curriculumId) {
                 e.preventDefault();
-                this.handleBingoAddPrompts(bingoAddBtn.dataset.curriculumId);
+                this.handleBingoAddPrompts(bingoAddBtn.dataset.curriculumId, isTap(e));
                 return;
             }
             if (bingoRandomizeBtn && bingoRandomizeBtn.dataset.curriculumId) {
@@ -108,7 +109,7 @@ export class ExternalCurriculumController extends BaseController {
             }
             if (addCatBtn && addCatBtn.dataset.curriculumId) {
                 e.preventDefault();
-                this.handleAddCategory(addCatBtn.dataset.curriculumId);
+                this.handleAddCategory(addCatBtn.dataset.curriculumId, isTap(e));
                 return;
             }
             if (addPromptsToggleBtn && addPromptsToggleBtn.dataset.categoryId) {
@@ -125,7 +126,7 @@ export class ExternalCurriculumController extends BaseController {
             }
             if (addPromptsBtn && addPromptsBtn.dataset.curriculumId && addPromptsBtn.dataset.categoryId) {
                 e.preventDefault();
-                this.handleAddPrompts(addPromptsBtn.dataset.curriculumId, addPromptsBtn.dataset.categoryId);
+                this.handleAddPrompts(addPromptsBtn.dataset.curriculumId, addPromptsBtn.dataset.categoryId, isTap(e));
                 return;
             }
             if (markCompleteBtn && markCompleteBtn.dataset.promptId) {
@@ -135,17 +136,17 @@ export class ExternalCurriculumController extends BaseController {
             }
             if (deleteCurriculumBtn && deleteCurriculumBtn.dataset.curriculumId) {
                 e.preventDefault();
-                this.handleDeleteCurriculum(deleteCurriculumBtn.dataset.curriculumId);
+                this.handleDeleteCurriculum(deleteCurriculumBtn.dataset.curriculumId, e.detail === 0);
                 return;
             }
             if (deleteCategoryBtn && deleteCategoryBtn.dataset.curriculumId && deleteCategoryBtn.dataset.categoryId) {
                 e.preventDefault();
-                this.handleDeleteCategory(deleteCategoryBtn.dataset.curriculumId, deleteCategoryBtn.dataset.categoryId);
+                this.handleDeleteCategory(deleteCategoryBtn.dataset.curriculumId, deleteCategoryBtn.dataset.categoryId, e.detail === 0);
                 return;
             }
             if (deletePromptBtn && deletePromptBtn.dataset.promptId) {
                 e.preventDefault();
-                this.handleDeletePrompt(deletePromptBtn.dataset.promptId);
+                this.handleDeletePrompt(deletePromptBtn.dataset.promptId, e.detail === 0);
                 return;
             }
         });
@@ -213,14 +214,28 @@ export class ExternalCurriculumController extends BaseController {
         this.saveState();
     }
 
-    handleAddCategory(curriculumId) {
-        const wrapper = this.form?.querySelector(`[data-curriculum-id="${escapeAttr(curriculumId)}"] .curriculum-add-category-row`);
+    /**
+     * Notes whether focus is in an add row. Call the returned function after the re-render: it focuses
+     * the row's text field, ready for another entry, or after a tap on the button, the button.
+     */
+    _keepFocusInAddRow(rowSelector, tapped) {
+        const active = document.activeElement;
+        if (!this.form?.querySelector(rowSelector)?.contains(active)) return () => {};
+        const control = tapped && active.matches('button') ? 'button' : 'input, textarea';
+        return () => returnFocus(this.form.querySelector(rowSelector)?.querySelector(control));
+    }
+
+    handleAddCategory(curriculumId, tapped = false) {
+        const rowSelector = `[data-curriculum-id="${escapeAttr(curriculumId)}"] .curriculum-add-category-row`;
+        const wrapper = this.form?.querySelector(rowSelector);
         const input = wrapper?.querySelector('.curriculum-add-category-input');
         const name = trimOrEmpty(input?.value);
         if (!name) return;
+        const keepFocus = this._keepFocusInAddRow(rowSelector, tapped);
         this.stateAdapter.addCategory(curriculumId, name);
         if (input) input.value = '';
         this.renderCurriculums();
+        keepFocus();
         this.saveState();
     }
 
@@ -230,18 +245,22 @@ export class ExternalCurriculumController extends BaseController {
         this.saveState();
     }
 
-    handleAddPrompts(curriculumId, categoryId) {
-        const wrapper = this.form?.querySelector(
-            `[data-curriculum-id="${escapeAttr(curriculumId)}"] [data-category-id="${escapeAttr(categoryId)}"] .curriculum-add-prompts-row`
-        );
+    handleAddPrompts(curriculumId, categoryId, tapped = false) {
+        const rowSelector = `[data-curriculum-id="${escapeAttr(curriculumId)}"] [data-category-id="${escapeAttr(categoryId)}"] .curriculum-add-prompts-row`;
+        const wrapper = this.form?.querySelector(rowSelector);
         const textarea = wrapper?.querySelector('.curriculum-add-prompts-textarea');
         const raw = (textarea?.value || '').trim();
         if (!raw) return;
         const promptTexts = raw.split(/\n/).map((s) => s.trim()).filter(Boolean);
         if (promptTexts.length === 0) return;
+        const keepFocus = this._keepFocusInAddRow(rowSelector, tapped);
         this.stateAdapter.addPrompts(curriculumId, categoryId, promptTexts);
         if (textarea) textarea.value = '';
         this.renderCurriculums();
+        // Rendered closed: keep it open, ready for more
+        const newRow = this.form?.querySelector(rowSelector);
+        if (newRow) newRow.style.display = 'block';
+        keepFocus();
         this.saveState();
     }
 
@@ -267,12 +286,13 @@ export class ExternalCurriculumController extends BaseController {
         this.saveState();
     }
 
-    handleBingoAddPrompts(curriculumId) {
+    handleBingoAddPrompts(curriculumId, tapped = false) {
         const textarea = this.form?.querySelector(`.curriculum-bingo-add-textarea[data-curriculum-id="${escapeAttr(curriculumId)}"]`);
         const raw = (textarea?.value || '').trim();
         if (!raw) return;
         const promptTexts = raw.split(/\n/).map((s) => s.trim()).filter(Boolean);
         if (promptTexts.length === 0) return;
+        const keepFocus = this._keepFocusInAddRow(`.curriculum-bingo-controls-body[data-curriculum-id="${escapeAttr(curriculumId)}"]`, tapped);
         const categoryId = this._ensureDefaultCategoryId(curriculumId);
         if (!categoryId) return;
         const added = this.stateAdapter.addPrompts(curriculumId, categoryId, promptTexts) || [];
@@ -286,6 +306,7 @@ export class ExternalCurriculumController extends BaseController {
             this.stateAdapter.updateCurriculum(curriculumId, { boardPromptIds: next });
         }
         this.renderCurriculums();
+        keepFocus();
         this.saveState();
     }
 
@@ -311,8 +332,11 @@ export class ExternalCurriculumController extends BaseController {
             ids[j] = tmp;
         }
         const boardPromptIds = ids.slice(0, 25);
+        const button = `.curriculum-bingo-randomize-btn[data-curriculum-id="${escapeAttr(curriculumId)}"]`;
+        const hadFocus = document.activeElement?.matches(button);
         this.stateAdapter.updateCurriculum(curriculumId, { boardPromptIds });
         this.renderCurriculums();
+        if (hadFocus) returnFocus(this.form?.querySelector(button));
         this.saveState();
     }
 
@@ -326,22 +350,53 @@ export class ExternalCurriculumController extends BaseController {
         this.saveState();
     }
 
-    handleDeleteCurriculum(curriculumId) {
+    /**
+     * Notes where focus should go if it is on this delete button. Call the returned function after the
+     * re-render: it focuses the next row or header of the same kind, else the previous one, else the
+     * header around them. Those take focus themselves, since the controls in them can delete, unlink or
+     * open the on-screen keyboard.
+     */
+    _focusNeighbourOfDeleted(buttonSelector, fromKeyboard) {
+        const button = document.activeElement;
+        if (!button?.matches(buttonSelector)) return () => {};
+        const items = '.curriculum-prompt-row, .curriculum-category-block, .curriculum-card';
+        const item = button.closest(items);
+        const neighbour = item.nextElementSibling || item.previousElementSibling || item.parentElement.closest(items);
+        const key = neighbour && (neighbour.dataset.focusKey || neighbour.querySelector('[data-focus-key]')?.dataset.focusKey);
+        return () => {
+            const target = (key && this.form?.querySelector(`[data-focus-key="${escapeAttr(key)}"]`))
+                || document.getElementById('external-curriculum-list-title');
+            if (!target) return;
+            target.tabIndex = -1;
+            returnFocus(target);
+            // Only moves if it is out of view, e.g. a header above a long list. After a click or tap there
+            // is no focus outline to explain the jump, so leave the page where it is.
+            if (fromKeyboard) target.scrollIntoView?.({ block: 'nearest' });
+        };
+    }
+
+    handleDeleteCurriculum(curriculumId, fromKeyboard = false) {
+        const moveFocus = this._focusNeighbourOfDeleted(`.curriculum-delete-curriculum-btn[data-curriculum-id="${escapeAttr(curriculumId)}"]`, fromKeyboard);
         this.stateAdapter.deleteCurriculum(curriculumId);
         setPanelCollapsed(curriculumCollapseKey(curriculumId), false);
         this.renderCurriculums();
+        moveFocus();
         this.saveState();
     }
 
-    handleDeleteCategory(curriculumId, categoryId) {
+    handleDeleteCategory(curriculumId, categoryId, fromKeyboard = false) {
+        const moveFocus = this._focusNeighbourOfDeleted(`.curriculum-delete-category-btn[data-category-id="${escapeAttr(categoryId)}"]`, fromKeyboard);
         this.stateAdapter.deleteCategory(curriculumId, categoryId);
         this.renderCurriculums();
+        moveFocus();
         this.saveState();
     }
 
-    handleDeletePrompt(promptId) {
+    handleDeletePrompt(promptId, fromKeyboard = false) {
+        const moveFocus = this._focusNeighbourOfDeleted(`.curriculum-delete-prompt-btn[data-prompt-id="${escapeAttr(promptId)}"]`, fromKeyboard);
         this.stateAdapter.deletePrompt(promptId);
         this.renderCurriculums();
+        moveFocus();
         this.saveState();
     }
 
@@ -483,7 +538,7 @@ export class ExternalCurriculumController extends BaseController {
         const bodyId = `curriculum-card-body-${id}`;
         return `
             <div class="curriculum-card${collapsed ? ' collapsed' : ''}" data-curriculum-id="${escapeAttr(id)}">
-                <div class="curriculum-card-header">
+                <div class="curriculum-card-header" role="group" aria-label="${escapeAttr(`Curriculum: ${curriculum.name || 'unnamed'}`)}" data-focus-key="curriculum:${escapeAttr(id)}">
                     <button type="button" class="curriculum-collapse-toggle" aria-label="Toggle curriculum details" title="Toggle details" aria-expanded="${collapsed ? 'false' : 'true'}" aria-controls="${escapeAttr(bodyId)}">${collapsed ? '+' : '−'}</button>
                     <input type="text" class="curriculum-name-input-inline curriculum-name-input" data-curriculum-id="${escapeAttr(id)}" value="${escapeAttr(curriculum.name || '')}" aria-label="Curriculum name" />
                     <span class="curriculum-type-pill">${escapeHtml(typeLabel)}</span>
@@ -546,7 +601,7 @@ ${bodyHtml}
             ? '<span class="curriculum-prompt-completed-badge curriculum-book-club-completed-badge" aria-label="Book completed">✓ Completed</span>'
             : '';
         return `
-            <li class="${rowClass}" data-prompt-id="${escapeAttr(promptId)}" data-category-id="${escapeAttr(categoryId)}">
+            <li class="${rowClass}" data-focus-key="prompt:${escapeAttr(promptId)}" data-prompt-id="${escapeAttr(promptId)}" data-category-id="${escapeAttr(categoryId)}">
                 <span class="curriculum-prompt-book-selector-container" aria-label="Link book"></span>
                 <span class="curriculum-prompt-actions">
                     ${completedBadge}
@@ -641,7 +696,7 @@ ${bodyHtml}
         const deleteCatBtn = `<button type="button" class="rpg-btn rpg-btn-secondary curriculum-delete-category-btn" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}" aria-label="Delete category" title="Delete category">Delete</button>`;
         return `
             <div class="curriculum-category-block" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}">
-                <div class="curriculum-category-header">
+                <div class="curriculum-category-header" role="group" aria-label="${escapeAttr(`Category: ${category.name || 'unnamed'}`)}" data-focus-key="category:${escapeAttr(catId)}">
                     <input type="text" class="curriculum-category-name-input-inline curriculum-category-name-input" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}" value="${escapeAttr(category.name || '')}" aria-label="Category name" />
                     <button type="button" class="rpg-btn rpg-btn-secondary curriculum-add-prompts-toggle-btn" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}" aria-label="Show add prompts" title="Add prompts">+</button>
                     ${deleteCatBtn}
@@ -660,7 +715,7 @@ ${bodyHtml}
             : `<button type="button" class="rpg-btn rpg-btn-secondary curriculum-prompt-complete-btn" data-prompt-id="${escapeAttr(promptId)}" aria-label="Mark complete" title="Mark complete">✓</button>`;
         const promptRowClass = completed ? 'curriculum-prompt-row curriculum-prompt-completed' : 'curriculum-prompt-row';
         return `
-            <li class="${promptRowClass}" data-prompt-id="${escapeAttr(promptId)}">
+            <li class="${promptRowClass}" data-focus-key="prompt:${escapeAttr(promptId)}" data-prompt-id="${escapeAttr(promptId)}">
                 <span class="curriculum-prompt-text">${text}</span>
                 <span class="curriculum-prompt-book-selector-container" aria-label="Link book"></span>
                 <span class="curriculum-prompt-actions">${completedBadge}
