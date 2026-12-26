@@ -26,6 +26,7 @@ function createCurriculumFormHTML() {
         <form id="character-sheet">
             <input type="text" id="external-curriculum-name" placeholder="Curriculum name" />
             <button type="button" id="external-curriculum-add-btn">Add Curriculum</button>
+            <h2 id="external-curriculum-list-title">Your Curriculums</h2>
             <div id="external-curriculum-list" class="curriculum-list"></div>
         </form>
     `;
@@ -861,5 +862,213 @@ describe('ExternalCurriculumController keeps focus on the prompt when the list r
         adapter.addBook({ title: 'Late arrival', type: 'ebook' });
         expect(dropdown()).toBeNull();
         expect(document.activeElement).toBe(elsewhere);
+    });
+});
+
+describe('ExternalCurriculumController keeps focus nearby after deletes, adds and Randomize Board (#234)', () => {
+    let adapter;
+    let controller;
+
+    beforeEach(() => {
+        document.body.innerHTML = createCurriculumFormHTML();
+        adapter = new StateAdapter(createEmptyCharacterState());
+        localStorage.removeItem(STORAGE_KEYS.COLLAPSED_PANELS);
+        controller = new ExternalCurriculumController(adapter, document.getElementById('character-sheet'), { saveState: jest.fn() });
+        controller.initialize();
+    });
+
+    afterEach(() => {
+        controller.destroy();
+        document.body.innerHTML = '';
+    });
+
+    const $ = (selector) => document.querySelector(selector);
+    const row = (prompt) => $(`.curriculum-prompt-row[data-prompt-id="${prompt.id}"]`);
+    const block = (category) => $(`.curriculum-category-block[data-category-id="${category.id}"]`);
+    const card = (curriculum) => $(`.curriculum-card[data-curriculum-id="${curriculum.id}"]`);
+    const categoryHeader = (category) => block(category).querySelector('.curriculum-category-header');
+    const cardHeader = (curriculum) => card(curriculum).querySelector('.curriculum-card-header');
+
+    /** Activate from the keyboard: focus, then the click Enter fires. */
+    function press(el) {
+        el.focus();
+        el.click();
+    }
+
+    /** A finger tap: Chrome focuses the button, then fires a click with pointerType 'touch'. */
+    function tap(el) {
+        el.focus();
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+        Object.defineProperty(click, 'pointerType', { value: 'touch' });
+        el.dispatchEvent(click);
+    }
+
+    /** Runs the action and checks every focus call it made asked not to scroll. */
+    function withoutScrolling(action) {
+        const focusSpy = jest.spyOn(HTMLElement.prototype, 'focus');
+        action();
+        const calls = focusSpy.mock.calls.map(([options]) => options);
+        focusSpy.mockRestore();
+        expect(calls.length).toBeGreaterThan(0);
+        calls.forEach((options) => expect(options).toEqual({ preventScroll: true }));
+    }
+
+    describe('deleting a prompt', () => {
+        const remove = (prompt) => {
+            const button = row(prompt).querySelector('.curriculum-delete-prompt-btn');
+            button.focus();
+            withoutScrolling(() => button.click());
+        };
+
+        it.each(['prompt', 'book-club'])('focuses the next row, then the previous one, then the header (%s)', (type) => {
+            const curriculum = adapter.addCurriculum('Curr', type);
+            const category = adapter.addCategory(curriculum.id, 'Cat');
+            const [one, two, three] = adapter.addPrompts(curriculum.id, category.id, ['One', 'Two', 'Three']);
+
+            remove(two);
+            expect(document.activeElement).toBe(row(three));
+            remove(three);
+            expect(document.activeElement).toBe(row(one));
+            remove(one);
+            // A club doesn't show its category
+            expect(document.activeElement).toBe(type === 'prompt' ? categoryHeader(category) : cardHeader(curriculum));
+        });
+
+        it('stays in the same category', () => {
+            const curriculum = adapter.addCurriculum('Curr', 'prompt');
+            const first = adapter.addCategory(curriculum.id, 'First');
+            const second = adapter.addCategory(curriculum.id, 'Second');
+            const [only] = adapter.addPrompts(curriculum.id, first.id, ['Only']);
+            adapter.addPrompts(curriculum.id, second.id, ['Other']);
+            remove(only);
+            expect(document.activeElement).toBe(categoryHeader(first));
+        });
+
+        it('works for a prompt with a linked book', () => {
+            const book = adapter.addBook({ title: 'Glass Orchard', type: 'ebook' });
+            const curriculum = adapter.addCurriculum('Curr', 'prompt');
+            const category = adapter.addCategory(curriculum.id, 'Cat');
+            const [one, two] = adapter.addPrompts(curriculum.id, category.id, ['One', 'Two']);
+            adapter.linkBookToPrompt(one.id, book.id);
+            remove(one);
+            expect(document.activeElement).toBe(row(two));
+        });
+    });
+
+    it('deleting a category focuses the next one\'s header, then the previous one\'s, then the curriculum\'s', () => {
+        const curriculum = adapter.addCurriculum('Curr', 'prompt');
+        const [one, two, three] = ['One', 'Two', 'Three'].map((name) => adapter.addCategory(curriculum.id, name));
+        const remove = (category) => press(block(category).querySelector('.curriculum-delete-category-btn'));
+
+        remove(two);
+        expect(document.activeElement).toBe(categoryHeader(three));
+        expect(document.activeElement.getAttribute('aria-label')).toBe('Category: Three');
+        remove(three);
+        expect(document.activeElement).toBe(categoryHeader(one));
+        remove(one);
+        expect(document.activeElement).toBe(cardHeader(curriculum));
+        expect(document.activeElement.getAttribute('aria-label')).toBe('Curriculum: Curr');
+    });
+
+    it('deleting a curriculum focuses the next one\'s header, even collapsed, then the previous one\'s, then the section heading', () => {
+        const [one, two, three] = ['prompt', 'bingo', 'book-club'].map((type) => adapter.addCurriculum(type, type));
+        press(card(three).querySelector('.curriculum-collapse-toggle'));
+        const remove = (curriculum) => press(card(curriculum).querySelector('.curriculum-delete-curriculum-btn'));
+
+        remove(two);
+        expect(document.activeElement).toBe(cardHeader(three));
+        expect(card(three).classList.contains('collapsed')).toBe(true);
+        remove(three);
+        expect(document.activeElement).toBe(cardHeader(one));
+        remove(one);
+        expect(document.activeElement).toBe($('#external-curriculum-list-title'));
+    });
+
+    describe('adding', () => {
+        const CASES = [
+            { name: 'a category', type: 'prompt', field: '.curriculum-add-category-input', button: '.curriculum-add-category-btn', added: '.curriculum-category-block' },
+            { name: 'prompts to a list', type: 'prompt', field: '.curriculum-add-prompts-textarea', button: '.curriculum-add-prompts-btn', added: '.curriculum-prompt-row' },
+            { name: 'prompts to a bingo board', type: 'bingo', field: '.curriculum-bingo-add-textarea', button: '.curriculum-bingo-add-btn', added: '.curriculum-bingo-cell[data-prompt-id]' }
+        ];
+
+        /** Two curriculums of the type, the second one filled in; returns a getter for controls in the second. */
+        function start({ type, field }) {
+            adapter.addCategory(adapter.addCurriculum('Other', type).id, 'Other');
+            const curriculum = adapter.addCurriculum('Curr', type);
+            if (field.includes('prompts')) adapter.addCategory(curriculum.id, 'Cat');
+            const inCard = (selector) => card(curriculum).querySelector(selector);
+            if (inCard('.curriculum-add-prompts-toggle-btn')) inCard('.curriculum-add-prompts-toggle-btn').click();
+            inCard(field).value = 'New one';
+            return inCard;
+        }
+
+        it.each(CASES)('$name from the keyboard focuses the same field, empty and visible', (testCase) => {
+            const inCard = start(testCase);
+            const before = document.querySelectorAll(testCase.added).length;
+            inCard(testCase.button).focus();
+            withoutScrolling(() => inCard(testCase.button).click());
+            expect(document.querySelectorAll(testCase.added)).toHaveLength(before + 1);
+            const field = inCard(testCase.field);
+            expect(document.activeElement).toBe(field);
+            expect(field.value).toBe('');
+            expect(field.closest('[style*="display: none"]')).toBeNull();
+
+            // The Enter that added it is still down: it must not type a new line
+            const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+            expect(field.dispatchEvent(repeat)).toBe(false);
+        });
+
+        it.each(CASES)('$name by touch focuses the same button, so the on-screen keyboard stays closed', (testCase) => {
+            const inCard = start(testCase);
+            tap(inCard(testCase.button));
+            expect(document.activeElement).toBe(inCard(testCase.button));
+        });
+
+        it.each(CASES)('$name by touch while the field still has focus keeps the player typing', (testCase) => {
+            const inCard = start(testCase);
+            // iOS doesn't move focus to a tapped button
+            const button = inCard(testCase.button);
+            button.focus = () => {};
+            inCard(testCase.field).focus();
+            tap(button);
+            expect(document.activeElement).toBe(inCard(testCase.field));
+        });
+
+        it.each(CASES)('$name leaves focus alone when it is elsewhere', (testCase) => {
+            const inCard = start(testCase);
+            const elsewhere = $('#external-curriculum-name');
+            elsewhere.focus();
+            inCard(testCase.button).click();
+            expect(document.activeElement).toBe(elsewhere);
+        });
+    });
+
+    it('Randomize Board keeps focus on its button', () => {
+        const curriculum = adapter.addCurriculum('Curr', 'bingo');
+        const category = adapter.addCategory(curriculum.id, '');
+        adapter.addPrompts(curriculum.id, category.id, ['One', 'Two']);
+        const button = () => $('.curriculum-bingo-randomize-btn');
+        const old = button();
+        old.focus();
+        withoutScrolling(() => old.click());
+        expect(button()).not.toBe(old);
+        expect(document.activeElement).toBe(button());
+        const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+        expect(button().dispatchEvent(repeat)).toBe(false);
+    });
+
+    it('deletes and Randomize Board leave focus alone when it is elsewhere', () => {
+        const list = adapter.addCurriculum('List', 'prompt');
+        const category = adapter.addCategory(list.id, 'Cat');
+        adapter.addPrompts(list.id, category.id, ['One', 'Two']);
+        const bingo = adapter.addCurriculum('Bingo', 'bingo');
+        adapter.addPrompts(bingo.id, adapter.addCategory(bingo.id, '').id, ['Three']);
+        const elsewhere = $('#external-curriculum-name');
+        elsewhere.focus();
+        for (const button of ['.curriculum-delete-prompt-btn', '.curriculum-bingo-randomize-btn',
+            '.curriculum-delete-category-btn', '.curriculum-delete-curriculum-btn']) {
+            $(button).click();
+            expect(document.activeElement).toBe(elsewhere);
+        }
     });
 });

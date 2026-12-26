@@ -1432,6 +1432,30 @@
     display: inline-flex;
 }
 
+/* Take focus after a delete (#234). The margins keep them clear of the header and the phone's bottom bar. */
+[data-focus-key],
+#external-curriculum-list-title {
+    scroll-margin: calc(var(--shell-header-h) + 12px) 0 12px;
+}
+
+@media (max-width: 768px) {
+    [data-focus-key],
+    #external-curriculum-list-title {
+        scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
+    }
+}
+
+[data-focus-key]:focus,
+#external-curriculum-list-title:focus {
+    outline: none;
+}
+
+[data-focus-key]:focus-visible,
+#external-curriculum-list-title:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
 /* Book Selector (inline dropdown for linking book to quest/curriculum) */
 .book-selector {
     display: inline-flex;
