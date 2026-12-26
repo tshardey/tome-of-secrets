@@ -42,6 +42,20 @@ async function hold(page, key) {
     await page.keyboard.up(key);
 }
 
+/** The curriculums saved in IndexedDB. Saving is asynchronous, so poll this before a reload. */
+const savedCurriculums = (page) => page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('tomeOfSecrets');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+        const get = open.result.transaction('state').objectStore('state').get('exchangeProgram');
+        get.onerror = () => reject(get.error);
+        get.onsuccess = () => {
+            open.result.close();
+            resolve(get.result?.curriculums);
+        };
+    };
+}));
+
 const scrollY = (page) => page.evaluate(() => window.scrollY);
 
 /** Put a control mid-screen and focus it. */
@@ -209,15 +223,17 @@ function addCategoryButton(page) {
 const NAMES = [
     {
         kind: 'curriculum', header: (p) => cardHeader(p, 'list'), field: '.curriculum-name-input-inline',
+        savedName: (curriculums) => curriculums?.list.name,
         before: (p) => cardHeader(p, 'list').locator('.curriculum-collapse-toggle'), after: (p) => deleteCurriculum(p, 'list')
     },
     {
         kind: 'category', header: (p) => categoryHeader(p, 'cat1'), field: '.curriculum-category-name-input-inline',
+        savedName: (curriculums) => curriculums?.list.categories.cat1.name,
         before: (p) => addCategoryButton(p), after: (p) => categoryHeader(p, 'cat1').locator('.curriculum-add-prompts-toggle-btn')
     }
 ];
 
-for (const { kind, header, field, before, after } of NAMES) {
+for (const { kind, header, field, savedName, before, after } of NAMES) {
     for (const edited of [false, true]) {
         const change = edited ? 'edited' : 'unchanged';
 
@@ -237,6 +253,7 @@ for (const { kind, header, field, before, after } of NAMES) {
             }
             const name = edited ? `${original} one two` : original;
             await expect(header(page)).toHaveAttribute('aria-label', label.replace(original, name));
+            await expect.poll(async () => savedName(await savedCurriculums(page))).toBe(name);
             await page.reload();
             await waitForAppReady(page);
             await expect(input).toHaveValue(name);
