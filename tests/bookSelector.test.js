@@ -906,6 +906,177 @@ describe('bookSelector with the household library', () => {
         });
     });
 
+    describe('focus when the list redraws (#234)', () => {
+        const UNAVAILABLE = { status: 'unavailable', books: [], tagsAvailable: false, reason: 'timeout' };
+
+        /** A catalogue whose loads wait for `land(result)`. */
+        function slowCatalog(first = null) {
+            const catalog = fakeCatalog(first);
+            let resolveLoad;
+            catalog.getCatalog.mockImplementation(() => new Promise((resolve) => { resolveLoad = resolve; }));
+            catalog.land = async (result) => {
+                catalog.set(result);
+                resolveLoad(result);
+                await flush();
+            };
+            return catalog;
+        }
+
+        function start(catalog, options = {}) {
+            api = createBookSelector(container, adapter, { libraryCatalog: catalog, ...options });
+            const dropdown = open();
+            return { dropdown, input: dropdown.querySelector('.book-selector-search-input'), $: (selector) => dropdown.querySelector(selector) };
+        }
+
+        function press(el) {
+            el.focus();
+            el.click();
+        }
+
+        function tap(el) {
+            el.focus();
+            const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+            Object.defineProperty(click, 'pointerType', { value: 'touch' });
+            el.dispatchEvent(click);
+        }
+
+        it.each(['loads', 'fails'])('stays on the same book when the library %s', async (how) => {
+            const catalog = slowCatalog();
+            ownBook('Glass Orchard');
+            const second = ownBook('Winter Almanac');
+            const { $ } = start(catalog);
+            const option = $(`[data-book-id="${second.id}"]`);
+            option.focus();
+            await catalog.land(how === 'loads' ? readyCatalog([libraryBook(L1), libraryBook(L2)]) : UNAVAILABLE);
+
+            expect(option.isConnected).toBe(false);
+            expect(document.activeElement).toBe($(`[data-book-id="${second.id}"]`));
+            // A key held through the redraw doesn't pick the new button
+            const up = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+            expect(document.activeElement.dispatchEvent(up)).toBe(false);
+        });
+
+        it('follows a shelf record from Your books to On our shelf, and back when the library fails', async () => {
+            const catalog = slowCatalog();
+            const record = adapter.addBook({ title: 'The Salt Road', type: 'shelf', libraryBookId: L1 });
+            const { dropdown, $ } = start(catalog);
+            $(`[data-book-id="${record.id}"]`).focus();
+            await catalog.land(readyCatalog([libraryBook(L2, { title: 'Another' }), libraryBook(L1)]));
+            expect($(`[data-book-id="${record.id}"]`)).toBeNull();
+            expect(document.activeElement).toBe($(`[data-library-book-id="${L1}"]`));
+
+            api.destroy();
+            const reload = slowCatalog(readyCatalog([libraryBook(L1)]));
+            const again = start(reload);
+            expect(again.dropdown).not.toBe(dropdown);
+            again.$(`[data-library-book-id="${L1}"]`).focus();
+            await reload.land(UNAVAILABLE);
+            expect(document.activeElement).toBe(again.$(`[data-book-id="${record.id}"]`));
+        });
+
+        it('goes to the search field when the focused book is gone, or can no longer be picked', async () => {
+            const catalog = slowCatalog(readyCatalog([libraryBook(L1)]));
+            const { input, $ } = start(catalog);
+            $(`[data-library-book-id="${L1}"]`).focus();
+            await catalog.land(readyCatalog([libraryBook(L2)]));
+            expect(document.activeElement).toBe(input);
+            api.destroy();
+
+            const later = slowCatalog();
+            const own = ownBook('Glass Orchard');
+            let disabled = false;
+            const next = start(later, { describeBook: () => ({ disabled }) });
+            next.$(`[data-book-id="${own.id}"]`).focus();
+            disabled = true;
+            await later.land(UNAVAILABLE);
+            expect(document.activeElement).toBe(next.input);
+        });
+
+        it('Retry goes to the search field and leaves it there, whether the library then loads or fails', async () => {
+            const catalog = slowCatalog(UNAVAILABLE);
+            const { input, $ } = start(catalog);
+            for (const result of [UNAVAILABLE, readyCatalog([libraryBook(L1)])]) {
+                press($('[data-action="retry-shelf"]'));
+                expect(document.activeElement).toBe(input);
+                await catalog.land(result);
+                expect(document.activeElement).toBe(input);
+            }
+        });
+
+        it('Retry by touch keeps focus in the dropdown without opening the on-screen keyboard', async () => {
+            const catalog = slowCatalog(UNAVAILABLE);
+            const { $ } = start(catalog);
+            tap($('[data-action="retry-shelf"]'));
+            expect(document.activeElement).toBe($('.book-selector-options-list'));
+            await catalog.land(UNAVAILABLE);
+            expect(document.activeElement).toBe($('.book-selector-options-list'));
+        });
+
+        it('late online results leave focus on the same book, and choosing one goes to the book types', async () => {
+            let finish;
+            const onlineSearch = jest.fn(() => new Promise((resolve) => { finish = resolve; }));
+            const own = ownBook('Glass Orchard');
+            const { dropdown, input, $ } = start(fakeCatalog(UNAVAILABLE), { onlineSearch });
+            search(dropdown, 'glass');
+            press($('[data-action="search-online"]'));
+            expect(document.activeElement).toBe(input);
+
+            $(`[data-book-id="${own.id}"]`).focus();
+            finish([{ title: 'Glass Orchard' }, { title: 'Glass Orchard 2' }]);
+            await flush();
+            expect(document.activeElement).toBe($(`[data-book-id="${own.id}"]`));
+
+            press($('[data-online-index="1"]'));
+            expect(document.activeElement).toBe($('.book-selector-type-option'));
+            press($('[data-action="type-back"]'));
+            expect(document.activeElement).toBe(input);
+        });
+
+        it('keeps the search text and caret', async () => {
+            const catalog = slowCatalog();
+            ownBook('Glass Orchard');
+            const { dropdown, input } = start(catalog);
+            search(dropdown, 'glass');
+            input.setSelectionRange(2, 4);
+            await catalog.land(UNAVAILABLE);
+            expect(document.activeElement).toBe(input);
+            expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(['glass', 2, 4]);
+        });
+
+        it('does not take focus back from elsewhere, or for a closed dropdown', async () => {
+            const elsewhere = document.body.appendChild(document.createElement('button'));
+            const catalog = slowCatalog();
+            const own = ownBook('Glass Orchard');
+            const { $ } = start(catalog);
+            $(`[data-book-id="${own.id}"]`).focus();
+            elsewhere.focus();
+            await catalog.land(UNAVAILABLE);
+            expect(document.activeElement).toBe(elsewhere);
+            api.destroy();
+
+            const late = slowCatalog();
+            const next = start(late);
+            next.$(`[data-book-id="${own.id}"]`).focus();
+            document.body.click();
+            const trigger = container.querySelector('.book-selector-trigger');
+            expect(document.activeElement).toBe(trigger);
+            await late.land(UNAVAILABLE);
+            expect(document.activeElement).toBe(trigger);
+        });
+
+        it('a held Enter does not search online from the field that receives focus', () => {
+            const onlineSearch = jest.fn(() => new Promise(() => {}));
+            const { dropdown, input, $ } = start(slowCatalog(UNAVAILABLE), { onlineSearch });
+            search(dropdown, 'glass');
+            press($('[data-action="retry-shelf"]'));
+            const enter = (repeat) => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
+            enter(true);
+            expect(onlineSearch).not.toHaveBeenCalled();
+            enter(false);
+            expect(onlineSearch).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe('signed out', () => {
         it('shows no shelf group, and never touches the catalogue without the option', () => {
             const spy = jest.spyOn(libraryCatalog, 'getCatalog');

@@ -31,7 +31,7 @@ import {
 } from '../services/ShelfBookService.js';
 import { toast } from '../ui/toast.js';
 import { computeAnchoredPosition, readViewport } from '../ui/anchoredPosition.js';
-import { returnFocus } from '../ui/returnFocus.js';
+import { isTap, returnFocus } from '../ui/returnFocus.js';
 
 const SPECIAL_EDITION_TAG = 'special-edition';
 const MISSING_NOTE = 'No longer in the household library';
@@ -364,10 +364,34 @@ export function createBookSelector(container, stateAdapter, options = {}) {
         return groupHtml('online', heading, `<div class="book-selector-online-actions">${body}${addManual}</div>`);
     }
 
-    function renderList() {
+    /** Selectors for the same option or button after a redraw; a shelf record's group can change. */
+    function sameControl(el) {
+        const bookId = el.getAttribute('data-book-id');
+        const libraryBookId = el.getAttribute('data-library-book-id');
+        const counterpart = bookId !== null
+            ? { attr: 'data-library-book-id', id: getBooksList().find((book) => book.id === bookId)?.libraryBookId }
+            : { attr: 'data-book-id', id: libraryBookId !== null ? findShelfRecord(stateAdapter, libraryBookId)?.id : null };
+        const own = ['data-book-id', 'data-library-book-id', 'data-online-index', 'data-book-type', 'data-action']
+            .filter((attr) => el.hasAttribute(attr))
+            .map((attr) => ({ attr, id: el.getAttribute(attr) }));
+        return [...own, counterpart]
+            .filter(({ id }) => id)
+            .map(({ attr, id }) => `[${attr}="${escapeAttr(id)}"]:not([disabled])`);
+    }
+
+    /**
+     * Redraw the options. If one had focus, it keeps it, at the same height on screen (shelf books are
+     * inserted above it); if it is gone, focus goes to `fallback` in the list, else to the search field.
+     */
+    function renderList(fallback = null) {
         if (!dropdownEl || !view) return;
         const listEl = dropdownEl.querySelector('.book-selector-options-list');
         if (!listEl) return;
+        const active = document.activeElement;
+        const focused = active !== listEl && listEl.contains(active) ? active : null;
+        const wanted = focused ? [...sameControl(focused), fallback].filter(Boolean) : [];
+        const heightInList = (el) => el.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
+        const heightBefore = focused ? heightInList(focused) : 0;
         const query = view.query;
         const catalog = peekCatalog();
         const matches = shelfMatches(catalog, query);
@@ -375,8 +399,11 @@ export function createBookSelector(container, stateAdapter, options = {}) {
         const showOnline = Boolean(onlineSearch) && (Boolean(query) || view.online.phase === 'type');
         const grouped = shelfHtml !== '' || showOnline;
         listEl.innerHTML = shelfHtml + renderOwnGroup(catalog, query, grouped, matches) + (showOnline ? renderOnlineGroup(query) : '');
+        const next = wanted.map((selector) => listEl.querySelector(selector)).find(Boolean);
+        if (focused) returnFocus(next || dropdownEl.querySelector('.book-selector-search-input'));
         // Results arrive late and change the height
         positionDropdown();
+        if (next && next.isConnected) listEl.scrollTop += heightInList(next) - heightBefore;
     }
 
     /** Put the dropdown beside its button, inside the visible viewport; long lists scroll inside it. */
@@ -529,7 +556,7 @@ export function createBookSelector(container, stateAdapter, options = {}) {
     function showTypeChoice(pick) {
         if (!view) return;
         view.online = { ...view.online, controller: null, phase: 'type', previous: view.online.phase, pick };
-        renderList();
+        renderList('.book-selector-type-option');
     }
 
     function addWithType(type) {
@@ -552,6 +579,12 @@ export function createBookSelector(container, stateAdapter, options = {}) {
         e.stopPropagation();
         const btn = e.target.closest('button');
         if (!btn || btn.disabled || !dropdownEl || !dropdownEl.contains(btn)) return;
+        if (isTap(e) && btn === document.activeElement) {
+            // If the button goes, focus would move to the search field and open the on-screen keyboard
+            const listEl = dropdownEl.querySelector('.book-selector-options-list');
+            listEl.tabIndex = -1;
+            returnFocus(listEl);
+        }
         if (btn.hasAttribute('data-library-book-id')) {
             pickShelfBook(btn.getAttribute('data-library-book-id'));
         } else if (btn.hasAttribute('data-book-id')) {
@@ -618,7 +651,8 @@ export function createBookSelector(container, stateAdapter, options = {}) {
                 if (e.key !== 'Enter') return;
                 // Never submit the surrounding form; Enter is an explicit online search
                 e.preventDefault();
-                if (view && view.online.phase !== 'type') runOnlineSearch();
+                // A held one may have started on a button that is gone
+                if (!e.repeat && view && view.online.phase !== 'type') runOnlineSearch();
             });
             searchInput.focus();
         }
