@@ -33,6 +33,9 @@ function escapeAttr(s) {
         .replace(/>/g, '&gt;');
 }
 
+/** The nested items of the list, innermost first when used with closest(). */
+const LIST_ITEMS = '.curriculum-prompt-row, .curriculum-category-block, .curriculum-card';
+
 /** What a screen reader calls a curriculum's or category's header. */
 function headerLabel(kind, name) {
     return `${kind}: ${name || 'unnamed'}`;
@@ -239,14 +242,12 @@ export class ExternalCurriculumController extends BaseController {
     }
 
     /**
-     * Notes whether focus is in an add row. Call the returned function after the re-render: it focuses
-     * the row's text field, ready for another entry, or after a tap on the button, the button.
+     * After adding from an add row: if focus is still in it, focus its text field, ready for another entry.
+     * Not after a tap on the button, which would open the on-screen keyboard again.
      */
-    _keepFocusInAddRow(rowSelector, tapped) {
-        const active = document.activeElement;
-        if (!this.form?.querySelector(rowSelector)?.contains(active)) return () => {};
-        const control = tapped && active.matches('button') ? 'button' : 'input, textarea';
-        return () => returnFocus(this.form.querySelector(rowSelector)?.querySelector(control));
+    _focusAddField(rowSelector, tapped) {
+        const row = this.form?.querySelector(rowSelector);
+        if (!tapped && row?.contains(document.activeElement)) returnFocus(row.querySelector('input, textarea'));
     }
 
     handleAddCategory(curriculumId, tapped = false) {
@@ -255,11 +256,11 @@ export class ExternalCurriculumController extends BaseController {
         const input = wrapper?.querySelector('.curriculum-add-category-input');
         const name = trimOrEmpty(input?.value);
         if (!name) return;
-        const keepFocus = this._keepFocusInAddRow(rowSelector, tapped);
-        this.stateAdapter.addCategory(curriculumId, name);
+        // Before the change, which re-renders the list and keeps the text of a focused field
         if (input) input.value = '';
+        this.stateAdapter.addCategory(curriculumId, name);
         this.renderCurriculums();
-        keepFocus();
+        this._focusAddField(rowSelector, tapped);
         this.saveState();
     }
 
@@ -277,14 +278,13 @@ export class ExternalCurriculumController extends BaseController {
         if (!raw) return;
         const promptTexts = raw.split(/\n/).map((s) => s.trim()).filter(Boolean);
         if (promptTexts.length === 0) return;
-        const keepFocus = this._keepFocusInAddRow(rowSelector, tapped);
-        this.stateAdapter.addPrompts(curriculumId, categoryId, promptTexts);
         if (textarea) textarea.value = '';
+        this.stateAdapter.addPrompts(curriculumId, categoryId, promptTexts);
         this.renderCurriculums();
         // Rendered closed: keep it open, ready for more
         const newRow = this.form?.querySelector(rowSelector);
         if (newRow) newRow.style.display = 'block';
-        keepFocus();
+        this._focusAddField(rowSelector, tapped);
         this.saveState();
     }
 
@@ -316,11 +316,10 @@ export class ExternalCurriculumController extends BaseController {
         if (!raw) return;
         const promptTexts = raw.split(/\n/).map((s) => s.trim()).filter(Boolean);
         if (promptTexts.length === 0) return;
-        const keepFocus = this._keepFocusInAddRow(`.curriculum-bingo-controls-body[data-curriculum-id="${escapeAttr(curriculumId)}"]`, tapped);
+        if (textarea) textarea.value = '';
         const categoryId = this._ensureDefaultCategoryId(curriculumId);
         if (!categoryId) return;
         const added = this.stateAdapter.addPrompts(curriculumId, categoryId, promptTexts) || [];
-        if (textarea) textarea.value = '';
 
         if (added.length > 0) {
             const data = this.stateAdapter.getExternalCurriculum();
@@ -330,7 +329,7 @@ export class ExternalCurriculumController extends BaseController {
             this.stateAdapter.updateCurriculum(curriculumId, { boardPromptIds: next });
         }
         this.renderCurriculums();
-        keepFocus();
+        this._focusAddField(`.curriculum-bingo-controls-body[data-curriculum-id="${escapeAttr(curriculumId)}"]`, tapped);
         this.saveState();
     }
 
@@ -356,11 +355,8 @@ export class ExternalCurriculumController extends BaseController {
             ids[j] = tmp;
         }
         const boardPromptIds = ids.slice(0, 25);
-        const button = `.curriculum-bingo-randomize-btn[data-curriculum-id="${escapeAttr(curriculumId)}"]`;
-        const hadFocus = document.activeElement?.matches(button);
         this.stateAdapter.updateCurriculum(curriculumId, { boardPromptIds });
         this.renderCurriculums();
-        if (hadFocus) returnFocus(this.form?.querySelector(button));
         this.saveState();
     }
 
@@ -383,9 +379,8 @@ export class ExternalCurriculumController extends BaseController {
     _focusNeighbourOfDeleted(buttonSelector, fromKeyboard) {
         const button = document.activeElement;
         if (!button?.matches(buttonSelector)) return () => {};
-        const items = '.curriculum-prompt-row, .curriculum-category-block, .curriculum-card';
-        const item = button.closest(items);
-        const neighbour = item.nextElementSibling || item.previousElementSibling || item.parentElement.closest(items);
+        const item = button.closest(LIST_ITEMS);
+        const neighbour = item.nextElementSibling || item.previousElementSibling || item.parentElement.closest(LIST_ITEMS);
         const key = neighbour && (neighbour.dataset.focusKey || neighbour.querySelector('[data-focus-key]')?.dataset.focusKey);
         return () => {
             const target = (key && this.form?.querySelector(`[data-focus-key="${escapeAttr(key)}"]`))
@@ -425,9 +420,7 @@ export class ExternalCurriculumController extends BaseController {
     }
 
     renderCurriculums() {
-        // Linking a book re-renders the list, sometimes before onSelect runs (adding a book does).
-        // If focus was on a prompt's selector, put it on the same prompt's new one afterwards.
-        const focusedKey = [...this._bookSelectors].find(([, selector]) => selector.hasFocus())?.[0];
+        const keepFocus = this._keepFocusOnSameControl();
         this._destroyBookSelectors();
         const container = document.getElementById('external-curriculum-list');
         if (!container) return;
@@ -457,7 +450,48 @@ export class ExternalCurriculumController extends BaseController {
                 this._attachBookClubAddSelector(container, curriculumId);
             }
         });
-        this._bookSelectors.get(focusedKey)?.focus();
+        keepFocus();
+    }
+
+    /**
+     * Notes which control in the list has focus. Call the returned function after the re-render: it
+     * focuses the same control, if there still is one, with any text being typed in it.
+     */
+    _keepFocusOnSameControl() {
+        const active = document.activeElement;
+        // Linking a book re-renders the list, sometimes before onSelect runs (adding a book does)
+        const selectorKey = [...this._bookSelectors].find(([, selector]) => selector.hasFocus())?.[0];
+        const focusSelector = () => this._bookSelectors.get(selectorKey)?.focus();
+        // In a book selector, only a linked book's buttons outlast a re-render; else go to its first button
+        if (selectorKey && !active.matches('.book-selector-tags-btn, .book-selector-unlink')) return focusSelector;
+
+        const item = active?.closest('#external-curriculum-list') && active.closest(`${LIST_ITEMS}, .curriculum-bingo-cell`);
+        if (!item) return () => {};
+        const { focusKey } = active.dataset;
+        const { promptId, categoryId, curriculumId } = item.dataset;
+        // Each control has its own curriculum-* class, used once in its prompt, category or card
+        const itemSelector = promptId ? `[data-prompt-id="${escapeAttr(promptId)}"]`
+            : categoryId ? `.curriculum-category-block[data-category-id="${escapeAttr(categoryId)}"]`
+                : `.curriculum-card[data-curriculum-id="${escapeAttr(curriculumId)}"]`;
+        const selector = focusKey ? `[data-focus-key="${escapeAttr(focusKey)}"]`
+            : `${itemSelector} .${[...active.classList].join('.')}`;
+        const typing = active.matches('input, textarea')
+            ? { value: active.value, start: active.selectionStart, end: active.selectionEnd }
+            : null;
+        return () => {
+            const control = this.form?.querySelector(selector);
+            if (!control) {
+                focusSelector();
+                return;
+            }
+            if (focusKey) control.tabIndex = -1;
+            // Rendered closed, and a hidden control can't take focus
+            const addPromptsRow = control.closest('.curriculum-add-prompts-row');
+            if (addPromptsRow) addPromptsRow.style.display = 'block';
+            if (typing) control.value = typing.value;
+            returnFocus(control);
+            if (typing) control.setSelectionRange(typing.start, typing.end);
+        };
     }
 
     _destroyBookSelectors() {
