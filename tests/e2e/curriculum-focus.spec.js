@@ -1,4 +1,5 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
+const { mockLibrary, answer, libraryRow } = require('./helpers/mockLibrary');
 
 /**
  * Keyboard focus stays nearby when a curriculum action re-renders the list (#234): deletes, adds and
@@ -18,16 +19,17 @@ const CURRICULUMS = {
     bingo: { id: 'bingo', name: 'Bingo', type: 'bingo', boardPromptIds: ['g', 'h'], categories: { cat5: category('cat5', ['g', 'h']) } }
 };
 
-async function open(page) {
-    await page.addInitScript((curriculums) => {
+async function open(page, { books = {}, curriculums = CURRICULUMS } = {}) {
+    await page.addInitScript((data) => {
         if (sessionStorage.getItem('curriculum-focus-seeded')) return;
         sessionStorage.setItem('curriculum-focus-seeded', '1');
         localStorage.setItem('tomeOfSecrets_schemaVersion', '20');
-        localStorage.setItem('exchangeProgram', JSON.stringify({ curriculums }));
+        localStorage.setItem('exchangeProgram', JSON.stringify({ curriculums: data.curriculums }));
+        localStorage.setItem('books', JSON.stringify(data.books));
         localStorage.setItem('bookTidy', JSON.stringify({
             status: 'done', postponedAt: null, completedAt: '2026-12-01T00:00:00.000Z', removedBooks: {}
         }));
-    }, CURRICULUMS);
+    }, { books, curriculums });
     await page.goto('character-sheet.html#external-curriculum');
     await waitForAppReady(page);
     // Room to scroll, so a shorter list never moves the page; no anchoring, which shifts scrollY itself.
@@ -39,6 +41,20 @@ async function hold(page, key) {
     for (let i = 0; i < 3; i += 1) await page.keyboard.down(key);
     await page.keyboard.up(key);
 }
+
+/** The curriculums saved in IndexedDB. Saving is asynchronous, so poll this before a reload. */
+const savedCurriculums = (page) => page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('tomeOfSecrets');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+        const get = open.result.transaction('state').objectStore('state').get('exchangeProgram');
+        get.onerror = () => reject(get.error);
+        get.onsuccess = () => {
+            open.result.close();
+            resolve(get.result?.curriculums);
+        };
+    };
+}));
 
 const scrollY = (page) => page.evaluate(() => window.scrollY);
 
@@ -199,3 +215,163 @@ for (const key of ['Enter', 'Space']) {
         expect(await scrollY(page)).toBe(before);
     });
 }
+
+function addCategoryButton(page) {
+    return page.locator('.curriculum-card[data-curriculum-id="list"] .curriculum-add-category-btn');
+}
+
+const NAMES = [
+    {
+        kind: 'curriculum', header: (p) => cardHeader(p, 'list'), field: '.curriculum-name-input-inline',
+        savedName: (curriculums) => curriculums?.list.name,
+        before: (p) => cardHeader(p, 'list').locator('.curriculum-collapse-toggle'), after: (p) => deleteCurriculum(p, 'list')
+    },
+    {
+        kind: 'category', header: (p) => categoryHeader(p, 'cat1'), field: '.curriculum-category-name-input-inline',
+        savedName: (curriculums) => curriculums?.list.categories.cat1.name,
+        before: (p) => addCategoryButton(p), after: (p) => categoryHeader(p, 'cat1').locator('.curriculum-add-prompts-toggle-btn')
+    }
+];
+
+for (const { kind, header, field, savedName, before, after } of NAMES) {
+    for (const edited of [false, true]) {
+        const change = edited ? 'edited' : 'unchanged';
+
+        test(`Tab and Shift+Tab leave an ${change} ${kind} name for the next control, and it is saved`, async ({ page }) => {
+            await open(page);
+            const input = header(page).locator(field);
+            const original = await input.inputValue();
+            const label = await header(page).getAttribute('aria-label');
+            for (const [key, target, suffix] of [['Tab', after(page), ' one'], ['Shift+Tab', before(page), ' two']]) {
+                await focusMidScreen(input);
+                await page.keyboard.press('End');
+                if (edited) await page.keyboard.type(suffix);
+                const scroll = await scrollY(page);
+                await page.keyboard.press(key);
+                await expect(target).toBeFocused();
+                expect(await scrollY(page)).toBe(scroll);
+            }
+            const name = edited ? `${original} one two` : original;
+            await expect(header(page)).toHaveAttribute('aria-label', label.replace(original, name));
+            await expect.poll(async () => savedName(await savedCurriculums(page))).toBe(name);
+            await page.reload();
+            await waitForAppReady(page);
+            await expect(input).toHaveValue(name);
+        });
+
+        for (const { name, button, activated } of [
+            { name: 'the collapse toggle', button: (p) => cardHeader(p, 'list').locator('.curriculum-collapse-toggle'), activated: (p) => expect(p.locator('.curriculum-card[data-curriculum-id="list"]')).toHaveClass(/collapsed/) },
+            { name: 'show add prompts', button: (p) => categoryHeader(p, 'cat1').locator('.curriculum-add-prompts-toggle-btn'), activated: (p) => expect(p.locator('#curriculum-add-prompts-cat1')).toBeVisible() },
+            { name: 'delete category', button: (p) => deleteCategory(p, 'cat1'), activated: (p) => expect(categoryHeader(p, 'cat1')).toHaveCount(0) },
+            { name: 'mark complete', button: (p) => row(p, 'a').locator('.curriculum-prompt-complete-btn'), activated: (p) => expect(row(p, 'a').locator('.curriculum-prompt-completed-badge')).toBeVisible() },
+            { name: 'Link Book', button: (p) => row(p, 'a').locator('.book-selector-trigger'), activated: (p) => expect(p.locator('.book-selector-dropdown')).toHaveCount(1) }
+        ]) {
+            test(`one click or tap from an ${change} ${kind} name activates ${name}`, async ({ page, hasTouch }) => {
+                await open(page);
+                const input = header(page).locator(field);
+                await focusMidScreen(input);
+                // Both on screen, whichever is higher: their midpoint goes mid-screen
+                await button(page).evaluate((el) => {
+                    const middle = (r) => r.top + r.height / 2;
+                    const between = (middle(el.getBoundingClientRect()) + middle(document.activeElement.getBoundingClientRect())) / 2;
+                    window.scrollBy(0, between - window.innerHeight / 2);
+                });
+                if (edited) await page.keyboard.type('New ');
+                const value = await input.inputValue();
+                // Raw events: locator.click() may scroll or retry
+                const box = await button(page).boundingBox();
+                const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+                expect(await button(page).evaluate((el, at) => el.contains(document.elementFromPoint(at[0], at[1])), [x, y])).toBe(true);
+                if (hasTouch) {
+                    await page.touchscreen.tap(x, y);
+                } else {
+                    await page.mouse.move(x, y);
+                    await page.mouse.down();
+                    await page.waitForTimeout(80);
+                    await page.mouse.up();
+                }
+                await activated(page);
+                if (await input.count()) await expect(input).toHaveValue(value);
+            });
+        }
+    }
+}
+
+test('Tab out of a blanked curriculum name puts the saved name back', async ({ page }) => {
+    await open(page);
+    const input = cardHeader(page, 'list').locator('.curriculum-name-input-inline');
+    await focusMidScreen(input);
+    await input.fill('  ');
+    await page.keyboard.press('Tab');
+    await expect(deleteCurriculum(page, 'list')).toBeFocused();
+    await expect(input).toHaveValue('List');
+});
+
+/** A curriculum linked to a saved shelf book whose title the library load changes, which re-renders the list. */
+async function openWhileLibraryLoads(page) {
+    const id = '00000000-0000-4000-8000-000000000001';
+    await mockLibrary(page, [libraryRow(id, 'New Title')]);
+    const curriculums = structuredClone(CURRICULUMS);
+    curriculums.list.categories.cat1.prompts.c.bookId = 'shelf1';
+    await open(page, {
+        curriculums,
+        books: {
+            shelf1: {
+                id: 'shelf1', title: 'Old Title', author: 'A. Writer', cover: null, pageCount: 320, status: 'reading',
+                type: 'shelf', libraryBookId: id, tags: [], dateAdded: '2026-12-01T00:00:00.000Z', dateCompleted: null,
+                links: { questIds: [], curriculumPromptIds: ['c'] }
+            }
+        }
+    });
+    await expect(row(page, 'c').locator('.book-selector-selected-title')).toHaveText('Old Title');
+    return async () => {
+        await answer(page, 'ready');
+        await expect(row(page, 'c').locator('.book-selector-selected-title')).toHaveText('New Title');
+    };
+}
+
+for (const { name, button, target } of [
+    { name: 'row', button: (p) => deletePrompt(p, 'a'), target: (p) => row(p, 'b') },
+    { name: 'header', button: (p) => deletePrompt(p, 'd'), target: (p) => categoryHeader(p, 'cat2') }
+]) {
+    test(`a library load that updates a saved book keeps focus on the ${name} a delete moved it to`, async ({ page }) => {
+        const finishLoading = await openWhileLibraryLoads(page);
+        await focusMidScreen(button(page));
+        await page.keyboard.press('Enter');
+        await expect(target(page)).toBeFocused();
+        const before = await scrollY(page);
+        await finishLoading();
+        await expectVisiblyFocused(page, target(page));
+        expect(await scrollY(page)).toBe(before);
+    });
+}
+
+test('a library load that updates a saved book keeps focus on its Unlink button', async ({ page }) => {
+    const finishLoading = await openWhileLibraryLoads(page);
+    const unlink = row(page, 'c').locator('.book-selector-unlink');
+    await focusMidScreen(unlink);
+    await finishLoading();
+    await expect(unlink).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(row(page, 'c').locator('.book-selector-trigger')).toBeFocused();
+});
+
+test('a library load that updates a saved book does not interrupt typing a name', async ({ page }) => {
+    const finishLoading = await openWhileLibraryLoads(page);
+    const input = categoryHeader(page, 'cat1').locator('.curriculum-category-name-input-inline');
+    await focusMidScreen(input);
+    await page.keyboard.press('Home');
+    await page.keyboard.type('My ');
+    await finishLoading();
+    await expect(input).toBeFocused();
+    await page.keyboard.type('own ');
+    await expect(input).toHaveValue('My own Category cat1');
+});
+
+test('a library load that updates a saved book leaves focus outside the list alone', async ({ page }) => {
+    const finishLoading = await openWhileLibraryLoads(page);
+    const elsewhere = page.locator('#external-curriculum-name');
+    await focusMidScreen(elsewhere);
+    await finishLoading();
+    await expect(elsewhere).toBeFocused();
+});

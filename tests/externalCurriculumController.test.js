@@ -1071,4 +1071,173 @@ describe('ExternalCurriculumController keeps focus nearby after deletes, adds an
             expect(document.activeElement).toBe(elsewhere);
         }
     });
+
+    describe('leaving a name field', () => {
+        const KINDS = ['curriculum', 'category'];
+
+        function start(kind) {
+            const curriculum = adapter.addCurriculum('Old', 'prompt');
+            const category = adapter.addCategory(curriculum.id, 'Old');
+            const header = () => (kind === 'curriculum' ? cardHeader(curriculum) : categoryHeader(category));
+            const saved = () => {
+                const { name, categories } = adapter.getExternalCurriculum()[curriculum.id];
+                return kind === 'curriculum' ? name : categories[category.id].name;
+            };
+            return { header, field: header().querySelector('input'), saved };
+        }
+
+        it.each(KINDS)('saves the %s name without replacing the control the player moved to', (kind) => {
+            const { header, field, saved } = start(kind);
+            for (const name of ['Old', '  New  ']) {
+                field.focus();
+                field.value = name;
+                field.dispatchEvent(new Event('change', { bubbles: true }));
+                const next = header().querySelector('button:last-of-type');
+                next.focus();
+                expect(document.activeElement).toBe(next);
+                expect(next.isConnected).toBe(true);
+                expect(saved()).toBe(name.trim());
+                expect(field.value).toBe(name.trim());
+                expect(header().getAttribute('aria-label')).toBe(`${kind === 'curriculum' ? 'Curriculum' : 'Category'}: ${name.trim()}`);
+            }
+        });
+
+        it.each(['', '   '])('puts the saved curriculum name back when the field is left blank (%j)', (blank) => {
+            const { header, field, saved } = start('curriculum');
+            field.focus();
+            field.value = blank;
+            const next = header().querySelector('button:last-of-type');
+            next.focus();
+            expect(document.activeElement).toBe(next);
+            expect(next.isConnected).toBe(true);
+            expect(saved()).toBe('Old');
+            expect(field.value).toBe('Old');
+            expect(header().getAttribute('aria-label')).toBe('Curriculum: Old');
+        });
+
+        it('saves a blank category name', () => {
+            const { header, field, saved } = start('category');
+            field.focus();
+            field.value = '  ';
+            field.blur();
+            expect(saved()).toBe('');
+            expect(field.value).toBe('');
+            expect(header().getAttribute('aria-label')).toBe('Category: unnamed');
+        });
+
+        it('still re-renders for later changes, even when the save throws', () => {
+            start('curriculum');
+            const id = $('.curriculum-card').dataset.curriculumId;
+            const update = jest.spyOn(adapter, 'updateCurriculum').mockImplementation(() => { throw new Error('save failed'); });
+            expect(() => controller.handleCurriculumNameChange(id, 'New')).toThrow('save failed');
+            update.mockRestore();
+            adapter.addCurriculum('Another', 'prompt');
+            expect(document.querySelectorAll('.curriculum-card')).toHaveLength(2);
+        });
+
+        it('still re-renders for later changes', () => {
+            const { field } = start('curriculum');
+            field.focus();
+            field.blur();
+            adapter.addCurriculum('Another', 'prompt');
+            expect(document.querySelectorAll('.curriculum-card')).toHaveLength(2);
+        });
+    });
+
+    describe('a re-render from elsewhere, such as the library updating a saved book', () => {
+        let curriculum;
+        let category;
+        const rerender = () => adapter.addBook({ title: 'Late arrival', type: 'ebook' });
+
+        beforeEach(() => {
+            curriculum = adapter.addCurriculum('Curr', 'prompt');
+            category = adapter.addCategory(curriculum.id, 'Cat');
+            adapter.addPrompts(curriculum.id, category.id, ['One', 'Two']);
+            // The same controls again, so a match by class alone would find the wrong ones
+            const other = adapter.addCurriculum('Other', 'prompt');
+            adapter.addPrompts(other.id, adapter.addCategory(other.id, 'Other').id, ['Three']);
+            const bingo = adapter.addCurriculum('Bingo', 'bingo');
+            adapter.addPrompts(bingo.id, adapter.addCategory(bingo.id, '').id, ['Four']);
+        });
+
+        it.each([
+            '.curriculum-collapse-toggle', '.curriculum-name-input-inline', '.curriculum-delete-curriculum-btn',
+            '.curriculum-add-category-input', '.curriculum-add-category-btn', '.curriculum-category-name-input-inline',
+            '.curriculum-add-prompts-toggle-btn', '.curriculum-delete-category-btn', '.curriculum-add-prompts-textarea',
+            '.curriculum-add-prompts-btn', '.curriculum-prompt-complete-btn', '.curriculum-delete-prompt-btn',
+            '.curriculum-bingo-toggle-btn', '.curriculum-bingo-add-textarea', '.curriculum-bingo-add-btn',
+            '.curriculum-bingo-randomize-btn', '.book-selector-trigger'
+        ])('keeps focus on the same control, without scrolling (%s)', (selector) => {
+            document.querySelectorAll('.curriculum-add-prompts-row').forEach((el) => { el.style.display = 'block'; });
+            const all = () => [...document.querySelectorAll(selector)];
+            all().forEach((_, index) => {
+                document.querySelectorAll('.curriculum-add-prompts-row').forEach((el) => { el.style.display = 'block'; });
+                const old = all()[index];
+                old.focus();
+                withoutScrolling(rerender);
+                expect(old.isConnected).toBe(false);
+                expect(document.activeElement).toBe(all()[index]);
+                expect(document.activeElement.closest('[style*="display: none"]')).toBeNull();
+            });
+        });
+
+        it.each(['.book-selector-tags-btn', '.book-selector-unlink'])('keeps focus on the same control of a linked book (%s)', (selector) => {
+            const { createBookSelector } = require('../assets/js/utils/bookSelector.js');
+            const actual = jest.requireActual('../assets/js/utils/bookSelector.js');
+            createBookSelector.mockImplementation((...args) => actual.createBookSelector(...args));
+            const libraryCatalog = { peek: () => null, getCatalog: async () => null, subscribe: () => () => {} };
+            controller.dependencies.libraryCatalog = libraryCatalog;
+            const book = adapter.addBook({ title: 'Glass Orchard', type: 'ebook' });
+            // Two in one bingo board and two in one list
+            Object.values(adapter.getExternalCurriculum()).forEach(({ id, type, categories }) => {
+                if (type === 'bingo') adapter.addPrompts(id, Object.keys(categories)[0], ['Five']);
+            });
+            const ids = Object.values(adapter.getExternalCurriculum())
+                .flatMap(({ categories }) => Object.values(categories).flatMap(({ prompts }) => Object.keys(prompts)));
+            ids.forEach((id) => adapter.linkBookToPrompt(id, book.id));
+            const all = () => [...document.querySelectorAll(selector)];
+            expect(all()).toHaveLength(ids.length);
+            all().forEach((_, index) => {
+                const old = all()[index];
+                old.focus();
+                withoutScrolling(rerender);
+                expect(old.isConnected).toBe(false);
+                expect(document.activeElement).toBe(all()[index]);
+            });
+            createBookSelector.mockImplementation(() => mockBookSelectorInstance);
+        });
+
+        it('keeps focus on the row or header a delete moved it to', () => {
+            const [one, two] = Object.values(adapter.getExternalCurriculum()[curriculum.id].categories[category.id].prompts);
+            press(row(one).querySelector('.curriculum-delete-prompt-btn'));
+            withoutScrolling(rerender);
+            expect(document.activeElement).toBe(row(two));
+            press(row(two).querySelector('.curriculum-delete-prompt-btn'));
+            withoutScrolling(rerender);
+            expect(document.activeElement).toBe(categoryHeader(category));
+        });
+
+        it.each(['.curriculum-name-input-inline', '.curriculum-add-category-input', '.curriculum-add-prompts-textarea', '.curriculum-bingo-add-textarea'])(
+            'keeps unsaved text and the caret in the field being typed in (%s)', (selector) => {
+                document.querySelectorAll('.curriculum-add-prompts-row').forEach((el) => { el.style.display = 'block'; });
+                $(selector).focus();
+                $(selector).value = 'Half a na';
+                $(selector).setSelectionRange(2, 4);
+                rerender();
+                const { value, selectionStart, selectionEnd } = document.activeElement;
+                expect(document.activeElement).toBe($(selector));
+                expect([value, selectionStart, selectionEnd]).toEqual(['Half a na', 2, 4]);
+            });
+
+        it('does not take focus from elsewhere', () => {
+            const elsewhere = $('#external-curriculum-name');
+            $('.curriculum-collapse-toggle').focus();
+            elsewhere.focus();
+            rerender();
+            expect(document.activeElement).toBe(elsewhere);
+            elsewhere.blur();
+            rerender();
+            expect(document.activeElement).toBe(document.body);
+        });
+    });
 });

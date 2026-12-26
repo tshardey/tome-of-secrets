@@ -33,11 +33,20 @@ function escapeAttr(s) {
         .replace(/>/g, '&gt;');
 }
 
+/** The nested items of the list, innermost first when used with closest(). */
+const LIST_ITEMS = '.curriculum-prompt-row, .curriculum-category-block, .curriculum-card';
+
+/** What a screen reader calls a curriculum's or category's header. */
+function headerLabel(kind, name) {
+    return `${kind}: ${name || 'unnamed'}`;
+}
+
 export class ExternalCurriculumController extends BaseController {
     constructor(stateAdapter, form, dependencies) {
         super(stateAdapter, form, dependencies);
         /** @type {Map<string, ReturnType<typeof createBookSelector>>} keyed by prompt or book club */
         this._bookSelectors = new Map();
+        this._savingName = false;
     }
 
     initialize() {
@@ -186,7 +195,7 @@ export class ExternalCurriculumController extends BaseController {
         }, true);
 
         this.stateAdapter.on(STATE_EVENTS.EXTERNAL_CURRICULUM_CHANGED, () => {
-            this.renderCurriculums();
+            if (!this._savingName) this.renderCurriculums();
         });
         this.stateAdapter.on(STATE_EVENTS.BOOKS_CHANGED, () => {
             this.renderCurriculums();
@@ -209,20 +218,41 @@ export class ExternalCurriculumController extends BaseController {
 
     handleCurriculumNameChange(curriculumId, value) {
         const name = typeof value === 'string' ? value.trim() : '';
-        if (!name) return;
-        this.stateAdapter.updateCurriculum(curriculumId, { name });
+        if (!name) {
+            // A curriculum needs a name: show the saved one again
+            const input = this.form?.querySelector(`.curriculum-name-input-inline[data-curriculum-id="${escapeAttr(curriculumId)}"]`);
+            if (input) input.value = this.stateAdapter.getExternalCurriculum()[curriculumId]?.name || '';
+            return;
+        }
+        this._saveName(`curriculum:${curriculumId}`, headerLabel('Curriculum', name), name,
+            () => this.stateAdapter.updateCurriculum(curriculumId, { name }));
+    }
+
+    /**
+     * Saves a name when its field loses focus, updating the header in place. Re-rendering the list here
+     * would replace the control the player is moving to: Tab would lose focus, and a click would be lost.
+     */
+    _saveName(focusKey, label, name, save) {
+        this._savingName = true;
+        try {
+            save();
+        } finally {
+            this._savingName = false;
+        }
+        const header = this.form?.querySelector(`[data-focus-key="${escapeAttr(focusKey)}"]`);
+        const input = header?.querySelector('input');
+        header?.setAttribute('aria-label', label);
+        if (input && input.value !== name) input.value = name;
         this.saveState();
     }
 
     /**
-     * Notes whether focus is in an add row. Call the returned function after the re-render: it focuses
-     * the row's text field, ready for another entry, or after a tap on the button, the button.
+     * After adding from an add row: if focus is still in it, focus its text field, ready for another entry.
+     * Not after a tap on the button, which would open the on-screen keyboard again.
      */
-    _keepFocusInAddRow(rowSelector, tapped) {
-        const active = document.activeElement;
-        if (!this.form?.querySelector(rowSelector)?.contains(active)) return () => {};
-        const control = tapped && active.matches('button') ? 'button' : 'input, textarea';
-        return () => returnFocus(this.form.querySelector(rowSelector)?.querySelector(control));
+    _focusAddField(rowSelector, tapped) {
+        const row = this.form?.querySelector(rowSelector);
+        if (!tapped && row?.contains(document.activeElement)) returnFocus(row.querySelector('input, textarea'));
     }
 
     handleAddCategory(curriculumId, tapped = false) {
@@ -231,18 +261,18 @@ export class ExternalCurriculumController extends BaseController {
         const input = wrapper?.querySelector('.curriculum-add-category-input');
         const name = trimOrEmpty(input?.value);
         if (!name) return;
-        const keepFocus = this._keepFocusInAddRow(rowSelector, tapped);
-        this.stateAdapter.addCategory(curriculumId, name);
+        // Before the change, which re-renders the list and keeps the text of a focused field
         if (input) input.value = '';
+        this.stateAdapter.addCategory(curriculumId, name);
         this.renderCurriculums();
-        keepFocus();
+        this._focusAddField(rowSelector, tapped);
         this.saveState();
     }
 
     handleCategoryNameChange(curriculumId, categoryId, value) {
         const name = typeof value === 'string' ? value.trim() : '';
-        this.stateAdapter.updateCategory(curriculumId, categoryId, { name });
-        this.saveState();
+        this._saveName(`category:${categoryId}`, headerLabel('Category', name), name,
+            () => this.stateAdapter.updateCategory(curriculumId, categoryId, { name }));
     }
 
     handleAddPrompts(curriculumId, categoryId, tapped = false) {
@@ -253,14 +283,13 @@ export class ExternalCurriculumController extends BaseController {
         if (!raw) return;
         const promptTexts = raw.split(/\n/).map((s) => s.trim()).filter(Boolean);
         if (promptTexts.length === 0) return;
-        const keepFocus = this._keepFocusInAddRow(rowSelector, tapped);
-        this.stateAdapter.addPrompts(curriculumId, categoryId, promptTexts);
         if (textarea) textarea.value = '';
+        this.stateAdapter.addPrompts(curriculumId, categoryId, promptTexts);
         this.renderCurriculums();
         // Rendered closed: keep it open, ready for more
         const newRow = this.form?.querySelector(rowSelector);
         if (newRow) newRow.style.display = 'block';
-        keepFocus();
+        this._focusAddField(rowSelector, tapped);
         this.saveState();
     }
 
@@ -292,11 +321,10 @@ export class ExternalCurriculumController extends BaseController {
         if (!raw) return;
         const promptTexts = raw.split(/\n/).map((s) => s.trim()).filter(Boolean);
         if (promptTexts.length === 0) return;
-        const keepFocus = this._keepFocusInAddRow(`.curriculum-bingo-controls-body[data-curriculum-id="${escapeAttr(curriculumId)}"]`, tapped);
+        if (textarea) textarea.value = '';
         const categoryId = this._ensureDefaultCategoryId(curriculumId);
         if (!categoryId) return;
         const added = this.stateAdapter.addPrompts(curriculumId, categoryId, promptTexts) || [];
-        if (textarea) textarea.value = '';
 
         if (added.length > 0) {
             const data = this.stateAdapter.getExternalCurriculum();
@@ -306,7 +334,7 @@ export class ExternalCurriculumController extends BaseController {
             this.stateAdapter.updateCurriculum(curriculumId, { boardPromptIds: next });
         }
         this.renderCurriculums();
-        keepFocus();
+        this._focusAddField(`.curriculum-bingo-controls-body[data-curriculum-id="${escapeAttr(curriculumId)}"]`, tapped);
         this.saveState();
     }
 
@@ -332,11 +360,8 @@ export class ExternalCurriculumController extends BaseController {
             ids[j] = tmp;
         }
         const boardPromptIds = ids.slice(0, 25);
-        const button = `.curriculum-bingo-randomize-btn[data-curriculum-id="${escapeAttr(curriculumId)}"]`;
-        const hadFocus = document.activeElement?.matches(button);
         this.stateAdapter.updateCurriculum(curriculumId, { boardPromptIds });
         this.renderCurriculums();
-        if (hadFocus) returnFocus(this.form?.querySelector(button));
         this.saveState();
     }
 
@@ -359,9 +384,8 @@ export class ExternalCurriculumController extends BaseController {
     _focusNeighbourOfDeleted(buttonSelector, fromKeyboard) {
         const button = document.activeElement;
         if (!button?.matches(buttonSelector)) return () => {};
-        const items = '.curriculum-prompt-row, .curriculum-category-block, .curriculum-card';
-        const item = button.closest(items);
-        const neighbour = item.nextElementSibling || item.previousElementSibling || item.parentElement.closest(items);
+        const item = button.closest(LIST_ITEMS);
+        const neighbour = item.nextElementSibling || item.previousElementSibling || item.parentElement.closest(LIST_ITEMS);
         const key = neighbour && (neighbour.dataset.focusKey || neighbour.querySelector('[data-focus-key]')?.dataset.focusKey);
         return () => {
             const target = (key && this.form?.querySelector(`[data-focus-key="${escapeAttr(key)}"]`))
@@ -401,9 +425,7 @@ export class ExternalCurriculumController extends BaseController {
     }
 
     renderCurriculums() {
-        // Linking a book re-renders the list, sometimes before onSelect runs (adding a book does).
-        // If focus was on a prompt's selector, put it on the same prompt's new one afterwards.
-        const focusedKey = [...this._bookSelectors].find(([, selector]) => selector.hasFocus())?.[0];
+        const keepFocus = this._keepFocusOnSameControl();
         this._destroyBookSelectors();
         const container = document.getElementById('external-curriculum-list');
         if (!container) return;
@@ -433,7 +455,48 @@ export class ExternalCurriculumController extends BaseController {
                 this._attachBookClubAddSelector(container, curriculumId);
             }
         });
-        this._bookSelectors.get(focusedKey)?.focus();
+        keepFocus();
+    }
+
+    /**
+     * Notes which control in the list has focus. Call the returned function after the re-render: it
+     * focuses the same control, if there still is one, with any text being typed in it.
+     */
+    _keepFocusOnSameControl() {
+        const active = document.activeElement;
+        // Linking a book re-renders the list, sometimes before onSelect runs (adding a book does)
+        const selectorKey = [...this._bookSelectors].find(([, selector]) => selector.hasFocus())?.[0];
+        const focusSelector = () => this._bookSelectors.get(selectorKey)?.focus();
+        // In a book selector, only a linked book's buttons outlast a re-render; else go to its first button
+        if (selectorKey && !active.matches('.book-selector-tags-btn, .book-selector-unlink')) return focusSelector;
+
+        const item = active?.closest('#external-curriculum-list') && active.closest(`${LIST_ITEMS}, .curriculum-bingo-cell`);
+        if (!item) return () => {};
+        const { focusKey } = active.dataset;
+        const { promptId, categoryId, curriculumId } = item.dataset;
+        // Each control has its own curriculum-* class, used once in its prompt, category or card
+        const itemSelector = promptId ? `[data-prompt-id="${escapeAttr(promptId)}"]`
+            : categoryId ? `.curriculum-category-block[data-category-id="${escapeAttr(categoryId)}"]`
+                : `.curriculum-card[data-curriculum-id="${escapeAttr(curriculumId)}"]`;
+        const selector = focusKey ? `[data-focus-key="${escapeAttr(focusKey)}"]`
+            : `${itemSelector} .${[...active.classList].join('.')}`;
+        const typing = active.matches('input, textarea')
+            ? { value: active.value, start: active.selectionStart, end: active.selectionEnd }
+            : null;
+        return () => {
+            const control = this.form?.querySelector(selector);
+            if (!control) {
+                focusSelector();
+                return;
+            }
+            if (focusKey) control.tabIndex = -1;
+            // Rendered closed, and a hidden control can't take focus
+            const addPromptsRow = control.closest('.curriculum-add-prompts-row');
+            if (addPromptsRow) addPromptsRow.style.display = 'block';
+            if (typing) control.value = typing.value;
+            returnFocus(control);
+            if (typing) control.setSelectionRange(typing.start, typing.end);
+        };
     }
 
     _destroyBookSelectors() {
@@ -538,7 +601,7 @@ export class ExternalCurriculumController extends BaseController {
         const bodyId = `curriculum-card-body-${id}`;
         return `
             <div class="curriculum-card${collapsed ? ' collapsed' : ''}" data-curriculum-id="${escapeAttr(id)}">
-                <div class="curriculum-card-header" role="group" aria-label="${escapeAttr(`Curriculum: ${curriculum.name || 'unnamed'}`)}" data-focus-key="curriculum:${escapeAttr(id)}">
+                <div class="curriculum-card-header" role="group" aria-label="${escapeAttr(headerLabel('Curriculum', curriculum.name))}" data-focus-key="curriculum:${escapeAttr(id)}">
                     <button type="button" class="curriculum-collapse-toggle" aria-label="Toggle curriculum details" title="Toggle details" aria-expanded="${collapsed ? 'false' : 'true'}" aria-controls="${escapeAttr(bodyId)}">${collapsed ? '+' : '−'}</button>
                     <input type="text" class="curriculum-name-input-inline curriculum-name-input" data-curriculum-id="${escapeAttr(id)}" value="${escapeAttr(curriculum.name || '')}" aria-label="Curriculum name" />
                     <span class="curriculum-type-pill">${escapeHtml(typeLabel)}</span>
@@ -696,7 +759,7 @@ ${bodyHtml}
         const deleteCatBtn = `<button type="button" class="rpg-btn rpg-btn-secondary curriculum-delete-category-btn" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}" aria-label="Delete category" title="Delete category">Delete</button>`;
         return `
             <div class="curriculum-category-block" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}">
-                <div class="curriculum-category-header" role="group" aria-label="${escapeAttr(`Category: ${category.name || 'unnamed'}`)}" data-focus-key="category:${escapeAttr(catId)}">
+                <div class="curriculum-category-header" role="group" aria-label="${escapeAttr(headerLabel('Category', category.name))}" data-focus-key="category:${escapeAttr(catId)}">
                     <input type="text" class="curriculum-category-name-input-inline curriculum-category-name-input" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}" value="${escapeAttr(category.name || '')}" aria-label="Category name" />
                     <button type="button" class="rpg-btn rpg-btn-secondary curriculum-add-prompts-toggle-btn" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}" aria-label="Show add prompts" title="Add prompts">+</button>
                     ${deleteCatBtn}
