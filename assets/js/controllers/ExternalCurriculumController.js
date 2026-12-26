@@ -35,8 +35,8 @@ function escapeAttr(s) {
 export class ExternalCurriculumController extends BaseController {
     constructor(stateAdapter, form, dependencies) {
         super(stateAdapter, form, dependencies);
-        /** @type {Array<{ destroy: function() }>} */
-        this._bookSelectors = [];
+        /** @type {Map<string, ReturnType<typeof createBookSelector>>} keyed by prompt or book club */
+        this._bookSelectors = new Map();
     }
 
     initialize() {
@@ -342,6 +342,9 @@ export class ExternalCurriculumController extends BaseController {
     }
 
     renderCurriculums() {
+        // Linking a book re-renders the list, sometimes before onSelect runs (adding a book does).
+        // If focus was on a prompt's selector, put it on the same prompt's new one afterwards.
+        const focusedKey = [...this._bookSelectors].find(([, selector]) => selector.hasFocus())?.[0];
         this._destroyBookSelectors();
         const container = document.getElementById('external-curriculum-list');
         if (!container) return;
@@ -371,6 +374,7 @@ export class ExternalCurriculumController extends BaseController {
                 this._attachBookClubAddSelector(container, curriculumId);
             }
         });
+        this._bookSelectors.get(focusedKey)?.focus();
     }
 
     _destroyBookSelectors() {
@@ -379,7 +383,7 @@ export class ExternalCurriculumController extends BaseController {
                 sel.destroy();
             } catch (_) {}
         });
-        this._bookSelectors = [];
+        this._bookSelectors.clear();
     }
 
     _attachBookSelector(container, curriculumId, categoryId, promptId) {
@@ -398,7 +402,7 @@ export class ExternalCurriculumController extends BaseController {
             unlinkLabel: 'Unlink',
             appendTo: 'body'
         });
-        this._bookSelectors.push(selector);
+        this._bookSelectors.set(`prompt:${promptId}`, selector);
     }
 
     _attachBookClubAddSelector(container, curriculumId) {
@@ -416,7 +420,7 @@ export class ExternalCurriculumController extends BaseController {
             unlinkLabel: 'Unlink',
             appendTo: 'body'
         });
-        this._bookSelectors.push(selector);
+        this._bookSelectors.set(`club:${curriculumId}`, selector);
     }
 
     /** Curriculum prompts and book clubs get shelf results and online search too (§6.9, D7). */

@@ -19,7 +19,7 @@ function book(i) {
 
 const PROMPT_IDS = Array.from({ length: 25 }, (_, i) => `p${i + 1}`);
 
-function state(bookCount) {
+function state(bookCount, moreCurriculums = {}) {
     return {
         books: Object.fromEntries(Array.from({ length: bookCount }, (_, i) => [`b${i + 1}`, book(i + 1)])),
         activeAssignments: [{
@@ -37,20 +37,21 @@ function state(bookCount) {
                             prompts: Object.fromEntries(PROMPT_IDS.map((id) => [id, { id, text: id, bookId: null, completedAt: null }]))
                         }
                     }
-                }
+                },
+                ...moreCurriculums
             }
         },
         bookTidy: { status: 'done', postponedAt: null, completedAt: '2026-12-01T00:00:00.000Z', removedBooks: {} },
     };
 }
 
-async function open(page, section, bookCount) {
+async function open(page, section, bookCount, moreCurriculums) {
     await page.addInitScript((data) => {
         if (sessionStorage.getItem('book-selector-spec-seeded')) return;
         sessionStorage.setItem('book-selector-spec-seeded', '1');
         localStorage.setItem('tomeOfSecrets_schemaVersion', '20');
         for (const [key, value] of Object.entries(data)) localStorage.setItem(key, JSON.stringify(value));
-    }, state(bookCount));
+    }, state(bookCount, moreCurriculums));
     await page.goto(`${SHEET}#${section}`);
     await waitForAppReady(page);
 }
@@ -311,3 +312,97 @@ test('drawer mode: Escape with the dropdown open returns focus to the edit butto
     await expect(page.locator(DROPDOWN)).toHaveCount(0);
     await expect(page.locator('[data-tab-panel="quests"] .edit-quest-btn').first()).toBeFocused();
 });
+
+test.describe('body mode: picking a book keeps focus on the prompt', () => {
+    /** A prompt list and a book club, beside the bingo board every other test uses. */
+    const MORE_CURRICULUMS = {
+        c2: {
+            id: 'c2', name: 'List', type: 'prompt',
+            categories: { cat2: { id: 'cat2', name: 'Cat', prompts: { list1: { id: 'list1', text: 'List prompt', bookId: null, completedAt: null } } } }
+        },
+        c3: { id: 'c3', name: 'Club', type: 'book-club', categories: {} }
+    };
+
+    const CASES = [
+        { name: 'bingo cell', at: '[data-prompt-id="p25"] .book-selector' },
+        { name: 'prompt list', at: '[data-prompt-id="list1"] .book-selector' },
+        { name: 'book club', at: '.book-selector[data-curriculum-id="c3"]' },
+    ];
+    for (const { name, at } of CASES) {
+        test(`${name}, from the keyboard, without scrolling`, async ({ page }) => {
+            await open(page, 'external-curriculum', 3, MORE_CURRICULUMS);
+            // No scroll anchoring: it shifts scrollY as the linked row grows, whatever focus does.
+            await page.addStyleTag({ content: 'body { padding-bottom: 1500px !important; overflow-anchor: none; }' });
+            const trigger = page.locator(`${at} .book-selector-trigger`);
+            await placeAboveBottom(page, trigger, 300);
+            await trigger.focus();
+            await page.keyboard.press('Enter');
+            await expect(page.locator(`${DROPDOWN} .book-selector-search-input`)).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(page.locator(`${DROPDOWN} .book-selector-option`).first()).toBeFocused();
+            const scrollBefore = await page.evaluate(() => window.scrollY);
+            await page.keyboard.press('Enter');
+            await expect(page.locator(DROPDOWN)).toHaveCount(0);
+            await expect(page.locator('.book-selector-selected')).toHaveCount(1);
+            await expect(page.locator(`${at} button`).first()).toBeFocused();
+            expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+        });
+    }
+});
+
+for (const how of ['mouse', 'Enter', 'touch']) {
+    test(`body mode: opening another prompt's dropdown by ${how} closes the first and keeps focus in the second`, async ({ page, hasTouch }) => {
+        test.skip(how === 'touch' && !hasTouch, 'touch needs the phone project');
+        await open(page, 'external-curriculum', 1);
+        // Two buttons in the last row, so the first dropdown (above its button) covers neither.
+        const first = await bodyTrigger(page, 80);
+        await first.click();
+        await expect(page.locator(DROPDOWN)).toHaveCount(1);
+        await page.locator(DROPDOWN).evaluate((el) => { el.dataset.first = '1'; });
+
+        const second = page.locator('[data-prompt-id="p21"] .book-selector-trigger');
+        if (how === 'mouse') await second.click();
+        else if (how === 'touch') await second.tap();
+        else {
+            await second.focus();
+            await page.keyboard.press('Enter');
+        }
+        await expect(page.locator(`${DROPDOWN}[data-first]`)).toHaveCount(0);
+        await expect(page.locator(DROPDOWN)).toHaveCount(1);
+        await expect(page.locator(`${DROPDOWN} .book-selector-search-input`)).toBeFocused();
+    });
+}
+
+for (const mode of [
+    { name: 'body', section: 'external-curriculum', trigger: bodyTrigger, at: '[data-prompt-id="p25"] .book-selector' },
+    { name: 'drawer', section: 'quests', trigger: drawerTrigger, at: '#edit-quest-book-selector-container' },
+]) {
+    for (const key of ['Enter', 'Space']) {
+        test(`${mode.name} mode: holding ${key} acts once, not again on the button that receives focus`, async ({ page }) => {
+            /** One long press: keydown, one auto-repeat (a second would undo a toggle), keyup. */
+            const hold = async () => {
+                await page.keyboard.down(key);
+                await page.keyboard.down(key);
+                await page.keyboard.up(key);
+            };
+            await open(page, mode.section, 3);
+            await (await mode.trigger(page, 300)).click();
+            await page.locator(`${DROPDOWN} .book-selector-option`).first().focus();
+            await hold();
+            const unlink = page.locator(`${mode.at} .book-selector-unlink`);
+            const linkBook = page.locator(`${mode.at} .book-selector-trigger`);
+            await expect(page.locator(DROPDOWN)).toHaveCount(0);
+            await expect(page.locator(`${mode.at} .book-selector-selected-title`)).toHaveText(/Shelf Book/);
+            await expect(page.locator(`${mode.at} button`).first()).toBeFocused();
+            await expect(page.locator('.book-selector-tags-panel')).toHaveCount(0);
+
+            // A fresh press works; held, it still doesn't go on to open the dropdown.
+            await unlink.focus();
+            await hold();
+            await expect(linkBook).toBeFocused();
+            await expect(page.locator(DROPDOWN)).toHaveCount(0);
+            await page.keyboard.press(key);
+            await expect(page.locator(DROPDOWN)).toHaveCount(1);
+        });
+    }
+}
