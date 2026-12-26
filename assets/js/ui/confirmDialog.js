@@ -6,13 +6,34 @@
  *   and Enter on the dialog does nothing. Escape, a backdrop click and the cancel button
  *   resolve false; only the confirm button resolves true.
  * - Dialogs never stack: a second call waits until the first has closed.
+ * - The page behind doesn't scroll while it is open.
  */
+
+import { returnFocus } from './returnFocus.js';
+import { lockScroll, unlockScroll } from './Sheet.js';
 
 let queue = Promise.resolve();
 let dialogSeq = 0;
 
 function focusableIn(root) {
     return [...root.querySelectorAll('button:not([disabled])')];
+}
+
+/**
+ * Until a fresh press, ignore the rest of a double click. It would land on a control that has just opened,
+ * or been uncovered, under the pointer, such as one that deletes.
+ */
+function ignoreRestOfDoubleClick() {
+    const types = ['mousedown', 'click'];
+    const ignore = (event) => {
+        if (event.detail > 1) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        } else {
+            types.forEach((type) => document.removeEventListener(type, ignore, true));
+        }
+    };
+    types.forEach((type) => document.addEventListener(type, ignore, true));
 }
 
 function showDialog({ title, body, confirmLabel, cancelLabel }) {
@@ -62,8 +83,10 @@ function showDialog({ title, body, confirmLabel, cancelLabel }) {
             closed = true;
             document.removeEventListener('keydown', onKeydown, true);
             backdrop.remove();
+            unlockScroll();
+            ignoreRestOfDoubleClick();
             if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected) {
-                previousFocus.focus();
+                returnFocus(previousFocus);
             }
             resolve(answer);
         };
@@ -100,6 +123,8 @@ function showDialog({ title, body, confirmLabel, cancelLabel }) {
         document.addEventListener('keydown', onKeydown, true);
 
         document.body.appendChild(backdrop);
+        lockScroll();
+        ignoreRestOfDoubleClick();
         dialog.focus();
     });
 }

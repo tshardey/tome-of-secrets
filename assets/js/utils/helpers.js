@@ -53,6 +53,18 @@ export const capitalize = (str) => {
 };
 
 /**
+ * A count with its noun
+ * @param {number} n - The count
+ * @param {string} one - The singular noun
+ * @param {string} many - The plural noun
+ * @returns {string} The count and the matching noun
+ * @example
+ * plural(1, 'book', 'books') // '1 book'
+ * plural(0, 'book', 'books') // '0 books'
+ */
+export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/**
  * Creates a debounced version of a function
  * @param {Function} fn - The function to debounce
  * @param {number} delay - The delay in milliseconds

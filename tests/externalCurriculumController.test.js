@@ -4,7 +4,7 @@
  * Tests for ExternalCurriculumController: add curriculum/category/prompts,
  * batch prompt entry, link book, mark complete, delete, render.
  */
-import { ExternalCurriculumController, curriculumCollapseKey } from '../assets/js/controllers/ExternalCurriculumController.js';
+import { ExternalCurriculumController, curriculumCollapseKey, deleteDialog } from '../assets/js/controllers/ExternalCurriculumController.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 
@@ -30,6 +30,18 @@ function createCurriculumFormHTML() {
             <div id="external-curriculum-list" class="curriculum-list"></div>
         </form>
     `;
+}
+
+const dialogs = () => document.querySelectorAll('.tos-confirm-dialog');
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Answers the open delete dialog with one of its buttons, then lets the delete finish. */
+async function answerDialog(button) {
+    await flush();
+    expect(dialogs()).toHaveLength(1);
+    document.querySelector(`.tos-confirm-${button}`).click();
+    await flush();
+    expect(dialogs()).toHaveLength(0);
 }
 
 describe('ExternalCurriculumController', () => {
@@ -237,7 +249,7 @@ describe('ExternalCurriculumController', () => {
     });
 
     describe('handleDeleteCurriculum', () => {
-        it('calls deleteCurriculum and re-renders', () => {
+        it('calls deleteCurriculum and re-renders, once confirmed', async () => {
             stateAdapter.getExternalCurriculum = jest.fn(() => ({
                 'curriculum-1': { id: 'curriculum-1', name: 'To Delete', categories: {} }
             }));
@@ -247,6 +259,8 @@ describe('ExternalCurriculumController', () => {
             const deleteBtn = form.querySelector('.curriculum-delete-curriculum-btn[data-curriculum-id="curriculum-1"]');
             expect(deleteBtn).toBeTruthy();
             deleteBtn.click();
+            expect(stateAdapter.deleteCurriculum).not.toHaveBeenCalled();
+            await answerDialog('confirm');
 
             expect(stateAdapter.deleteCurriculum).toHaveBeenCalledWith('curriculum-1');
             expect(dependencies.saveState).toHaveBeenCalledWith(form);
@@ -254,7 +268,7 @@ describe('ExternalCurriculumController', () => {
     });
 
     describe('handleDeleteCategory', () => {
-        it('calls deleteCategory when Delete category clicked', () => {
+        it('calls deleteCategory when Delete category clicked and confirmed', async () => {
             stateAdapter.getExternalCurriculum = jest.fn(() => ({
                 'curriculum-1': {
                     id: 'curriculum-1',
@@ -271,6 +285,8 @@ describe('ExternalCurriculumController', () => {
             const deleteCatBtn = form.querySelector('.curriculum-delete-category-btn[data-category-id="category-1"]');
             expect(deleteCatBtn).toBeTruthy();
             deleteCatBtn.click();
+            expect(stateAdapter.deleteCategory).not.toHaveBeenCalled();
+            await answerDialog('confirm');
 
             expect(stateAdapter.deleteCategory).toHaveBeenCalledWith('curriculum-1', 'category-1');
             expect(dependencies.saveState).toHaveBeenCalledWith(form);
@@ -505,7 +521,7 @@ describe('ExternalCurriculumController', () => {
             expectCollapsed(id);
         });
 
-        it('deleting a curriculum removes its entry and keeps the others', () => {
+        it('deleting a curriculum removes its entry and keeps the others', async () => {
             const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
             controller.initialize();
             toggleOf('curriculum-1').click();
@@ -516,6 +532,7 @@ describe('ExternalCurriculumController', () => {
                 return true;
             });
             form.querySelector('.curriculum-delete-curriculum-btn[data-curriculum-id="curriculum-1"]').click();
+            await answerDialog('confirm');
 
             const stored = readCollapsed();
             expect(stored).not.toHaveProperty([curriculumCollapseKey('curriculum-1')]);
@@ -541,7 +558,7 @@ describe('ExternalCurriculumController', () => {
             expect(readCollapsed()).toEqual({ [curriculumCollapseKey('curriculum-1')]: true });
         });
 
-        it('leaves other COLLAPSED_PANELS entries (sidebar, panels) untouched', () => {
+        it('leaves other COLLAPSED_PANELS entries (sidebar, panels) untouched', async () => {
             const others = { 'shell-sidebar': true, 'temporary-buffs-panel-body': true };
             localStorage.setItem(STORAGE_KEYS.COLLAPSED_PANELS, JSON.stringify(others));
             const controller = new ExternalCurriculumController(stateAdapter, form, dependencies);
@@ -555,6 +572,7 @@ describe('ExternalCurriculumController', () => {
 
             toggleOf('curriculum-2').click();
             form.querySelector('.curriculum-delete-curriculum-btn[data-curriculum-id="curriculum-2"]').click();
+            await answerDialog('confirm');
             expect(readCollapsed()).toEqual(others);
         });
     });
@@ -955,32 +973,38 @@ describe('ExternalCurriculumController keeps focus nearby after deletes, adds an
         });
     });
 
-    it('deleting a category focuses the next one\'s header, then the previous one\'s, then the curriculum\'s', () => {
+    it('deleting a category focuses the next one\'s header, then the previous one\'s, then the curriculum\'s', async () => {
         const curriculum = adapter.addCurriculum('Curr', 'prompt');
         const [one, two, three] = ['One', 'Two', 'Three'].map((name) => adapter.addCategory(curriculum.id, name));
-        const remove = (category) => press(block(category).querySelector('.curriculum-delete-category-btn'));
+        const remove = async (category) => {
+            press(block(category).querySelector('.curriculum-delete-category-btn'));
+            await answerDialog('confirm');
+        };
 
-        remove(two);
+        await remove(two);
         expect(document.activeElement).toBe(categoryHeader(three));
         expect(document.activeElement.getAttribute('aria-label')).toBe('Category: Three');
-        remove(three);
+        await remove(three);
         expect(document.activeElement).toBe(categoryHeader(one));
-        remove(one);
+        await remove(one);
         expect(document.activeElement).toBe(cardHeader(curriculum));
         expect(document.activeElement.getAttribute('aria-label')).toBe('Curriculum: Curr');
     });
 
-    it('deleting a curriculum focuses the next one\'s header, even collapsed, then the previous one\'s, then the section heading', () => {
+    it('deleting a curriculum focuses the next one\'s header, even collapsed, then the previous one\'s, then the section heading', async () => {
         const [one, two, three] = ['prompt', 'bingo', 'book-club'].map((type) => adapter.addCurriculum(type, type));
         press(card(three).querySelector('.curriculum-collapse-toggle'));
-        const remove = (curriculum) => press(card(curriculum).querySelector('.curriculum-delete-curriculum-btn'));
+        const remove = async (curriculum) => {
+            press(card(curriculum).querySelector('.curriculum-delete-curriculum-btn'));
+            await answerDialog('confirm');
+        };
 
-        remove(two);
+        await remove(two);
         expect(document.activeElement).toBe(cardHeader(three));
         expect(card(three).classList.contains('collapsed')).toBe(true);
-        remove(three);
+        await remove(three);
         expect(document.activeElement).toBe(cardHeader(one));
-        remove(one);
+        await remove(one);
         expect(document.activeElement).toBe($('#external-curriculum-list-title'));
     });
 
@@ -1057,7 +1081,7 @@ describe('ExternalCurriculumController keeps focus nearby after deletes, adds an
         expect(button().dispatchEvent(repeat)).toBe(false);
     });
 
-    it('deletes and Randomize Board leave focus alone when it is elsewhere', () => {
+    it('deleting a prompt and Randomize Board leave focus alone when it is elsewhere', () => {
         const list = adapter.addCurriculum('List', 'prompt');
         const category = adapter.addCategory(list.id, 'Cat');
         adapter.addPrompts(list.id, category.id, ['One', 'Two']);
@@ -1065,8 +1089,7 @@ describe('ExternalCurriculumController keeps focus nearby after deletes, adds an
         adapter.addPrompts(bingo.id, adapter.addCategory(bingo.id, '').id, ['Three']);
         const elsewhere = $('#external-curriculum-name');
         elsewhere.focus();
-        for (const button of ['.curriculum-delete-prompt-btn', '.curriculum-bingo-randomize-btn',
-            '.curriculum-delete-category-btn', '.curriculum-delete-curriculum-btn']) {
+        for (const button of ['.curriculum-delete-prompt-btn', '.curriculum-bingo-randomize-btn']) {
             $(button).click();
             expect(document.activeElement).toBe(elsewhere);
         }
@@ -1239,5 +1262,214 @@ describe('ExternalCurriculumController keeps focus nearby after deletes, adds an
             rerender();
             expect(document.activeElement).toBe(document.body);
         });
+    });
+});
+
+describe('deleteDialog wording (#234)', () => {
+    const promptsOf = (...bookIds) => Object.fromEntries(bookIds.map((bookId, i) => [`p${i}`, { id: `p${i}`, text: 'P', bookId }]));
+    const curriculum = (type, ...categories) => ({
+        id: 'c', name: 'Autumn', type,
+        categories: Object.fromEntries(categories.map((prompts, i) => [`cat${i}`, { id: `cat${i}`, name: '', prompts }]))
+    });
+    const NO_UNDO = "This can't be undone.";
+
+    it.each([
+        ['no categories', curriculum('prompt'), 'It is empty.'],
+        ['one empty category', curriculum('prompt', {}), 'This also deletes its 1 category.'],
+        ['one of each', curriculum('prompt', promptsOf(null)), 'This also deletes its 1 category and 1 prompt.'],
+        ['several', curriculum('prompt', promptsOf(null, null), promptsOf(null)), 'This also deletes its 2 categories and 3 prompts.'],
+        ['no type, from an old save', curriculum(undefined, promptsOf(null)), 'This also deletes its 1 category and 1 prompt.'],
+        ['one linked book', curriculum('prompt', promptsOf('b1', null)), 'This also deletes its 1 category and 2 prompts. The linked book stays in your Library.'],
+        ['one book linked twice', curriculum('prompt', promptsOf('b1', 'b1')), 'This also deletes its 1 category and 2 prompts. The linked book stays in your Library.'],
+        ['linked books', curriculum('prompt', promptsOf('b1', 'b2')), 'This also deletes its 1 category and 2 prompts. Linked books stay in your Library.'],
+        ['an empty club', curriculum('book-club', {}), 'It is empty.'],
+        ['a club of one', curriculum('book-club', promptsOf('b1')), 'This also deletes its list of 1 book. The linked book stays in your Library.'],
+        ['a club', curriculum('book-club', promptsOf('b1', 'b2')), 'This also deletes its list of 2 books. Linked books stay in your Library.'],
+        ['an empty bingo board', curriculum('bingo', {}), 'It is empty.'],
+        ['a bingo board of one', curriculum('bingo', promptsOf(null)), 'This also deletes its board of 1 prompt.'],
+        ['a bingo board', curriculum('bingo', promptsOf(null, null)), 'This also deletes its board of 2 prompts.']
+    ])('curriculum with %s', (_, item, body) => {
+        expect(deleteDialog('curriculum', item)).toEqual({
+            title: 'Delete curriculum “Autumn”?', body: `${body} ${NO_UNDO}`, confirmLabel: 'Delete curriculum', cancelLabel: 'Cancel'
+        });
+    });
+
+    it.each([
+        ['no prompts', {}, 'It is empty.'],
+        ['one prompt', promptsOf(null), 'This also deletes its 1 prompt.'],
+        ['prompts and linked books', promptsOf('b1', 'b2', null), 'This also deletes its 3 prompts. Linked books stay in your Library.']
+    ])('category with %s', (_, prompts, body) => {
+        expect(deleteDialog('category', { id: 'c', name: 'Cosy', prompts })).toEqual({
+            title: 'Delete category “Cosy”?', body: `${body} ${NO_UNDO}`, confirmLabel: 'Delete category', cancelLabel: 'Cancel'
+        });
+    });
+
+    it.each(['', '   ', undefined])('a blank name (%j)', (name) => {
+        expect(deleteDialog('category', { name }).title).toBe('Delete this unnamed category?');
+        expect(deleteDialog('curriculum', { name }).title).toBe('Delete this unnamed curriculum?');
+    });
+
+    it('cuts a very long name, without splitting an emoji', () => {
+        expect(deleteDialog('category', { name: '📚'.repeat(80) }).title).toBe(`Delete category “${'📚'.repeat(80)}”?`);
+        expect(deleteDialog('category', { name: '📚'.repeat(81) }).title).toBe(`Delete category “${'📚'.repeat(80)}…”?`);
+    });
+});
+
+describe('ExternalCurriculumController asks before deleting a curriculum or category (#234)', () => {
+    let adapter;
+    let controller;
+    let saveState;
+
+    beforeEach(() => {
+        document.body.innerHTML = createCurriculumFormHTML();
+        adapter = new StateAdapter(createEmptyCharacterState());
+        localStorage.removeItem(STORAGE_KEYS.COLLAPSED_PANELS);
+        saveState = jest.fn();
+        controller = new ExternalCurriculumController(adapter, document.getElementById('character-sheet'), { saveState });
+        controller.initialize();
+    });
+
+    afterEach(async () => {
+        document.querySelector('.tos-confirm-cancel')?.click();
+        await flush();
+        controller.destroy();
+        document.body.innerHTML = '';
+    });
+
+    const dialog = () => document.querySelector('.tos-confirm-dialog');
+    const title = () => document.querySelector('.tos-confirm-title').textContent;
+    const rerender = () => adapter.addBook({ title: 'Late arrival', type: 'ebook' });
+
+    /** Two curriculums, the first with two categories, and the parts of the one being deleted. */
+    function start(kind) {
+        const curriculum = adapter.addCurriculum('List', 'prompt');
+        const category = adapter.addCategory(curriculum.id, 'Cat');
+        adapter.addCategory(curriculum.id, 'Other cat');
+        adapter.addPrompts(curriculum.id, category.id, ['One']);
+        adapter.addCurriculum('Other list', 'prompt');
+        const id = kind === 'curriculum' ? curriculum.id : category.id;
+        return {
+            curriculum,
+            category,
+            button: () => document.querySelector(`.curriculum-delete-${kind}-btn[data-${kind}-id="${id}"]`),
+            field: () => document.querySelector(`[data-focus-key="${kind}:${id}"] input`),
+            exists: () => (kind === 'curriculum'
+                ? id in adapter.getExternalCurriculum()
+                : id in adapter.getExternalCurriculum()[curriculum.id].categories)
+        };
+    }
+
+    async function openDialog(button) {
+        button.focus();
+        button.click();
+        await flush();
+        expect(dialogs()).toHaveLength(1);
+    }
+
+    const CANCELS = {
+        button: () => document.querySelector('.tos-confirm-cancel').click(),
+        Escape: () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })),
+        backdrop: () => document.querySelector('.tos-confirm-backdrop').click()
+    };
+
+    describe.each(['curriculum', 'category'])('%s', (kind) => {
+        it.each(Object.keys(CANCELS))('cancelling by %s deletes nothing and goes back to the delete button', async (how) => {
+            const { button, exists } = start(kind);
+            saveState.mockClear();
+            const before = button();
+            await openDialog(before);
+            const focusSpy = jest.spyOn(HTMLElement.prototype, 'focus');
+            CANCELS[how]();
+            await flush();
+            const calls = focusSpy.mock.calls;
+            focusSpy.mockRestore();
+            expect(dialogs()).toHaveLength(0);
+            expect(exists()).toBe(true);
+            expect(saveState).not.toHaveBeenCalled();
+            expect(button()).toBe(before);
+            expect(document.activeElement).toBe(before);
+            calls.forEach(([options]) => expect(options).toEqual({ preventScroll: true }));
+            // A key still held from the dialog doesn't press it again
+            const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+            expect(before.dispatchEvent(repeat)).toBe(false);
+        });
+
+        it('a re-render while the dialog is open leaves focus in it, and cancel goes to the new delete button', async () => {
+            const { button } = start(kind);
+            const before = button();
+            await openDialog(before);
+            const cancel = document.querySelector('.tos-confirm-cancel');
+            cancel.focus();
+            rerender();
+            expect(before.isConnected).toBe(false);
+            expect(document.activeElement).toBe(cancel);
+            cancel.click();
+            await flush();
+            expect(document.activeElement).toBe(button());
+        });
+
+        it('confirming after a re-render deletes it and focuses the next header', async () => {
+            const { button, exists } = start(kind);
+            await openDialog(button());
+            rerender();
+            await answerDialog('confirm');
+            expect(exists()).toBe(false);
+            expect(document.activeElement.getAttribute('aria-label')).toBe(kind === 'curriculum' ? 'Curriculum: Other list' : 'Category: Other cat');
+        });
+
+        it.each(['confirm', 'cancel'])('%s after it was deleted meanwhile deletes nothing else', async (answer) => {
+            const { button, curriculum, category } = start(kind);
+            await openDialog(button());
+            if (kind === 'curriculum') adapter.deleteCurriculum(curriculum.id);
+            else adapter.deleteCategory(curriculum.id, category.id);
+            const left = JSON.stringify(adapter.getExternalCurriculum());
+            saveState.mockClear();
+            await answerDialog(answer);
+            expect(JSON.stringify(adapter.getExternalCurriculum())).toBe(left);
+            expect(saveState).not.toHaveBeenCalled();
+            expect(document.activeElement.id).toBe('external-curriculum-list-title');
+        });
+
+        it('a second click does not queue a second dialog', async () => {
+            const { button, exists } = start(kind);
+            button().click();
+            button().click();
+            await flush();
+            button().click();
+            await answerDialog('cancel');
+            await flush();
+            expect(dialogs()).toHaveLength(0);
+            expect(exists()).toBe(true);
+            // and it can be asked again
+            await openDialog(button());
+        });
+
+        it('shows a name just edited, as text', async () => {
+            const { button, field } = start(kind);
+            field().focus();
+            field().value = '<img src=x onerror=alert(1)> & "New"';
+            await openDialog(button());
+            expect(title()).toBe(`Delete ${kind} “<img src=x onerror=alert(1)> & "New"”?`);
+            expect(dialog().querySelector('img')).toBeNull();
+        });
+    });
+
+    it.each(['deleteCurriculum', 'deleteCategory'])('linked books stay in the library (%s)', async (method) => {
+        const { curriculum, category, button } = start(method === 'deleteCurriculum' ? 'curriculum' : 'category');
+        const book = adapter.addBook({ title: 'Glass Orchard', type: 'ebook' });
+        const [prompt] = adapter.addPrompts(curriculum.id, category.id, ['Two']);
+        adapter.linkBookToPrompt(prompt.id, book.id);
+        await openDialog(button());
+        expect(dialog().textContent).toContain('The linked book stays in your Library.');
+        await answerDialog('confirm');
+        expect(adapter.getBook(book.id)).toMatchObject({ title: 'Glass Orchard' });
+    });
+
+    it('a prompt is still deleted straight away', async () => {
+        start('category');
+        document.querySelector('.curriculum-delete-prompt-btn').click();
+        await flush();
+        expect(dialogs()).toHaveLength(0);
+        expect(document.querySelectorAll('.curriculum-prompt-row')).toHaveLength(0);
     });
 });
