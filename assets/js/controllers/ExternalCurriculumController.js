@@ -317,8 +317,12 @@ export class ExternalCurriculumController extends BaseController {
     }
 
     handleMarkPromptComplete(promptId) {
+        const active = document.activeElement;
+        const hadFocus = active?.matches('.curriculum-prompt-complete-btn') && active.dataset.promptId === promptId;
         this.stateAdapter.markPromptComplete(promptId);
         this.renderCurriculums();
+        // A completed prompt has no complete button: go to its book button, the control before it
+        if (hadFocus) this._bookSelectors.get(`prompt:${promptId}`)?.focus();
         this.saveState();
     }
 

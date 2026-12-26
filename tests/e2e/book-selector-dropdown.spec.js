@@ -313,6 +313,15 @@ test('drawer mode: Escape with the dropdown open returns focus to the edit butto
     await expect(page.locator('[data-tab-panel="quests"] .edit-quest-btn').first()).toBeFocused();
 });
 
+/**
+ * The first book in the open dropdown, once its list stops changing. With Supabase configured the
+ * list redraws when the household library fails to load, which would drop focus from an option.
+ */
+async function firstSettledOption(page) {
+    await expect(page.locator(`${DROPDOWN} .book-selector-shelf-loading`)).toHaveCount(0);
+    return page.locator(`${DROPDOWN} .book-selector-option`).first();
+}
+
 test.describe('body mode: picking a book keeps focus on the prompt', () => {
     /** A prompt list and a book club, beside the bingo board every other test uses. */
     const MORE_CURRICULUMS = {
@@ -338,8 +347,11 @@ test.describe('body mode: picking a book keeps focus on the prompt', () => {
             await trigger.focus();
             await page.keyboard.press('Enter');
             await expect(page.locator(`${DROPDOWN} .book-selector-search-input`)).toBeFocused();
+            const option = await firstSettledOption(page);
+            // The library's Retry button comes before the books
+            if (await page.locator(`${DROPDOWN} [data-action="retry-shelf"]`).count()) await page.keyboard.press('Tab');
             await page.keyboard.press('Tab');
-            await expect(page.locator(`${DROPDOWN} .book-selector-option`).first()).toBeFocused();
+            await expect(option).toBeFocused();
             const scrollBefore = await page.evaluate(() => window.scrollY);
             await page.keyboard.press('Enter');
             await expect(page.locator(DROPDOWN)).toHaveCount(0);
@@ -387,7 +399,7 @@ for (const mode of [
             };
             await open(page, mode.section, 3);
             await (await mode.trigger(page, 300)).click();
-            await page.locator(`${DROPDOWN} .book-selector-option`).first().focus();
+            await (await firstSettledOption(page)).focus();
             await hold();
             const unlink = page.locator(`${mode.at} .book-selector-unlink`);
             const linkBook = page.locator(`${mode.at} .book-selector-trigger`);
@@ -403,6 +415,41 @@ for (const mode of [
             await expect(page.locator(DROPDOWN)).toHaveCount(0);
             await page.keyboard.press(key);
             await expect(page.locator(DROPDOWN)).toHaveCount(1);
+        });
+    }
+}
+
+for (const key of ['Enter', 'Space']) {
+    for (const bookId of [null, 'b1']) {
+        test(`marking a prompt complete with ${key} held focuses its book button and does nothing more (${bookId ? 'linked book' : 'no book'})`, async ({ page }) => {
+            await open(page, 'external-curriculum', 1, {
+                c2: {
+                    id: 'c2', name: 'List', type: 'prompt',
+                    categories: { cat2: { id: 'cat2', name: 'Cat', prompts: { list1: { id: 'list1', text: 'List prompt', bookId, completedAt: null } } } }
+                }
+            });
+            await page.addStyleTag({ content: 'body { padding-bottom: 1500px !important; overflow-anchor: none; }' });
+            const row = page.locator('[data-prompt-id="list1"]').first();
+            const complete = row.locator('.curriculum-prompt-complete-btn');
+            await placeAboveBottom(page, complete, 300);
+            await complete.focus();
+            const scrollBefore = await page.evaluate(() => window.scrollY);
+            await page.keyboard.down(key);
+            await page.keyboard.down(key);
+            await page.keyboard.up(key);
+
+            await expect(row.locator('.curriculum-prompt-completed-badge')).toBeVisible();
+            // Link Book, or for a linked book Tags & series (Unlink when Supabase isn't configured)
+            await expect(row.locator('.book-selector button').first()).toBeFocused();
+            await expect(row.locator('.book-selector-selected-title')).toHaveCount(bookId ? 1 : 0);
+            await expect(page.locator('.book-selector-tags-panel')).toHaveCount(0);
+            await expect(page.locator(DROPDOWN)).toHaveCount(0);
+            expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+
+            // A fresh press works
+            await page.keyboard.press(key);
+            if (bookId) await expect(row.locator('.book-selector-tags-panel, .book-selector-trigger')).toBeVisible();
+            else await expect(page.locator(DROPDOWN)).toHaveCount(1);
         });
     }
 }

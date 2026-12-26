@@ -99,22 +99,25 @@ function normalizeOnlineResult(result) {
 /** Closes the open dropdown, whichever selector it belongs to: only one is open at a time. */
 let closeOpenDropdown = null;
 
+const HELD_KEY_EVENTS = ['keydown', 'keypress', 'keyup'];
+
+/** Shared by every guarded button, so adding it to one that already has it does nothing. */
+function ignoreHeldKey(e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.type === 'keydown' && !e.repeat) {
+        HELD_KEY_EVENTS.forEach((type) => e.currentTarget.removeEventListener(type, ignoreHeldKey));
+    } else {
+        e.preventDefault();
+    }
+}
+
 /**
  * Focus a button that replaces the control just used, without scrolling to it. The key that did it may
  * still be down: until a fresh press, its repeats and keyup must not activate this button as well.
  */
 function returnFocus(button) {
     if (!button) return;
-    const types = ['keydown', 'keypress', 'keyup'];
-    const ignoreHeldKey = (e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        if (e.type === 'keydown' && !e.repeat) {
-            types.forEach((type) => button.removeEventListener(type, ignoreHeldKey));
-        } else {
-            e.preventDefault();
-        }
-    };
-    types.forEach((type) => button.addEventListener(type, ignoreHeldKey));
+    HELD_KEY_EVENTS.forEach((type) => button.addEventListener(type, ignoreHeldKey));
     button.focus({ preventScroll: true });
 }
 

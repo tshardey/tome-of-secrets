@@ -54,6 +54,8 @@ test.describe('Log a purchase on the phone', () => {
         });
         await expect(sheet(page).getByLabel('Date')).toHaveValue(today);
         await expect(sheet(page).getByLabel('Store')).toBeFocused();
+        // Measure the settled sheet: while it slides up, rounding can make a 44px input read 43.99994px
+        await sheet(page).evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)));
         for (const label of ['Store', 'Amount', 'Date']) {
             const box = await sheet(page).getByLabel(label).boundingBox();
             expect(box.height).toBeGreaterThanOrEqual(44);

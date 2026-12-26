@@ -802,6 +802,57 @@ describe('ExternalCurriculumController keeps focus on the prompt when the list r
         expect(document.activeElement).toBe(add());
     });
 
+    const completeButton = (promptId) => row(promptId).querySelector('.curriculum-prompt-complete-btn');
+
+    it.each(['no book', 'a linked book'])('marking a prompt complete focuses its first book button, without scrolling (%s)', (link) => {
+        const promptId = start('prompt');
+        if (link === 'a linked book') adapter.linkBookToPrompt(promptId, book.id);
+        completeButton(promptId).focus();
+        const focusSpy = jest.spyOn(HTMLElement.prototype, 'focus');
+        completeButton(promptId).click();
+        const calls = focusSpy.mock.calls.map(([options]) => options);
+        focusSpy.mockRestore();
+
+        expect(row(promptId).querySelector('.curriculum-prompt-completed-badge')).toBeTruthy();
+        const target = row(promptId).querySelector(link === 'no book' ? '.book-selector-trigger' : '.book-selector-unlink');
+        expect(target).toBeTruthy();
+        expect(document.activeElement).toBe(target);
+        expect(calls.length).toBeGreaterThan(0);
+        calls.forEach((options) => expect(options).toEqual({ preventScroll: true }));
+
+        // The Enter that marked it complete is still down: its repeats must not press this button too
+        const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+        expect(target.dispatchEvent(repeat)).toBe(false);
+    });
+
+    it('marking a prompt complete focuses Tags & series, not Unlink, when there is a library catalogue', () => {
+        const libraryCatalog = { peek: () => null, getCatalog: async () => null, subscribe: () => () => {} };
+        const promptId = start('prompt', { libraryCatalog });
+        adapter.linkBookToPrompt(promptId, book.id);
+        press(completeButton(promptId));
+        expect(document.activeElement).toBe(row(promptId).querySelector('.book-selector-tags-btn'));
+    });
+
+    it('marking a prompt complete does not take focus from elsewhere', () => {
+        const promptId = start('prompt');
+        const elsewhere = document.getElementById('external-curriculum-name');
+        elsewhere.focus();
+        completeButton(promptId).click();
+        expect(completeButton(promptId)).toBeNull();
+        expect(document.activeElement).toBe(elsewhere);
+    });
+
+    // Their prompts are completed by finishing the linked book, so there is no button to lose focus from
+    it.each(['bingo', 'book-club'])('has no complete button in a %s curriculum', (type) => {
+        start(type);
+        if (type === 'book-club') {
+            press(document.querySelector('.curriculum-card-body > .book-selector .book-selector-trigger'));
+            press(dropdown().querySelector(`[data-book-id="${book.id}"]`));
+        }
+        expect(document.querySelector('[data-prompt-id]')).toBeTruthy();
+        expect(document.querySelector('.curriculum-prompt-complete-btn')).toBeNull();
+    });
+
     it('does not take focus back when the player has moved elsewhere', () => {
         const promptId = start('prompt');
         press(row(promptId).querySelector('.book-selector-trigger'));
