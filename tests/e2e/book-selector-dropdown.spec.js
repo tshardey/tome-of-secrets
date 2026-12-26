@@ -406,3 +406,35 @@ for (const mode of [
         });
     }
 }
+
+for (const key of ['Enter', 'Space']) {
+    for (const bookId of [null, 'b1']) {
+        test(`marking a prompt complete with ${key} held focuses its book button and does nothing more (${bookId ? 'linked book' : 'no book'})`, async ({ page }) => {
+            await open(page, 'external-curriculum', 1, {
+                c2: {
+                    id: 'c2', name: 'List', type: 'prompt',
+                    categories: { cat2: { id: 'cat2', name: 'Cat', prompts: { list1: { id: 'list1', text: 'List prompt', bookId, completedAt: null } } } }
+                }
+            });
+            await page.addStyleTag({ content: 'body { padding-bottom: 1500px !important; overflow-anchor: none; }' });
+            const row = page.locator('[data-prompt-id="list1"]').first();
+            const complete = row.locator('.curriculum-prompt-complete-btn');
+            await placeAboveBottom(page, complete, 300);
+            await complete.focus();
+            const scrollBefore = await page.evaluate(() => window.scrollY);
+            await page.keyboard.down(key);
+            await page.keyboard.down(key);
+            await page.keyboard.up(key);
+
+            await expect(row.locator('.curriculum-prompt-completed-badge')).toBeVisible();
+            await expect(row.locator(bookId ? '.book-selector-unlink' : '.book-selector-trigger')).toBeFocused();
+            await expect(page.locator(DROPDOWN)).toHaveCount(0);
+            expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+
+            // A fresh press works
+            await page.keyboard.press(key);
+            if (bookId) await expect(row.locator('.book-selector-trigger')).toBeFocused();
+            else await expect(page.locator(DROPDOWN)).toHaveCount(1);
+        });
+    }
+}
