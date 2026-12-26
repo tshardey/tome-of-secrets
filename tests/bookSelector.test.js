@@ -344,6 +344,33 @@ describe('bookSelector', () => {
             expect(key(trigger, 'keydown', 'Enter', true)).toBe(false);
             expect(key(trigger, 'keydown', 'Enter')).toBe(true);
         });
+
+        it('is guarded once however often focus returns to the same button', () => {
+            selectorApi = createBookSelector(container, stateAdapter, { appendTo: 'container' });
+            const trigger = container.querySelector('.book-selector-trigger');
+            /** How many guards handle one key event on the button. */
+            const guards = (type, name, repeat) => {
+                const e = new KeyboardEvent(type, { key: name, repeat, bubbles: true, cancelable: true });
+                const spy = jest.spyOn(e, 'preventDefault');
+                trigger.dispatchEvent(e);
+                return spy.mock.calls.length;
+            };
+            for (let i = 0; i < 3; i += 1) {
+                trigger.click();
+                document.body.click();
+                expect(document.activeElement).toBe(trigger);
+            }
+            expect(guards('keydown', 'Enter', true)).toBe(1);
+            expect(guards('keypress', 'Enter', true)).toBe(1);
+            expect(guards('keyup', 'Enter', false)).toBe(1);
+
+            // A fresh press removes it, and the next focus return guards the button again
+            expect(guards('keydown', 'Enter', false)).toBe(0);
+            expect(guards('keydown', 'Enter', true)).toBe(0);
+            trigger.click();
+            document.body.click();
+            expect(guards('keydown', 'Enter', true)).toBe(1);
+        });
     });
 
     describe('initial render (no selection)', () => {
