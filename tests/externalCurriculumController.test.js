@@ -1102,19 +1102,37 @@ describe('ExternalCurriculumController keeps focus nearby after deletes, adds an
             }
         });
 
-        it('does not save an empty curriculum name, but does save an empty category name', () => {
-            const curriculum = start('curriculum');
-            curriculum.field.focus();
-            curriculum.field.value = ' ';
-            curriculum.field.blur();
-            expect(curriculum.saved()).toBe('Old');
+        it.each(['', '   '])('puts the saved curriculum name back when the field is left blank (%j)', (blank) => {
+            const { header, field, saved } = start('curriculum');
+            field.focus();
+            field.value = blank;
+            const next = header().querySelector('button:last-of-type');
+            next.focus();
+            expect(document.activeElement).toBe(next);
+            expect(next.isConnected).toBe(true);
+            expect(saved()).toBe('Old');
+            expect(field.value).toBe('Old');
+            expect(header().getAttribute('aria-label')).toBe('Curriculum: Old');
+        });
 
-            const category = start('category');
-            category.field.focus();
-            category.field.value = '';
-            category.field.blur();
-            expect(category.saved()).toBe('');
-            expect(category.header().getAttribute('aria-label')).toBe('Category: unnamed');
+        it('saves a blank category name', () => {
+            const { header, field, saved } = start('category');
+            field.focus();
+            field.value = '  ';
+            field.blur();
+            expect(saved()).toBe('');
+            expect(field.value).toBe('');
+            expect(header().getAttribute('aria-label')).toBe('Category: unnamed');
+        });
+
+        it('still re-renders for later changes, even when the save throws', () => {
+            start('curriculum');
+            const id = $('.curriculum-card').dataset.curriculumId;
+            const update = jest.spyOn(adapter, 'updateCurriculum').mockImplementation(() => { throw new Error('save failed'); });
+            expect(() => controller.handleCurriculumNameChange(id, 'New')).toThrow('save failed');
+            update.mockRestore();
+            adapter.addCurriculum('Another', 'prompt');
+            expect(document.querySelectorAll('.curriculum-card')).toHaveLength(2);
         });
 
         it('still re-renders for later changes', () => {

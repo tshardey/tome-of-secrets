@@ -297,6 +297,16 @@ for (const { kind, header, field, savedName, before, after } of NAMES) {
     }
 }
 
+test('Tab out of a blanked curriculum name puts the saved name back', async ({ page }) => {
+    await open(page);
+    const input = cardHeader(page, 'list').locator('.curriculum-name-input-inline');
+    await focusMidScreen(input);
+    await input.fill('  ');
+    await page.keyboard.press('Tab');
+    await expect(deleteCurriculum(page, 'list')).toBeFocused();
+    await expect(input).toHaveValue('List');
+});
+
 /** A curriculum linked to a saved shelf book whose title the library load changes, which re-renders the list. */
 async function openWhileLibraryLoads(page) {
     const id = '00000000-0000-4000-8000-000000000001';

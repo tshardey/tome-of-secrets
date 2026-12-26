@@ -218,7 +218,12 @@ export class ExternalCurriculumController extends BaseController {
 
     handleCurriculumNameChange(curriculumId, value) {
         const name = typeof value === 'string' ? value.trim() : '';
-        if (!name) return;
+        if (!name) {
+            // A curriculum needs a name: show the saved one again
+            const input = this.form?.querySelector(`.curriculum-name-input-inline[data-curriculum-id="${escapeAttr(curriculumId)}"]`);
+            if (input) input.value = this.stateAdapter.getExternalCurriculum()[curriculumId]?.name || '';
+            return;
+        }
         this._saveName(`curriculum:${curriculumId}`, headerLabel('Curriculum', name), name,
             () => this.stateAdapter.updateCurriculum(curriculumId, { name }));
     }
