@@ -33,11 +33,17 @@ function escapeAttr(s) {
         .replace(/>/g, '&gt;');
 }
 
+/** What a screen reader calls a curriculum's or category's header. */
+function headerLabel(kind, name) {
+    return `${kind}: ${name || 'unnamed'}`;
+}
+
 export class ExternalCurriculumController extends BaseController {
     constructor(stateAdapter, form, dependencies) {
         super(stateAdapter, form, dependencies);
         /** @type {Map<string, ReturnType<typeof createBookSelector>>} keyed by prompt or book club */
         this._bookSelectors = new Map();
+        this._savingName = false;
     }
 
     initialize() {
@@ -186,7 +192,7 @@ export class ExternalCurriculumController extends BaseController {
         }, true);
 
         this.stateAdapter.on(STATE_EVENTS.EXTERNAL_CURRICULUM_CHANGED, () => {
-            this.renderCurriculums();
+            if (!this._savingName) this.renderCurriculums();
         });
         this.stateAdapter.on(STATE_EVENTS.BOOKS_CHANGED, () => {
             this.renderCurriculums();
@@ -210,7 +216,25 @@ export class ExternalCurriculumController extends BaseController {
     handleCurriculumNameChange(curriculumId, value) {
         const name = typeof value === 'string' ? value.trim() : '';
         if (!name) return;
-        this.stateAdapter.updateCurriculum(curriculumId, { name });
+        this._saveName(`curriculum:${curriculumId}`, headerLabel('Curriculum', name), name,
+            () => this.stateAdapter.updateCurriculum(curriculumId, { name }));
+    }
+
+    /**
+     * Saves a name when its field loses focus, updating the header in place. Re-rendering the list here
+     * would replace the control the player is moving to: Tab would lose focus, and a click would be lost.
+     */
+    _saveName(focusKey, label, name, save) {
+        this._savingName = true;
+        try {
+            save();
+        } finally {
+            this._savingName = false;
+        }
+        const header = this.form?.querySelector(`[data-focus-key="${escapeAttr(focusKey)}"]`);
+        const input = header?.querySelector('input');
+        header?.setAttribute('aria-label', label);
+        if (input && input.value !== name) input.value = name;
         this.saveState();
     }
 
@@ -241,8 +265,8 @@ export class ExternalCurriculumController extends BaseController {
 
     handleCategoryNameChange(curriculumId, categoryId, value) {
         const name = typeof value === 'string' ? value.trim() : '';
-        this.stateAdapter.updateCategory(curriculumId, categoryId, { name });
-        this.saveState();
+        this._saveName(`category:${categoryId}`, headerLabel('Category', name), name,
+            () => this.stateAdapter.updateCategory(curriculumId, categoryId, { name }));
     }
 
     handleAddPrompts(curriculumId, categoryId, tapped = false) {
@@ -538,7 +562,7 @@ export class ExternalCurriculumController extends BaseController {
         const bodyId = `curriculum-card-body-${id}`;
         return `
             <div class="curriculum-card${collapsed ? ' collapsed' : ''}" data-curriculum-id="${escapeAttr(id)}">
-                <div class="curriculum-card-header" role="group" aria-label="${escapeAttr(`Curriculum: ${curriculum.name || 'unnamed'}`)}" data-focus-key="curriculum:${escapeAttr(id)}">
+                <div class="curriculum-card-header" role="group" aria-label="${escapeAttr(headerLabel('Curriculum', curriculum.name))}" data-focus-key="curriculum:${escapeAttr(id)}">
                     <button type="button" class="curriculum-collapse-toggle" aria-label="Toggle curriculum details" title="Toggle details" aria-expanded="${collapsed ? 'false' : 'true'}" aria-controls="${escapeAttr(bodyId)}">${collapsed ? '+' : '−'}</button>
                     <input type="text" class="curriculum-name-input-inline curriculum-name-input" data-curriculum-id="${escapeAttr(id)}" value="${escapeAttr(curriculum.name || '')}" aria-label="Curriculum name" />
                     <span class="curriculum-type-pill">${escapeHtml(typeLabel)}</span>
@@ -696,7 +720,7 @@ ${bodyHtml}
         const deleteCatBtn = `<button type="button" class="rpg-btn rpg-btn-secondary curriculum-delete-category-btn" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}" aria-label="Delete category" title="Delete category">Delete</button>`;
         return `
             <div class="curriculum-category-block" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}">
-                <div class="curriculum-category-header" role="group" aria-label="${escapeAttr(`Category: ${category.name || 'unnamed'}`)}" data-focus-key="category:${escapeAttr(catId)}">
+                <div class="curriculum-category-header" role="group" aria-label="${escapeAttr(headerLabel('Category', category.name))}" data-focus-key="category:${escapeAttr(catId)}">
                     <input type="text" class="curriculum-category-name-input-inline curriculum-category-name-input" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}" value="${escapeAttr(category.name || '')}" aria-label="Category name" />
                     <button type="button" class="rpg-btn rpg-btn-secondary curriculum-add-prompts-toggle-btn" data-curriculum-id="${escapeAttr(curriculumId)}" data-category-id="${escapeAttr(catId)}" aria-label="Show add prompts" title="Add prompts">+</button>
                     ${deleteCatBtn}

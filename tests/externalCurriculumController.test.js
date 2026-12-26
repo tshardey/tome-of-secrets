@@ -1071,4 +1071,58 @@ describe('ExternalCurriculumController keeps focus nearby after deletes, adds an
             expect(document.activeElement).toBe(elsewhere);
         }
     });
+
+    describe('leaving a name field', () => {
+        const KINDS = ['curriculum', 'category'];
+
+        function start(kind) {
+            const curriculum = adapter.addCurriculum('Old', 'prompt');
+            const category = adapter.addCategory(curriculum.id, 'Old');
+            const header = () => (kind === 'curriculum' ? cardHeader(curriculum) : categoryHeader(category));
+            const saved = () => {
+                const { name, categories } = adapter.getExternalCurriculum()[curriculum.id];
+                return kind === 'curriculum' ? name : categories[category.id].name;
+            };
+            return { header, field: header().querySelector('input'), saved };
+        }
+
+        it.each(KINDS)('saves the %s name without replacing the control the player moved to', (kind) => {
+            const { header, field, saved } = start(kind);
+            for (const name of ['Old', '  New  ']) {
+                field.focus();
+                field.value = name;
+                field.dispatchEvent(new Event('change', { bubbles: true }));
+                const next = header().querySelector('button:last-of-type');
+                next.focus();
+                expect(document.activeElement).toBe(next);
+                expect(next.isConnected).toBe(true);
+                expect(saved()).toBe(name.trim());
+                expect(field.value).toBe(name.trim());
+                expect(header().getAttribute('aria-label')).toBe(`${kind === 'curriculum' ? 'Curriculum' : 'Category'}: ${name.trim()}`);
+            }
+        });
+
+        it('does not save an empty curriculum name, but does save an empty category name', () => {
+            const curriculum = start('curriculum');
+            curriculum.field.focus();
+            curriculum.field.value = ' ';
+            curriculum.field.blur();
+            expect(curriculum.saved()).toBe('Old');
+
+            const category = start('category');
+            category.field.focus();
+            category.field.value = '';
+            category.field.blur();
+            expect(category.saved()).toBe('');
+            expect(category.header().getAttribute('aria-label')).toBe('Category: unnamed');
+        });
+
+        it('still re-renders for later changes', () => {
+            const { field } = start('curriculum');
+            field.focus();
+            field.blur();
+            adapter.addCurriculum('Another', 'prompt');
+            expect(document.querySelectorAll('.curriculum-card')).toHaveLength(2);
+        });
+    });
 });

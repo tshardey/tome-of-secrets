@@ -18,16 +18,17 @@ const CURRICULUMS = {
     bingo: { id: 'bingo', name: 'Bingo', type: 'bingo', boardPromptIds: ['g', 'h'], categories: { cat5: category('cat5', ['g', 'h']) } }
 };
 
-async function open(page) {
-    await page.addInitScript((curriculums) => {
+async function open(page, { books = {}, curriculums = CURRICULUMS } = {}) {
+    await page.addInitScript((data) => {
         if (sessionStorage.getItem('curriculum-focus-seeded')) return;
         sessionStorage.setItem('curriculum-focus-seeded', '1');
         localStorage.setItem('tomeOfSecrets_schemaVersion', '20');
-        localStorage.setItem('exchangeProgram', JSON.stringify({ curriculums }));
+        localStorage.setItem('exchangeProgram', JSON.stringify({ curriculums: data.curriculums }));
+        localStorage.setItem('books', JSON.stringify(data.books));
         localStorage.setItem('bookTidy', JSON.stringify({
             status: 'done', postponedAt: null, completedAt: '2026-12-01T00:00:00.000Z', removedBooks: {}
         }));
-    }, CURRICULUMS);
+    }, { books, curriculums });
     await page.goto('character-sheet.html#external-curriculum');
     await waitForAppReady(page);
     // Room to scroll, so a shorter list never moves the page; no anchoring, which shifts scrollY itself.
@@ -198,4 +199,82 @@ for (const key of ['Enter', 'Space']) {
         expect(await page.evaluate(() => window.shuffles)).toBe(once * 2);
         expect(await scrollY(page)).toBe(before);
     });
+}
+
+function addCategoryButton(page) {
+    return page.locator('.curriculum-card[data-curriculum-id="list"] .curriculum-add-category-btn');
+}
+
+const NAMES = [
+    {
+        kind: 'curriculum', header: (p) => cardHeader(p, 'list'), field: '.curriculum-name-input-inline',
+        before: (p) => cardHeader(p, 'list').locator('.curriculum-collapse-toggle'), after: (p) => deleteCurriculum(p, 'list')
+    },
+    {
+        kind: 'category', header: (p) => categoryHeader(p, 'cat1'), field: '.curriculum-category-name-input-inline',
+        before: (p) => addCategoryButton(p), after: (p) => categoryHeader(p, 'cat1').locator('.curriculum-add-prompts-toggle-btn')
+    }
+];
+
+for (const { kind, header, field, before, after } of NAMES) {
+    for (const edited of [false, true]) {
+        const change = edited ? 'edited' : 'unchanged';
+
+        test(`Tab and Shift+Tab leave an ${change} ${kind} name for the next control, and it is saved`, async ({ page }) => {
+            await open(page);
+            const input = header(page).locator(field);
+            const original = await input.inputValue();
+            const label = await header(page).getAttribute('aria-label');
+            for (const [key, target, suffix] of [['Tab', after(page), ' one'], ['Shift+Tab', before(page), ' two']]) {
+                await focusMidScreen(input);
+                await page.keyboard.press('End');
+                if (edited) await page.keyboard.type(suffix);
+                const scroll = await scrollY(page);
+                await page.keyboard.press(key);
+                await expect(target).toBeFocused();
+                expect(await scrollY(page)).toBe(scroll);
+            }
+            const name = edited ? `${original} one two` : original;
+            await expect(header(page)).toHaveAttribute('aria-label', label.replace(original, name));
+            await page.reload();
+            await waitForAppReady(page);
+            await expect(input).toHaveValue(name);
+        });
+
+        for (const { name, button, activated } of [
+            { name: 'the collapse toggle', button: (p) => cardHeader(p, 'list').locator('.curriculum-collapse-toggle'), activated: (p) => expect(p.locator('.curriculum-card[data-curriculum-id="list"]')).toHaveClass(/collapsed/) },
+            { name: 'show add prompts', button: (p) => categoryHeader(p, 'cat1').locator('.curriculum-add-prompts-toggle-btn'), activated: (p) => expect(p.locator('#curriculum-add-prompts-cat1')).toBeVisible() },
+            { name: 'delete category', button: (p) => deleteCategory(p, 'cat1'), activated: (p) => expect(categoryHeader(p, 'cat1')).toHaveCount(0) },
+            { name: 'mark complete', button: (p) => row(p, 'a').locator('.curriculum-prompt-complete-btn'), activated: (p) => expect(row(p, 'a').locator('.curriculum-prompt-completed-badge')).toBeVisible() },
+            { name: 'Link Book', button: (p) => row(p, 'a').locator('.book-selector-trigger'), activated: (p) => expect(p.locator('.book-selector-dropdown')).toHaveCount(1) }
+        ]) {
+            test(`one click or tap from an ${change} ${kind} name activates ${name}`, async ({ page, hasTouch }) => {
+                await open(page);
+                const input = header(page).locator(field);
+                await focusMidScreen(input);
+                // Both on screen, whichever is higher: their midpoint goes mid-screen
+                await button(page).evaluate((el) => {
+                    const middle = (r) => r.top + r.height / 2;
+                    const between = (middle(el.getBoundingClientRect()) + middle(document.activeElement.getBoundingClientRect())) / 2;
+                    window.scrollBy(0, between - window.innerHeight / 2);
+                });
+                if (edited) await page.keyboard.type('New ');
+                const value = await input.inputValue();
+                // Raw events: locator.click() may scroll or retry
+                const box = await button(page).boundingBox();
+                const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+                expect(await button(page).evaluate((el, at) => el.contains(document.elementFromPoint(at[0], at[1])), [x, y])).toBe(true);
+                if (hasTouch) {
+                    await page.touchscreen.tap(x, y);
+                } else {
+                    await page.mouse.move(x, y);
+                    await page.mouse.down();
+                    await page.waitForTimeout(80);
+                    await page.mouse.up();
+                }
+                await activated(page);
+                if (await input.count()) await expect(input).toHaveValue(value);
+            });
+        }
+    }
 }
