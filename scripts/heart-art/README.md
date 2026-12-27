@@ -68,16 +68,16 @@ The site loads the room from the public bucket, at the path in `imageBase` (`ass
 mkdir -p assets/images/heart/v1
 cp <main checkout>/.superpowers/heart-of-the-library/hall/*.webp assets/images/heart/v1/
 cd assets/images/heart/v1
-rm tint-*.webp {excavation,nature,wanderer,clouds,gnome,moth,painting}{,-shadow}.webp
+rm tint-*.webp hearth.webp hearth-shadow.webp {excavation,nature,wanderer,clouds,gnome,moth,painting}{,-shadow}.webp
 cd -
 ```
 
-That leaves 52 files, 4.5 MB:
+That leaves 50 files, 4.4 MB:
 
 - **Loaded by stage 1 (32):** 15 room layers for each theme (`dark-*`, `light-*`), `cat-awake` and `cat-awake-shadow`.
-- **Not loaded yet (20):** the reader and skin tones, the sleeping cat, the fire, and the candle, tea, music and hearth props.
+- **Not loaded yet (18):** the reader and skin tones, the sleeping cat, the fire, and the candle, tea and music props.
 
-Leave out the color masks (`tint-*`), which have a known flaw (below), and the seven props listed above, until the stage that uses them. Adding a new file to `v1` later is fine. Changing one is not (step 3).
+Leave out the color masks (`tint-*`), which have a known flaw (below), `hearth.webp` and `hearth-shadow.webp`, which nothing uses (the fire is `fire.webp`), and the seven props listed above, until the stage that uses them. Adding a new file to `v1` later is fine. Changing one is not (step 3).
 
 ### 2. Dry run, then upload
 
@@ -120,7 +120,20 @@ Remove-Item Env:DRY_RUN; node scripts/upload-images-to-supabase.mjs   # upload
 Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY, Env:SUPABASE_URL, Env:LOCAL_IMAGES_DIR, Env:OBJECT_PREFIX, Env:CACHE_CONTROL
 ```
 
-The dry run should print `Object prefix: heart/v1` and `Cache-Control: max-age=31536000`, then 52 lines, each ending in `heart/v1/<name>.webp (image/webp, … bytes)`. Stop if any line shows a `.png` or a path outside `heart/v1/`: that is a source picture or the wrong folder.
+The dry run should print `Object prefix: heart/v1` and `Cache-Control: max-age=31536000`, then 50 lines, each ending in `heart/v1/<name>.webp (image/webp, … bytes)`. Stop if any line shows a `.png` or a path outside `heart/v1/`: that is a source picture or the wrong folder.
+
+**`v1` was uploaded on 2026-12-27** (these 50 files), with the Supabase CLI instead of the script, because the CLI was already logged in and needs no storage key. From a `docker compose run --rm dev` shell, in `/workspace`, once per file:
+
+```bash
+supabase storage cp assets/images/heart/v1/<name>.webp ss:///tome-of-secrets-images/heart/v1/<name>.webp \
+  --remote --experimental --yes --cache-control "max-age=31536000"
+```
+
+To check a file online, use a real download, not `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: private, no-cache` whatever was set, and a `GET` with the real `public, max-age=31536000`.
+
+```bash
+curl -s -o /dev/null -D - <images_cdn_base>/heart/v1/dark-rundown.webp
+```
 
 ### 3. Changing a picture later
 
