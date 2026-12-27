@@ -10,7 +10,8 @@
  * once, so while `playing` is set a state change refreshes only the list, never the picture.
  * Nothing plays or is recorded while a reward receipt covers the room, while the page is hidden
  * (another tab, a locked phone), or when the pictures did not load. A repair whose own pictures
- * are missing is drawn as far as possible, and plays on a later visit. Skip records everything.
+ * are missing is drawn as far as possible, and plays on a later visit. Skip records every repair
+ * still waiting, but not one already held back for a missing picture: that stays unsaved.
  */
 
 import { BaseController } from './BaseController.js';
@@ -291,8 +292,11 @@ export class HeartRoomController extends BaseController {
         this.playing = true;
 
         // Browsers do not decode pictures in a hidden page: they would count as missing.
-        if (document.hidden) await this.pageVisible();
-        if (stopped()) return;
+        if (document.hidden) {
+            await this.pageVisible();
+            if (stopped()) return;
+            this.refresh(); // another tab may have changed the save meanwhile
+        }
         await this.drawScene();
         if (stopped()) return;
         if (this.part('frame').classList.contains('heart-frame--no-art')) {
@@ -379,8 +383,9 @@ export class HeartRoomController extends BaseController {
 
     /**
      * Skip, or reduced motion: everything left appears at once.
-     * `onlyLoaded` records just the repairs whose pictures loaded; Skip records them all, since
-     * the player chose not to watch.
+     * `onlyLoaded` records just the repairs whose pictures loaded; Skip records all that are still
+     * waiting, since the player chose not to watch. A repair already held back for a missing
+     * picture is no longer waiting, so it stays unsaved.
      */
     showAllPending({ onlyLoaded = false } = {}) {
         this.stopPlayback();
