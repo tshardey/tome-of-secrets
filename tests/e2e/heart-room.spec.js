@@ -153,6 +153,16 @@ async function waitUntilSaid(page, text) {
     await page.waitForFunction((t) => window.heartSaid.includes(t), text, { timeout: 15_000 });
 }
 
+/**
+ * Starting a repair makes the page ignore pointer clicks for a moment (ui/ignorePointerClicks.js),
+ * and a script clicks sooner than a player can. Resolves once a pointer click gets through.
+ */
+async function waitUntilClicksWork(page) {
+    await page.waitForFunction(() => document.body.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+    ), null, { timeout: 5_000 });
+}
+
 /** From an open Finished sheet to the reward receipt. */
 async function completeFinishedSheet(page) {
     const sheet = page.locator('#finished-sheet');
@@ -372,6 +382,7 @@ test.describe('Repairs are quests', () => {
         expect(await saved(page, 'dustyBlueprints')).toBe(60); // spent on completion, not here
 
         // Link the book in the quest's edit drawer.
+        await waitUntilClicksWork(page);
         await card.locator('.edit-quest-btn').click();
         const drawer = page.locator('#quest-edit-drawer');
         await drawer.locator('.book-selector-trigger').click();
@@ -452,6 +463,7 @@ test.describe('Repairs are quests', () => {
         await page.locator('.wing-card[data-wing-id="6"]').click();
         await page.locator(`.wing-detail-panel .add-to-quest-tracker-btn[data-project-id="${DESK}"]`).click();
         await expect(page).toHaveURL(/#quests$/);
+        await waitUntilClicksWork(page);
 
         await openRoom(page);
         await expect(project(page, DESK)).toHaveAttribute('data-state', 'in-progress');

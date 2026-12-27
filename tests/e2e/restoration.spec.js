@@ -1,4 +1,4 @@
-const { test, expect } = require('./fixtures');
+const { test, expect, waitForAppReady } = require('./fixtures');
 
 /**
  * Library Restoration as a character-sheet section (layout overhaul stage 5): phone
@@ -52,6 +52,46 @@ test.describe('Starting a project from the wing panel', () => {
         await panel(page).locator('.wing-card[data-wing-id="6"]').click();
         await expect(doorsCard(page)).toContainText('In progress');
         await expect(doorsButton(page)).toHaveCount(0);
+        await expect(quests).toHaveCount(1);
+    });
+
+    test('a double tap on the button keeps the new quest', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'phone'); // on desktop the two buttons are not in the same column
+        await page.emulateMedia({ reducedMotion: 'reduce' }); // Quests opens already scrolled to the top
+        await page.setViewportSize({ width: 390, height: 1000 }); // Discard shows above the bottom bar
+        await seedBlueprints(page, 50);
+        const quests = page.locator('#active-assignments-container .quest-card')
+            .filter({ hasText: 'Restore the Grand Entrance' });
+
+        // Start it once to learn where the new card's Discard button is, then discard it.
+        await page.goto(`${SHEET}#restoration`);
+        await panel(page).locator('.wing-card[data-wing-id="6"]').click();
+        await doorsButton(page).click();
+        await expect(quests).toHaveCount(1);
+        await page.reload();
+        await waitForAppReady(page);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const discard = quests.getByRole('button', { name: 'Discard' });
+        const target = await discard.boundingBox();
+        const y = target.y + target.height / 2;
+        await discard.click();
+        await expect(quests).toHaveCount(0);
+
+        // Now double tap with Start in that very spot.
+        await page.goto(`${SHEET}#restoration`);
+        await panel(page).locator('.wing-card[data-wing-id="6"]').click();
+        // The panel scrolls by itself; give it room to put the button anywhere.
+        await page.addStyleTag({ content: '.wing-detail-panel { padding-top: 1000px !important; }' });
+        await doorsButton(page).evaluate((button, middle) => {
+            const box = button.getBoundingClientRect();
+            button.closest('.wing-detail-panel').scrollTop += box.top + box.height / 2 - middle;
+        }, y);
+        const start = await doorsButton(page).boundingBox();
+        expect(Math.abs(start.y + start.height / 2 - y)).toBeLessThanOrEqual(2);
+        await page.mouse.dblclick(start.x + start.width / 2, y);
+        await expect(page).toHaveURL(/#quests$/);
+        await expect(quests).toHaveCount(1);
+        await page.reload();
         await expect(quests).toHaveCount(1);
     });
 
