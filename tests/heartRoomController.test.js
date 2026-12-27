@@ -43,6 +43,9 @@ const advance = async (ms) => {
 const runPlayback = () => advance(30000);
 
 const open = () => switchToTab('heart');
+/** How long the room is seen as it was before the first repair of a visit. */
+const REST = 1600;
+const openAtRest = async () => { open(); await advance(REST); };
 const leave = () => switchToTab('restoration');
 const complete = (...ids) => ids.forEach((id) => stateAdapter.completeRestorationProject(id));
 const shown = () => stateAdapter.getRoomDecor().shownRepairs;
@@ -174,7 +177,7 @@ describe('playback', () => {
 
     test('looks for 1000 ms, marks, fades, and moves on after 2200 ms', async () => {
         complete(DESK, NOOK);
-        open();
+        await openAtRest();
         await advance(900);
         expect(cameras).toEqual(['desk']);
         expect(shown()).toEqual([]);
@@ -206,7 +209,7 @@ describe('playback', () => {
 
     test('the chandelier lights its candles and playback waits for them', async () => {
         complete(LIGHT, DESK);
-        open();
+        await openAtRest();
         await advance(1000);
         expect(scene.show.mock.calls.at(-1)[1]).toEqual({ lightChandelier: true });
         await advance(5500);
@@ -235,7 +238,7 @@ describe('playback', () => {
 
     test('a state event during playback updates only the list', async () => {
         complete(DESK);
-        open();
+        await openAtRest();
         await advance(500);
         const calls = scene.show.mock.calls.length;
         click(rowButton(CATALOG));
@@ -249,7 +252,7 @@ describe('playback', () => {
 
     test('a change that arrives as the last repair fades is drawn at the end', async () => {
         complete(NOOK);
-        open();
+        await openAtRest();
         await advance(2000);
         stateAdapter.addPassiveFamiliarSlot('s1');
         stateAdapter.setPassiveFamiliarSlotItem('s1', 'Tome-Bound Cat');
@@ -329,7 +332,7 @@ describe('playback', () => {
 
     test('a receipt that opens while the camera rests on a piece holds that repair', async () => {
         complete(DESK);
-        open();
+        await openAtRest();
         await advance(500);
         completeWithReceipt(DOORS);
         await advance(5000);
@@ -357,7 +360,7 @@ describe('playback', () => {
 
     test('a repair another tab records during playback does not play here', async () => {
         complete(DESK, NOOK);
-        open();
+        await openAtRest();
         await advance(1500);
         const stored = JSON.parse(localStorage.getItem(STORAGE_KEYS.ROOM_DECOR));
         localStorage.setItem(STORAGE_KEYS.ROOM_DECOR, JSON.stringify({ ...stored, shownRepairs: [...stored.shownRepairs, NOOK] }));
@@ -369,7 +372,7 @@ describe('playback', () => {
 
     test('a repair finished during playback joins the end of it', async () => {
         complete(DESK);
-        open();
+        await openAtRest();
         await advance(500);
         complete(DOORS);
         await runPlayback();
@@ -378,10 +381,136 @@ describe('playback', () => {
     });
 });
 
+describe('the room at rest before the first repair', () => {
+    test('the camera waits, and nothing is marked, drawn or announced', async () => {
+        complete(DOORS, DESK);
+        stateAdapter.markRepairsShown([DOORS]);
+        open();
+        await advance(REST - 100);
+        expect(cameras).toEqual([]);
+        expect(shown()).toEqual([DOORS]);
+        expect(scene.show).toHaveBeenCalledTimes(1);
+        expect(repairedIn(lastView())).toEqual([DOORS]);
+        expect(live()).toBe('');
+        await advance(100);
+        expect(cameras).toEqual(['desk']);
+        await advance(900);
+        expect(shown()).toEqual([DOORS]);
+        await advance(100);
+        expect(shown()).toEqual([DOORS, DESK]);
+    });
+
+    test('it is counted from when the pictures are ready', async () => {
+        complete(DESK);
+        holdSceneShow();
+        open();
+        await advance(5000);
+        expect(part('skip').hidden).toBe(true);
+        releaseSceneShow();
+        await advance(REST - 100);
+        expect(cameras).toEqual([]);
+        await advance(100);
+        expect(cameras).toEqual(['desk']);
+    });
+
+    test('only the first repair of a visit waits', async () => {
+        complete(DESK, NOOK);
+        await openAtRest();
+        await advance(1000 + 2200);
+        expect(cameras).toEqual(['desk', 'nook']);
+    });
+
+    test('leaving during it stops everything and keeps every repair', async () => {
+        complete(DESK, NOOK);
+        open();
+        await advance(REST - 100);
+        leave();
+        await runPlayback();
+        expect(cameras).toEqual([]);
+        expect(shown()).toEqual([]);
+        expect(scene.show).toHaveBeenCalledTimes(1);
+        expect(part('skip').hidden).toBe(true);
+        await openAtRest();
+        expect(cameras).toEqual(['desk']);
+    });
+
+    test('coming back starts a new rest', async () => {
+        complete(DESK);
+        open();
+        await advance(REST - 100);
+        leave();
+        open();
+        await advance(REST - 100); // the first visit's rest ended in here
+        expect(cameras).toEqual([]);
+        await advance(100);
+        expect(cameras).toEqual(['desk']);
+    });
+
+    test('Skip is offered during it and shows everything', async () => {
+        complete(DESK, NOOK);
+        open();
+        await flush();
+        expect(part('skip').hidden).toBe(false);
+        expect(part('look').hidden).toBe(true);
+        click(part('skip'));
+        expect(shown()).toEqual([DESK, NOOK]);
+        expect(repairedIn(lastView()).sort()).toEqual([DESK, NOOK].sort());
+        expect(live()).toBe(`Repaired: ${nameOf(DESK)}, ${nameOf(NOOK)}.`);
+        const calls = scene.show.mock.calls.length;
+        await runPlayback();
+        expect(cameras).toEqual([]);
+        expect(scene.show).toHaveBeenCalledTimes(calls);
+        expect(part('skip').hidden).toBe(true);
+    });
+
+    test('Skip is not offered under a receipt that is already open', async () => {
+        completeWithReceipt(DESK);
+        open();
+        await advance(REST + 1000);
+        expect(part('skip').hidden).toBe(true);
+        expect(shown()).toEqual([]);
+        closeReceipt();
+        await flush();
+        expect(cameras).toEqual(['desk']);
+    });
+
+    test('a repair finished with the room open and at rest does not wait for it', async () => {
+        open();
+        await runPlayback();
+        completeWithReceipt(DOORS);
+        await advance(500);
+        closeReceipt();
+        await flush();
+        expect(cameras).toEqual(['entrance']);
+        await advance(1000);
+        expect(shown()).toEqual([DOORS]);
+    });
+
+    test('reduced motion does not wait', async () => {
+        reduceMotion();
+        complete(DESK);
+        open();
+        await flush();
+        expect(shown()).toEqual([DESK]);
+    });
+
+    test('without pictures there is no wait and no playback', async () => {
+        picturesFail = true;
+        complete(DESK);
+        open();
+        await flush();
+        expect(row(DESK).dataset.state).toBe('repaired');
+        expect(part('skip').hidden).toBe(true);
+        await runPlayback();
+        expect(cameras).toEqual([]);
+        expect(shown()).toEqual([]);
+    });
+});
+
 describe('leaving and coming back', () => {
     test('leaving after the first repair keeps the second for next time', async () => {
         complete(DESK, NOOK);
-        open();
+        await openAtRest();
         await advance(1000);
         leave();
         await runPlayback();
@@ -406,13 +535,13 @@ describe('leaving and coming back', () => {
 
     test('a timer from an earlier visit does nothing after leaving and coming back', async () => {
         complete(DESK, NOOK);
-        open();
+        await openAtRest();
         await advance(900);
         leave();
         open();
         await advance(100); // the first visit's timer fires here
         expect(shown()).toEqual([]);
-        await advance(800);
+        await advance(REST + 800);
         expect(shown()).toEqual([]);
         await advance(100);
         expect(shown()).toEqual([DESK]);
@@ -422,7 +551,7 @@ describe('leaving and coming back', () => {
 
     test('a reload mid-playback leaves the rest, and nothing plays twice', async () => {
         complete(DESK, NOOK);
-        open();
+        await openAtRest();
         await advance(1000);
         controller.destroy();
         await runPlayback();
@@ -461,7 +590,7 @@ describe('leaving and coming back', () => {
 describe('Skip and reduced motion', () => {
     test('Skip shows and records everything', async () => {
         complete(DESK, NOOK);
-        open();
+        await openAtRest();
         await advance(100);
         expect(part('skip').hidden).toBe(false);
         click(part('skip'));
@@ -478,7 +607,7 @@ describe('Skip and reduced motion', () => {
 
     test('Skip during the last fade just ends it', async () => {
         complete(DESK);
-        open();
+        await openAtRest();
         await advance(1100);
         const mark = jest.spyOn(stateAdapter, 'markRepairsShown');
         click(part('skip'));
@@ -490,7 +619,7 @@ describe('Skip and reduced motion', () => {
     test('Skip with refused writes still shows the final room', async () => {
         complete(DESK, NOOK);
         refuseWrites();
-        open();
+        await openAtRest();
         await advance(100);
         click(part('skip'));
         expect(repairedIn(lastView())).toHaveLength(2);
@@ -500,7 +629,7 @@ describe('Skip and reduced motion', () => {
 
     test('focus on Skip moves on when Skip goes away', async () => {
         complete(DESK);
-        open();
+        await openAtRest();
         await advance(100);
         part('skip').focus();
         await runPlayback();
@@ -531,7 +660,7 @@ describe('Skip and reduced motion', () => {
 
     test('each repair is announced as it plays', async () => {
         complete(DESK, NOOK);
-        open();
+        await openAtRest();
         await advance(900);
         expect(live()).toBe('');
         await advance(100);
@@ -544,7 +673,7 @@ describe('Skip and reduced motion', () => {
 describe('during the chandelier lighting', () => {
     beforeEach(async () => {
         complete(LIGHT);
-        open();
+        await openAtRest();
         await advance(1300);
         expect(scene.show.mock.calls.at(-1)[1]).toEqual({ lightChandelier: true });
     });
@@ -627,7 +756,7 @@ describe('when the pictures do not load', () => {
 
     test('a picture that fails later does not stop playback', async () => {
         complete(DESK, NOOK);
-        open();
+        await openAtRest();
         await advance(500);
         picturesFail = true;
         await runPlayback();
@@ -847,7 +976,7 @@ describe('theme and camera controls', () => {
 
     test('switching theme during playback shows at once and reveals no repair early', async () => {
         complete(DESK, NOOK);
-        open();
+        await openAtRest();
         await advance(500);
         click(part('theme'));
         expect(lastView().theme).toBe('light');
@@ -874,7 +1003,7 @@ describe('theme and camera controls', () => {
 
     test('Skip stands in for Look closer while playback has the camera', async () => {
         complete(DESK);
-        open();
+        await openAtRest();
         await advance(100);
         expect(part('look').hidden).toBe(true);
         await runPlayback();
