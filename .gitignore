@@ -41,3 +41,6 @@ _config.supabase.yml
 
 # Room art is served from Supabase Storage and never committed (scripts/heart-art/README.md)
 /assets/images/heart/
+
+# Python bytecode from the art scripts
+__pycache__/

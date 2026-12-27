@@ -24,8 +24,10 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `export_figures.py` | Reader, six skin tones and both cats. Prints positions. |
 | `export_atmospheres.py` | Fire, candles, tea and gramophone. Prints positions. |
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
+| `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
+| `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 
-The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. They overwrite the files in `hall/`.
+The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`.
 
 `prompts.py` only holds data: `prompt`, `reference_image`, `model` (`gemini-nano-banana-3`), size and shape. The maintainer's own image script reads it. Images cost about $0.05 each at 2K, so ask first.
 
@@ -59,7 +61,9 @@ Each has a `-shadow` file. `export_nook_props.py` finds a prop by what plain dar
 
 Round 12 redrew the footstool (as an armchair), the gnome and the moth. The armchair and moth are used. The stone gnome was rejected, so the gnome is the round 11 one again. It was drawn into `nook-furnished.png`, the close-up with the reader, the cat and the other props already laid on, so the model could see what to stay clear of. That works better than describing the room it has. `MOVED` in the script sets the final size and place, which costs nothing.
 
-The chair is 130% of its drawn size, the maintainer's choice over 100% and 115% (at 115% the seated reader's head is level with the top of the back). The sizes are one picture with different position numbers. Other candidates are exported only when named: `clouds-chair-s` (100%), `clouds-chair-m` (115%), `clouds-ottoman` (the footstool) and `gnome-stone`.
+The straight chair was first chosen at 130% of its drawn size, over 100% and 115% (at 115% the seated reader's head is level with the top of the back). The sizes are one picture with different position numbers. Round 13 replaced it, below. Other candidates are exported only when named: `clouds-chair-s` (100%), `clouds-chair-m` (115%), `clouds-ottoman` (the footstool) and `gnome-stone`.
+
+Round 13 turned the chair toward the round table, as four candidates (`clouds-angled-a` to `-d`). **The maintainer chose D**: turned about 52 degrees and standing further from the table, which reads as placed on purpose. It is position `[37.408, 57.924, 11.122, 16.051]`, shadow `[36.088, 56.254, 13.573, 19.148]` (left, top, width, height, in percent of the room). `hall/clouds.webp` and `clouds-shadow.webp` are copies of `clouds-angled-d`; `export_nook_props.py clouds` would write the straight chair back over them, so copy D again after running it. The straight chair at 130% is kept as `clouds-chair-130.webp`, which `sketch_chair.py` reads for its swatch. D overlaps the cleaning props only when both of those buffs are active, which the maintainer accepted. **To set an angle, sketch it as solid blocks on the picture** and give the materials as a close crop. Shown the whole finished chair as well, the model copied its old angle. The drawn turn still comes out about 10 degrees short of the sketch.
 
 The sill, the desk lamp and the floor are there in both the ruined and finished rooms, so nothing waits for a repair. The script also lays every prop over the ruined room (`contact-*-rundown-*.png`).
 
