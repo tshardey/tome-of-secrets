@@ -10,6 +10,7 @@
 import { wings, restorationProjects, allItems } from '../character-sheet/data.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { RestorationController } from '../controllers/RestorationController.js';
+import { getRewardText } from '../restoration/rewardText.js';
 import { questBookName } from '../utils/questLinkRules.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { toast } from '../ui/toast.js';
@@ -56,20 +57,6 @@ function getStatusIcon(status) {
         case 'ready': return '🔧';
         case 'locked': return '🔒';
         default: return '📖';
-    }
-}
-
-function getRewardText(reward) {
-    if (!reward) return 'Unknown reward';
-    switch (reward.type) {
-        case 'passiveItemSlot':
-            return 'Unlock a display slot';
-        case 'passiveFamiliarSlot':
-            return 'Unlock an adoption slot';
-        case 'special':
-            return reward.description || 'Special reward';
-        default:
-            return reward.type ? `Unlock ${reward.type}` : 'Special reward';
     }
 }
 
