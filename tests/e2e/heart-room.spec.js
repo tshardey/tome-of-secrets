@@ -339,7 +339,7 @@ test.describe('Without pictures', () => {
         expect(await shownRepairs(page)).toEqual([]);
 
         art.fail = false;
-        await page.reload();
+        await page.reload(); // from #quests, openRoom() only changes the hash
         await openRoom(page);
         await expect(part(page, 'skip')).toBeVisible();
         await expect(message(page)).toBeHidden();
@@ -353,9 +353,12 @@ test.describe('Without pictures', () => {
         const art = await serveArt(page);
         const release = art.hold('dark-rundown');
         await seed(page, { completed: [DOORS] });
+        const asked = page.waitForRequest(/\/dark-rundown/).then(() => Date.now());
         await openRoom(page);
+        // Still waiting 6 s after the request (nothing happens until then), given up by 12 s.
+        await page.waitForTimeout(Math.max(0, 6000 - (Date.now() - await asked)));
         await expect(message(page)).toBeHidden();
-        await expect(message(page)).toBeVisible({ timeout: 12_000 });
+        await expect(message(page)).toBeVisible({ timeout: 6_000 });
         await expectNothingPlays(page);
         expect(await shownRepairs(page)).toEqual([]);
 
@@ -422,6 +425,7 @@ test.describe('Repairs are quests', () => {
         await completeFinishedSheet(page);
         await expect(project(page, DESK)).toHaveAttribute('data-state', 'waiting');
         // Nothing to wait for: the point is that time passes and the repair, due after 1 s, holds.
+        // A slow host can only make this pass when it should fail, never the reverse.
         await page.waitForTimeout(1500);
         await expect(receipt(page)).toBeVisible();
         await expect(part(page, 'skip')).toBeHidden();
@@ -439,6 +443,8 @@ test.describe('Repairs are quests', () => {
         await expect.poll(() => saved(page, 'dustyBlueprints')).toBe(35);
     });
 
+    // Proves the click guard on the phone. On desktop it is a smoke check: nothing from the new quest
+    // sits under the button there.
     test('a double tap on Start adds one quest', async ({ page }) => {
         await serveArt(page);
         await seed(page, { blueprints: 60 });
@@ -447,6 +453,7 @@ test.describe('Repairs are quests', () => {
         await panel(page).locator(`[data-heart-start="${DESK}"]`).dblclick();
         await expect(page).toHaveURL(/#quests$/);
         await expect(questCards(page, DESK)).toHaveCount(1);
+        await expect(questCards(page, DESK).locator('button:focus')).toHaveCount(0); // or Enter would press it
         await page.reload();
         await waitForAppReady(page);
         await expect(questCards(page, DESK)).toHaveCount(1);
@@ -564,6 +571,7 @@ test.describe('On the phone', () => {
     test.beforeEach(({}, testInfo) => onlyOn(testInfo, 'phone'));
 
     test('the picture stays below the header while the list scrolls', async ({ page }) => {
+        // No camera, pin or fade moves anything while positions are measured.
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await serveArt(page);
         await seed(page, { blueprints: 60 });

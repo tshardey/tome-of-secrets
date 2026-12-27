@@ -91,6 +91,7 @@ test.describe('Starting a project from the wing panel', () => {
         await page.mouse.dblclick(start.x + start.width / 2, y);
         await expect(page).toHaveURL(/#quests$/);
         await expect(quests).toHaveCount(1);
+        await expect(quests.locator('button:focus')).toHaveCount(0); // or Enter would press it
         await page.reload();
         await expect(quests).toHaveCount(1);
     });
