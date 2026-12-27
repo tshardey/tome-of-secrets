@@ -169,20 +169,20 @@ describe('save and load', () => {
     });
 
     test('a reload keeps the theme and the shown repairs', async () => {
-        localStorage.setItem(VERSION_KEY, '23');
+        localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
         store(LIGHT_WITH_DESK);
         await loadState();
         expect(stored()).toEqual(LIGHT_WITH_DESK);
         expect(characterState.roomDecor).toEqual(LIGHT_WITH_DESK);
     });
 
-    test('loading a version 22 save stores the default and version 23', async () => {
+    test('loading a version 22 save stores the default and the current version', async () => {
         localStorage.setItem(VERSION_KEY, '22');
         localStorage.setItem('completedRestorationProjects', JSON.stringify([DESK]));
         await loadState();
         expect(stored()).toEqual(DEFAULT);
         expect(characterState.completedRestorationProjects).toEqual([DESK]);
-        expect(localStorage.getItem(VERSION_KEY)).toBe('23');
+        expect(localStorage.getItem(VERSION_KEY)).toBe(String(SCHEMA_VERSION));
     });
 });
 
@@ -203,7 +203,7 @@ describe('version 23 migration', () => {
     });
 
     test('loadAndMigrateState reads the stored roomDecor, and defaults a missing one', () => {
-        localStorage.setItem(VERSION_KEY, '23');
+        localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
         expect(loadAndMigrateState().roomDecor).toEqual(DEFAULT);
         store(LIGHT_WITH_DESK);
         expect(loadAndMigrateState().roomDecor).toEqual(LIGHT_WITH_DESK);

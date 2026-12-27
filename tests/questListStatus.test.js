@@ -299,10 +299,6 @@ describe('schema v22 migration', () => {
         resetSchemaWriteGateForTests();
     });
 
-    it('is the current schema', () => {
-        expect(SCHEMA_VERSION).toBe(23);
-    });
-
     it('migrateState from v21 sets every quest status from its list, without mutating the input', () => {
         const v21 = buildV21();
         const input = clone(v21);
