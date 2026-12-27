@@ -85,7 +85,10 @@ The mockup repairs instantly for blueprints. **The real game does not change its
 
 ### 4. The reading sprint
 
-**Set up:** choose 15, 25, 45 or 60 minutes (25 by default) and any of this month's atmospheres, then **Start reading**. The last choices are remembered on that device.
+**Set up:** choose 15, 25, 45 or 60 minutes (25 by default) any of this month's atmospheres and, **optionally, which book you are reading**, then **Start reading**. The last choices are remembered on that device.
+
+- The book list is the library's current reads (`status: 'reading'`), with **No book** always offered. It starts on the last book used if that is still being read, otherwise on No book *(my call)*. With no current reads, the choice is hidden.
+- The book changes nothing about points, atmospheres or rewards, and a sprint never changes the book: finishing one still goes through the normal Finished flow.
 
 **Running:** the view glides to the booth, the reader appears with their book, the cat falls asleep if it lives here, and the screen shows only the clock and **End early**. There is no pause *(my call)*.
 
@@ -94,7 +97,7 @@ The mockup repairs instantly for blueprints. **The real game does not change its
 - If the time ran out while the page was closed, the next visit shows the finished sprint and credits it in full.
 - Only one sprint can run in a browser. A second tab shows the same one, and it can only be credited once.
 
-**Finished:** minutes read, points earned, and which atmospheres were logged, then **Read again** or **Spend points**.
+**Finished:** minutes read, points earned, which atmospheres were logged and the book if there was one (it can still be added or changed here *(my call)*), then **Read again** or **Spend points**.
 
 - **Points:** 1 per whole minute, plus 5 for finishing. Ending early keeps the minutes and loses only the 5. Under one minute earns and logs nothing.
 - **When it ends:** the page title and the clock change. No sound or notification in this version *(my call)*: browsers cannot reliably alert from a locked phone, and a missed alert is worse than none.
@@ -168,7 +171,7 @@ Schema version **23**, following `EXTENDING-THE-CODEBASE.md` (storage key, defau
 
 | Key | Shape | Notes |
 |---|---|---|
-| `readingSprints` | `[{ id, startedAt, plannedMinutes, minutes, finished, points, atmospheres: [buffId] }]` | Finished sprints only. Goes in `LARGE_STATE_KEYS`, since it grows. |
+| `readingSprints` | `[{ id, startedAt, plannedMinutes, minutes, finished, points, atmospheres: [buffId], bookId, bookTitle }]` | `bookId` and `bookTitle` are `null` with no book. The title is a copy, so the record still reads well if the book is deleted. Finished sprints only. Goes in `LARGE_STATE_KEYS`, since it grows. |
 | `roomDecor` | `{ owned: [{ id, price, boughtAt }], inUse: { walls, rug, booth }, theme, skinTone, shownRepairs: [projectId] }` | `price` is what was paid. |
 | `atmosphericBuffs[id].loggedOn` | `['YYYY-MM-DD']`, default `[]` | **`validateAtmosphericBuffs` drops unknown fields today, so it must learn this one.** |
 
@@ -194,7 +197,7 @@ Schema version **23**, following `EXTENDING-THE-CODEBASE.md` (storage key, defau
 
 ## Testing
 
-- **Unit:** points and early endings; sprint recovery after a reload, after expiry and across midnight; crediting once with two tabs; one atmosphere day per date, together with the stepper; the balance; the room's layers for every combination of repairs; repairs waiting to be shown; validators and the v22 to v23 migration.
+- **Unit:** points and early endings; sprints with a book, without one and with a book deleted later; sprint recovery after a reload, after expiry and across midnight; crediting once with two tabs; one atmosphere day per date, together with the stepper; the balance; the room's layers for every combination of repairs; repairs waiting to be shown; validators and the v22 to v23 migration.
 - **Browser (Playwright), phone and desktop:** start, reload mid-sprint and finish; preview, buy and undo; complete a restoration quest and see its repair play once; an existing save with all five done; both themes; pictures blocked.
 - **By eye:** the wallpaper check in section 7.
 
@@ -214,11 +217,11 @@ Schema version **23**, following `EXTENDING-THE-CODEBASE.md` (storage key, defau
 
 ## Later ideas, not designed
 
-More to buy; art for the other four atmospheres; more familiars; reader hair and outfits, including equipped wearables; the personal sanctum as a second room; interiors for restored wings; a sound at the end of a sprint; redrawing the atmospheric buff cards, which the maintainer finds plain.
+Reading time per book; more to buy; art for the other four atmospheres; more familiars; reader hair and outfits, including equipped wearables; the personal sanctum as a second room; interiors for restored wings; a sound at the end of a sprint; redrawing the atmospheric buff cards, which the maintainer finds plain.
 
-## Open question for the maintainer
+## Decided by the maintainer after the first draft
 
-**Should a sprint remember which book you were reading?** It would add a book choice (your current reads) to the setup, and allow "hours spent on this book" later. Past sprints could not be filled in afterwards. The saved shape above has no book until this is answered.
+- A sprint can remember which book was read, and the choice can be skipped (2026-12-26).
 
 ## My calls, to check while reading
 
@@ -233,3 +236,4 @@ More to buy; art for the other four atmospheres; more familiars; reader hair and
 9. A sprint across midnight counts for the day it started.
 10. If two devices clash before syncing, a sprint's points may be lost, with a backup kept.
 11. New wallpaper unlocks at 3 repairs, when the walls are cleaned. The rug (2 repairs) and booth leather (the nook) can come earlier.
+12. The book choice starts on the last book used, and can be added or changed on the finished screen.
