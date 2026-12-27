@@ -42,19 +42,23 @@ The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main ch
 
 ## The other four atmospheres and the item stickers
 
-Round 11 in `prompts.py`. Two pictures, one try each, both edits of `nook-closeup.png`: the 975 px square at (443, 530) of `hall-fireplace-clean.png`, which is what the reading camera shows. The older booth close-up has no fireplace, so it was no use here.
+Rounds 11 and 12 in `prompts.py`: three pictures, one try each. Round 11 made two edits of `nook-closeup.png`: the 975 px square at (443, 530) of `hall-fireplace-clean.png`, which is what the reading camera shows. The older booth close-up has no fireplace, so it was no use here.
 
 | Shown for | Object | File in `hall/` |
 |---|---|---|
 | The Excavation | Broom, and a box with a feather duster and cloth | `excavation` |
 | The Soaking in Nature | Potted fern and ivy | `nature` |
 | The Wanderer's Path | Travelling case, rolled map and walking stick | `wanderer` |
-| Head in the Clouds | Overstuffed footstool, pillow and throw | `clouds` |
-| Garden Gnome | Painted stone statue on the window sill | `gnome` |
-| Mystical Moth | Pale moth on the window glass | `moth` |
+| Head in the Clouds | Worn green wingback armchair, pillow and throw | `clouds` |
+| Garden Gnome | Solemn sandstone statue on the floor by the card catalog | `gnome` |
+| Mystical Moth | Pale moth on the desk lamp's shade, with a little gold dust | `moth` |
 | Gilded Painting | Mountain valley in a gilt frame, above the mirror | `painting` |
 
-Each has a `-shadow` file. `export_nook_props.py` finds a prop by what plain darkening cannot explain, so shadows stay out of the cut-out. Brown parts on brown wood are marked by hand (`SOLID`). The gnome was drawn among the left-hand candles, so the script slides it into the gap between the two groups.
+Each has a `-shadow` file. `export_nook_props.py` finds a prop by what plain darkening cannot explain, so shadows stay out of the cut-out. Brown parts on brown wood are marked by hand (`SOLID`).
+
+Round 12 replaced the first footstool, gnome and moth. It was drawn into `nook-furnished.png`, the close-up with the reader, the cat and the other props already laid on, so the model could see what to stay clear of. That works better than describing the room it has. It still drew all three a little large; `MOVED` in the script shrinks them and moves the chair clear of the cleaning box, which costs nothing.
+
+Both the desk lamp and the floor by the catalog are the same in the ruined and finished rooms, so nothing waits for a repair. The script also lays every prop over the ruined room (`contact-*-rundown-*.png`).
 
 ## Put the pictures online
 

@@ -369,3 +369,39 @@ heart_round_11 = {
 }
 for _entry in heart_round_11.values():
     _entry.update(model="gemini-nano-banana-3", aspect_ratio="1:1", image_size="2K")
+
+
+# Round 12: an armchair instead of the footstool, a plainer gnome and a smaller moth. nook-furnished.png is nook-closeup.png
+# with the reader, the cat and the other props already in place (export_nook_props.py --furnished), so the new things find their own room.
+_FURNISHED_ONLY = (
+    "Edit the reference image, a close-up of a reading nook in an old university library. Only add what is described below. The camera, framing, reader, cat, furniture, fireplace, fire, candles, plants, "
+    "broom, suitcase, gramophone, pictures, window, chandelier, desk, lamp, rug, walls, floor and lighting must stay exactly as they are, in the same positions. "
+    "Draw the additions in the same hand as the room: confident dark ink outlines of the same weight, crisp two-tone shadows, softly textured, muted color, the same high three-quarter camera angle, "
+    "and the same warm candlelight from the chandelier at the upper right, with small contact shadows where they rest. "
+    "Matte, worn surfaces: no glossy highlights, no anime, not a cartoon. No new people or live animals unless described, no readable text. "
+    "Each addition stands clear of everything else in the picture and covers nothing except bare floor, unless described. "
+)
+heart_round_12 = {
+    "nook-redone": {
+        "prompt": (
+            _FURNISHED_ONLY
+            + "Add these three things. "
+            "1. On the open wooden floor to the left of the round table, between the potted fern and the table's foot: one deep, overstuffed Victorian armchair, the comfiest seat in the hall. "
+            "It is a real, full-size armchair for an adult: as wide as the fireplace opening and mantel sides together, its back about as tall as the reader is from hood to knee. "
+            "It is seen from the front in three-quarter view, turned to face the lower left, so its plump seat, both rolled arms and the inside of its back are visible. "
+            "Worn forest green velvet, buttoned back, sagging seat cushion, rubbed and faded arms, short turned walnut legs with small brass casters. "
+            "A plump cream pillow leans in one corner and an oatmeal knitted throw hangs over one arm. "
+            "It does not touch the hearth tiles, the wooden cleaning box, the plants, the round table or the suitcase. "
+            "2. On the open floor in front of the right end of the card catalog, between the catalog and the desk, near the right edge but fully inside the picture: "
+            "one small antique garden statue of a gnome, as tall as two of the catalog's drawers. It is a carved gray-brown sandstone figure from an old estate garden, all stone, "
+            "with only traces of faded teal paint left in the folds of the hood and faded ochre on the coat. "
+            "A lean old man with natural adult proportions, a narrow, solemn, weathered face with closed or shadowed eyes, a long carved beard, a pointed hood and a long belted coat, hands resting on the handle of a spade. "
+            "Chipped edges, a missing hood tip, lichen, a plain square plinth. Dignified, like a church carving; no big eyes, no rosy cheeks, no smile, no round belly, no big head. "
+            "3. Resting on the green glass shade of the desk lamp, near its upper left end: one unusual moth, about half as wide as the lampshade is long, seen in the same angle as the shade, clinging to it with its wings half open. "
+            "Cream forewings with fine brown veins and one small dusty blue spot each, slate blue hindwings, a furry body and feathery antennae, drawn like an old natural history plate. "
+            "A very faint dusting of pale gold light right around its wings only; it does not light the lamp, the desk or the floor. "
+        ),
+        "reference_image": ".superpowers/heart-of-the-library/source/nook-furnished.png",
+        "model": "gemini-nano-banana-3", "aspect_ratio": "1:1", "image_size": "2K",
+    },
+}
