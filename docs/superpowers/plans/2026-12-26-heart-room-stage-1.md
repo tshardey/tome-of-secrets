@@ -225,7 +225,8 @@ test('every Heart project in wings data has room data, and every layer has a pla
 
 **Interfaces — Produces:**
 - `createRestorationQuest(projectId, wingId, now?)` — moved here unchanged; `libraryRenderer.js` re-exports it and `RESTORATION_QUEST_TYPE` (which already lives in `services/completionCore.js`; import that one)
-- `findActiveRestorationQuest(activeQuests, projectId): Object | null`
+- `findRestorationQuest(quests, projectId): Object | null` (renamed in review: it is also used over completed quests)
+- `startFailureMessage(result, project): { level, text }` (added in review: one mapping from a failed start to its toast)
 - `startRestorationProject({ projectId, stateAdapter }): { ok: true, quest } | { ok: false, reason: 'unknown'|'completed'|'in-progress'|'blueprints', missing?: number }`
 
 - [ ] **Step 1: Write the failing tests.**
@@ -251,7 +252,7 @@ test('the wing panel shows In progress in place of the button once started', () 
 ```
 
 - [ ] **Step 2: Run both files.** Expected: FAIL.
-- [ ] **Step 3: Implement.** The wing panel's click handler calls `startRestorationProject`, then `saveState`, and keeps today's toast text for `blueprints`. The deck controller uses `findActiveRestorationQuest` for its duplicate check and is otherwise unchanged.
+- [ ] **Step 3: Implement.** The wing panel's click handler calls `startRestorationProject`, then `saveState`, and keeps today's toast text for `blueprints`. The deck controller uses `findRestorationQuest` for its duplicate check and is otherwise unchanged.
 - [ ] **Step 4: Run** `npm test -- startRestorationProject restorationSection otherQuestDeckController`. Expected: PASS.
 - [ ] **Step 5: Commit:** `refactor: one shared way to start a restoration project`
 
