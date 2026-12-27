@@ -12,7 +12,7 @@ const { fallbackQuest, archiveFallbackEscapes } = require('./helpers/tomeCardFal
 const SHEET = 'character-sheet.html';
 const VW = 390;
 
-const SECTIONS = ['today', 'quests', 'inventory', 'library', 'restoration', 'campaigns',
+const SECTIONS = ['today', 'quests', 'inventory', 'library', 'restoration', 'heart', 'campaigns',
     'external-curriculum', 'character', 'abilities', 'environment', 'archived', 'finished'];
 
 const LONG_TITLE = 'Unbrokentitle'.repeat(5); // 65 characters, no break opportunity

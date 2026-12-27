@@ -56,6 +56,7 @@ import { startLibrarySync } from './services/ShelfBookService.js';
 import { startReadStatusSync } from './services/ReadStatusSync.js';
 import { createFinishedSheet } from './ui/finishedSheet.js';
 import { createPurchaseSheet } from './ui/purchaseSheet.js';
+import { ignorePointerClicks } from './ui/ignorePointerClicks.js';
 import { resolveLibraryCatalog } from './services/LibraryCatalogService.js';
 
 // Track unique books completed for XP calculation
@@ -168,6 +169,7 @@ export async function initializeCharacterSheet() {
         // Same refresh the deck controllers do after addActiveQuests.
         ui.renderActiveAssignments();
         switchToTab('quests');
+        ignorePointerClicks(); // a double tap must not reach the new quest's card
         toast.success('Restoration quest added to your active quests');
     };
     initializeRestorationSection({
