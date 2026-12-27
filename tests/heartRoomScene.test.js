@@ -1,0 +1,432 @@
+import { createHeartRoomScene } from '../assets/js/components/HeartRoomScene.js';
+import { createHeartRoomViewModel } from '../assets/js/viewModels/heartRoomViewModel.js';
+import { heartRoom } from '../assets/js/character-sheet/data.js';
+import { RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
+
+const [DOORS, DESK, NOOK, CATALOG, LIGHT] = ['restore-grand-entrance', 'repair-front-desk',
+    'create-cozy-nooks', 'restore-main-catalog', 'polish-grand-chandelier'];
+const ALL = [DOORS, DESK, NOOK, CATALOG, LIGHT];
+const FLAMES = heartRoom.flames.map((_flame, i) => `flame${i}`);
+
+let frame, scene, onSelect, decodes, decodePicture;
+
+/** What the controller passes in: the view model's output for these finished and shown repairs. */
+const view = ({ repaired = [], theme = 'dark', cat = false, active = [], ...rest } = {}) => ({
+    ...createHeartRoomViewModel({
+        completed: repaired, shown: repaired, blueprints: 0, theme,
+        activeQuests: active.map((projectId) => ({ type: RESTORATION_QUEST_TYPE, restorationData: { projectId } })),
+        itemNames: cat ? ['Tome-Bound Cat'] : []
+    }),
+    selectedId: null,
+    ...rest
+});
+const allFive = (more = {}) => view({ repaired: ALL, ...more });
+
+const all = (selector) => [...frame.querySelectorAll(selector)];
+const cam = () => frame.querySelector('.heart-cam');
+const themeEl = (name) => frame.querySelector(`.heart-theme[data-theme="${name}"]`);
+const layer = (name, theme = 'dark') => themeEl(theme).querySelector(`[data-layer="${name}"]`);
+const layersOn = (theme = 'dark') => [...themeEl(theme).querySelectorAll('img.on')].map((i) => i.dataset.layer).sort();
+const outline = (id) => frame.querySelector(`[role="button"][data-project-id="${id}"]`);
+const press = (el, key) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event;
+};
+const noArt = () => frame.classList.contains('heart-frame--no-art');
+const failing = (...files) => {
+    decodePicture = (img) => (files.some((file) => img.src.endsWith(`/${file}.webp`)) ? Promise.reject(new Error('404')) : Promise.resolve());
+};
+const flush = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
+/** Whether a promise has resolved, without waiting for it. */
+const track = (promise) => {
+    const state = { done: false };
+    promise.then(() => { state.done = true; });
+    return state;
+};
+/** Pictures of one theme stay pending until the returned function is called. */
+const hold = (theme) => {
+    const waiting = [];
+    const before = decodePicture;
+    decodePicture = (img) => (img.src.includes(`${theme}-`)
+        ? new Promise((resolve, reject) => waiting.push({ resolve, reject }))
+        : before(img));
+    return {
+        release: () => waiting.splice(0).forEach((w) => w.resolve()),
+        fail: () => waiting.splice(0).forEach((w) => w.reject(new Error('404')))
+    };
+};
+
+beforeEach(() => {
+    document.body.innerHTML = '<div id="frame"></div>';
+    frame = document.getElementById('frame');
+    onSelect = jest.fn();
+    decodes = [];
+    decodePicture = () => Promise.resolve();
+    // jsdom loads no pictures and has no decode().
+    HTMLImageElement.prototype.decode = function decode() {
+        decodes.push(this.src);
+        return decodePicture(this);
+    };
+    scene = createHeartRoomScene({ frame, onSelect });
+});
+
+afterEach(() => {
+    scene.destroy();
+    jest.useRealTimers();
+    delete HTMLImageElement.prototype.decode;
+    delete window.matchMedia;
+    delete window.__IMAGES_CDN_BASE;
+});
+
+describe('pictures', () => {
+    test('loads only the chosen theme', async () => {
+        await scene.show(view());
+        const srcs = all('img').map((i) => i.src);
+        expect(srcs.some((s) => s.includes('dark-rundown.webp'))).toBe(true);
+        expect(srcs.some((s) => s.includes('light-'))).toBe(false);
+        expect(all('.heart-theme')).toHaveLength(1);
+    });
+
+    test('every layer in the data is in the stack, floor and walls under the pieces', async () => {
+        await scene.show(view());
+        const order = [...themeEl('dark').children].map((i) => i.dataset.layer);
+        expect([...order].sort()).toEqual(['rundown', 'full', ...Object.keys(heartRoom.layers), ...FLAMES].sort());
+        expect(order.slice(0, 3)).toEqual(['rundown', 'floor', 'walls']);
+        expect(order[order.length - 1]).toBe('full');
+        ['desk', 'nook', 'hearth'].forEach((piece) =>
+            expect(order.indexOf(`${piece}clean`)).toBeGreaterThan(order.indexOf(piece)));
+        expect(order.indexOf('unlit')).toBeLessThan(order.indexOf('flame0'));
+        expect(order.indexOf('chandelier')).toBeGreaterThan(order.indexOf('flame14'));
+        expect(order.filter((name) => name.startsWith('flame'))).toEqual(FLAMES);
+    });
+
+    test('pictures are placed from the data; rundown and full fill the frame', async () => {
+        await scene.show(view());
+        const box = ({ style }) => [style.left, style.top, style.width, style.height];
+        expect(box(layer('desk'))).toEqual(heartRoom.layers.desk.map((n) => `${n}%`));
+        expect(box(layer('flame3'))).toEqual(heartRoom.layers.chandelier.map((n) => `${n}%`));
+        ['rundown', 'full'].forEach((name) => expect(box(layer(name))).toEqual(['0%', '0%', '100%', '100%']));
+    });
+
+    test('a flame is the chandelier picture seen through its own mask', async () => {
+        await scene.show(view());
+        expect(layer('flame0').src).toBe(layer('chandelier').src);
+        const masks = FLAMES.map((name) => layer(name).style.webkitMaskImage);
+        // Same sum as the mockup's themeSet(), for the first flame.
+        const [, rx, ry, x, y] = masks[0].match(/^radial-gradient\(ellipse ([\d.]+)% ([\d.]+)% at ([\d.]+)% ([\d.]+)%, #000 35%, transparent\)$/).map(Number);
+        expect([rx, ry, x, y].map((n) => n.toFixed(2))).toEqual(['9.22', '6.07', '11.45', '68.79']);
+        expect(new Set(masks).size).toBe(15);
+        expect(layer('flame0').style.maskImage).toBe(masks[0]);
+        expect(layer('chandelier').style.webkitMaskImage).toBeFalsy();
+    });
+
+    test('pictures are decorative and come from the configured image host', async () => {
+        scene.destroy();
+        window.__IMAGES_CDN_BASE = 'https://cdn.example/images';
+        scene = createHeartRoomScene({ frame, onSelect });
+        await scene.show(view({ cat: true }));
+        expect(all('img').every((i) => i.getAttribute('alt') === '')).toBe(true);
+        expect(layer('desk').src).toBe('https://cdn.example/images/heart/v1/dark-desk.webp');
+        expect(all('.heart-cat img').map((i) => i.src)).toEqual([
+            'https://cdn.example/images/heart/v1/cat-awake-shadow.webp',
+            'https://cdn.example/images/heart/v1/cat-awake.webp'
+        ]);
+    });
+
+    test('visible layers carry .on and nothing else does', async () => {
+        await scene.show(view({ repaired: [DESK] }));
+        expect(layersOn()).toEqual(['desk', 'rundown']);
+    });
+
+    test('a repair only toggles classes: the pictures are the same elements', async () => {
+        await scene.show(view());
+        const before = all('img');
+        const loads = decodes.length;
+        await scene.show(view({ repaired: [DESK] }));
+        expect(all('img')).toEqual(before);
+        expect(decodes).toHaveLength(loads);
+        await scene.show(view());
+        expect(layersOn()).toEqual(['rundown']);
+    });
+
+    test('the cat shows only when it is awake here', async () => {
+        const cat = () => frame.querySelector('.heart-cat');
+        await scene.show(view({ repaired: [NOOK] }));
+        expect(cat().classList.contains('on')).toBe(false);
+        await scene.show(view({ repaired: [NOOK], cat: true }));
+        expect(cat().classList.contains('on')).toBe(true);
+        expect([...cat().children].map((i) => i.style.left)).toEqual(['52.612%', '53.135%']);
+        await scene.show(view({ repaired: [NOOK] }));
+        expect(cat().classList.contains('on')).toBe(false);
+    });
+});
+
+describe('themes', () => {
+    test('a theme appears only once its pictures have settled', async () => {
+        const light = hold('light');
+        await scene.show(view());
+        const showing = track(scene.show(view({ theme: 'light' })));
+        await flush();
+        expect(showing.done).toBe(false);
+        expect(frame.querySelector('.heart-theme.on').dataset.theme).toBe('dark');
+        expect([frame.dataset.theme, cam().classList.contains('sunny')]).toEqual(['dark', false]);
+
+        light.release();
+        await flush();
+        expect(showing.done).toBe(true);
+        expect(all('.heart-theme.on').map((el) => el.dataset.theme)).toEqual(['light']);
+        expect([frame.dataset.theme, cam().classList.contains('sunny')]).toEqual(['light', true]);
+    });
+
+    test('the last theme chosen wins, whichever loads first', async () => {
+        const held = hold('light');
+        const light = scene.show(view({ theme: 'light' }));
+        const dark = scene.show(view({ theme: 'dark' }));
+        await dark;
+        held.release();
+        await Promise.all([light, dark]);
+        await flush();
+        expect(all('.heart-theme.on').map((el) => el.dataset.theme)).toEqual(['dark']);
+        expect(cam().classList.contains('sunny')).toBe(false);
+    });
+
+    test('a replaced theme that fails late does not mark the frame', async () => {
+        const held = hold('light');
+        const light = scene.show(view({ theme: 'light' }));
+        await scene.show(view());
+        held.fail();
+        await light;
+        await flush();
+        expect(noArt()).toBe(false);
+    });
+
+    test('a replaced request waits for the room, not for its own theme', async () => {
+        const dark = hold('dark');
+        const light = hold('light');
+        const first = track(scene.show(view()));
+        const last = track(scene.show(view({ theme: 'light' })));
+        dark.release();
+        await flush();
+        expect([first.done, last.done]).toEqual([false, false]);  // nothing is visible yet
+        light.release();
+        await flush();
+        expect([first.done, last.done]).toEqual([true, true]);
+    });
+
+    test('back and forth to a loaded theme reuses its pictures', async () => {
+        await scene.show(view());
+        await scene.show(view({ theme: 'light' }));
+        const loads = decodes.length;
+        await scene.show(view());
+        expect(decodes).toHaveLength(loads);
+        expect(all('.heart-theme.on').map((el) => el.dataset.theme)).toEqual(['dark']);
+    });
+});
+
+describe('failed pictures', () => {
+    test('a failed picture marks the frame and the outlines still work', async () => {
+        decodePicture = () => Promise.reject(new Error('offline'));
+        await scene.show(view());
+        expect(noArt()).toBe(true);
+        press(outline(DESK), 'Enter');
+        expect(onSelect).toHaveBeenCalledWith(DESK);
+    });
+
+    test.each([
+        ['only rundown', ['dark-rundown'], [], true],
+        ['a visible layer', ['dark-desk'], [DESK], true],
+        ['a layer that is not visible', ['dark-desk'], [], false],
+        ['only the cat', ['cat-awake'], [NOOK], false]
+    ])('%s failing', async (_name, files, repaired, marked) => {
+        failing(...files);
+        await scene.show(view({ repaired, cat: true }));
+        expect(noArt()).toBe(marked);
+    });
+
+    test('a hidden failure counts once its layer is meant to be visible', async () => {
+        failing('dark-desk');
+        await scene.show(view());
+        await scene.show(view({ repaired: [DESK] }));
+        expect(noArt()).toBe(true);
+    });
+
+    test('the next show() tries failed pictures again and a success clears the mark', async () => {
+        failing('dark-rundown');
+        await scene.show(view());
+        expect(noArt()).toBe(true);
+        failing();
+        decodes = [];
+        await scene.show(view());
+        expect(decodes.map((src) => src.split('/').pop())).toEqual(['dark-rundown.webp']);
+        expect(noArt()).toBe(false);
+    });
+
+    test('a theme that loads clears the mark left by one that did not', async () => {
+        failing('dark-rundown');
+        await scene.show(view());
+        await scene.show(view({ theme: 'light' }));
+        expect(noArt()).toBe(false);
+    });
+});
+
+describe('outlines and pins', () => {
+    test('outlines are focusable buttons named with their state', async () => {
+        await scene.show(view({ repaired: [DOORS], active: [NOOK] }));
+        const buttons = all('svg [role="button"]');
+        expect(buttons.map((el) => el.dataset.projectId).sort()).toEqual([...ALL].sort());
+        expect(buttons.every((el) => el.getAttribute('tabindex') === '0')).toBe(true);
+        expect(outline(DESK).getAttribute('aria-label')).toBe('Repair the Front Desk, needs repair');
+        expect(outline(NOOK).getAttribute('aria-label')).toMatch(/, in progress$/);
+        expect(outline(DOORS).getAttribute('aria-label')).toMatch(/, repaired$/);
+        expect(outline(DESK).querySelector('polygon').getAttribute('points')).toBe(heartRoom.projects[DESK].outline);
+        expect(frame.querySelector('svg').getAttribute('viewBox')).toBe('0 0 640 640');
+    });
+
+    test('click, Enter and Space select; other keys do not', async () => {
+        await scene.show(view());
+        outline(DOORS).querySelector('polygon').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(press(outline(DESK), 'Enter').defaultPrevented).toBe(true);
+        expect(press(outline(NOOK), ' ').defaultPrevented).toBe(true);
+        expect(press(outline(NOOK), 'Tab').defaultPrevented).toBe(false);
+        expect(onSelect.mock.calls).toEqual([[DOORS], [DESK], [NOOK]]);
+    });
+
+    test('a pin sits on every project that is not repaired', async () => {
+        const pinned = () => ALL.filter((id) => outline(id).querySelector('.heart-pin'));
+        await scene.show(view({ active: [NOOK] }));
+        expect(pinned()).toEqual(ALL);
+        const pin = outline(DESK).querySelector('.heart-pin circle');
+        expect([pin.getAttribute('cx'), pin.getAttribute('cy')].map(Number)).toEqual(heartRoom.projects[DESK].pin);
+        await scene.show(view({ repaired: [DESK, LIGHT] }));
+        expect(pinned()).toEqual([DOORS, NOOK, CATALOG]);
+        await scene.show(allFive());
+        expect(all('.heart-pin')).toHaveLength(0);
+    });
+
+    test('the selected outline is marked, and a redraw keeps keyboard focus', async () => {
+        await scene.show(view());
+        outline(DESK).focus();
+        await scene.show(view({ repaired: [DESK], selectedId: DESK }));
+        expect(document.activeElement).toBe(outline(DESK));
+        expect(all('.heart-outline.selected')).toEqual([outline(DESK)]);
+        await scene.show(view());
+        expect(all('.heart-outline.selected')).toEqual([]);
+    });
+});
+
+describe('light effects', () => {
+    const glows = () => all('.heart-glow').map((el) => el.dataset.glow).sort();
+
+    test('the desk glows once repaired and the chandelier once lit', async () => {
+        await scene.show(view());
+        expect(glows()).toEqual([]);
+        await scene.show(view({ repaired: [DESK] }));
+        expect(glows()).toEqual(['desk']);
+        await scene.show(view({ repaired: [LIGHT] }));
+        expect(glows()).toEqual(['chandelier']);
+    });
+});
+
+describe('camera', () => {
+    test('lookAt sets the camera transform', () => {
+        scene.lookAt('nook');
+        expect(cam().style.transform).toBe('translate(-45.484%, -54.344%) scale(2.1)');
+        expect(frame.classList.contains('heart-frame--close')).toBe(true);
+    });
+
+    test('starts on, and returns to, the whole room', () => {
+        const wholeRoom = 'translate(0%, 0%) scale(1)';
+        expect(cam().style.transform).toBe(wholeRoom);
+        scene.lookAt('desk');
+        scene.lookAt('room');
+        expect(cam().style.transform).toBe(wholeRoom);
+        expect(frame.classList.contains('heart-frame--close')).toBe(false);
+    });
+
+    test('the camera never shows past the edge of the picture', () => {
+        scene.lookAt('entrance');   // its center is too near the left edge
+        expect(cam().style.transform).toBe('translate(0%, -39.781%) scale(1.7)');
+    });
+});
+
+describe('lighting the chandelier', () => {
+    const delays = () => Object.fromEntries(all('.heart-theme img')
+        .filter((i) => i.style.transitionDelay).map((i) => [i.dataset.layer, i.style.transitionDelay]));
+    const cleared = () => all('img').every((i) => i.style.transitionDelay === '' && i.style.transitionDuration === '');
+    const warming = () => all('.heart-glow--warming').map((el) => el.dataset.glow);
+
+    beforeEach(async () => {
+        jest.useFakeTimers();
+        await scene.show(view({ repaired: [DOORS, DESK, NOOK, CATALOG] }));
+    });
+
+    test('candles catch one by one, and it ends at 5.6 s', async () => {
+        const lighting = track(scene.show(allFive(), { lightChandelier: true }));
+        expect(layersOn()).toEqual([...allFive().layers].sort());  // everything toggled in one pass
+        expect(delays()).toEqual({
+            ...Object.fromEntries(FLAMES.map((name, i) => [name, `${(1.1 + i * 0.2).toFixed(1)}s`])),
+            chandelier: '4.3s', full: '4.3s'
+        });
+        expect(layer('flame0').style.transitionDuration).toBe('0.35s');
+        expect(warming()).toEqual(['chandelier']);
+
+        jest.advanceTimersByTime(5599);
+        await flush();
+        expect(lighting.done).toBe(false);
+        jest.advanceTimersByTime(1);
+        await flush();
+        expect(lighting.done).toBe(true);
+        expect(cleared()).toBe(true);
+        expect(warming()).toEqual([]);
+        expect(layersOn()).toContain('full');
+    });
+
+    test('with reduced motion the chandelier lights at once', async () => {
+        window.matchMedia = jest.fn((query) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+        await scene.show(allFive(), { lightChandelier: true });
+        expect(layersOn()).toContain('flame14');
+        expect(cleared()).toBe(true);
+        expect(warming()).toEqual([]);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test('a later show() ends the lighting', async () => {
+        const lighting = scene.show(allFive(), { lightChandelier: true });
+        await scene.show(allFive());
+        await lighting;                                   // resolved, no timers advanced
+        expect(cleared()).toBe(true);
+        expect(warming()).toEqual([]);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test('destroy() during the lighting resolves it and leaves no timer', async () => {
+        const lighting = scene.show(allFive(), { lightChandelier: true });
+        scene.destroy();
+        await lighting;
+        expect(jest.getTimerCount()).toBe(0);
+        expect(frame.childNodes).toHaveLength(0);
+    });
+});
+
+describe('destroy', () => {
+    test('during a load it resolves the promise and stays empty when the pictures arrive', async () => {
+        const held = hold('light');
+        const loading = scene.show(view({ theme: 'light' }));
+        scene.lookAt('desk');
+        scene.destroy();
+        await loading;
+        held.fail();
+        await flush();
+        expect(frame.childNodes).toHaveLength(0);
+        expect(frame.className).toBe('');
+        expect(frame.dataset.theme).toBeUndefined();
+    });
+
+    test('afterwards show() does nothing and still resolves', async () => {
+        scene.destroy();
+        await scene.show(view());
+        scene.destroy();
+        expect(frame.childNodes).toHaveLength(0);
+    });
+});
