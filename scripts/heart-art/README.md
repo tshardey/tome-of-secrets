@@ -56,6 +56,76 @@ Round 11 in `prompts.py`. Two pictures, one try each, both edits of `nook-closeu
 
 Each has a `-shadow` file. `export_nook_props.py` finds a prop by what plain darkening cannot explain, so shadows stay out of the cut-out. Brown parts on brown wood are marked by hand (`SOLID`). The gnome was drawn among the left-hand candles, so the script slides it into the gap between the two groups.
 
+## Put the pictures online
+
+The site loads the room from the public bucket, at the path in `imageBase` (`assets/data/heartRoom.json`): `assets/images/heart/v1/` there is `heart/v1/` in the bucket. **Uploading is public and needs the maintainer's storage key, so it is theirs to run or approve.** Do it before merging anything that needs the pictures.
+
+### 1. Fill the `v1` folder
+
+`assets/images/heart/` is ignored by git. From the root of the checkout, with `hall/` in the main checkout:
+
+```bash
+mkdir -p assets/images/heart/v1
+cp <main checkout>/.superpowers/heart-of-the-library/hall/*.webp assets/images/heart/v1/
+cd assets/images/heart/v1
+rm tint-*.webp {excavation,nature,wanderer,clouds,gnome,moth,painting}{,-shadow}.webp
+cd -
+```
+
+That leaves 52 files, 4.5 MB:
+
+- **Loaded by stage 1 (32):** 15 room layers for each theme (`dark-*`, `light-*`), `cat-awake` and `cat-awake-shadow`.
+- **Not loaded yet (20):** the reader and skin tones, the sleeping cat, the fire, and the candle, tea, music and hearth props.
+
+Leave out the color masks (`tint-*`), which have a known flaw (below), and the seven props listed above, until the stage that uses them. Adding a new file to `v1` later is fine. Changing one is not (step 3).
+
+### 2. Dry run, then upload
+
+| Setting | Value |
+|---|---|
+| `LOCAL_IMAGES_DIR` | `assets/images/heart/v1` (never `source/`) |
+| `OBJECT_PREFIX` | `heart/v1`, with no slash in front: Git Bash would turn `/heart/v1` into a Windows path |
+| `CACHE_CONTROL` | `max-age=31536000`, one year |
+| `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | The storage key. Type it when asked, so it stays out of the shell history. |
+
+The dry run uploads nothing, but it does need the key and connects, to check that the bucket exists. Run from the root of the checkout, with Node 20.19+ or 22.12+.
+
+Bash:
+
+```bash
+export SUPABASE_URL="https://<project-ref>.supabase.co"
+read -rs -p "Storage key: " SUPABASE_SERVICE_ROLE_KEY; export SUPABASE_SERVICE_ROLE_KEY
+export LOCAL_IMAGES_DIR=assets/images/heart/v1 OBJECT_PREFIX=heart/v1 CACHE_CONTROL=max-age=31536000
+
+DRY_RUN=1 node scripts/upload-images-to-supabase.mjs   # check the list
+node scripts/upload-images-to-supabase.mjs             # upload
+
+unset SUPABASE_SERVICE_ROLE_KEY SUPABASE_URL LOCAL_IMAGES_DIR OBJECT_PREFIX CACHE_CONTROL
+```
+
+PowerShell:
+
+```powershell
+$env:SUPABASE_URL = 'https://<project-ref>.supabase.co'
+$key = Read-Host 'Storage key' -AsSecureString
+$env:SUPABASE_SERVICE_ROLE_KEY = [Net.NetworkCredential]::new('', $key).Password
+$env:LOCAL_IMAGES_DIR = 'assets/images/heart/v1'
+$env:OBJECT_PREFIX = 'heart/v1'
+$env:CACHE_CONTROL = 'max-age=31536000'
+
+$env:DRY_RUN = '1'; node scripts/upload-images-to-supabase.mjs   # check the list
+Remove-Item Env:DRY_RUN; node scripts/upload-images-to-supabase.mjs   # upload
+
+Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY, Env:SUPABASE_URL, Env:LOCAL_IMAGES_DIR, Env:OBJECT_PREFIX, Env:CACHE_CONTROL
+```
+
+The dry run should print `Object prefix: heart/v1` and `Cache-Control: max-age=31536000`, then 52 lines, each ending in `heart/v1/<name>.webp (image/webp, … bytes)`. Stop if any line shows a `.png` or a path outside `heart/v1/`: that is a source picture or the wrong folder.
+
+### 3. Changing a picture later
+
+Browsers keep `v1` for a year, so a replaced file would not reach anyone who has seen the old one. Put the whole set, with the change, in a new folder `v2`, upload it with `OBJECT_PREFIX=heart/v2`, and change `imageBase` to `assets/images/heart/v2/` in the same PR.
+
 ## Known flaw
 
 The wallpaper mask (`tints()` in `export_hall.py`) misses paper around the chandelier's candles, the bookcase and the doors, so the original green shows through other colors. See section 7 of `docs/superpowers/specs/2026-12-26-heart-of-the-library-design.md` before reusing it.

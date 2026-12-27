@@ -27,6 +27,11 @@ import { createHeartRoomViewModel } from '../viewModels/heartRoomViewModel.js';
 const SECTION = 'heart';
 const CHANDELIER = 'polish-grand-chandelier';
 
+/**
+ * How long the room is seen as it was before a visit's first repair: the 1 s fade-in
+ * (.heart-theme in heart-room.css), then a moment at rest.
+ */
+const ARRIVE_MS = 1600;
 /** How long the camera rests on a piece before its repair, and on the repair after it. */
 const LOOK_MS = 1000;
 const FADE_MS = 2200;
@@ -129,7 +134,7 @@ export class HeartRoomController extends BaseController {
 
     enter() {
         this.refresh();
-        void this.play();
+        void this.play({ arriving: true });
     }
 
     leave() {
@@ -255,8 +260,11 @@ export class HeartRoomController extends BaseController {
 
     // --- Playback ------------------------------------------------------------
 
-    /** Show the room as last seen, then play each repair finished since, oldest first. */
-    async play() {
+    /**
+     * Show the room as last seen, then play each repair finished since, oldest first.
+     * `arriving`: the visit starts here, so the room is still fading in.
+     */
+    async play({ arriving = false } = {}) {
         this.run += 1;
         const { run } = this;
         const stopped = () => run !== this.run;
@@ -270,6 +278,12 @@ export class HeartRoomController extends BaseController {
             this.stale = true;
             this.endPlayback();
             return;
+        }
+
+        if (arriving && this.view.pending.length > 0 && !prefersReducedMotion()) {
+            this.setSkippable(!isCalculationReceiptOpen());
+            await wait(ARRIVE_MS);
+            if (stopped()) return;
         }
 
         let moved = false;

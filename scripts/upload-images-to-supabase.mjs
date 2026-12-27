@@ -2,7 +2,7 @@
  * Upload all files under `assets/images/` to a Supabase Storage bucket,
  * preserving the folder structure.
  *
- * No dependencies (uses Node 18+ built-ins).
+ * No dependencies (uses built-ins of Node 20.19+ or 22.12+).
  *
  * Usage:
  *   SUPABASE_URL="https://<ref>.supabase.co" \
@@ -12,11 +12,15 @@
  * Optional:
  *   SUPABASE_BUCKET="TOME-OF-SECRETS-IMAGES"
  *   LOCAL_IMAGES_DIR="assets/images"
- *   DRY_RUN="1"
+ *   OBJECT_PREFIX="heart/v1"            folder in the bucket to upload into (default: its root)
+ *   CACHE_CONTROL="max-age=31536000"    how long browsers may keep the files (default: not sent)
+ *   DRY_RUN="1"                         list the uploads without doing them; still needs the key
+ *                                       and connects, to check that the bucket exists
  */
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { buildObjectPath, buildUploadHeaders } from './uploadRequest.js';
 
 // Bucket IDs in Supabase are commonly lowercase; use the actual bucket id here.
 const DEFAULT_BUCKET = 'tome-of-secrets-images';
@@ -67,7 +71,7 @@ async function* walkFiles(dirAbs) {
   }
 }
 
-async function uploadObject({ supabaseUrl, key, bucket, objectPath, body, contentType, dryRun }) {
+async function uploadObject({ supabaseUrl, key, bucket, objectPath, body, contentType, cacheControl, dryRun }) {
   const url = `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath
     .split('/')
     .map(encodeURIComponent)
@@ -80,13 +84,7 @@ async function uploadObject({ supabaseUrl, key, bucket, objectPath, body, conten
 
   const res = await fetch(url, {
     method: 'PUT',
-    headers: {
-      authorization: `Bearer ${key}`,
-      apikey: key,
-      'content-type': contentType,
-      // Overwrite if the file already exists.
-      'x-upsert': 'true',
-    },
+    headers: buildUploadHeaders({ key, contentType, cacheControl }),
     body,
   });
 
@@ -131,6 +129,8 @@ async function main() {
 
   const bucket = process.env.SUPABASE_BUCKET || DEFAULT_BUCKET;
   const localDir = process.env.LOCAL_IMAGES_DIR || DEFAULT_LOCAL_DIR;
+  const objectPrefix = process.env.OBJECT_PREFIX;
+  const cacheControl = process.env.CACHE_CONTROL;
   const dryRun = String(process.env.DRY_RUN || '') === '1';
 
   const localAbs = path.resolve(process.cwd(), localDir);
@@ -138,7 +138,11 @@ async function main() {
   console.log(`Supabase URL: ${supabaseUrl}`);
   console.log(`Bucket: ${bucket}`);
   console.log(`Local dir: ${localAbs}`);
-  if (dryRun) console.log('DRY_RUN=1 (no uploads will be performed)');
+  if (dryRun) {
+    console.log('DRY_RUN=1 (no uploads will be performed)');
+    console.log(`Object prefix: ${objectPrefix || '(none)'}`);
+    console.log(`Cache-Control: ${cacheControl || '(not sent)'}`);
+  }
 
   // Preflight: confirm bucket exists and show helpful output if it doesn't.
   const buckets = await listBuckets({ supabaseUrl, key });
@@ -164,12 +168,13 @@ async function main() {
   let uploaded = 0;
   for await (const fileAbs of walkFiles(localAbs)) {
     const relFromImages = path.relative(localAbs, fileAbs).split(path.sep).join('/');
-    const objectPath = relFromImages; // bucket root mirrors assets/images/*
+    // Without a prefix, the bucket root mirrors assets/images/*
+    const objectPath = buildObjectPath(relFromImages, objectPrefix);
 
     const body = await fs.readFile(fileAbs);
     const contentType = guessContentType(fileAbs);
 
-    await uploadObject({ supabaseUrl, key, bucket, objectPath, body, contentType, dryRun });
+    await uploadObject({ supabaseUrl, key, bucket, objectPath, body, contentType, cacheControl, dryRun });
     uploaded += 1;
 
     if (uploaded % 50 === 0) console.log(`Uploaded ${uploaded} files...`);
