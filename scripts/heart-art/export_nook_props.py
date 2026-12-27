@@ -28,10 +28,14 @@ CHAIR = [(545.0, 1373.3), (565.0, 1359.3), (593.3, 1335.0), (636.7, 1310.0), (69
          (1003.3, 1580.0), (995.0, 1585.0), (997.7, 1598.3), (997.7, 1630.0), (995.0, 1658.3), (987.3, 1668.3), (989.3, 1683.3), (983.3, 1700.0), (980.0, 1710.0), (988.3, 1720.0), (988.3, 1730.0), (980.0, 1734.0), (970.0, 1730.0), (963.3, 1715.0),
          (958.3, 1700.0), (952.7, 1685.0), (954.0, 1678.3), (790.0, 1751.7), (785.0, 1766.7), (783.3, 1786.7), (779.3, 1800.0), (775.0, 1810.0), (780.0, 1823.3), (778.3, 1835.0), (768.3, 1836.7), (760.0, 1830.0), (758.3, 1813.3), (750.7, 1800.0),
          (745.0, 1781.7), (746.0, 1770.0), (743.3, 1762.7), (630.0, 1691.7), (620.0, 1730.0), (608.3, 1732.7), (595.0, 1726.7), (600.7, 1700.0), (600.7, 1675.0), (596.7, 1666.7), (590.0, 1603.3), (545.0, 1386.7)]
-GNOME = [(1852.0, 1259.6), (1852.4, 1266.0), (1848.0, 1280.0), (1846.4, 1294.0), (1849.0, 1314.0), (1850.0, 1330.0), (1850.6, 1344.0), (1850.0, 1354.0), (1847.0, 1363.0), (1857.0, 1378.0), (1861.0, 1388.0), (1862.0, 1402.0), (1861.0, 1422.0), (1857.0, 1435.0),
+STONE_GNOME = [(1852.0, 1259.6), (1852.4, 1266.0), (1848.0, 1280.0), (1846.4, 1294.0), (1849.0, 1314.0), (1850.0, 1330.0), (1850.6, 1344.0), (1850.0, 1354.0), (1847.0, 1363.0), (1857.0, 1378.0), (1861.0, 1388.0), (1862.0, 1402.0), (1861.0, 1422.0), (1857.0, 1435.0),
          (1852.4, 1442.0), (1856.0, 1454.0), (1862.0, 1470.0), (1860.0, 1478.0), (1848.0, 1486.0), (1848.0, 1502.0), (1845.6, 1516.0), (1871.0, 1529.0), (1871.6, 1548.0), (1868.0, 1554.0), (1814.0, 1587.0), (1810.0, 1586.0), (1736.0, 1552.0), (1735.0, 1530.0),
          (1752.0, 1520.0), (1763.0, 1514.0), (1764.0, 1498.0), (1772.0, 1497.0), (1769.6, 1484.0), (1759.0, 1472.0), (1765.0, 1443.0), (1758.0, 1438.0), (1750.0, 1426.0), (1745.0, 1413.0), (1749.0, 1400.0), (1762.0, 1382.0), (1771.0, 1368.0), (1777.0, 1350.0),
          (1777.0, 1338.0), (1773.0, 1328.0), (1781.0, 1316.0), (1794.0, 1297.0), (1819.0, 1272.0), (1834.0, 1267.0)]
+GNOME = [(1028, 375), (1031, 379), (1044, 389), (1058, 405), (1070, 422), (1079, 440), (1083, 451), (1086, 454), (1086, 460), (1083, 470), (1087, 475), (1088, 482), (1086, 490), (1090, 492), (1099, 505), (1104, 520),
+         (1102, 532), (1095, 542), (1092, 546), (1097, 554), (1092, 561), (1086, 565), (1085, 572), (1083, 580), (1084, 588), (1092, 590), (1095, 590), (1100, 581), (1101, 589), (1108, 591), (1106, 599), (1111, 610),
+         (1111, 621), (1108, 626), (1085, 632), (1068, 634), (1046, 640), (1012, 634), (998, 622), (994, 610), (998, 602), (996, 591), (1005, 592), (1016, 591), (1017, 582), (1014, 570), (1011, 564), (1002, 555),
+         (1006, 540), (1000, 525), (1002, 510), (1010, 495), (1021, 486), (1020, 478), (1012, 471), (1010, 461), (1012, 456), (1016, 448), (1018, 432), (1024, 408), (1026, 392), (1023, 380)]
 MOTH = [(1577.8, 1520.0), (1580.0, 1515.0), (1585.0, 1513.6), (1593.3, 1515.0), (1601.7, 1520.6), (1610.0, 1529.4), (1617.8, 1540.0), (1626.7, 1554.4), (1631.1, 1553.9), (1633.6, 1553.3), (1631.7, 1548.9), (1631.1, 1540.0), (1633.3, 1532.2), (1636.7, 1537.8),
         (1637.6, 1544.4), (1635.6, 1552.2), (1638.9, 1557.8), (1641.1, 1554.4), (1647.8, 1552.0), (1659.4, 1553.3), (1658.9, 1555.6), (1651.1, 1557.2), (1640.0, 1558.9), (1639.1, 1564.4), (1644.4, 1567.2), (1665.6, 1573.9), (1677.8, 1580.6), (1685.6, 1587.8),
         (1689.4, 1598.9), (1687.2, 1603.9), (1680.0, 1606.7), (1666.7, 1607.2), (1654.4, 1610.0), (1643.3, 1607.2), (1643.3, 1612.2), (1640.0, 1617.2), (1631.1, 1619.8), (1622.2, 1618.9), (1611.7, 1612.8), (1607.8, 1606.1), (1608.9, 1598.3), (1604.4, 1598.7),
@@ -43,17 +47,32 @@ PROPS = {
     "nature": ("nook-atmospheres", "nook-closeup", [(20, 1430), (450, 1430), (450, 1660), (560, 1680), (560, 1910), (20, 1910)]),
     "wanderer": ("nook-atmospheres", "nook-closeup", [(1245, 1500), (1360, 1350), (1460, 1350), (1560, 1400), (1560, 1720), (1330, 1740), (1245, 1700)]),
     "clouds": ("nook-redone", "nook-furnished", CHAIR),
-    "gnome": ("nook-redone", "nook-furnished", GNOME),
+    "gnome": ("nook-items", "nook-closeup", GNOME),
     "moth": ("nook-redone", "nook-furnished", MOTH),
     "painting": ("nook-items", "nook-closeup", [(135, 50), (425, 50), (425, 440), (135, 440)]),
 }
 
-TRACED = {"clouds", "gnome", "moth"}
-# All three were drawn a little large; the chair's back also covered the cleaning box, so it moves toward the viewer.
+# Other seats the maintainer compared with the chair, and the stone gnome, which was rejected. Exported only when named.
+OTHERS = {
+    "clouds-chair-s": PROPS["clouds"],
+    "clouds-chair-l": PROPS["clouds"],
+    "clouds-ottoman": ("nook-atmospheres", "nook-closeup", [(650, 1400), (900, 1400), (1020, 1470), (1080, 1680), (1080, 1780), (650, 1780)]),
+    "gnome-stone": ("nook-redone", "nook-furnished", STONE_GNOME),
+}
+TRACED = {"clouds", "clouds-chair-s", "clouds-chair-l", "gnome-stone", "moth"}
 # (scale, a point on the close-up, where that point goes)
-MOVED = {"clouds": (.86, (545, 1290), (574, 1396)), "gnome": (.82, (1804, 1587), (1812, 1578)), "moth": (.8, (1640, 1567), (1644, 1568))}
+CHAIR_TOP = (545, 1290)
+MOVED = {
+    # At 1.15 the seated reader's head comes level with the top of the back. It stands nearer the viewer than drawn, clear of the cleaning box.
+    "clouds": (1.15, CHAIR_TOP, (535, 1375)), "clouds-chair-s": (1, CHAIR_TOP, (560, 1375)), "clouds-chair-l": (1.3, CHAIR_TOP, (520, 1375)),
+    "gnome": (1, (0, 0), (115 / K, 0)),  # out of the left-hand candles, into the gap
+    "gnome-stone": (.82, (1804, 1587), (1812, 1578)), "moth": (.8, (1640, 1567), (1644, 1568)),
+}
 # Parts of a prop as brown (or green) as what is behind them, which the comparison cannot find.
 SOLID = {
+    "clouds-ottoman": [[(806, 1685), (842, 1685), (842, 1705), (835, 1722), (837, 1732), (829, 1746), (818, 1746), (811, 1732), (811, 1720), (806, 1705)],
+               [(683, 1645), (712, 1655), (708, 1672), (711, 1680), (705, 1693), (693, 1694), (687, 1680), (689, 1672)]],
+    "gnome": [GNOME],
     "excavation": [[(661, 893), (666, 891), (672, 895), (671, 905), (649, 1136), (635, 1136)],
                    [(652, 1266), (690, 1253), (692, 1240), (700, 1233), (708, 1235), (712, 1250), (730, 1244), (758, 1258), (770, 1261), (817, 1284), (818, 1352), (751, 1386), (656, 1335)],
                    [(768, 1195), (762, 1172), (775, 1162), (800, 1165), (815, 1185), (820, 1215), (800, 1230), (780, 1240), (770, 1235), (764, 1215)]],
@@ -69,13 +88,13 @@ TITLES = {"excavation": "The Excavation", "nature": "The Soaking in Nature", "wa
           "gnome": "Garden Gnome", "moth": "Mystical Moth", "painting": "Gilded Painting"}
 # What the mockup already shows here (FIGURES in its index.html), for the contact sheets.
 EXISTING = {
-    "fire": [28.285, 54.039, 4.583, 6.173], "candle-shadow": [44.294, 37.397, 11.693, 4.787], "candle": [44.634, 37.371, 10.96, 4.342],
+    "fire": [28.662, 54.688, 3.662, 5.357], "candle-shadow": [44.32, 38.208, 11.614, 3.819], "candle": [44.399, 37.031, 11.222, 4.578],
     "reader-shadow": [43.692, 42.916, 8.397, 14.544], "reader": [44.242, 43.283, 7.507, 13.785], "skin-brown": [46.465, 44.721, 4.185, 5.807],
-    "cat-shadow": [52.455, 49.456, 4.735, 3.27], "cat": [52.952, 49.979, 3.819, 2.302], "tea-shadow": [47.982, 57.591, 4.473, 3.113], "tea": [48.27, 58.193, 3.636, 1.91],
-    "music-shadow": [58.158, 52.124, 5.886, 12.268], "music": [58.759, 52.699, 4.735, 11.222],
+    "cat-shadow": [52.455, 49.456, 4.735, 3.27], "cat": [52.952, 49.979, 3.819, 2.302], "tea-shadow": [48.035, 57.617, 4.342, 2.982], "tea": [48.27, 58.167, 3.662, 1.936],
+    "music-shadow": [58.21, 52.176, 5.807, 11.98], "music": [58.759, 52.699, 4.708, 11.196],
 }
 REPAIRS = {"nook": [36.621, 42.822, 26.855, 24.17], "hearth": [23.096, 34.033, 19.141, 33.105]}  # LAYERS in the mockup
-VERSION = "-v2"  # on the contact sheets, so older ones stay to compare with
+VERSION = "-v3"  # on the contact sheets, so older ones stay to compare with
 # Where the props that were right the first time sit, for the close-up the redone ones were drawn into.
 KEPT = {
     "excavation": [35.678, 47.799, 6.618, 12.32], "excavation-shadow": [35.102, 47.302, 7.874, 13.445], "nature": [22.599, 61.584, 12.111, 11.196], "nature-shadow": [21.945, 60.8, 13.393, 12.687],
@@ -90,9 +109,10 @@ def pic(name):
     return np.asarray(Image.open(f"{DIR}{name}.png").convert("RGB"), np.float32)
 
 
-def shape(poly):
+def shape(*polys):
     im = Image.new("L", (N, N), 0)
-    ImageDraw.Draw(im).polygon([(x * K, y * K) for x, y in poly], fill=255)
+    for poly in polys:
+        ImageDraw.Draw(im).polygon([(x * K, y * K) for x, y in poly], fill=255)
     return np.asarray(im) > 0
 
 
@@ -169,7 +189,7 @@ def glow(fig, base, near):
 
 
 def export(name):
-    source, before, outline = PROPS[name]
+    source, before, outline = (PROPS | OTHERS)[name]
     fig, base = pic(source), pic(before)
     m = cut(name, fig, base, outline)
     alpha, rgb = filt(m, ImageFilter.GaussianBlur(1)), fig
@@ -193,8 +213,13 @@ def lay(im, layers):
     return im
 
 
+# Back to front: the plants stand nearer than the chair, so their leaves cross it.
+BACK_TO_FRONT = ["painting", "gnome", "excavation", "fire", "candle", "reader", "skin", "cat", "tea", "music", "clouds", "nature", "wanderer", "moth"]
+
+
 def shadows_first(places):
-    return dict(sorted(places.items(), key=lambda p: not p[0].endswith("-shadow")))
+    """Drawing order: every shadow, then the props from back to front."""
+    return dict(sorted(places.items(), key=lambda p: (not p[0].endswith("-shadow"), BACK_TO_FRONT.index(p[0].split("-")[0]))))
 
 
 def view(im):
@@ -206,7 +231,7 @@ def sheet(job):
     """The finished room at the reading view with the seven props, and optionally everything that was there before."""
     theme, before, places = job
     im = view(Image.open(f"{OUT}{theme}-full.webp"))
-    lay(im, {**(EXISTING if before else {}), **shadows_first(places)})
+    lay(im, shadows_first({**(EXISTING if before else {}), **places}))
     im.save(f"{OUT}../contact-{theme}{'-with-existing' if before else ''}{VERSION}.png", compress_level=2)
 
 
@@ -220,7 +245,7 @@ def rundown_sheet(job):
             x, y, w, h = [round(v / 100 * N) for v in REPAIRS[name]]
             p = Image.open(f"{OUT}{theme}-{name}.webp").convert("RGBA").resize((w, h), Image.LANCZOS)
             room.paste(p, (x, y), p)
-        im.paste(lay(view(room), {**props, **shadows_first(places)}), (i * N, 0))
+        im.paste(lay(view(room), shadows_first({**props, **places})), (i * N, 0))
     im.save(f"{OUT}../contact-{theme}-rundown{VERSION}.png", compress_level=2)
 
 
@@ -241,18 +266,19 @@ def main():
         view(Image.open(DIR + "hall-fireplace-clean.png")).save(DIR + "nook-closeup.png")
         return
     if "--furnished" in sys.argv:
-        lay(Image.open(DIR + "nook-closeup.png"), {**EXISTING, **shadows_first(KEPT)}).save(DIR + "nook-furnished.png")
+        lay(Image.open(DIR + "nook-closeup.png"), shadows_first({**EXISTING, **KEPT})).save(DIR + "nook-furnished.png")
         return
     places = dict(KEPT)
     names = sys.argv[1:] or list(PROPS)
     with ProcessPoolExecutor(4) as pool:
         for made in pool.map(export, names):
             places.update(made)
+        print(json.dumps(places))
+        places = {k: v for k, v in places.items() if k.removesuffix("-shadow") in PROPS}
         jobs = [pool.submit(sheet, (theme, before, places)) for theme in ("dark", "light") for before in (False, True)]
         for job in jobs + [pool.submit(rundown_sheet, (theme, places)) for theme in ("dark", "light")]:
             job.result()
     grid(places)
-    print(json.dumps(places))
 
 
 if __name__ == "__main__":

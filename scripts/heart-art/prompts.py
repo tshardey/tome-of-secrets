@@ -373,6 +373,7 @@ for _entry in heart_round_11.values():
 
 # Round 12: an armchair instead of the footstool, a plainer gnome and a smaller moth. nook-furnished.png is nook-closeup.png
 # with the reader, the cat and the other props already in place (export_nook_props.py --furnished), so the new things find their own room.
+# Used: the armchair and the moth. REJECTED by the maintainer: the stone gnome, who prefers the round 11 one. Its prompt stays as a record.
 _FURNISHED_ONLY = (
     "Edit the reference image, a close-up of a reading nook in an old university library. Only add what is described below. The camera, framing, reader, cat, furniture, fireplace, fire, candles, plants, "
     "broom, suitcase, gramophone, pictures, window, chandelier, desk, lamp, rug, walls, floor and lighting must stay exactly as they are, in the same positions. "

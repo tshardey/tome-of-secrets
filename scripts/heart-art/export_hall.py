@@ -11,6 +11,8 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from export_atmospheres import fire
+
 DIR = ".superpowers/heart-of-the-library/source/"
 OUT = ".superpowers/heart-of-the-library/hall/"
 N = 2048
@@ -38,7 +40,6 @@ FIREPLACE = [CLOSE(p) for p in (
     [(495, 690), (510, 675), (524, 690), (527, 812), (545, 825), (530, 900), (550, 890), (630, 850), (712, 885), (726, 940), (560, 1020), (465, 1010), (495, 950), (478, 822), (495, 810)],
     [(400, 990), (480, 950), (1000, 695), (1130, 755), (1130, 810), (1112, 850), (1115, 1000), (1095, 1130), (1110, 1300), (1118, 1375), (1335, 1485), (697, 1845), (415, 1685), (425, 1090), (402, 1050)])]
 GLASS = [((500 + x / 4) / K, (700 + y / 4) / K) for x, y in [(195, 640), (235, 440), (325, 325), (430, 285), (525, 320), (585, 450), (590, 580), (550, 770), (490, 910), (395, 1040), (300, 1025), (215, 880)]]
-FIREBOX = CLOSE([(655, 1590), (650, 1330), (690, 1210), (780, 1130), (860, 1140), (920, 1230), (930, 1500), (800, 1600)])
 AROUND = {"hearth": [(484, 1200), (462, 1245), (560, 1280), (650, 1268), (770, 1205), (800, 1140), (760, 1108), (704, 1085), (700, 925), (655, 895), (645, 690), (560, 675), (492, 700), (486, 960)],
           "desk": [(1120, 1290), (1260, 1225), (1545, 1440), (1540, 1500), (1420, 1600), (1260, 1590), (1120, 1455)],
           "table": [(880, 1190), (1055, 1190), (1050, 1275), (885, 1275)]}
@@ -115,16 +116,7 @@ def theme(name):
     places |= save(f"{name}-floor", full, soft(floor * (1 - taken), 3))
     places |= save(f"{name}-walls", full, soft(shape(HALL) * (1 - floor) * (1 - taken), 3))
     if name == "dark":
-        # Only what the fire changed, cut from the close-up. The firebox is the same in both themes.
-        x, y, w = 380, 760, 600
-        lit, cold = [np.asarray(Image.open(f"{DIR}{n}.png").convert("RGB"), np.float32) for n in ("fireplace-lit", "fireplace-closeup")]
-        box = Image.new("L", (N, N), 0)
-        ImageDraw.Draw(box).polygon([((px * K - x) * N / w, (py * K - y) * N / w) for px, py in FIREBOX], fill=255)
-        change = soft(np.clip(np.abs(blur(lit, 4) - blur(cold, 4)).max(2) / 22 - .25, 0, 1), 5) * soft(np.asarray(box, np.float32) / 255, 10)
-        im = Image.fromarray(np.dstack([lit, change * 255]).round().astype("uint8"), "RGBA").resize((1400, 1400), Image.LANCZOS)
-        cut = im.getchannel("A").point(lambda v: 255 if v > 3 else 0).getbbox()
-        im.crop(cut).save(f"{OUT}fire.webp", quality=88, method=4)
-        places["fire"] = [round(v / N * 100, 3) for v in (x + cut[0] * w / 1400, y + cut[1] * w / 1400, (cut[2] - cut[0]) * w / 1400, (cut[3] - cut[1]) * w / 1400)]
+        places |= fire()  # the firebox is the same in both themes
     return places
 
 

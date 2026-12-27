@@ -21,7 +21,8 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `blockout.py` | `blockout-grand.png`, a plan of the room to scale. No AI. |
 | `prompts.py` | The prompts, in order, with the pictures each one needs |
 | `export_hall.py` | Room layers for both themes, the fire and the color masks. Prints positions as percentages. |
-| `export_figures.py` | Reader, six skin tones, both cats, candles, tea and gramophone. Prints positions. |
+| `export_figures.py` | Reader, six skin tones and both cats. Prints positions. |
+| `export_atmospheres.py` | Fire, candles, tea and gramophone. Prints positions. |
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
 
 The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. They overwrite the files in `hall/`.
@@ -50,15 +51,23 @@ Rounds 11 and 12 in `prompts.py`: three pictures, one try each. Round 11 made tw
 | The Soaking in Nature | Potted fern and ivy | `nature` |
 | The Wanderer's Path | Travelling case, rolled map and walking stick | `wanderer` |
 | Head in the Clouds | Worn green wingback armchair, pillow and throw | `clouds` |
-| Garden Gnome | Solemn sandstone statue on the floor by the card catalog | `gnome` |
+| Garden Gnome | Painted gnome with a seedling, in the middle of the window sill | `gnome` |
 | Mystical Moth | Pale moth on the desk lamp's shade, with a little gold dust | `moth` |
 | Gilded Painting | Mountain valley in a gilt frame, above the mirror | `painting` |
 
 Each has a `-shadow` file. `export_nook_props.py` finds a prop by what plain darkening cannot explain, so shadows stay out of the cut-out. Brown parts on brown wood are marked by hand (`SOLID`).
 
-Round 12 replaced the first footstool, gnome and moth. It was drawn into `nook-furnished.png`, the close-up with the reader, the cat and the other props already laid on, so the model could see what to stay clear of. That works better than describing the room it has. It still drew all three a little large; `MOVED` in the script shrinks them and moves the chair clear of the cleaning box, which costs nothing.
+Round 12 redrew the footstool (as an armchair), the gnome and the moth. The armchair and moth are used. The stone gnome was rejected, so the gnome is the round 11 one again. It was drawn into `nook-furnished.png`, the close-up with the reader, the cat and the other props already laid on, so the model could see what to stay clear of. That works better than describing the room it has. `MOVED` in the script sets the final size and place, which costs nothing.
 
-Both the desk lamp and the floor by the catalog are the same in the ruined and finished rooms, so nothing waits for a repair. The script also lays every prop over the ruined room (`contact-*-rundown-*.png`).
+The chair is 115% of its drawn size: check a seat by standing the reader in it, not by how it fills the floor. Other candidates are exported only when named: `clouds-chair-s` (100%), `clouds-chair-l` (130%), `clouds-ottoman` (the footstool) and `gnome-stone`.
+
+The sill, the desk lamp and the floor are there in both the ruined and finished rooms, so nothing waits for a repair. The script also lays every prop over the ruined room (`contact-*-rundown-*.png`).
+
+## Light must not carry its background
+
+The first fire, candles, tea and gramophone had bits of the room they were drawn in around them, which showed in the other theme or in the ruined room. `export_atmospheres.py` cuts them again: ink edges are traced by hand, and glow is saved as a warm color with only as much opacity as it needs (`light`). Look at anything that glows over both themes, ruined and finished.
+
+These seven files differ from the `v1` ones online: `fire`, `candle`, `tea`, `music` and the last three's `-shadow` files. They need a `v2` (step 3 below), and their positions changed too.
 
 ## Put the pictures online
 
@@ -72,7 +81,7 @@ The site loads the room from the public bucket, at the path in `imageBase` (`ass
 mkdir -p assets/images/heart/v1
 cp <main checkout>/.superpowers/heart-of-the-library/hall/*.webp assets/images/heart/v1/
 cd assets/images/heart/v1
-rm tint-*.webp hearth.webp hearth-shadow.webp {excavation,nature,wanderer,clouds,gnome,moth,painting}{,-shadow}.webp
+rm tint-*.webp hearth.webp hearth-shadow.webp {excavation,nature,wanderer,moth,painting}{,-shadow}.webp clouds*.webp gnome*.webp
 cd -
 ```
 
