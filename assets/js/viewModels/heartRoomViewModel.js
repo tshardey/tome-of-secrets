@@ -8,7 +8,7 @@
 
 import { heartRoom, restorationProjects } from '../character-sheet/data.js';
 import { getRewardText } from '../restoration/rewardText.js';
-import { RESTORATION_QUEST_TYPE } from '../services/completionCore.js';
+import { findActiveRestorationQuest } from '../restoration/startProject.js';
 
 const HEART_WING_ID = '6';
 const NOOK = 'create-cozy-nooks';
@@ -78,14 +78,11 @@ export function createHeartRoomViewModel({ completed, shown, blueprints, activeQ
     // A repair counts once it is both finished and shown, so the list never gets ahead of the picture.
     const repaired = heartOnly(completed).filter((id) => shown.includes(id));
     const pending = pendingRepairs(completed, shown);
-    const inProgress = new Set(activeQuests
-        .filter((quest) => quest.type === RESTORATION_QUEST_TYPE)
-        .map((quest) => quest.restorationData?.projectId));
 
     const stateOf = ({ id, cost }) => {
         if (repaired.includes(id)) return 'repaired';
         if (pending.includes(id)) return 'waiting';
-        if (inProgress.has(id)) return 'in-progress';
+        if (findActiveRestorationQuest(activeQuests, id)) return 'in-progress';
         return blueprints >= cost ? 'ready' : 'short';
     };
 
