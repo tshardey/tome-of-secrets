@@ -322,3 +322,50 @@ heart_round_10 = {
 }
 for _entry in heart_round_10.values():
     _entry.update(model="gemini-nano-banana-3", aspect_ratio="1:1", image_size="2K")
+
+
+# Round 11: the other four atmospheres and three item stickers. nook-closeup.png is the 975 px square at (443, 530) of
+# hall-fireplace-clean.png (what the reading camera shows), enlarged to 2048; export_nook_props.py makes it.
+# The reader, cat, fire, candles, teapot and gramophone are separate layers, so the prompts keep their places empty.
+_NOOK_ONLY = (
+    "Edit the reference image, a close-up of a reading nook in an old university library. Only add what is described below. The camera, framing, furniture, fireplace, mirror, cushions, blanket, "
+    "tables, teacup, books, pictures, window, chandelier, desk, rug, walls, floor and lighting must stay exactly as they are, in the same positions. "
+    "Draw the additions in the same hand as the room: confident dark ink outlines of the same weight, crisp two-tone shadows, softly textured, muted color, the same high three-quarter camera angle, "
+    "and the same warm candlelight from the chandelier at the upper right, with small contact shadows where they rest. "
+    "They are antiques that have always belonged in this library, realistic in size compared with the booth and the round table. "
+    "Matte, worn surfaces: no glossy highlights, no glow, no anime, not a cartoon. No people, no live animals unless described, no readable text. "
+    "Each addition is clearly separate: they do not touch each other or cover the booth seat, the hearth tiles, the round table, the rug or the desk. "
+)
+heart_round_11 = {
+    "nook-atmospheres": {
+        "prompt": (
+            _NOOK_ONLY
+            + "Add these four things. "
+            "1. A Victorian housekeeper's cleaning set, on the floor against the outer left side of the booth, just right of the hearth tiles: an old broom of bound straw with a wooden handle, "
+            "leaning upright against the booth's carved end panel, and beside its foot a small open wooden box with a carrying handle, holding a feather duster and a folded linen cloth. "
+            "2. On the open floor at the lower left, in front of the hearth and well clear of its tiles: a large, lush Boston fern in an aged terracotta pot, "
+            "with a smaller ivy in a mossy clay pot close beside it. Together they are about as tall as the round table. "
+            "3. On the open floor to the right of the round table's foot, left of the desk: a worn brown leather travelling case with brass corners and two straps, standing upright, "
+            "with a rolled map tied to its top and a wooden walking stick leaning on it. It is about half as tall as the round table and stays clear of the desk. "
+            "4. On the open floor to the left of the round table: a low, round, overstuffed footstool in deep-buttoned dusty blue velvet on short turned wooden feet, very plump and soft, "
+            "with a fat cream feather pillow and a loosely draped cream knitted throw on top. It is lower than the round table's top."
+        ),
+        "reference_image": ".superpowers/heart-of-the-library/source/nook-closeup.png",
+    },
+    "nook-items": {
+        "prompt": (
+            _NOOK_ONLY
+            + "Add these three things. "
+            "1. On the middle of the stone window sill: a small, old garden gnome statue of weathered, hand-painted stone, about as tall as the sill's candles would be, a quarter of the height of the booth's back. "
+            "He has a tall, soft teal hood, a long white beard, a faded blue coat and brown boots, and holds a tiny clay pot with a green seedling. The paint is chipped and faded and there is a little moss on his base. "
+            "He is a carved statue with small, simple eyes, not a living mascot. "
+            "2. Resting flat on the glass of the right-hand window pane, in its upper half: one large, pale moth with its wings spread, cream forewings with a small round dusty blue spot on each, slate blue hindwings, "
+            "a furry body and feathery antennae. Drawn like an old natural history plate, about as wide as a hand's span, with no glow and no big eyes. "
+            "3. On the green wallpaper of the left wall, high above the oval mirror and clear of it, left of the tall wooden pilaster: one small oil painting in a heavy, ornately carved antique gilt frame, "
+            "hung flat on that wall and drawn in the same slanted perspective as the wall and the framed maps. It shows a mountain valley with blue peaks, a green meadow and a winding stream, in muted, aged oil colors."
+        ),
+        "reference_image": ".superpowers/heart-of-the-library/source/nook-closeup.png",
+    },
+}
+for _entry in heart_round_11.values():
+    _entry.update(model="gemini-nano-banana-3", aspect_ratio="1:1", image_size="2K")

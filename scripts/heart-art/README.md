@@ -22,6 +22,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `prompts.py` | The prompts, in order, with the pictures each one needs |
 | `export_hall.py` | Room layers for both themes, the fire and the color masks. Prints positions as percentages. |
 | `export_figures.py` | Reader, six skin tones, both cats, candles, tea and gramophone. Prints positions. |
+| `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
 
 The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. They overwrite the files in `hall/`.
 
@@ -38,6 +39,22 @@ The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main ch
 7. **Always state a skin tone** when a prompt has a person.
 
 `hall-fireplace-clean.png` is `hall-fireplace.png` with the floor planks by the doors mended (`mend_floor` in `export_hall.py`).
+
+## The other four atmospheres and the item stickers
+
+Round 11 in `prompts.py`. Two pictures, one try each, both edits of `nook-closeup.png`: the 975 px square at (443, 530) of `hall-fireplace-clean.png`, which is what the reading camera shows. The older booth close-up has no fireplace, so it was no use here.
+
+| Shown for | Object | File in `hall/` |
+|---|---|---|
+| The Excavation | Broom, and a box with a feather duster and cloth | `excavation` |
+| The Soaking in Nature | Potted fern and ivy | `nature` |
+| The Wanderer's Path | Travelling case, rolled map and walking stick | `wanderer` |
+| Head in the Clouds | Overstuffed footstool, pillow and throw | `clouds` |
+| Garden Gnome | Painted stone statue on the window sill | `gnome` |
+| Mystical Moth | Pale moth on the window glass | `moth` |
+| Gilded Painting | Mountain valley in a gilt frame, above the mirror | `painting` |
+
+Each has a `-shadow` file. `export_nook_props.py` finds a prop by what plain darkening cannot explain, so shadows stay out of the cut-out. Brown parts on brown wood are marked by hand (`SOLID`). The gnome was drawn among the left-hand candles, so the script slides it into the gap between the two groups.
 
 ## Known flaw
 
