@@ -262,6 +262,31 @@ describe('failed pictures', () => {
         expect(noArt()).toBe(false);
     });
 
+    test('a failed picture is hidden, so no broken-picture icon shows, until it loads', async () => {
+        failing('dark-rundown');
+        await scene.show(view());
+        expect(layer('rundown').style.visibility).toBe('hidden');
+        expect(layer('floor').style.visibility).toBe('');
+        failing();
+        await scene.show(view());
+        expect(layer('rundown').style.visibility).toBe('');
+    });
+
+    test('a picture that loaded but would not decode still shows', async () => {
+        failing('dark-rundown');
+        Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { configurable: true, get: () => 2048 });
+        try {
+            await scene.show(view());
+            expect(noArt()).toBe(false);
+            expect(layer('rundown').style.visibility).toBe('');
+            decodes = [];
+            await scene.show(view());
+            expect(decodes).toEqual([]); // nothing to try again
+        } finally {
+            delete HTMLImageElement.prototype.naturalWidth;
+        }
+    });
+
     test('a theme that loads clears the mark left by one that did not', async () => {
         failing('dark-rundown');
         await scene.show(view());
@@ -494,6 +519,28 @@ describe('lighting the chandelier', () => {
         expect(cleared()).toBe(true);
         expect(warming()).toEqual([]);
         expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test.each([
+        ['a later show()', () => scene.show(allFive())],
+        ['a theme switch', () => scene.show(allFive({ theme: 'light' }))]
+    ])('%s finishes the candles that have started, delays and all', async (_name, interrupt) => {
+        // jsdom runs no transitions: each lit picture reports one, and whether its delay was cleared.
+        const finished = [];
+        HTMLImageElement.prototype.getAnimations = function getAnimations() {
+            return [{ finish: () => finished.push([this.dataset.layer, this.style.transitionDelay]) }];
+        };
+        try {
+            void scene.show(allFive(), { lightChandelier: true });
+            await interrupt();
+            const byLayer = Object.fromEntries(finished);
+            [...FLAMES, 'chandelier', 'full'].forEach((name) => expect(byLayer[name]).toBe(''));
+            finished.length = 0;
+            await scene.show(allFive());
+            expect(finished).toEqual([]); // an ordinary show() leaves fades alone
+        } finally {
+            delete HTMLImageElement.prototype.getAnimations;
+        }
     });
 
     test('destroy() during the lighting resolves it and leaves no timer', async () => {

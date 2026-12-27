@@ -1,0 +1,382 @@
+/* ==========================================================================
+   Heart of the Library (_includes/character-sheet/tabs/heart.html): the room's picture beside
+   its project list. HeartRoomController.js fills the list; components/HeartRoomScene.js draws the
+   picture, and its header comment lists what these rules must provide.
+   Desktop: two columns. Phone (max-width: 768px): the picture is pinned under the site header
+   while the list scrolls. The light and dark themes affect only the picture.
+   ========================================================================== */
+
+.heart-room {
+    --heart-frame-size: 100%;
+}
+
+.heart-room__bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+/* Links drawn as buttons (site-wide link rules underline and recolor them otherwise). */
+.heart-room__link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
+
+.heart-room__link.rpg-btn-primary,
+.heart-room__link.rpg-btn-primary:hover {
+    color: #2a231d;
+}
+
+.heart-room__link--wing {
+    margin-bottom: 1.5rem;
+}
+
+.heart-room__bar .rpg-btn,
+.heart-room__link,
+.heart-frame__control,
+.heart-project__detail .rpg-btn {
+    min-height: 44px;
+    box-sizing: border-box;
+    font-size: 0.85em;
+}
+
+.heart-room .rpg-btn:focus-visible,
+.heart-room__link:focus-visible,
+.heart-project__row:focus-visible,
+.heart-project__link:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
+.heart-room__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+/* --------------------------------------------------------------------------
+   The picture
+   -------------------------------------------------------------------------- */
+.heart-frame {
+    position: relative;
+    width: var(--heart-frame-size);
+    aspect-ratio: 1;
+    margin-inline: auto;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 1px solid #54483b;
+    border-radius: 8px;
+    background: #17202b;
+}
+
+.heart-frame[data-theme="light"] {
+    background: #342821;
+}
+
+/* Over the scene, which the script appends after them. */
+.heart-frame__control {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 1;
+    background: rgba(42, 35, 29, 0.88);
+}
+
+.heart-frame__control:hover {
+    background: #54483b;
+}
+
+.heart-frame__message {
+    display: none;
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 1;
+    margin: 0;
+    padding: 10px 14px;
+    background: rgba(42, 35, 29, 0.94);
+    border-top: 1px solid #54483b;
+    color: #e8dcc0;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    text-align: center;
+    pointer-events: none;
+}
+
+.heart-frame--no-art .heart-frame__message {
+    display: block;
+}
+
+.heart-cam {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+    transition: transform 1.1s cubic-bezier(.45, 0, .2, 1);
+}
+
+.heart-theme,
+.heart-cat {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 1s;
+}
+
+.heart-cat {
+    transition-duration: 0.8s;
+}
+
+.heart-cam img {
+    position: absolute;
+    display: block;
+    max-width: none;
+    margin: 0;
+    border: 0;
+    box-shadow: none;
+    pointer-events: none;
+}
+
+.heart-theme img[data-layer] {
+    opacity: 0;
+    transition: opacity 1s;
+}
+
+.heart-theme.on,
+.heart-theme img[data-layer].on,
+.heart-cat.on {
+    opacity: 1;
+}
+
+.sunny .heart-cat {
+    filter: brightness(1.05) sepia(.14) saturate(1.1);
+}
+
+.heart-cam > svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.heart-outline {
+    cursor: pointer;
+    outline: none;
+}
+
+.heart-outline polygon {
+    stroke: transparent;
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    transition: stroke 0.2s;
+}
+
+/* Without art the outlines are all there is to see. */
+.heart-frame--no-art .heart-outline polygon {
+    stroke: #8a7a61;
+}
+
+.heart-outline.selected polygon {
+    stroke: #ffe19a;
+}
+
+/* On a touch screen :hover would stay on whatever scrolls under the last tap. */
+@media (hover: hover) {
+    .heart-outline:hover polygon {
+        stroke: #ffe19a;
+    }
+}
+
+/* Zoomed in, the outlines step back; only keyboard focus still shows. */
+.heart-frame--close .heart-outline polygon {
+    stroke: transparent;
+}
+
+.heart-frame--close .heart-pin {
+    display: none;
+}
+
+.heart-frame .heart-outline:focus-visible polygon {
+    stroke: #ffe19a;
+}
+
+.heart-pin {
+    animation: heart-pin-bob 1.8s ease-in-out infinite;
+}
+
+.heart-glow circle {
+    animation: heart-glow-flicker 1.6s ease-in-out infinite;
+}
+
+.heart-glow--warming {
+    animation: heart-glow-warm 3.5s 1.2s both;
+}
+
+@keyframes heart-pin-bob {
+    50% { transform: translateY(-5px); }
+}
+
+@keyframes heart-glow-flicker {
+    50% { opacity: .72; }
+}
+
+@keyframes heart-glow-warm {
+    from { opacity: 0; }
+}
+
+/* --------------------------------------------------------------------------
+   The project list
+   -------------------------------------------------------------------------- */
+.heart-room .heart-room__title {
+    margin: 0;
+    font-size: 1.35rem;
+    line-height: 1.3;
+}
+
+.heart-room__progress {
+    margin: 4px 0 12px;
+    color: #b8ab92;
+}
+
+.heart-projects {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+}
+
+.heart-project {
+    background: rgba(42, 35, 29, 0.6);
+    border: 1px solid #54483b;
+    border-radius: 8px;
+}
+
+.heart-project:has([aria-expanded="true"]) {
+    border-color: #b89f62;
+}
+
+.heart-project__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    box-sizing: border-box;
+    background: none;
+    border: 0;
+    border-radius: 8px;
+    color: #e8dcc0;
+    font: inherit;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+}
+
+.heart-project__row:hover {
+    background: rgba(184, 159, 98, 0.1);
+}
+
+.heart-project__name {
+    font-weight: 700;
+}
+
+.heart-project__status {
+    flex: 0 0 auto;
+    color: #cca352;
+    font-size: 0.9em;
+    white-space: nowrap;
+}
+
+.heart-project__detail {
+    padding: 2px 14px 14px;
+    color: #d4c8b0;
+    font-size: 0.95em;
+    line-height: 1.5;
+}
+
+.heart-project__detail p {
+    margin: 0 0 10px;
+}
+
+.heart-project__detail p:last-child {
+    margin-bottom: 0;
+}
+
+.heart-project__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-left: 8px;
+    border-bottom: none;
+    color: #cca352;
+    text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+    .heart-room {
+        /* Square, and never so tall (a phone on its side) that the list has no room. */
+        --heart-frame-size: min(100vw - 58px, 50vh);
+    }
+
+    /* The picture comes first on a small screen; the sheet's title stays for screen readers
+       (as on Today, shell.css). */
+    body[data-section="heart"] .shell-main .page-title {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    /* Both on one line at 390px */
+    .heart-room__bar {
+        margin-bottom: 6px;
+    }
+
+    .heart-room__bar .rpg-btn {
+        padding-inline: 10px;
+        letter-spacing: 0;
+    }
+
+    .heart-room__layout {
+        display: block;
+    }
+
+    /* Pinned below the site header (z-index 950) and above the scrolling list. The solid
+       background hides the rows passing behind a frame narrower than the page. */
+    .heart-room__picture {
+        position: sticky;
+        top: var(--shell-header-h);
+        z-index: 2;
+        margin-bottom: 12px;
+        padding-block: 6px;
+        background: #3e352f;
+    }
+
+    /* A row or control brought into view lands between the picture and the bottom bar. */
+    .heart-project,
+    .heart-project :is(a, button) {
+        scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-size) + 24px);
+        scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .heart-cam,
+    .heart-cam * {
+        transition: none !important;
+        animation: none !important;
+    }
+}
