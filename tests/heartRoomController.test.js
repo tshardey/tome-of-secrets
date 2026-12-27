@@ -893,6 +893,22 @@ describe('while the page is hidden', () => {
         expect(scene.show).toHaveBeenCalledTimes(1);
     });
 
+    test('the first picture shows what another tab saved meanwhile', async () => {
+        complete(DESK, NOOK);
+        pageHidden = true;
+        open();
+        await flush();
+        const stored = stateAdapter.getRoomDecor();
+        expect(stored.theme).toBe('dark');
+        localStorage.setItem(STORAGE_KEYS.ROOM_DECOR, JSON.stringify({ ...stored, theme: 'light', shownRepairs: [DESK] }));
+        setPageHidden(false);
+        await runPlayback();
+        expect(views()[0].theme).toBe('light');
+        expect(repairedIn(views()[0])).toEqual([DESK]);
+        expect(cameras).toEqual(['nook', 'room']);
+        expect(shown()).toEqual([DESK, NOOK]);
+    });
+
     test('a fading repair finishes and the next one waits', async () => {
         complete(DESK, NOOK);
         await openAtRest();
