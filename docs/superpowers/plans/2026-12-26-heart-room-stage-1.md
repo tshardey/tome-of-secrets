@@ -35,6 +35,17 @@
 4. **A repair quest is started twice** (double tap, or once from the wing panel and once from the room): one quest exists. *Task 3*
 5. **The theme is switched back and forth while pictures load:** the room settles on the last choice. *Task 4*
 
+## Order, and running workers in parallel
+
+1. Tasks **1** and **2** together.
+2. Tasks **3** and **4** together, after 2.
+3. Task **5**, after 1–4. Then **6**, then **7**. Task 7 step 1 (the uploader) can run at any time.
+
+- Never run 2, 3 and 5 at the same time: all three edit `libraryRenderer.js`.
+- Give each parallel worker its own worktree and branch, plus its own Docker project name (`-p`). The coordinator merges them into `feature/heart-room`. In a shared checkout only one agent may run git (AGENTS.md).
+- `data.json-exports.js` is git-ignored, so it does not travel with a commit. Docker regenerates it on start; otherwise run `node scripts/generate-data.js`.
+- Give every worker this header, their task and the spec.
+
 ## Files
 
 | File | Responsibility |
@@ -55,7 +66,7 @@
 
 **Files:**
 - Modify: `assets/js/character-sheet/storageKeys.js`, `dataValidator.js`, `dataMigrator.js`, `state.js:137-142`, `stateAdapter.js`
-- Modify: `tests/claimedCountries.test.js:22`, `tests/dataValidation.test.js:544` (both pin version 22)
+- Modify: `tests/claimedCountries.test.js:22`, `tests/dataValidation.test.js:544` (both pin version 22), `tests/statePersistence.test.js:109` (leave `ROOM_DECOR` out beside `BOOK_TIDY`)
 - Test: `tests/roomDecor.test.js`
 
 **Interfaces — Produces:**
@@ -90,6 +101,12 @@ test('the bulk save never writes roomDecor', async () => {
     await saveState(form);
     expect(JSON.parse(localStorage.getItem('roomDecor')).shownRepairs).toEqual(['repair-front-desk']);
 });
+test('a reload keeps the theme and the shown repairs', async () => {
+    // localStorage: schema version 23, roomDecor { theme: 'light', shownRepairs: ['repair-front-desk'] }
+    await loadState();
+    expect(JSON.parse(localStorage.getItem('roomDecor'))).toEqual({ theme: 'light', shownRepairs: ['repair-front-desk'] });
+    expect(characterState.roomDecor).toEqual({ theme: 'light', shownRepairs: ['repair-front-desk'] });
+});
 test('a version 22 save gains the default and keeps its repairs', () => {
     const out = migrateToVersion23({ completedRestorationProjects: ['repair-front-desk'] });
     expect(out.roomDecor).toEqual({ theme: 'dark', shownRepairs: [] });
@@ -100,8 +117,8 @@ test('it survives a cloud round trip', () => { /* build a snapshot as effectCool
 ```
 
 - [ ] **Step 2: Run** `npm test -- roomDecor.test.js`. Expected: FAIL, `validateRoomDecor` is not exported.
-- [ ] **Step 3: Implement,** copying the `bookTidy` pattern: `getBookTidy` / `_storedBookTidy` / `setBookTidy` in `stateAdapter.js`. Both setters read the stored record first; `markRepairsShown` adds to the stored list; writes go through `setSaveJSON`. In `saveState`, skip this key where `BOOK_TIDY` is skipped. In `dataMigrator.js`, add `migrateToVersion23`, its `case 23`, the key in the `stateKeys` list and its default. Add the "Version 23" line to the validator's version comment.
-- [ ] **Step 4: Update the two pinned version tests to 23, then run the whole suite:** `npm test`. Expected: PASS.
+- [ ] **Step 3: Implement,** copying the `bookTidy` pattern: `getBookTidy` / `_storedBookTidy` / `setBookTidy` in `stateAdapter.js`. Both setters read the stored record first; `markRepairsShown` adds to the stored list; writes go through `setSaveJSON`. Add the default to `createEmptyCharacterState()` and a `validateRoomDecor` line to `validateCharacterState()`: without that line, **every reload writes the default over the saved value**. In `saveState`, skip this key where `BOOK_TIDY` is skipped. In `dataMigrator.js`, add `migrateToVersion23`, its `case 23`, the key in the `stateKeys` list and its default. Add the "Version 23" line to the validator's version comment.
+- [ ] **Step 4: Update the two pinned version tests to 23 and the `statePersistence` exclusion, then run the whole suite:** `npm test`. Expected: PASS.
 - [ ] **Step 5: Commit:** `feat: remember the Heart room's theme and shown repairs (schema v23)`
 
 ---
@@ -131,9 +148,9 @@ test('it survives a cloud round trip', () => { /* build a snapshot as effectCool
 
 - `visibleLayers(shownProjectIds: string[]): Set<string>`
 - `pendingRepairs(completed: string[], shown: string[]): string[]` — Heart projects only, in the order completed
-- `createHeartRoomViewModel({ completed, shown, blueprints, activeQuests, itemNames, theme }): { theme, layers: Set<string>, pending: string[], catAwake: boolean, repairedCount: number, projects: Array<{ id, name, description, cost, completionPrompt, rewardText, state: 'repaired'|'in-progress'|'ready'|'short', missingBlueprints: number, camera, pin, outline }> }`
+- `createHeartRoomViewModel({ completed, shown, blueprints, activeQuests, itemNames, theme }): { theme, layers: Set<string>, pending: string[], catAwake: boolean, repairedCount: number, projects: Array<{ id, name, description, cost, completionPrompt, rewardText, state: 'repaired'|'waiting'|'in-progress'|'ready'|'short', missingBlueprints: number, camera, pin, outline }> }`
 
-`repaired`, `repairedCount`, the layers and the cat all follow `completed` **and** `shown`, so the list never gets ahead of the picture during playback.
+`repaired`, `repairedCount`, the layers and the cat all follow `completed` **and** `shown`, so the list never gets ahead of the picture during playback. A project that is completed but not yet shown is `waiting`.
 
 - [ ] **Step 1: Create the data file** from the mockup's constants, with these conversions and no others:
   - `layers`: `LAYERS` without the three `tint-*` entries. `figures`: the two `cat-awake` entries of `FIGURES`. `cameras`: `CAMS` as is.
@@ -177,6 +194,10 @@ test('project states', () => {
     expect(stateOf(m, DOORS)).toBe('ready');                    // costs 20
     expect(stateOf(m, DESK)).toBe('in-progress');
     expect(m.projects.find((p) => p.id === NOOK)).toMatchObject({ state: 'short', missingBlueprints: 8 });
+});
+test('a finished repair that has not been shown is waiting, never startable', () => {
+    expect(stateOf(model({ completed: [DOORS], shown: [], blueprints: 0 }), DOORS)).toBe('waiting');
+    expect(stateOf(model({ completed: [DOORS], shown: [], blueprints: 99 }), DOORS)).toBe('waiting');
 });
 test('the cat needs the Tome-Bound Cat and the nook', () => {
     expect(model({ itemNames: ['Tome-Bound Cat'] }).catAwake).toBe(false);
@@ -245,12 +266,13 @@ test('the wing panel shows In progress in place of the button once started', () 
 **Interfaces:**
 - Consumes: `heartRoom` data and the `layers`, `projects`, `catAwake` and `theme` fields from Task 2
 - Produces: `createHeartRoomScene({ frame, onSelect }): Scene`, where `onSelect(projectId)` fires on click, Enter or Space
-  - `scene.show({ theme, layers, projects, catAwake, selectedId }): Promise<void>` — resolves once the theme's pictures have loaded or failed
+  - `scene.show({ theme, layers, projects, catAwake, selectedId }, { lightChandelier = false } = {}): Promise<void>` — normally resolves once the theme's pictures have loaded or failed. With `lightChandelier`, it sets the delays and toggles **all** the layers in one pass, so the candles catch one by one and anything else that changed (floor, walls, bookcase, `full`) fades with them, then resolves at 5.6 s. Any later `show()` or `destroy()` clears the delays and resolves the earlier promise.
   - `scene.lookAt(cameraName: string): void`
-  - `scene.lightChandelier(): Promise<void>` — fades in `unlit`, lights the 15 flames one by one, then the full light; resolves when done
   - `scene.destroy(): void`
 
 Structure inside `frame`: `.heart-cam` holds one `.heart-theme[data-theme]` per loaded theme, the cat, and one `<svg viewBox="0 0 640 640">` with an outline group (`role="button"`, `data-project-id`) per project and a pin on each that is not repaired. Pictures have `alt=""`. URLs come from `toLocalOrCdnUrl(imageBase + '<theme>-<layer>.webp')`; the cat's have no theme prefix. `rundown` and `full` fill the frame. A `flameN` layer is the theme's `chandelier` picture seen through a radial mask, built as in the mockup's `themeSet()`.
+
+The mockup's light effects are part of the picture too: the desk glow (once the desk is repaired) and the chandelier glow (once lit, warming up with the candles) from `renderRoom()`, both drawn in the SVG; `.sunny` on the camera in the light theme, which warms the cat; and the frame color per theme from `renderHall()`.
 
 - [ ] **Step 1: Write the failing tests.** jsdom loads no pictures, so stub `HTMLImageElement.prototype.decode` per test.
 
@@ -284,7 +306,13 @@ test('lookAt sets the camera transform', () => {
     expect(cam.style.transform).toBe('translate(-45.484%, -54.344%) scale(2.1)');
 });
 test('with reduced motion the chandelier lights at once', async () => { /* matchMedia matches;
-    lightChandelier() resolves without advancing fake timers */ });
+    show(view, { lightChandelier: true }) resolves without advancing fake timers */ });
+test('a later show() ends the lighting', async () => {
+    const lighting = scene.show(allFive, { lightChandelier: true });
+    await scene.show(allFive);
+    await lighting;                                   // resolved, no timers advanced
+    expect([...frame.querySelectorAll('img')].every((i) => i.style.transitionDelay === '')).toBe(true);
+});
 ```
 
 - [ ] **Step 2: Run** `npm test -- heartRoomScene.test.js`. Expected: FAIL.
@@ -307,12 +335,16 @@ test('with reduced motion the chandelier lights at once', async () => { /* match
 
 **Behavior the tests and spec fix:**
 - Nothing loads until the section is first shown: check `getActiveTab()` at start, then listen for `tos:tabChanged`.
-- On entry, play each pending repair: look at its camera, wait 1000 ms, call `markRepairsShown([id])`, show it, wait 2200 ms (`lightChandelier()` for the chandelier), go to the next, and finish on `room`. Marking comes **before** the fade, so leaving mid-fade never replays it.
-- **Skip** marks everything pending and shows the final room. Leaving the section stops the playback; the rest stays pending.
+- On entry, first `await scene.show(...)` with only the repairs already shown, so nothing plays before the pictures are visible. Then take a snapshot of the pending list and play each one: look at its camera, wait 1000 ms, call `markRepairsShown([id])`, show it, wait 2200 ms (for the chandelier, `show(view, { lightChandelier: true })` and its promise instead), go to the next, and finish on `room`. Marking comes **before** the fade, so leaving mid-fade never replays it.
+- While playback runs, state events update **only the list**; playback alone calls `scene.show`. `markRepairsShown` emits synchronously, so without this the repair would appear before its own animation.
+- If `markRepairsShown` returns `null` (storage full, or another tab changed the save version), keep the id in a set for this visit, treat it as shown and carry on. It may play again another day.
+- **Skip** marks everything pending and shows the final room. Leaving the section stops the playback and resets the camera to `room`; the rest stays pending. Hide Skip when nothing is playing.
 - With reduced motion, everything pending is shown at once.
 - A live region (`aria-live="polite"`) says `Repaired: Repair the Front Desk.` per repair, or once with all the names when skipped or reduced.
 - Re-render on completed projects, active quests, blueprints, equipped items, both passive-slot events and `ROOM_DECOR_CHANGED`, but only while the section is visible.
-- List rows are buttons with `aria-expanded`; opening one shows description, `To complete: …`, `Unlocks: …`, then by state: a **Start this repair** button; `You need N more Dusty Blueprints.`; or `In progress` with a link `<a href="#quests" data-nav-section="quests">See it in Quests</a>`; or `Repaired`. Selecting an outline opens and scrolls to the same row.
+- List rows are buttons with `aria-expanded`; opening one shows description, `To complete: …`, `Unlocks: …`, then by state: a **Start this repair** button; `You need N more Dusty Blueprints.`; or, for `waiting`, `Finished. Watch the room.` with no button; or `In progress` with a link `<a href="#quests" data-nav-section="quests">See it in Quests</a>`; or `Repaired`. Selecting an outline opens and scrolls to the same row.
+- Above the list: `N of 5 projects repaired`, from `repairedCount`.
+- The section sits inside `<form id="character-sheet">`, whose submit saves the sheet, so every button needs `type="button"`.
 - Other controls: **Back to Restoration** (link to `#restoration`), **Light theme** / **Dark theme**, and **Look closer** / **Whole room** (nook camera).
 - No-picture message: `The room's pictures didn't load. You can still see and start repairs here.`
 - Entry: an **Enter the room** link to `#heart` (`data-nav-section="heart"`) in the Restoration header and at the top of wing 6's detail panel.
@@ -328,8 +360,21 @@ test('an existing save plays every earned repair once, in order', async () => {
     expect(camerasSeen()).toEqual(['desk', 'nook', 'room']);
     expect(shown()).toEqual([DESK, NOOK]);
     leave(); open(); await runPlayback();
-    expect(camerasSeen()).toEqual(['desk', 'nook', 'room']);  // nothing replayed
+    expect(camerasSeen().filter((c) => c !== 'room')).toEqual(['desk', 'nook']);  // nothing replayed
 });
+test('nothing plays or is marked until the pictures are ready', async () => {
+    complete(DESK); holdSceneShow(); open(); await advance(5000);
+    expect(shown()).toEqual([]);
+    releaseSceneShow(); await runPlayback();
+    expect(shown()).toEqual([DESK]);
+});
+test('marking a repair does not redraw the room by itself', async () => {
+    complete(DESK); open(); await runPlayback();
+    // the scene is shown twice only: before the repair, then with it
+    expect(scene.show).toHaveBeenCalledTimes(2);
+});
+test('a refused write still plays the room to the end', async () => { /* markRepairsShown returns null:
+    playback finishes on 'room' and both repairs are drawn */ });
 test('leaving after the first repair keeps the second for next time', async () => {
     complete(DESK, NOOK); open(); await advance(1000); leave(); await runPlayback();
     expect(shown()).toEqual([DESK]);
@@ -347,7 +392,7 @@ test('switching theme saves it', () => { /* getRoomDecor().theme === 'light'; bu
 
 - [ ] **Step 2: Run** `npm test -- heartRoomController.test.js`. Expected: FAIL.
 - [ ] **Step 3: Implement the markup, controller and wiring.** Escape everything that reaches `innerHTML` with `escapeHtml`. Guard playback with a run token so a stale timer from an earlier visit does nothing.
-- [ ] **Step 4: Style it.** Desktop: picture beside the list, `minmax(0,1.5fr) minmax(300px,1fr)`. Phone (`max-width: 768px`): one column with the picture `position: sticky` under the site header. Fades 1 s, camera 1.1 s `cubic-bezier(.45,0,.2,1)`, pins bob; all off under reduced motion.
+- [ ] **Step 4: Style it.** Desktop: picture beside the list, `minmax(0,1.5fr) minmax(300px,1fr)`. Phone (`max-width: 768px`): one column with the picture `position: sticky` under the site header. Fades 1 s, camera 1.1 s `cubic-bezier(.45,0,.2,1)`, pins bob; all off under reduced motion. Add the glow, `.sunny` and frame colors from Task 4.
 - [ ] **Step 5: Add to `.gitignore`:** `/assets/images/heart/`, with the comment `# Room art is served from Supabase Storage and never committed (scripts/heart-art/README.md)`.
 - [ ] **Step 6: Run the whole suite:** `npm test`. Expected: PASS.
 - [ ] **Step 7: Commit:** `feat: Heart of the Library room section`
@@ -364,7 +409,7 @@ The repository has no art, so route `**/assets/images/heart/v1/**` to a 1 × 1 P
 
 - [ ] **Step 1: Write these tests,** on `chrome` and `phone` unless noted:
   - Restoration → **Enter the room** → URL ends `#heart`; browser Back returns to `#restoration`.
-  - Seeded with all five repairs: playback ends with the `full` layer on and `5 of 5` in the list; after a reload no Skip button appears.
+  - Seeded with all five repairs: playback ends with the `full` layer on and `5 of 5 projects repaired`; it takes about 20 s, so give this test a 60 s timeout and that assertion 40 s; after a reload no Skip button appears.
   - **Skip** during playback, then reload: nothing replays.
   - Pictures aborted (`route.abort()`): the message shows and a repair can still be started, landing on Quests.
   - Start the front desk repair, link a book, complete it through the normal quest flow, return: the desk repair plays once and blueprints dropped by exactly 25.
@@ -381,7 +426,9 @@ The repository has no art, so route `**/assets/images/heart/v1/**` to a 1 × 1 P
 - Modify: `scripts/upload-images-to-supabase.mjs`, `scripts/heart-art/README.md`
 
 - [ ] **Step 1: Teach the uploader two options:** `CACHE_CONTROL` (sent as the `cache-control` header) and `OBJECT_PREFIX` (prepended to each object path, slashes trimmed). With neither set, requests are the same as today. `DRY_RUN=1` prints both.
-- [ ] **Step 2: Look at it with the real art.** Copy `hall/*.webp` from `.superpowers/heart-of-the-library/` into this checkout's git-ignored `assets/images/heart/v1/`, leaving out `tint-*`. Serve with `_config.yml` only, so pictures come from disk. If port 4000 is taken, use another; do not stop someone else's server.
+- [ ] **Step 2: Look at it with the real art.** Copy `hall/*.webp` from the **main** checkout's `.superpowers/heart-of-the-library/` (it is not in any worktree) into this checkout's git-ignored `assets/images/heart/v1/`, leaving out `tint-*`. Serve with `_config.yml` only, so pictures come from disk, on port 4001 so no other server has to stop:
+
+  `docker compose -p tos-heart run --rm -p 4001:4000 jekyll bundle exec jekyll serve --config _config.yml --host 0.0.0.0 --port 4000 --force_polling`
 - [ ] **Step 3: Compare with the mockup** at 1280 × 800 and 390 × 844, both themes: ruins; after each single repair; all five; the chandelier sequence; the nook view; the cat. Expected: no seams, jumps or flicker, and nothing reads as different from the mockup. Save the screenshots outside the repository and show the maintainer.
 - [ ] **Step 4: Document the upload** in `scripts/heart-art/README.md`: `LOCAL_IMAGES_DIR` = that `v1` folder, `OBJECT_PREFIX=heart/v1`, `CACHE_CONTROL=max-age=31536000`. A changed picture goes to `v2` and `imageBase` changes with it, because browsers keep `v1` for a year.
 - [ ] **Step 5: STOP: ask the maintainer.** The upload is public and needs their storage key. They run it, or say yes to it being run on their machine. Dry run first. Expected: only `heart/v1/*.webp`, no source PNGs.
