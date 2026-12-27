@@ -221,4 +221,12 @@ describe('heartRoom.json', () => {
             expect(points.every((p) => p.length === 2 && p.every(inView))).toBe(true);
         }
     });
+
+    test('the desk and chandelier glows lie in the 640-unit view', () => {
+        expect(Object.keys(heartRoom.glows).sort()).toEqual(['chandelier', 'desk']);
+        for (const [x, y, radius] of Object.values(heartRoom.glows)) {
+            expect(radius).toBeGreaterThan(0);
+            expect([x - radius, y - radius, x + radius, y + radius].every((n) => n >= 0 && n <= 640)).toBe(true);
+        }
+    });
 });
