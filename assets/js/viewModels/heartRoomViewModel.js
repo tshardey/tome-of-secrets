@@ -56,6 +56,17 @@ export function visibleLayers(shownProjectIds) {
 }
 
 /**
+ * The layers one more repair adds to the room: its own piece, and whatever its number improves.
+ * @param {string} projectId
+ * @param {string[]} repairedIds - Repairs the room already shows
+ * @returns {string[]}
+ */
+export function layersAddedBy(projectId, repairedIds) {
+    const before = visibleLayers(repairedIds);
+    return [...visibleLayers([...repairedIds, projectId])].filter((layer) => !before.has(layer));
+}
+
+/**
  * Heart repairs that are finished but have not been played in the room yet.
  * @param {string[]} completed - Completed project ids, oldest first (any wing)
  * @param {string[]} shown - Project ids the room has already shown

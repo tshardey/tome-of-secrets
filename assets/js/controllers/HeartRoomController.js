@@ -8,8 +8,9 @@
  * Playback: a repair is recorded as shown just before it fades in, so leaving or reloading at any
  * moment replays nothing and keeps the rest for next time. Recording emits ROOM_DECOR_CHANGED at
  * once, so while `playing` is set a state change refreshes only the list, never the picture.
- * Nothing plays or is recorded while a reward receipt covers the room, or when the pictures did
- * not load.
+ * Nothing plays or is recorded while a reward receipt covers the room, while the page is hidden
+ * (another tab, a locked phone), or when the pictures did not load. A repair whose own pictures
+ * are missing is drawn as far as possible, and plays on a later visit. Skip records everything.
  */
 
 import { BaseController } from './BaseController.js';
@@ -22,7 +23,7 @@ import { getEquippedOrDisplayedItemNames } from '../services/RoomVisualizationSe
 import { getActiveTab } from '../tabs.js';
 import { toast } from '../ui/toast.js';
 import { escapeHtml } from '../utils/sanitize.js';
-import { createHeartRoomViewModel } from '../viewModels/heartRoomViewModel.js';
+import { createHeartRoomViewModel, layersAddedBy } from '../viewModels/heartRoomViewModel.js';
 
 const SECTION = 'heart';
 const CHANDELIER = 'polish-grand-chandelier';
@@ -111,7 +112,7 @@ export class HeartRoomController extends BaseController {
     }
 
     destroy() {
-        this.run = (this.run || 0) + 1;
+        this.stopPlayback();
         (this.unsubscribers || []).forEach((off) => off());
         this.unsubscribers = [];
         this.scene?.destroy();
@@ -138,7 +139,7 @@ export class HeartRoomController extends BaseController {
     }
 
     leave() {
-        this.run += 1;
+        this.stopPlayback();
         this.playing = false;
         this.lookAt('room');
         this.setSkippable(false);
@@ -260,16 +261,38 @@ export class HeartRoomController extends BaseController {
 
     // --- Playback ------------------------------------------------------------
 
+    /** Whatever play() is waiting for, it does nothing more. */
+    stopPlayback() {
+        this.run = (this.run || 0) + 1;
+        this.stopWaitingForPage?.();
+    }
+
+    /** For a hidden page: resolves when it can be seen, or when playback is stopped. */
+    pageVisible() {
+        return new Promise((resolve) => {
+            const onChange = () => { if (!document.hidden) this.stopWaitingForPage(); };
+            this.stopWaitingForPage = () => {
+                document.removeEventListener('visibilitychange', onChange);
+                this.stopWaitingForPage = null;
+                resolve();
+            };
+            document.addEventListener('visibilitychange', onChange);
+        });
+    }
+
     /**
      * Show the room as last seen, then play each repair finished since, oldest first.
      * `arriving`: the visit starts here, so the room is still fading in.
      */
     async play({ arriving = false } = {}) {
-        this.run += 1;
+        this.stopPlayback();
         const { run } = this;
         const stopped = () => run !== this.run;
         this.playing = true;
 
+        // Browsers do not decode pictures in a hidden page: they would count as missing.
+        if (document.hidden) await this.pageVisible();
+        if (stopped()) return;
         await this.drawScene();
         if (stopped()) return;
         if (this.part('frame').classList.contains('heart-frame--no-art')) {
@@ -282,6 +305,8 @@ export class HeartRoomController extends BaseController {
 
         if (arriving && this.view.pending.length > 0 && !prefersReducedMotion()) {
             this.setSkippable(!isCalculationReceiptOpen());
+            if (document.hidden) await this.pageVisible();
+            if (stopped()) return;
             await wait(ARRIVE_MS);
             if (stopped()) return;
         }
@@ -296,16 +321,27 @@ export class HeartRoomController extends BaseController {
                 if (stopped()) return;
                 continue; // there may be another
             }
+            if (document.hidden) {
+                await this.pageVisible();
+                if (stopped()) return;
+                continue; // a receipt may have opened
+            }
             if (prefersReducedMotion()) {
-                this.showAllPending();
+                this.showAllPending({ onlyLoaded: true });
                 return;
+            }
+            if (!this.hasPictures(id)) {
+                this.showForThisVisit([id]);
+                void this.drawScene();
+                continue;
             }
             moved = true;
             this.setSkippable(true);
             this.lookAt(this.view.projects.find((project) => project.id === id).camera);
             await wait(LOOK_MS);
             if (stopped()) return;
-            if (isCalculationReceiptOpen()) continue;
+            // Something came up meanwhile: the checks above deal with it.
+            if (isCalculationReceiptOpen() || document.hidden || !this.hasPictures(id)) continue;
 
             this.markShown([id]);
             this.announceRepairs([id]);
@@ -332,13 +368,30 @@ export class HeartRoomController extends BaseController {
         return this.view.pending[0];
     }
 
-    /** Skip, or reduced motion: everything left appears at once. */
-    showAllPending() {
-        this.run += 1;
+    /** Whether everything a repair adds to the room, as it now is, can be seen. */
+    hasPictures(id, repaired = this.repairedIds()) {
+        return this.scene.hasLoaded(layersAddedBy(id, repaired));
+    }
+
+    repairedIds() {
+        return this.view.projects.filter(({ state }) => state === 'repaired').map((project) => project.id);
+    }
+
+    /**
+     * Skip, or reduced motion: everything left appears at once.
+     * `onlyLoaded` records just the repairs whose pictures loaded; Skip records them all, since
+     * the player chose not to watch.
+     */
+    showAllPending({ onlyLoaded = false } = {}) {
+        this.stopPlayback();
         const { pending } = this.view;
-        if (pending.length > 0) {
-            this.markShown(pending);
-            this.announceRepairs(pending);
+        const repaired = this.repairedIds();
+        const seen = pending.filter((id, i) => !onlyLoaded || this.hasPictures(id, [...repaired, ...pending.slice(0, i)]));
+        const unseen = pending.filter((id) => !seen.includes(id));
+        if (unseen.length > 0) this.showForThisVisit(unseen);
+        if (seen.length > 0) {
+            this.markShown(seen);
+            this.announceRepairs(seen);
         }
         this.stale = true; // even with nothing left: drawing again ends the chandelier's candles
         this.lookAt('room');

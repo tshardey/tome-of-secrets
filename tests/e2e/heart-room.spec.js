@@ -40,11 +40,12 @@ function onlyOn(testInfo, project) {
 
 /**
  * Answer the room's pictures (for a page, or a whole context).
- * `urls` lists what was asked for. Set `fail` to abort requests; `hold(part)` leaves those whose
- * URL contains `part` unanswered until the function it returns is called.
+ * `urls` lists what was asked for. Set `fail` to abort every request, or `failOnly` to abort those
+ * whose URL contains it; `hold(part)` leaves those whose URL contains `part` unanswered until the
+ * function it returns is called.
  */
 async function serveArt(target) {
-    const art = { urls: [], fail: false, holds: [] };
+    const art = { urls: [], fail: false, failOnly: null, holds: [] };
     art.hold = (part) => {
         let release;
         const released = new Promise((resolve) => { release = resolve; });
@@ -54,7 +55,7 @@ async function serveArt(target) {
     await target.route('**/assets/images/heart/v1/**', async (route) => {
         const url = route.request().url();
         art.urls.push(url);
-        if (art.fail) return route.abort();
+        if (art.fail || (art.failOnly && url.includes(art.failOnly))) return route.abort();
         await Promise.all(art.holds.filter(({ part }) => url.includes(part)).map(({ released }) => released));
         // A held picture can outlive its page.
         return route.fulfill({ contentType: 'image/png', body: PIXEL }).catch(() => {});
@@ -346,6 +347,31 @@ test.describe('Without pictures', () => {
         await expectPlaybackOver(page, { timeout: 15_000 });
         expect(await said(page)).toEqual([repaired(DOORS), repaired(NOOKS)]);
         expect(await shownRepairs(page)).toEqual([DOORS, NOOKS]);
+    });
+
+    test('a repair whose own picture is missing is kept for a visit that has it', async ({ page }) => {
+        test.setTimeout(60_000);
+        const art = await serveArt(page);
+        art.failOnly = '/dark-desk.webp';
+        await seed(page, { completed: [DOORS, DESK, CATALOG] });
+        await openRoom(page);
+        await expect(part(page, 'progress')).toHaveText('3 of 5 projects repaired', { timeout: 20_000 });
+        await expectPlaybackOver(page, { timeout: 10_000 });
+        await expect(message(page)).toBeVisible();
+        expect(await said(page)).toEqual([repaired(DOORS), repaired(CATALOG)]);
+        expect(await shownRepairs(page)).toEqual([DOORS, CATALOG]);
+
+        art.failOnly = null;
+        await reloadRoom(page);
+        await expect(part(page, 'skip')).toBeVisible();
+        await expectPlaybackOver(page, { timeout: 15_000 });
+        await expect(message(page)).toBeHidden();
+        await expect(layer(page, 'desk')).toHaveCSS('opacity', '1');
+        expect(await said(page)).toEqual([repaired(DESK)]);
+        expect(await shownRepairs(page)).toEqual([DOORS, CATALOG, DESK]);
+
+        await reloadRoom(page);
+        await expectNothingPlays(page);
     });
 
     test('a picture that never answers counts as missing after 8 seconds', async ({ page }) => {

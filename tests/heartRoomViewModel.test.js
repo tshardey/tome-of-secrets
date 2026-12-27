@@ -1,5 +1,6 @@
 import {
     createHeartRoomViewModel,
+    layersAddedBy,
     pendingRepairs,
     visibleLayers
 } from '../assets/js/viewModels/heartRoomViewModel.js';
@@ -79,6 +80,15 @@ describe('visibleLayers', () => {
 
     test('repeated ids and other wings do not count as repairs', () => {
         expect(layers(DESK, DESK, OTHER_WING)).toEqual(['desk', 'rundown']);
+    });
+});
+
+describe('layersAddedBy', () => {
+    test('is what the repair changes in the room, given those already done', () => {
+        expect(layersAddedBy(DESK, [])).toEqual(['desk']);
+        expect(layersAddedBy(DESK, [DOORS]).sort()).toEqual(['desk', 'deskclean', 'floor']);
+        expect(layersAddedBy(DOORS, [DESK]).sort()).toEqual(['deskclean', 'doors', 'floor']);
+        expect(layersAddedBy(DESK, [DESK])).toEqual([]);
     });
 });
 

@@ -295,6 +295,54 @@ describe('failed pictures', () => {
     });
 });
 
+describe('hasLoaded', () => {
+    test('is true only when every named layer has its picture', async () => {
+        failing('dark-desk');
+        await scene.show(view());
+        expect(scene.hasLoaded(['doors'])).toBe(true);
+        expect(scene.hasLoaded(['doors', 'floor', 'unlit', 'full'])).toBe(true);
+        expect(scene.hasLoaded(['desk'])).toBe(false);
+        expect(scene.hasLoaded(['doors', 'desk'])).toBe(false);
+        expect(scene.hasLoaded(['no-such-layer'])).toBe(false);
+        expect(scene.hasLoaded([])).toBe(true);
+    });
+
+    test('flames depend on the chandelier picture', async () => {
+        failing('dark-chandelier');
+        await scene.show(view());
+        expect(scene.hasLoaded(['flame3'])).toBe(false);
+        expect(scene.hasLoaded(['unlit'])).toBe(true);
+    });
+
+    test('a picture still loading does not count, before the room shows or on a retry', async () => {
+        const held = hold('dark-desk');
+        const shown = scene.show(view());
+        await flush();
+        expect(scene.hasLoaded(['doors'])).toBe(false); // nothing is on screen yet
+        held.fail();
+        await shown;
+        expect(scene.hasLoaded(['doors'])).toBe(true);
+        const retry = scene.show(view());
+        expect(scene.hasLoaded(['desk'])).toBe(false);
+        held.release();
+        await retry;
+        expect(scene.hasLoaded(['desk'])).toBe(true);
+    });
+
+    test('it answers for the theme on screen, not one still loading', async () => {
+        failing('light-desk');
+        await scene.show(view());
+        const light = hold('light-rundown');
+        const showing = scene.show(view({ theme: 'light' }));
+        await flush();
+        expect(scene.hasLoaded(['desk'])).toBe(true);
+        light.release();
+        await showing;
+        expect(scene.hasLoaded(['desk'])).toBe(false);
+        expect(scene.hasLoaded(['doors'])).toBe(true);
+    });
+});
+
 describe('pictures that never answer', () => {
     const LIMIT = 8000;
     const reduceMotion = () => { window.matchMedia = () => ({ matches: true }); };

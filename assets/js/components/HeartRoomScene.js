@@ -14,6 +14,9 @@
  * - `lightChandelier` expects the theme to be loaded already. It resolves at 5.6 s whatever the
  *   pictures do, or as soon as another show() or destroy() ends it; candles not yet lit then
  *   light at once, without a fade. With reduced motion it is an ordinary show().
+ * - hasLoaded(layerNames) says whether every one of those layers has its picture, in the theme on
+ *   screen. A picture still loading, being retried or failed counts as missing, and so does
+ *   everything before the first theme is visible. Ask it before recording a repair as seen.
  *
  * WHAT THE STYLESHEET MUST DO
  * The scene sets positions, the camera, masks and candle delays inline, and nothing else. Every
@@ -355,6 +358,17 @@ export function createHeartRoomScene({ frame, onSelect }) {
         return shown;
     }
 
+    /**
+     * Whether all these layers can be seen, in the theme on screen.
+     * @param {string[]} layerNames
+     * @returns {boolean}
+     */
+    function hasLoaded(layerNames) {
+        const pictures = themes.get(frame.dataset.theme)?.pictures || [];
+        return layerNames.every((name) =>
+            pictures.some(({ img, status }) => img.dataset.layer === name && status === 'loaded'));
+    }
+
     /** Move the camera to a view named in heartRoom.json. */
     function lookAt(cameraName) {
         const camera = heartRoom.cameras[cameraName];
@@ -382,5 +396,5 @@ export function createHeartRoomScene({ frame, onSelect }) {
     }
 
     lookAt('room');
-    return { show, lookAt, destroy };
+    return { show, hasLoaded, lookAt, destroy };
 }
