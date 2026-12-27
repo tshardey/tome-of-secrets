@@ -37,7 +37,7 @@ describe('Library Restoration - Storage Keys', () => {
 
 describe('Library Restoration - Data Validation', () => {
         test('schema version should match dataValidator', () => {
-            expect(SCHEMA_VERSION).toBe(22);
+            expect(SCHEMA_VERSION).toBe(23);
     });
 
     test('should validate dustyBlueprints as number', () => {

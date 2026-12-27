@@ -51,6 +51,8 @@ export const STORAGE_KEYS = Object.freeze({
     EFFECT_COOLDOWNS: 'effectCooldowns',
     /** Schema v20: the review that sorts Unsorted books ({ status, postponedAt, completedAt, removedBooks }). localStorage-backed. */
     BOOK_TIDY: 'bookTidy',
+    /** Schema v23: the Heart room ({ theme, shownRepairs }). localStorage-backed; see createDefaultRoomDecor. */
+    ROOM_DECOR: 'roomDecor',
     /** Alias used by Phase 5 ability activations. */
     ABILITY_COOLDOWNS: 'effectCooldowns'
 });
@@ -120,7 +122,8 @@ export const CHARACTER_STATE_KEYS = Object.freeze([
     STORAGE_KEYS.QUEST_DRAW_HELPER_STATE,
     STORAGE_KEYS.QUEST_DRAW_HELPER_SETTINGS,
     STORAGE_KEYS.EFFECT_COOLDOWNS,
-    STORAGE_KEYS.BOOK_TIDY
+    STORAGE_KEYS.BOOK_TIDY,
+    STORAGE_KEYS.ROOM_DECOR
 ]);
 
 /**
@@ -145,6 +148,11 @@ export const LARGE_STATE_KEYS = new Set([
 /** The bookTidy of a save with nothing to sort. */
 export function createDefaultBookTidy() {
     return { status: 'done', postponedAt: null, completedAt: null, removedBooks: {} };
+}
+
+/** The roomDecor of a new save: the dark theme, and no repair played back yet. */
+export function createDefaultRoomDecor() {
+    return { theme: 'dark', shownRepairs: [] };
 }
 
 export function createEmptyCharacterState() {
@@ -180,7 +188,8 @@ export function createEmptyCharacterState() {
         [STORAGE_KEYS.QUEST_DRAW_HELPER_STATE]: {},
         [STORAGE_KEYS.QUEST_DRAW_HELPER_SETTINGS]: { autoApplyOnDraw: false },
         [STORAGE_KEYS.EFFECT_COOLDOWNS]: {},
-        [STORAGE_KEYS.BOOK_TIDY]: createDefaultBookTidy()
+        [STORAGE_KEYS.BOOK_TIDY]: createDefaultBookTidy(),
+        [STORAGE_KEYS.ROOM_DECOR]: createDefaultRoomDecor()
     };
 }
 

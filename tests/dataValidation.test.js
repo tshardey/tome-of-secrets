@@ -540,8 +540,8 @@ describe('Data Validation', () => {
             expect(version).toBeNull();
         });
 
-        test('schema version should be 22', () => {
-            expect(SCHEMA_VERSION).toBe(22);
+        test('schema version should be 23', () => {
+            expect(SCHEMA_VERSION).toBe(23);
         });
     });
 });

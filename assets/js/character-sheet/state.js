@@ -137,7 +137,9 @@ export async function saveState(form) {
     for (const key of CHARACTER_STATE_KEYS) {
         // bookTidy is written only by stateAdapter.setBookTidy, which merges the stored
         // removedBooks: this tab's RAM copy may predate another tab's tidy and would drop them.
-        if (key === STORAGE_KEYS.BOOK_TIDY) continue;
+        // roomDecor likewise: setRoomTheme and markRepairsShown are its only writers, so a stale
+        // copy can't make repairs another tab has shown play again.
+        if (key === STORAGE_KEYS.BOOK_TIDY || key === STORAGE_KEYS.ROOM_DECOR) continue;
         await setStateKey(key, characterState[key]);
     }
     // Save schema version to ensure future loads know the data format
