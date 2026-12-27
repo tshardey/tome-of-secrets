@@ -269,4 +269,41 @@ describe('OtherQuestDeckController', () => {
             expect(controller.selectedIndices.size).toBe(0);
         });
     });
+
+    test('handleAddRestorationFromCard skips a project that is already an active quest', () => {
+        jest.isolateModules(() => {
+            const PROJECT = 'restore-grand-entrance';
+            const characterState = {};
+            jest.doMock('../assets/js/character-sheet/state.js', () => ({ characterState }));
+            jest.doMock('../assets/js/viewModels/questDeckViewModel.js', () => ({
+                createExtraCreditDeckViewModel: jest.fn(),
+                createRestorationDeckViewModel: jest.fn(() => ({
+                    wings: [],
+                    projects: [{
+                        projectId: PROJECT,
+                        project: { name: 'Restore the Grand Entrance', completionPrompt: 'Read.', cost: 20 }
+                    }]
+                }))
+            }));
+
+            const { OtherQuestDeckController } = require('../assets/js/controllers/OtherQuestDeckController.js');
+            const { STORAGE_KEYS } = require('../assets/js/character-sheet/storageKeys.js');
+
+            const stateAdapter = { on: jest.fn(), addActiveQuests: jest.fn() };
+            const controller = new OtherQuestDeckController(stateAdapter, null, { saveState: jest.fn() });
+            const addWith = (type) => {
+                characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] = [{ type, restorationData: { projectId: PROJECT } }];
+                controller.selectedWingId = '6';
+                controller.selectedIndices = new Set([0]);
+                controller.handleAddRestorationFromCard();
+            };
+
+            addWith('🔨 Restoration Project');
+            expect(stateAdapter.addActiveQuests).not.toHaveBeenCalled();
+
+            // Only a restoration quest counts as the project being in progress.
+            addWith('⭐ Extra Credit');
+            expect(stateAdapter.addActiveQuests).toHaveBeenCalledTimes(1);
+        });
+    });
 });

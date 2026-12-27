@@ -13,6 +13,8 @@ import { QuestHandlerFactory } from '../assets/js/quest-handlers/QuestHandlerFac
 import * as data from '../assets/js/character-sheet/data.js';
 import { safeGetJSON, safeSetJSON } from '../assets/js/utils/storage.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
+import { characterState } from '../assets/js/character-sheet/state.js';
+import { createRestorationQuest } from '../assets/js/restoration/startProject.js';
 
 describe('Quest Handlers', () => {
     let formElements;
@@ -518,6 +520,26 @@ describe('Quest Handlers', () => {
 
             expect(validation.valid).toBe(false);
             expect(validation.error).toContain('already been completed');
+        });
+
+        it('rejects a project that is already an active quest, but not a different one', () => {
+            const original = characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS];
+            characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] = [createRestorationQuest('restore-grand-entrance', '6')];
+            try {
+                formElements.restorationWingSelect.value = '6';
+                formElements.restorationProjectSelect.value = 'restore-grand-entrance';
+                const text = '"Restore the Grand Entrance" is already in your quest log.';
+                expect(new RestorationQuestHandler(formElements, data).validate()).toEqual({
+                    valid: false,
+                    error: text,
+                    errors: { 'restoration-project-select': text }
+                });
+
+                formElements.restorationProjectSelect.value = 'repair-front-desk';
+                expect(new RestorationQuestHandler(formElements, data).validate().valid).toBe(true);
+            } finally {
+                characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] = original;
+            }
         });
 
         it('should create restoration quest with restorationData', () => {

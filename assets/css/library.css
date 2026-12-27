@@ -503,6 +503,10 @@
     opacity: 0.8;
 }
 
+.project-card.in-progress {
+    border-color: #b89f62;
+}
+
 .project-card.completed {
     border-color: #FFD700;
     background: linear-gradient(180deg, #fff 0%, #fffde7 100%);
@@ -600,6 +604,13 @@
 .completed-badge {
     text-align: center;
     color: #FFD700;
+    font-weight: bold;
+    font-size: 1.1rem;
+}
+
+.in-progress-badge {
+    text-align: center;
+    color: #8B4513;
     font-weight: bold;
     font-size: 1.1rem;
 }

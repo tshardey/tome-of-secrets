@@ -25,6 +25,50 @@ async function seedBlueprints(page, blueprints) {
 const panel = (page) => page.locator('[data-tab-panel="restoration"]');
 const bottomBar = (page) => page.locator('nav.bottom-bar');
 
+const DOORS = 'restore-grand-entrance';
+const doorsCard = (page) => panel(page).locator(`.project-card[data-project-id="${DOORS}"]`);
+const doorsButton = (page) => doorsCard(page).locator('.add-to-quest-tracker-btn');
+
+test.describe('Starting a project from the wing panel', () => {
+    test('replaces the button with "In progress" and adds exactly one quest', async ({ page }) => {
+        await seedBlueprints(page, 50);
+        await page.goto(`${SHEET}#restoration`);
+        await panel(page).locator('.wing-card[data-wing-id="6"]').click();
+        await expect(doorsCard(page)).not.toContainText('In progress');
+        await doorsButton(page).click();
+        await expect(page).toHaveURL(/#quests$/);
+        const quests = page.locator('#active-assignments-container .quest-card')
+            .filter({ hasText: 'Restore the Grand Entrance' });
+        await expect(quests).toHaveCount(1);
+        await expect(quests).toBeVisible();
+
+        await page.goBack();
+        await expect(doorsCard(page)).toBeVisible();
+        await expect(doorsCard(page)).toContainText('In progress');
+        await expect(doorsButton(page)).toHaveCount(0);
+
+        // Still so after a reload.
+        await page.reload();
+        await panel(page).locator('.wing-card[data-wing-id="6"]').click();
+        await expect(doorsCard(page)).toContainText('In progress');
+        await expect(doorsButton(page)).toHaveCount(0);
+        await expect(quests).toHaveCount(1);
+    });
+
+    test('with too few blueprints says how many are missing and adds no quest', async ({ page }) => {
+        await seedBlueprints(page, 5);
+        await page.goto(`${SHEET}#restoration`);
+        await panel(page).locator('.wing-card[data-wing-id="6"]').click();
+        await doorsButton(page).click();
+        await expect(page.locator('.toast').filter({
+            hasText: 'You need 15 more Dusty Blueprints to start this project. (Cost: 20, You have: 5)'
+        })).toBeVisible();
+        await expect(page).toHaveURL(/#restoration$/);
+        await expect(doorsButton(page)).toBeVisible();
+        await expect(page.locator('#active-assignments-container')).not.toContainText('Restore the Grand Entrance');
+    });
+});
+
 test.describe('Restoration on the phone', () => {
     test.beforeEach(({}, testInfo) => onlyOn(testInfo, 'phone'));
 
