@@ -12,8 +12,8 @@
  *   theme's pictures have settled, or on the next show(), if the visible ones loaded.
  * - Each show() tries failed pictures again.
  * - `lightChandelier` expects the theme to be loaded already. It resolves at 5.6 s whatever the
- *   pictures do, or as soon as another show() or destroy() ends it. With reduced motion it
- *   is an ordinary show().
+ *   pictures do, or as soon as another show() or destroy() ends it; candles not yet lit then
+ *   light at once, without a fade. With reduced motion it is an ordinary show().
  *
  * WHAT THE STYLESHEET MUST DO
  * The scene sets positions, the camera, masks and candle delays inline, and nothing else. Every
@@ -44,7 +44,7 @@
  * .heart-cat                   wraps two img: the shadow, then the cat
  *   position: absolute; inset: 0; pointer-events: none; opacity: 0, and 1 with .on; fades in .8s.
  *   Its img: position: absolute, and never opacity: 0, since only the wrapper gets .on.
- *   Inline on each img: left, top, width, height.
+ *   Inline on each img: left, top, width, height; visibility (hidden while failed).
  * .heart-cam > svg             position: absolute; inset: 0; width: 100%; height: 100%; display: block.
  * .heart-outline[data-project-id]  a focusable role="button" holding a polygon and maybe a pin
  *   cursor: pointer; outline: none. Its polygon: stroke: transparent; stroke-width: 2.5;
@@ -113,10 +113,14 @@ function createPicture(file, [left, top, width, height]) {
         picture.status = 'loading';
         img.src = toLocalOrCdnUrl(`${heartRoom.imageBase}${file}.webp`);
         picture.settled = img.decode().then(
-            () => { picture.status = 'loaded'; img.style.visibility = ''; },
+            () => true,
+            // decode() can also refuse a picture that did load, for example when memory is short.
+            () => img.naturalWidth > 0
+        ).then((loaded) => {
+            picture.status = loaded ? 'loaded' : 'failed';
             // Hidden, or the browser draws its broken-picture icon in the room.
-            () => { picture.status = 'failed'; img.style.visibility = 'hidden'; }
-        );
+            img.style.visibility = loaded ? '' : 'hidden';
+        });
     };
     picture.load();
     return picture;
@@ -282,6 +286,9 @@ export function createHeartRoomScene({ frame, onSelect }) {
         themes.forEach(({ pictures }) => pictures.forEach(({ img }) => {
             img.style.transitionDelay = '';
             img.style.transitionDuration = '';
+            // A transition that has begun keeps the delay it began with, so clearing the style
+            // does not reach it. (jsdom has no getAnimations.)
+            img.getAnimations?.().forEach((transition) => transition.finish());
         }));
         glows.get('chandelier')?.classList.remove('heart-glow--warming');
         resolve();

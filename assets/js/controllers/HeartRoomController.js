@@ -8,11 +8,14 @@
  * Playback: a repair is recorded as shown just before it fades in, so leaving or reloading at any
  * moment replays nothing and keeps the rest for next time. Recording emits ROOM_DECOR_CHANGED at
  * once, so while `playing` is set a state change refreshes only the list, never the picture.
+ * Nothing plays or is recorded while a reward receipt covers the room, or when the pictures did
+ * not load.
  */
 
 import { BaseController } from './BaseController.js';
 import { restorationProjects } from '../character-sheet/data.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
+import { isCalculationReceiptOpen, RECEIPT_CLOSED_EVENT } from '../character-sheet/ui.js';
 import { createHeartRoomScene } from '../components/HeartRoomScene.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { getEquippedOrDisplayedItemNames } from '../services/RoomVisualizationService.js';
@@ -38,6 +41,9 @@ const RERENDER_EVENTS = [
     STATE_EVENTS.ROOM_DECOR_CHANGED
 ];
 
+const receiptClosed = () => new Promise((resolve) => {
+    document.addEventListener(RECEIPT_CLOSED_EVENT, resolve, { once: true });
+});
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function prefersReducedMotion() {
@@ -60,7 +66,7 @@ function actionHtml({ id, state, missingBlueprints }) {
         case 'ready':
             return `<button type="button" class="rpg-btn rpg-btn-primary" data-heart-start="${escapeHtml(id)}">Start this repair</button>`;
         case 'short':
-            return `<p>You need ${missingBlueprints} more Dusty Blueprints.</p>`;
+            return `<p>You need ${missingBlueprints} more Dusty Blueprint${missingBlueprints === 1 ? '' : 's'}.</p>`;
         case 'waiting':
             return '<p>Finished. Watch the room.</p>';
         case 'in-progress':
@@ -82,7 +88,7 @@ export class HeartRoomController extends BaseController {
         this.panel = document.querySelector(`[data-tab-panel="${SECTION}"]`);
         if (!this.panel) return;
 
-        this.scene = null;       // built on the first visit, so nothing loads before it
+        this.scene = null;       // built on the first draw, so nothing loads before a visit
         this.visible = false;
         this.run = 0;            // a playback stops once this moves on from its own number
         this.playing = false;    // from entering until playback ends
@@ -104,7 +110,6 @@ export class HeartRoomController extends BaseController {
         (this.unsubscribers || []).forEach((off) => off());
         this.unsubscribers = [];
         this.scene?.destroy();
-        this.scene = null;
         super.destroy();
     }
 
@@ -123,10 +128,6 @@ export class HeartRoomController extends BaseController {
     }
 
     enter() {
-        this.scene ||= (this.dependencies.createScene || createHeartRoomScene)({
-            frame: this.part('frame'),
-            onSelect: (projectId) => this.selectFromPicture(projectId)
-        });
         this.refresh();
         void this.play();
     }
@@ -140,7 +141,7 @@ export class HeartRoomController extends BaseController {
         this.forgetVisit();
     }
 
-    /** What could not be saved is remembered only until the player leaves. */
+    /** What was not saved is remembered only until the player leaves. */
     forgetVisit() {
         this.unsavedShown = new Set();
         this.unsavedTheme = null;
@@ -166,6 +167,10 @@ export class HeartRoomController extends BaseController {
 
     drawScene(options) {
         this.stale = false;
+        this.scene ||= (this.dependencies.createScene || createHeartRoomScene)({
+            frame: this.part('frame'),
+            onSelect: (projectId) => this.selectFromPicture(projectId)
+        });
         return this.scene.show({ ...this.view, selectedId: this.openId }, options);
     }
 
@@ -178,7 +183,7 @@ export class HeartRoomController extends BaseController {
     onStateChange() {
         if (!this.visible) return;
         this.refresh();
-        // A quest can be finished from the ＋ sheet with the room open: play its repair now.
+        // A quest can be finished from the ＋ sheet with the room open: play its repair here.
         if (!this.playing && this.view.pending.length > 0) void this.play();
         else this.drawSceneWhenIdle();
     }
@@ -259,18 +264,34 @@ export class HeartRoomController extends BaseController {
 
         await this.drawScene();
         if (stopped()) return;
-        if (prefersReducedMotion()) {
-            this.showAllPending();
+        if (this.part('frame').classList.contains('heart-frame--no-art')) {
+            // Nothing to watch: count them as repaired for now, and play them another day.
+            this.showForThisVisit(this.view.pending);
+            this.stale = true;
+            this.endPlayback();
             return;
         }
 
-        // Looked up each time, so one finished meanwhile joins the end.
-        while (this.view.pending.length > 0) {
-            const [id] = this.view.pending;
+        let moved = false;
+        for (let id = this.nextPending(); id; id = this.nextPending()) {
+            // The completion event that starts playback comes just before its receipt opens, so
+            // this is checked here, after an await, rather than in onStateChange().
+            if (isCalculationReceiptOpen()) {
+                this.setSkippable(false);
+                await receiptClosed();
+                if (stopped()) return;
+                continue; // there may be another
+            }
+            if (prefersReducedMotion()) {
+                this.showAllPending();
+                return;
+            }
+            moved = true;
             this.setSkippable(true);
             this.lookAt(this.view.projects.find((project) => project.id === id).camera);
             await wait(LOOK_MS);
             if (stopped()) return;
+            if (isCalculationReceiptOpen()) continue;
 
             this.markShown([id]);
             this.announceRepairs([id]);
@@ -281,9 +302,20 @@ export class HeartRoomController extends BaseController {
                 await wait(FADE_MS);
             }
             if (stopped()) return;
-            if (this.view.pending.length === 0) this.lookAt('room');
         }
+        if (moved) this.lookAt('room');
         this.endPlayback();
+    }
+
+    /**
+     * The next repair to play. The save is read again each time: a repair finished meanwhile joins
+     * the end, and one that another tab has shown (which sends no event here) does not play twice.
+     */
+    nextPending() {
+        const { repairedCount } = this.view;
+        this.refresh();
+        if (this.view.repairedCount !== repairedCount) this.stale = true;
+        return this.view.pending[0];
     }
 
     /** Skip, or reduced motion: everything left appears at once. */
@@ -293,8 +325,8 @@ export class HeartRoomController extends BaseController {
         if (pending.length > 0) {
             this.markShown(pending);
             this.announceRepairs(pending);
-            this.stale = true;
         }
+        this.stale = true; // even with nothing left: drawing again ends the chandelier's candles
         this.lookAt('room');
         this.endPlayback();
     }
@@ -307,7 +339,11 @@ export class HeartRoomController extends BaseController {
 
     /** Record repairs as shown; if the save refuses, treat them as shown for this visit. */
     markShown(ids) {
-        if (this.stateAdapter.markRepairsShown(ids)) return; // its event refreshed the list
+        // When it saves, its event refreshes the list.
+        if (!this.stateAdapter.markRepairsShown(ids)) this.showForThisVisit(ids);
+    }
+
+    showForThisVisit(ids) {
         ids.forEach((id) => this.unsavedShown.add(id));
         this.refresh();
     }

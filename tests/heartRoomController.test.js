@@ -3,10 +3,13 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { displayCalculationReceipt } from '../assets/js/character-sheet/ui.js';
 import { HeartRoomController } from '../assets/js/controllers/HeartRoomController.js';
 import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
-import { heartRoom, restorationProjects } from '../assets/js/character-sheet/data.js';
+import { dungeonRooms, heartRoom, restorationProjects } from '../assets/js/character-sheet/data.js';
+import { characterState } from '../assets/js/character-sheet/state.js';
+import { initializeRestorationSection } from '../assets/js/page-renderers/libraryRenderer.js';
 import { RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
 import { startRestorationProject } from '../assets/js/restoration/startProject.js';
 import { initializeTabs, switchToTab } from '../assets/js/tabs.js';
@@ -17,7 +20,7 @@ const [DOORS, DESK, NOOK, CATALOG, LIGHT] = ['restore-grand-entrance', 'repair-f
 const ALL = [DOORS, DESK, NOOK, CATALOG, LIGHT];
 const nameOf = (id) => restorationProjects[id].name;
 
-let stateAdapter, controller, scene, createScene, saveState, onQuestStarted, cameras, holding, select;
+let stateAdapter, controller, scene, createScene, saveState, onQuestStarted, cameras, holding, select, picturesFail;
 
 const panel = () => document.querySelector('[data-tab-panel="heart"]');
 const part = (name) => panel().querySelector(`[data-heart="${name}"]`);
@@ -55,6 +58,14 @@ const refuseWrites = () => {
     jest.spyOn(stateAdapter, 'setRoomTheme').mockReturnValue(null);
 };
 
+const receipt = () => document.querySelector('.calculation-receipt');
+const closeReceipt = () => click(receipt().querySelector('.calculation-receipt__close'));
+/** As QuestController.handleCompleteQuest: the receipt follows the completion in the same step. */
+const completeWithReceipt = (id) => {
+    complete(id);
+    displayCalculationReceipt({ base: { xp: 15 }, final: { xp: 15 }, modifiers: [], items: [] });
+};
+
 function mount() {
     controller = new HeartRoomController(stateAdapter, document.querySelector('form'), { createScene, saveState, onQuestStarted });
     controller.initialize();
@@ -68,10 +79,12 @@ beforeEach(() => {
     document.body.innerHTML = `<form><div data-tab-panel="restoration"></div>${document.body.innerHTML}</form>`;
     delete window.matchMedia;
     holding = null;
+    picturesFail = false;
     cameras = [];
     scene = {
         // The chandelier's show takes as long as the real one.
         show: jest.fn((_view, { lightChandelier = false } = {}) => {
+            part('frame').classList.toggle('heart-frame--no-art', picturesFail);
             if (holding) return new Promise((resolve) => holding.push(resolve));
             return lightChandelier ? new Promise((resolve) => setTimeout(resolve, 5600)) : Promise.resolve();
         }),
@@ -95,6 +108,8 @@ afterEach(() => {
 
 describe('opening the room', () => {
     test('does not build the scene until the section opens', async () => {
+        complete(DOORS);
+        stateAdapter.addDustyBlueprints(5);
         expect(createScene).not.toHaveBeenCalled();
         open();
         expect(createScene).toHaveBeenCalledTimes(1);
@@ -251,6 +266,105 @@ describe('playback', () => {
         await runPlayback();
         expect(cameras).toEqual(['entrance', 'room']);
         expect(shown()).toEqual([DOORS]);
+    });
+
+    test('a repair finished under the reward receipt waits for it to close, then plays once', async () => {
+        open();
+        await runPlayback();
+        const mark = jest.spyOn(stateAdapter, 'markRepairsShown');
+        completeWithReceipt(DOORS);
+        await advance(9000);
+        expect(receipt()).not.toBeNull();
+        expect(mark).not.toHaveBeenCalled();
+        expect(cameras).toEqual([]);
+        expect(views().flatMap(repairedIn)).toEqual([]);
+        expect(part('skip').hidden).toBe(true);
+        expect(detail(DOORS).textContent).toContain('Finished. Watch the room.');
+        closeReceipt();
+        await runPlayback();
+        expect(cameras).toEqual(['entrance', 'room']);
+        expect(shown()).toEqual([DOORS]);
+        expect(mark).toHaveBeenCalledTimes(1);
+    });
+
+    test('the receipt closing by itself starts the repair too', async () => {
+        open();
+        await runPlayback();
+        completeWithReceipt(DOORS);
+        await advance(10000);
+        expect(receipt()).toBeNull();
+        expect(cameras).toEqual(['entrance']);
+        await runPlayback();
+        expect(shown()).toEqual([DOORS]);
+    });
+
+    test('leaving before the receipt closes keeps the repair for the next visit', async () => {
+        open();
+        await runPlayback();
+        completeWithReceipt(DOORS);
+        await advance(500);
+        leave();
+        closeReceipt();
+        await runPlayback();
+        expect(shown()).toEqual([]);
+        expect(cameras).toEqual([]);
+        open();
+        await runPlayback();
+        expect(cameras).toEqual(['entrance', 'room']);
+        expect(shown()).toEqual([DOORS]);
+    });
+
+    test('with two receipts up, playback waits for the last one', async () => {
+        open();
+        await runPlayback();
+        completeWithReceipt(DOORS);
+        completeWithReceipt(DESK);
+        closeReceipt();
+        await advance(3000);
+        expect(shown()).toEqual([]);
+        closeReceipt();
+        await runPlayback();
+        expect(shown()).toEqual([DOORS, DESK]);
+    });
+
+    test('a receipt that opens while the camera rests on a piece holds that repair', async () => {
+        complete(DESK);
+        open();
+        await advance(500);
+        completeWithReceipt(DOORS);
+        await advance(5000);
+        expect(shown()).toEqual([]);
+        expect(part('skip').hidden).toBe(true);
+        closeReceipt();
+        await runPlayback();
+        expect(shown()).toEqual([DESK, DOORS]);
+        expect(cameras).toEqual(['desk', 'entrance', 'room']);
+    });
+
+    test('with reduced motion the receipt is waited for as well', async () => {
+        reduceMotion();
+        open();
+        await flush();
+        completeWithReceipt(DOORS);
+        await advance(500);
+        expect(shown()).toEqual([]);
+        expect(live()).toBe('');
+        closeReceipt();
+        await flush();
+        expect(shown()).toEqual([DOORS]);
+        expect(live()).toBe(`Repaired: ${nameOf(DOORS)}.`);
+    });
+
+    test('a repair another tab records during playback does not play here', async () => {
+        complete(DESK, NOOK);
+        open();
+        await advance(1500);
+        const stored = JSON.parse(localStorage.getItem(STORAGE_KEYS.ROOM_DECOR));
+        localStorage.setItem(STORAGE_KEYS.ROOM_DECOR, JSON.stringify({ ...stored, shownRepairs: [...stored.shownRepairs, NOOK] }));
+        await runPlayback();
+        expect(cameras).toEqual(['desk', 'room']);
+        expect(shown()).toEqual([DESK, NOOK]);
+        expect(repairedIn(lastView()).sort()).toEqual([DESK, NOOK].sort());
     });
 
     test('a repair finished during playback joins the end of it', async () => {
@@ -427,6 +541,100 @@ describe('Skip and reduced motion', () => {
     });
 });
 
+describe('during the chandelier lighting', () => {
+    beforeEach(async () => {
+        complete(LIGHT);
+        open();
+        await advance(1300);
+        expect(scene.show.mock.calls.at(-1)[1]).toEqual({ lightChandelier: true });
+    });
+
+    test('Skip redraws the final room, which ends the candles', async () => {
+        const calls = scene.show.mock.calls.length;
+        click(part('skip'));
+        expect(scene.show).toHaveBeenCalledTimes(calls + 1);
+        expect(scene.show.mock.calls.at(-1)[1]).toBeUndefined();
+        expect(repairedIn(lastView())).toEqual([LIGHT]);
+        expect(cameras).toEqual(['chandelier', 'room']);
+        expect(part('skip').hidden).toBe(true);
+        await runPlayback();
+        expect(scene.show).toHaveBeenCalledTimes(calls + 1);
+    });
+
+    test('leaving resets the camera, and the lighting does not play again', async () => {
+        const calls = scene.show.mock.calls.length;
+        leave();
+        await runPlayback();
+        expect(cameras).toEqual(['chandelier', 'room']);
+        expect(scene.show).toHaveBeenCalledTimes(calls);
+        open();
+        await runPlayback();
+        expect(cameras).toEqual(['chandelier', 'room']);
+        expect(scene.show.mock.calls.at(-1)[1]).toBeUndefined();
+        expect(repairedIn(lastView())).toEqual([LIGHT]);
+    });
+
+    test('a theme change redraws at once and playback still ends on the room', async () => {
+        click(part('theme'));
+        expect(lastView().theme).toBe('light');
+        expect(repairedIn(lastView())).toEqual([LIGHT]);
+        await runPlayback();
+        expect(cameras).toEqual(['chandelier', 'room']);
+        expect(part('skip').hidden).toBe(true);
+    });
+});
+
+describe('when the pictures do not load', () => {
+    const failFirstVisit = async (...ids) => {
+        picturesFail = true;
+        complete(...ids);
+        open();
+        await runPlayback();
+    };
+
+    test('nothing plays or is saved, and the repairs count for this visit only', async () => {
+        const mark = jest.spyOn(stateAdapter, 'markRepairsShown');
+        await failFirstVisit(...ALL);
+        expect(mark).not.toHaveBeenCalled();
+        expect(shown()).toEqual([]);
+        expect(cameras).toEqual([]);
+        expect(live()).toBe('');
+        expect(part('skip').hidden).toBe(true);
+        expect(part('look').hidden).toBe(false);
+        expect(part('frame').classList.contains('heart-frame--no-art')).toBe(true);
+        expect(part('progress').textContent).toBe('5 of 5 projects repaired');
+        ALL.forEach((id) => expect(row(id).dataset.state).toBe('repaired'));
+        expect(repairedIn(lastView())).toEqual(ALL);
+    });
+
+    test('they play on the next visit whose pictures load', async () => {
+        await failFirstVisit(...ALL);
+        leave();
+        picturesFail = false;
+        open();
+        await runPlayback();
+        expect(cameras).toEqual(['entrance', 'desk', 'nook', 'catalog', 'chandelier', 'room']);
+        expect(shown()).toEqual(ALL);
+    });
+
+    test('with reduced motion nothing is saved or announced either', async () => {
+        reduceMotion();
+        await failFirstVisit(DESK);
+        expect(shown()).toEqual([]);
+        expect(live()).toBe('');
+        expect(row(DESK).dataset.state).toBe('repaired');
+    });
+
+    test('a picture that fails later does not stop playback', async () => {
+        complete(DESK, NOOK);
+        open();
+        await advance(500);
+        picturesFail = true;
+        await runPlayback();
+        expect(shown()).toEqual([DESK, NOOK]);
+    });
+});
+
 describe('the project list', () => {
     const inProgress = (id) => stateAdapter.addActiveQuests([{ type: RESTORATION_QUEST_TYPE, restorationData: { projectId: id } }]);
 
@@ -469,6 +677,19 @@ describe('the project list', () => {
         open();
         expect(detail(CATALOG).textContent).toContain('You need 10 more Dusty Blueprints.');
         expect(startButton(CATALOG)).toBeNull();
+    });
+
+    test('one missing blueprint is singular', () => {
+        stateAdapter.addDustyBlueprints(9);
+        open();
+        expect(detail(CATALOG).textContent).toContain('You need 1 more Dusty Blueprint.');
+    });
+
+    test('rows name the detail they open, and repairs are announced politely', () => {
+        open();
+        ALL.forEach((id) => expect(rowButton(id).getAttribute('aria-controls')).toBe(detail(id).id));
+        expect(new Set(ALL.map((id) => detail(id).id)).size).toBe(5);
+        expect(part('live').getAttribute('aria-live')).toBe('polite');
     });
 
     test('waiting says to watch the room, then becomes repaired', async () => {
@@ -664,6 +885,56 @@ describe('theme and camera controls', () => {
     test('every project names a camera that exists', () => {
         open();
         lastView().projects.forEach(({ camera }) => expect(heartRoom.cameras).toHaveProperty(camera));
+    });
+});
+
+test('destroy() stops listening to the save', async () => {
+    open();
+    await runPlayback();
+    controller.destroy();
+    const calls = scene.show.mock.calls.length;
+    const before = part('projects').innerHTML;
+    stateAdapter.addDustyBlueprints(100);
+    stateAdapter.setRoomTheme('light');
+    expect(scene.show).toHaveBeenCalledTimes(calls);
+    expect(part('projects').innerHTML).toBe(before);
+    expect(scene.destroy).toHaveBeenCalledTimes(1);
+});
+
+describe('ways in and out', () => {
+    test('Back to Restoration goes to that section', () => {
+        const back = [...panel().querySelectorAll('a')].find((a) => a.textContent === 'Back to Restoration');
+        expect(back.getAttribute('href')).toMatch(/\/character-sheet\.html#restoration$/);
+        open();
+        click(back);
+        expect(document.body.dataset.section).toBe('restoration');
+    });
+
+    test('Restoration links to the room from its header and from wing 6 only', () => {
+        // Every dungeon room cleared, so all six wings open.
+        characterState[STORAGE_KEYS.COMPLETED_QUESTS] = Object.entries(dungeonRooms).flatMap(([roomNumber, room]) => [
+            { type: '♠ Dungeon Crawl', roomNumber, isEncounter: false },
+            ...(room.encountersDetailed || []).slice(0, 1).map(({ name }) => ({ type: '♠ Dungeon Crawl', roomNumber, isEncounter: true, encounterName: name }))
+        ]);
+        loadHTML('_includes/character-sheet/tabs/restoration.html');
+        const root = document.querySelector('[data-tab-panel="restoration"]');
+        const section = initializeRestorationSection({ root, stateAdapter });
+        try {
+            const header = root.querySelector('.library-header a[data-nav-section="heart"]');
+            expect(header.textContent).toBe('Enter the room');
+            expect(header.getAttribute('href')).toMatch(/\/character-sheet\.html#heart$/);
+            const wingsWithLink = ['1', '2', '3', '4', '5', '6'].filter((id) => {
+                click(root.querySelector(`.wing-card[data-wing-id="${id}"]`));
+                expect(root.querySelector(`.wing-card[data-wing-id="${id}"]`).getAttribute('role')).toBe('button');
+                const link = root.querySelector('.wing-detail-panel a[data-nav-section="heart"]');
+                if (link) expect([link.textContent, link.getAttribute('href')]).toEqual(['Enter the room', '#heart']);
+                return link;
+            });
+            expect(wingsWithLink).toEqual(['6']);
+        } finally {
+            section.destroy();
+            characterState[STORAGE_KEYS.COMPLETED_QUESTS] = [];
+        }
     });
 });
 
