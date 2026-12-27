@@ -142,6 +142,8 @@ supabase storage cp assets/images/heart/v1/<name>.webp ss:///tome-of-secrets-ima
   --remote --experimental --yes --cache-control "max-age=31536000"
 ```
 
+Seven of them (`fire`, `candle`, `candle-shadow`, `tea`, `tea-shadow`, `music`, `music-shadow`) were replaced the same day with cleaned-up versions, which was safe only because no page loaded them yet. `storage cp` cannot overwrite (`KeyAlreadyExists`): remove the object first with `supabase storage rm <ss path> --remote --experimental --yes`, then copy. Once a page loads a file, change it only through a new folder (step 3).
+
 To check a file online, use a real download, not `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: private, no-cache` whatever was set, and a `GET` with the real `public, max-age=31536000`.
 
 ```bash
