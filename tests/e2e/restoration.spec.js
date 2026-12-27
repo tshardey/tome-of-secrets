@@ -69,6 +69,23 @@ test.describe('Starting a project from the wing panel', () => {
     });
 });
 
+test.describe('The Heart of the Library', () => {
+    test("wing 6's panel leads into the room, and Back returns", async ({ page }) => {
+        await page.goto(`${SHEET}#restoration`);
+        const enter = panel(page).locator('.wing-detail-panel a[data-nav-section="heart"]');
+        await panel(page).locator('.wing-card[data-wing-id="6"]').click();
+        await expect(enter).toHaveText('Enter the room');
+        await enter.click();
+        await expect(page).toHaveURL(/#heart$/);
+        await expect(page.locator('[data-tab-panel="heart"]')).toBeVisible();
+        await expect(panel(page)).toBeHidden();
+
+        await page.goBack();
+        await expect(page).toHaveURL(/#restoration$/);
+        await expect(panel(page)).toBeVisible();
+    });
+});
+
 test.describe('Restoration on the phone', () => {
     test.beforeEach(({}, testInfo) => onlyOn(testInfo, 'phone'));
 
