@@ -406,3 +406,34 @@ heart_round_12 = {
         "model": "gemini-nano-banana-3", "aspect_ratio": "1:1", "image_size": "2K",
     },
 }
+
+
+# Round 13: the armchair turned toward the round table. Words alone are unreliable for an angle, so sketch_chair.py draws it as
+# solid blocks on chair-closeup.png first (chair-plan-30/45/60.png); chair-swatch.png shows only the materials.
+# Given the whole finished chair instead, the model copied its old angle and ignored the blocks (one picture wasted).
+_CHAIR_FROM_PLAN = (
+    "The first image is a close-up of a reading nook in an old university library, with a rough green block model of an armchair standing on the floor. The second image is only a swatch of the materials: green velvet, cream pillow, knitted throw. "
+    "Redraw the first image with the block model replaced by the finished, drawn armchair in those materials. "
+    "The block model shows exactly where the chair stands, how large it is and which way it is turned: keep its position, size, silhouette and direction. {angle} "
+    "It is a deep, worn, forest green velvet Victorian wingback with a buttoned inner back, rolled arms, a sagging seat cushion, rubbed and faded patches, and short turned walnut legs with small brass casters. "
+    "The plump cream pillow leans against the inner back, where it can be seen, and the oatmeal knitted throw hangs over the {arm} arm, its fringe reaching down. "
+    "Draw it in the same hand as the room: confident dark ink outlines of the same weight, crisp two-tone shadows, softly textured, muted color, the same high three-quarter camera angle, warm candlelight from the upper right, "
+    "and a soft contact shadow on the floor under it. Matte, worn velvet: no glossy highlights, no gray outlines, no flat block faces left over. "
+    "Everything else in the first image must stay exactly as it is, in the same position: camera, framing, reader, cat, booth, round table, teacup, teapot, books, fireplace, fire, hearth tiles, broom, box, plants, suitcase, gramophone, desk, lamp, rug and floor. Add nothing else."
+)
+_CHAIR_ANGLES = {
+    30: ("The chair faces the right side of the picture and slightly toward the viewer, as if angled to join the round table. We see the outside of its near arm and near wing, the front of the seat at the right, "
+         "and, past the near arm, the seat cushion, the far arm and the buttoned inside of the back.", "far"),
+    45: ("The chair faces the right side of the picture, toward the foot of the round table, almost in profile. We see the outside of its near arm and near wing broadside, a narrow strip of the front of the seat at the right, "
+         "and, looking down over the near arm, the seat cushion, the inside of the far arm and a slice of the buttoned inside of the back.", "near"),
+    60: ("The chair faces the round table and the reader, to the right and slightly away from the viewer. We see the outside of its near arm and near wing broadside, a narrow edge of the plain outside of the back at the left, "
+         "and, looking down over the near arm, the seat cushion and the inside of the far arm. The front of the seat is hidden.", "near"),
+}
+heart_round_13 = {
+    f"chair-turned-{turn}": {
+        "prompt": _CHAIR_FROM_PLAN.format(angle=angle, arm=arm),
+        "reference_image": [f".superpowers/heart-of-the-library/source/chair-plan-{turn}.png", ".superpowers/heart-of-the-library/source/chair-swatch.png"],
+        "model": "gemini-nano-banana-3", "aspect_ratio": "1:1", "image_size": "2K",
+    }
+    for turn, (angle, arm) in _CHAIR_ANGLES.items()
+}
