@@ -15,6 +15,7 @@
 import { BaseController } from './BaseController.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { plural } from '../utils/helpers.js';
 import { PICKABLE_TYPES, BOOK_TYPE_LABELS } from '../utils/bookTypes.js';
 import {
     planTidy,
@@ -99,10 +100,6 @@ const BLOCKED_MESSAGES = {
     protected: (title) => `${title} now has quest history, so it can't be dropped. Nothing was changed.`,
     storage: () => STORAGE_FULL
 };
-
-function plural(n, one, many) {
-    return `${n} ${n === 1 ? one : many}`;
-}
 
 function escapeHtml(value) {
     return String(value ?? '')

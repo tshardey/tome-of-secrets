@@ -30,6 +30,8 @@ function cancelButton() {
 describe('confirmDialog', () => {
   beforeEach(() => {
     document.body.innerHTML = '<button id="opener">Open</button>';
+    // A fresh click, which ends the double-click guard the last dialog left when it closed
+    document.body.click();
   });
 
   afterEach(async () => {
@@ -107,6 +109,58 @@ describe('confirmDialog', () => {
     await expect(answer).resolves.toBe(false);
     // Focus goes back where it was.
     expect(document.activeElement).toBe(document.getElementById('opener'));
+  });
+
+  test('focus goes back without scrolling, and a key still held does not press the opener again', async () => {
+    const opener = document.getElementById('opener');
+    opener.focus();
+    const answer = confirmDialog(OPTIONS);
+    await flush();
+    const focusSpy = jest.spyOn(opener, 'focus');
+    cancelButton().click();
+    await answer;
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+    const key = (repeat) => new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+    expect(opener.dispatchEvent(key(true))).toBe(false);
+    expect(opener.dispatchEvent(key(false))).toBe(true);
+  });
+
+  test.each(['.tos-confirm-backdrop', '.tos-confirm-confirm', '.tos-confirm-cancel'])(
+    'the second click of a double click on the opener does nothing on %s', async (selector) => {
+      const answer = confirmDialog(OPTIONS);
+      await flush();
+      const click = (detail) => document.querySelector(selector)
+        .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+      click(2);
+      await flush();
+      expect(dialogs()).toHaveLength(1);
+      click(1);
+      await expect(answer).resolves.toBe(selector === '.tos-confirm-confirm');
+    });
+
+  test('the second click of a double click on a button does not reach the page behind', async () => {
+    const opener = document.getElementById('opener');
+    const onClick = jest.fn();
+    opener.addEventListener('click', onClick);
+    const click = (el, detail) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    const answer = confirmDialog(OPTIONS);
+    await flush();
+    click(confirmButton(), 1);
+    await expect(answer).resolves.toBe(true);
+    click(opener, 2);
+    expect(onClick).not.toHaveBeenCalled();
+    click(opener, 1);
+    click(opener, 2);
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  test('the page does not scroll while it is open', async () => {
+    const answer = confirmDialog(OPTIONS);
+    await flush();
+    expect(document.body.style.overflow).toBe('hidden');
+    cancelButton().click();
+    await answer;
+    expect(document.body.style.overflow).toBe('');
   });
 
   test('two dialogs never stack: the second waits for the first', async () => {

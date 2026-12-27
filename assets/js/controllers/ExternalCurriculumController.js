@@ -5,7 +5,7 @@
  * - For each curriculum: editable name, add category, list of categories
  * - For each category: editable name, "Add Prompts" textarea (batch, one per line), list of prompts
  * - Each prompt: text, linked book (book selector), completed badge, mark complete, delete
- * - Delete curriculum / category / prompt buttons
+ * - Delete curriculum / category / prompt buttons; a curriculum or category asks first
  */
 
 import { BaseController } from './BaseController.js';
@@ -14,8 +14,9 @@ import { escapeHtml } from '../utils/sanitize.js';
 import { createBookSelector } from '../utils/bookSelector.js';
 import { resolveLibraryCatalog } from '../services/LibraryCatalogService.js';
 import { searchBooks } from '../services/BookMetadataService.js';
-import { trimOrEmpty } from '../utils/helpers.js';
+import { plural, trimOrEmpty } from '../utils/helpers.js';
 import { isPanelCollapsed, setPanelCollapsed } from '../character-sheet/collapsiblePanels.js';
+import { confirmDialog } from '../ui/confirmDialog.js';
 import { isTap, returnFocus } from '../ui/returnFocus.js';
 
 /** COLLAPSED_PANELS entry for one curriculum card; the prefix keeps it apart from fixed panel ids. */
@@ -41,12 +42,50 @@ function headerLabel(kind, name) {
     return `${kind}: ${name || 'unnamed'}`;
 }
 
+/** Longest name the delete dialog shows, so its buttons stay on a phone's screen. */
+const MAX_DIALOG_NAME = 80;
+
+/**
+ * The dialog asking to delete a curriculum or category: which one, and what goes with it.
+ * @param {'curriculum' | 'category'} kind
+ * @param {object} item the curriculum or category
+ */
+export function deleteDialog(kind, item) {
+    const letters = [...(item.name || '').trim()];
+    const name = letters.length > MAX_DIALOG_NAME ? `${letters.slice(0, MAX_DIALOG_NAME).join('').trimEnd()}…` : letters.join('');
+    const categories = kind === 'category' ? [item] : Object.values(item.categories || {});
+    const prompts = categories.flatMap((category) => Object.values(category.prompts || {}));
+
+    let contents = [];
+    if (item.type === 'book-club') {
+        if (prompts.length > 0) contents = [`list of ${plural(prompts.length, 'book', 'books')}`];
+    } else if (item.type === 'bingo') {
+        if (prompts.length > 0) contents = [`board of ${plural(prompts.length, 'prompt', 'prompts')}`];
+    } else {
+        if (kind === 'curriculum' && categories.length > 0) contents.push(plural(categories.length, 'category', 'categories'));
+        if (prompts.length > 0) contents.push(plural(prompts.length, 'prompt', 'prompts'));
+    }
+    const linkedBooks = new Set(prompts.map((prompt) => prompt.bookId).filter(Boolean)).size;
+
+    return {
+        title: name ? `Delete ${kind} “${name}”?` : `Delete this unnamed ${kind}?`,
+        body: [
+            contents.length > 0 ? `This also deletes its ${contents.join(' and ')}.` : 'It is empty.',
+            linkedBooks > 0 ? `${linkedBooks === 1 ? 'The linked book stays' : 'Linked books stay'} in your Library.` : '',
+            "This can't be undone."
+        ].filter(Boolean).join(' '),
+        confirmLabel: `Delete ${kind}`,
+        cancelLabel: 'Cancel'
+    };
+}
+
 export class ExternalCurriculumController extends BaseController {
     constructor(stateAdapter, form, dependencies) {
         super(stateAdapter, form, dependencies);
         /** @type {Map<string, ReturnType<typeof createBookSelector>>} keyed by prompt or book club */
         this._bookSelectors = new Map();
         this._savingName = false;
+        this._confirmingDelete = false;
     }
 
     initialize() {
@@ -145,12 +184,12 @@ export class ExternalCurriculumController extends BaseController {
             }
             if (deleteCurriculumBtn && deleteCurriculumBtn.dataset.curriculumId) {
                 e.preventDefault();
-                this.handleDeleteCurriculum(deleteCurriculumBtn.dataset.curriculumId, e.detail === 0);
+                this.handleDeleteCurriculum(deleteCurriculumBtn.dataset.curriculumId);
                 return;
             }
             if (deleteCategoryBtn && deleteCategoryBtn.dataset.curriculumId && deleteCategoryBtn.dataset.categoryId) {
                 e.preventDefault();
-                this.handleDeleteCategory(deleteCategoryBtn.dataset.curriculumId, deleteCategoryBtn.dataset.categoryId, e.detail === 0);
+                this.handleDeleteCategory(deleteCategoryBtn.dataset.curriculumId, deleteCategoryBtn.dataset.categoryId);
                 return;
             }
             if (deletePromptBtn && deletePromptBtn.dataset.promptId) {
@@ -399,8 +438,38 @@ export class ExternalCurriculumController extends BaseController {
         };
     }
 
-    handleDeleteCurriculum(curriculumId, fromKeyboard = false) {
-        const moveFocus = this._focusNeighbourOfDeleted(`.curriculum-delete-curriculum-btn[data-curriculum-id="${escapeAttr(curriculumId)}"]`, fromKeyboard);
+    /**
+     * Asks before deleting a curriculum or category. Afterwards focus is on its delete button again, even if
+     * the list re-rendered while the dialog was open.
+     * @returns {Promise<{ confirmed: boolean, fromKeyboard?: boolean }>} not confirmed if the item has gone meanwhile
+     */
+    async _confirmDelete(kind, item, buttonSelector) {
+        if (!item || this._confirmingDelete) return { confirmed: false };
+        this._confirmingDelete = true;
+        let confirmed;
+        try {
+            confirmed = await confirmDialog(deleteDialog(kind, item));
+        } finally {
+            this._confirmingDelete = false;
+        }
+        const button = this.form?.querySelector(buttonSelector);
+        if (button) {
+            returnFocus(button);
+            // The browser shows a focus outline here only if the dialog was answered from the keyboard
+            return { confirmed, fromKeyboard: button.matches(':focus-visible') };
+        }
+        const heading = document.getElementById('external-curriculum-list-title');
+        if (heading) heading.tabIndex = -1;
+        returnFocus(heading);
+        return { confirmed: false };
+    }
+
+    async handleDeleteCurriculum(curriculumId) {
+        const buttonSelector = `.curriculum-delete-curriculum-btn[data-curriculum-id="${escapeAttr(curriculumId)}"]`;
+        const curriculum = this.stateAdapter.getExternalCurriculum()[curriculumId];
+        const { confirmed, fromKeyboard } = await this._confirmDelete('curriculum', curriculum, buttonSelector);
+        if (!confirmed) return;
+        const moveFocus = this._focusNeighbourOfDeleted(buttonSelector, fromKeyboard);
         this.stateAdapter.deleteCurriculum(curriculumId);
         setPanelCollapsed(curriculumCollapseKey(curriculumId), false);
         this.renderCurriculums();
@@ -408,8 +477,12 @@ export class ExternalCurriculumController extends BaseController {
         this.saveState();
     }
 
-    handleDeleteCategory(curriculumId, categoryId, fromKeyboard = false) {
-        const moveFocus = this._focusNeighbourOfDeleted(`.curriculum-delete-category-btn[data-category-id="${escapeAttr(categoryId)}"]`, fromKeyboard);
+    async handleDeleteCategory(curriculumId, categoryId) {
+        const buttonSelector = `.curriculum-delete-category-btn[data-category-id="${escapeAttr(categoryId)}"]`;
+        const category = this.stateAdapter.getExternalCurriculum()[curriculumId]?.categories?.[categoryId];
+        const { confirmed, fromKeyboard } = await this._confirmDelete('category', category, buttonSelector);
+        if (!confirmed) return;
+        const moveFocus = this._focusNeighbourOfDeleted(buttonSelector, fromKeyboard);
         this.stateAdapter.deleteCategory(curriculumId, categoryId);
         this.renderCurriculums();
         moveFocus();

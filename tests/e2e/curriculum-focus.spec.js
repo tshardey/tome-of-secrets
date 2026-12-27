@@ -3,7 +3,7 @@ const { mockLibrary, answer, libraryRow } = require('./helpers/mockLibrary');
 
 /**
  * Keyboard focus stays nearby when a curriculum action re-renders the list (#234): deletes, adds and
- * Randomize Board. Every test runs on phone (`phone` project) and desktop (`chrome` project).
+ * Randomize Board, and the dialog that asks before deleting a curriculum or category. Every test runs on phone (`phone` project) and desktop (`chrome` project).
  */
 
 const prompts = (ids) => Object.fromEntries(ids.map((id) => [id, { id, text: `Prompt ${id}`, bookId: null, completedAt: null }]));
@@ -90,23 +90,44 @@ const deletePrompt = (page, id) => row(page, id).locator('.curriculum-delete-pro
 const deleteCategory = (page, id) => categoryHeader(page, id).locator('.curriculum-delete-category-btn');
 const deleteCurriculum = (page, id) => cardHeader(page, id).locator('.curriculum-delete-curriculum-btn');
 
+const dialog = (page) => page.locator('.tos-confirm-dialog');
+const cancelButton = (page) => page.locator('.tos-confirm-cancel');
+const confirmButton = (page) => page.locator('.tos-confirm-confirm');
+
+/** Confirm the open delete dialog from the keyboard, with one long press. */
+async function confirmWithKey(page, key) {
+    // The long press that opened it did nothing more
+    await expect(dialog(page)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(cancelButton(page)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(confirmButton(page)).toBeFocused();
+    await hold(page, key);
+    await expect(dialog(page)).toHaveCount(0);
+}
+
 const DELETES = [
     { name: 'prompt, to the next one', button: (p) => deletePrompt(p, 'b'), target: (p) => row(p, 'c'), all: '.curriculum-prompt-row' },
     { name: 'last prompt of a category, to the one before', button: (p) => deletePrompt(p, 'c'), target: (p) => row(p, 'b'), all: '.curriculum-prompt-row' },
     { name: 'only prompt, to its category', button: (p) => deletePrompt(p, 'd'), target: (p) => categoryHeader(p, 'cat2'), all: '.curriculum-prompt-row' },
     { name: 'club book, to the next one', button: (p) => deletePrompt(p, 'e'), target: (p) => row(p, 'f'), all: '.curriculum-prompt-row' },
-    { name: 'category, to the next one', button: (p) => deleteCategory(p, 'cat1'), target: (p) => categoryHeader(p, 'cat2'), all: '.curriculum-category-block' },
-    { name: 'curriculum, to the next one', button: (p) => deleteCurriculum(p, 'club'), target: (p) => cardHeader(p, 'bingo'), all: '.curriculum-card' }
+    { name: 'category, to the next one', button: (p) => deleteCategory(p, 'cat1'), target: (p) => categoryHeader(p, 'cat2'), all: '.curriculum-category-block', asks: true },
+    { name: 'curriculum, to the next one', button: (p) => deleteCurriculum(p, 'club'), target: (p) => cardHeader(p, 'bingo'), all: '.curriculum-card', asks: true }
 ];
 
 for (const key of ['Enter', 'Space']) {
-    for (const { name, button, target, all } of DELETES) {
+    for (const { name, button, target, all, asks } of DELETES) {
         test(`deleting a ${name} (${key} held)`, async ({ page }) => {
             await open(page);
             const count = await page.locator(all).count();
             await focusMidScreen(button(page));
             const before = await scrollY(page);
             await hold(page, key);
+            if (asks) {
+                await expect(page.locator(all)).toHaveCount(count);
+                await confirmWithKey(page, key);
+            }
+            await expect(dialog(page)).toHaveCount(0);
             await expectVisiblyFocused(page, target(page));
             await expect(page.locator(all)).toHaveCount(count - 1);
             expect(await scrollY(page)).toBe(before);
@@ -122,11 +143,13 @@ test('deleting everything ends on the section heading, on screen', async ({ page
     for (const id of ['bingo', 'club']) {
         await focusMidScreen(deleteCurriculum(page, id));
         await page.keyboard.press('Enter');
+        await confirmWithKey(page, 'Enter');
     }
     // The previous curriculum's header is above its long list
     await expectVisiblyFocused(page, cardHeader(page, 'list'));
     await focusMidScreen(deleteCurriculum(page, 'list'));
     await page.keyboard.press('Enter');
+    await confirmWithKey(page, 'Enter');
     await expectVisiblyFocused(page, page.locator('#external-curriculum-list-title'));
 });
 
@@ -135,6 +158,7 @@ test('deleting with a click or tap does not scroll to a header out of view', asy
     const button = deleteCurriculum(page, 'bingo');
     await focusMidScreen(deleteCurriculum(page, 'club'));
     await page.keyboard.press('Enter');
+    await confirmWithKey(page, 'Enter');
     // Now last, after a list much taller than the screen
     await focusMidScreen(button);
     // Playwright may scroll the button back to the middle first, so measure when the click arrives
@@ -142,6 +166,7 @@ test('deleting with a click or tap does not scroll to a header out of view', asy
         window.addEventListener('click', () => { window.scrollYAtClick = window.scrollY; }, { capture: true, once: true });
     });
     await (hasTouch ? button.tap() : button.click());
+    await (hasTouch ? confirmButton(page).tap() : confirmButton(page).click());
     await expect(cardHeader(page, 'list')).toBeFocused();
     await expect(cardHeader(page, 'list')).not.toBeInViewport();
     expect(await scrollY(page)).toBe(await page.evaluate(() => window.scrollYAtClick));
@@ -262,7 +287,11 @@ for (const { kind, header, field, savedName, before, after } of NAMES) {
         for (const { name, button, activated } of [
             { name: 'the collapse toggle', button: (p) => cardHeader(p, 'list').locator('.curriculum-collapse-toggle'), activated: (p) => expect(p.locator('.curriculum-card[data-curriculum-id="list"]')).toHaveClass(/collapsed/) },
             { name: 'show add prompts', button: (p) => categoryHeader(p, 'cat1').locator('.curriculum-add-prompts-toggle-btn'), activated: (p) => expect(p.locator('#curriculum-add-prompts-cat1')).toBeVisible() },
-            { name: 'delete category', button: (p) => deleteCategory(p, 'cat1'), activated: (p) => expect(categoryHeader(p, 'cat1')).toHaveCount(0) },
+            { name: 'delete category', button: (p) => deleteCategory(p, 'cat1'), activated: async (p) => {
+                // It names the category as just edited
+                const name = await categoryHeader(p, 'cat1').locator('input').inputValue();
+                await expect(dialog(p).locator('h2')).toHaveText(`Delete category “${name}”?`);
+            } },
             { name: 'mark complete', button: (p) => row(p, 'a').locator('.curriculum-prompt-complete-btn'), activated: (p) => expect(row(p, 'a').locator('.curriculum-prompt-completed-badge')).toBeVisible() },
             { name: 'Link Book', button: (p) => row(p, 'a').locator('.book-selector-trigger'), activated: (p) => expect(p.locator('.book-selector-dropdown')).toHaveCount(1) }
         ]) {
@@ -374,4 +403,162 @@ test('a library load that updates a saved book leaves focus outside the list alo
     await focusMidScreen(elsewhere);
     await finishLoading();
     await expect(elsewhere).toBeFocused();
+});
+
+const ASKS = [
+    { kind: 'curriculum', button: (p) => deleteCurriculum(p, 'list'), all: '.curriculum-card' },
+    { kind: 'category', button: (p) => deleteCategory(p, 'cat1'), all: '.curriculum-category-block' }
+];
+
+const CANCELS = {
+    'Enter held on Cancel': async (page) => { await page.keyboard.press('Tab'); await hold(page, 'Enter'); },
+    'Space held on Cancel': async (page) => { await page.keyboard.press('Tab'); await hold(page, 'Space'); },
+    'Escape held': (page) => hold(page, 'Escape'),
+    'a click or tap on Cancel': (page, hasTouch) => (hasTouch ? cancelButton(page).tap() : cancelButton(page).click()),
+    'a click or tap on the backdrop': (page, hasTouch) => (hasTouch ? page.touchscreen.tap(8, 8) : page.mouse.click(8, 8))
+};
+
+for (const { kind, button, all } of ASKS) {
+    for (const [how, cancel] of Object.entries(CANCELS)) {
+        test(`not deleting a ${kind}: ${how}`, async ({ page, hasTouch }) => {
+            await open(page);
+            const count = await page.locator(all).count();
+            await focusMidScreen(button(page));
+            const before = await scrollY(page);
+            await page.keyboard.press('Enter');
+            await expect(dialog(page)).toBeFocused();
+            await cancel(page, hasTouch);
+            await expect(dialog(page)).toHaveCount(0);
+            await expect(button(page)).toBeFocused();
+            await expect(page.locator(all)).toHaveCount(count);
+            expect(await scrollY(page)).toBe(before);
+            // A fresh press asks again
+            await page.keyboard.press('Enter');
+            await expect(dialog(page)).toHaveCount(1);
+        });
+    }
+
+    test(`a double click or tap on delete ${kind} asks once, even with Confirm opening under it`, async ({ page, hasTouch }) => {
+        await open(page);
+        const count = await page.locator(all).count();
+        await button(page).click();
+        const box = await confirmButton(page).boundingBox();
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        await cancelButton(page).click();
+        await button(page).evaluate((el, at) => {
+            Object.assign(el.style, { position: 'fixed', left: `${at[0] - 20}px`, top: `${at[1] - 15}px`, zIndex: 999 });
+        }, [x, y]);
+        expect(await button(page).evaluate((el, at) => el === document.elementFromPoint(at[0], at[1]), [x, y])).toBe(true);
+        // Longer than a double click, so this one starts afresh
+        await page.waitForTimeout(700);
+        if (hasTouch) {
+            await page.touchscreen.tap(x, y);
+            await page.touchscreen.tap(x, y);
+        } else {
+            await page.mouse.dblclick(x, y);
+        }
+        await expect(dialog(page)).toHaveCount(1);
+        // Not on Confirm, where Enter would delete
+        await expect(dialog(page)).toBeFocused();
+        await expect(page.locator(all)).toHaveCount(count);
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toHaveCount(0);
+        await expect(page.locator(all)).toHaveCount(count);
+    });
+
+    test(`a library load that re-renders the list leaves the delete ${kind} dialog alone`, async ({ page }) => {
+        const finishLoading = await openWhileLibraryLoads(page);
+        const count = await page.locator(all).count();
+        await focusMidScreen(button(page));
+        const before = await scrollY(page);
+        await button(page).evaluate((el) => { el.dataset.old = '1'; });
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Tab');
+        await finishLoading();
+        await expect(page.locator('[data-old]')).toHaveCount(0);
+        await expect(cancelButton(page)).toBeFocused();
+        await hold(page, 'Enter');
+        await expect(dialog(page)).toHaveCount(0);
+        await expect(button(page)).toBeFocused();
+        expect(await scrollY(page)).toBe(before);
+
+        await page.keyboard.press('Enter');
+        await confirmWithKey(page, 'Enter');
+        await expect(page.locator(all)).toHaveCount(count - 1);
+    });
+
+    test(`the delete ${kind} dialog fits the screen with a very long name`, async ({ page }) => {
+        const curriculums = structuredClone(CURRICULUMS);
+        curriculums.list.name = 'W'.repeat(300);
+        curriculums.list.categories.cat1.name = 'W'.repeat(300);
+        await open(page, { curriculums });
+        await button(page).click();
+        await expect(dialog(page)).toBeInViewport({ ratio: 1 });
+        expect(await dialog(page).evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+        for (const control of [cancelButton(page), confirmButton(page)]) {
+            const box = await control.boundingBox();
+            expect(box.height).toBeGreaterThan(43.9);
+            expect(await control.evaluate((el, at) => el === document.elementFromPoint(at[0], at[1]), [box.x + box.width / 2, box.y + box.height - 2])).toBe(true);
+        }
+        // On a short screen it scrolls to its buttons
+        await page.setViewportSize({ width: 390, height: 200 });
+        await confirmButton(page).click();
+        await expect(dialog(page)).toHaveCount(0);
+    });
+}
+
+test('a double click or tap on Confirm does not delete the prompt behind it too', async ({ page, hasTouch }) => {
+    await open(page);
+    await deleteCategory(page, 'cat1').click();
+    const box = await confirmButton(page).boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // Every ✕ under the button, also once the list has re-rendered
+    await page.addStyleTag({ content: `.curriculum-delete-prompt-btn { position: fixed !important; left: ${x - 15}px; top: ${y - 15}px; z-index: 999; }` });
+    await page.waitForTimeout(700);
+    if (hasTouch) {
+        await page.touchscreen.tap(x, y);
+        await page.touchscreen.tap(x, y);
+    } else {
+        await page.mouse.dblclick(x, y);
+    }
+    await expect(categoryHeader(page, 'cat1')).toHaveCount(0);
+    await expect(page.locator('.curriculum-prompt-row')).toHaveCount(1 + LONG.length + 2);
+    expect(await page.evaluate((at) => document.elementFromPoint(at[0], at[1]).className, [x, y])).toContain('curriculum-delete-prompt-btn');
+});
+
+test('Space in the delete dialog does not scroll the page behind it', async ({ page }) => {
+    await open(page);
+    await focusMidScreen(deleteCategory(page, 'cat1'));
+    const before = await scrollY(page);
+    await page.keyboard.press('Enter');
+    await expect(dialog(page)).toBeFocused();
+    await hold(page, 'Space');
+    // Smooth scrolling would have started by now
+    await page.waitForTimeout(300);
+    expect(await scrollY(page)).toBe(before);
+    await expect(dialog(page)).toHaveCount(1);
+});
+
+test('confirming with a click or tap does not scroll, even if Delete was pressed from the keyboard', async ({ page, hasTouch }) => {
+    await open(page);
+    await focusMidScreen(deleteCurriculum(page, 'club'));
+    await page.keyboard.press('Enter');
+    await confirmWithKey(page, 'Enter');
+    await focusMidScreen(deleteCurriculum(page, 'bingo'));
+    const before = await scrollY(page);
+    await page.keyboard.press('Enter');
+    await (hasTouch ? confirmButton(page).tap() : confirmButton(page).click());
+    await expect(cardHeader(page, 'list')).toBeFocused();
+    expect(await scrollY(page)).toBe(before);
+});
+
+test('confirming from the keyboard shows the focused header, even if Delete was clicked', async ({ page }) => {
+    await open(page);
+    await focusMidScreen(deleteCurriculum(page, 'club'));
+    await page.keyboard.press('Enter');
+    await confirmWithKey(page, 'Enter');
+    await deleteCurriculum(page, 'bingo').click();
+    await confirmWithKey(page, 'Enter');
+    // Above its long list, so it was out of view
+    await expectVisiblyFocused(page, cardHeader(page, 'list'));
 });
