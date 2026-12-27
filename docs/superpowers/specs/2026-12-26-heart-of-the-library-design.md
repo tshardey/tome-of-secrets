@@ -1,6 +1,7 @@
 # Heart of the Library: a room you restore, read in and decorate
 
-**Status:** design, awaiting maintainer approval
+**Status:** approved by the maintainer 2026-12-26
+**Plans:** stage 1, the room: `docs/superpowers/plans/2026-12-26-heart-room-stage-1.md`; later stages get their own
 **Date:** 2026-12-26
 **Mockup:** `docs/superpowers/mockups/heart-of-the-library/index.html` (throwaway; how to run it is in `scripts/heart-art/README.md`)
 **Art:** never committed. Sources and exported layers are in the git-ignored `.superpowers/heart-of-the-library/` in the maintainer's main checkout. Scripts and prompts are in `scripts/heart-art/`.
@@ -167,7 +168,7 @@ A sprint can log a day for the atmospheric buffs you used. This is the bridge be
 
 ### 9. Saved data
 
-Schema version **23**, following `EXTENDING-THE-CODEBASE.md` (storage key, default, validator, migration, `StateAdapter` methods). Both keys sync like the others.
+The save version is 22 today. Each stage adds its own version for the fields it introduces, starting with **23** for the room (`theme` and `shownRepairs`), following `EXTENDING-THE-CODEBASE.md` (storage key, default, validator, migration, `StateAdapter` methods). Both keys sync like the others.
 
 | Key | Shape | Notes |
 |---|---|---|
@@ -197,7 +198,7 @@ Schema version **23**, following `EXTENDING-THE-CODEBASE.md` (storage key, defau
 
 ## Testing
 
-- **Unit:** points and early endings; sprints with a book, without one and with a book deleted later; sprint recovery after a reload, after expiry and across midnight; crediting once with two tabs; one atmosphere day per date, together with the stepper; the balance; the room's layers for every combination of repairs; repairs waiting to be shown; validators and the v22 to v23 migration.
+- **Unit:** points and early endings; sprints with a book, without one and with a book deleted later; sprint recovery after a reload, after expiry and across midnight; crediting once with two tabs; one atmosphere day per date, together with the stepper; the balance; the room's layers for every combination of repairs; repairs waiting to be shown; validators and each save migration.
 - **Browser (Playwright), phone and desktop:** start, reload mid-sprint and finish; preview, buy and undo; complete a restoration quest and see its repair play once; an existing save with all five done; both themes; pictures blocked.
 - **By eye:** the wallpaper check in section 7.
 
