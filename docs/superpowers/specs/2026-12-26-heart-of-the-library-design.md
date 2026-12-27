@@ -125,7 +125,11 @@ A sprint can log a day for the atmospheric buffs you used. This is the bridge be
 | The Candlight Study | Candles on the window sill | Ready |
 | The Herbalist's Nook | A teapot on the booth table, steam | Ready |
 | The Soundscape Spire | A gramophone, music notes | Ready |
-| The Excavation, The Soaking in Nature, The Wanderer's Path, Head in the Clouds | Nothing yet | **Needed later** |
+| The Excavation | A broom, and a box with a feather duster and cloth | Ready |
+| The Soaking in Nature | A potted fern and ivy | Ready |
+| The Wanderer's Path | A travelling case, rolled map and walking stick | Ready |
+| Head in the Clouds | A green armchair with a pillow and throw | Ready |
+| *Items:* Garden Gnome, Mystical Moth, Gilded Painting | On the window sill, on the desk lamp, above the mirror | Ready |
 
 - **Every atmosphere shows as soon as it is chosen, whatever has been repaired.** None waits for the reading nook or any other repair: having to repair the room before seeing your own atmospheres was confusing (maintainer, 2026-12-27; this replaces the first draft, where the fire and the tea needed the nook). So each atmosphere's picture must also look right over the rundown room, including the fire in the ruined fireplace and the tea on the bare table.
 - The four without art can be chosen and logged, and are marked "No picture yet" *(my call)*.
