@@ -7,12 +7,15 @@
  * _includes/character-sheet/tabs/restoration.html (elements found by data-restoration).
  */
 
-import { wings, restorationProjects, allItems } from '../character-sheet/data.js';
+import { restorationProjects, allItems } from '../character-sheet/data.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { RestorationController } from '../controllers/RestorationController.js';
+import { getRewardText } from '../restoration/rewardText.js';
+import { findRestorationQuest, startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { questBookName } from '../utils/questLinkRules.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { toast } from '../ui/toast.js';
+import { HEART_WING_ID } from '../viewModels/heartRoomViewModel.js';
 
 /**
  * State changes that alter the map, the progress bar or an open wing's projects.
@@ -29,7 +32,8 @@ const RERENDER_EVENTS = [
 
 const WING_ORDER = ['1', '2', '3', '4', '5', '6'];
 
-export const RESTORATION_QUEST_TYPE = '🔨 Restoration Project';
+export { createRestorationQuest } from '../restoration/startProject.js';
+export { RESTORATION_QUEST_TYPE } from '../services/completionCore.js';
 
 /**
  * Safe percent for wing progress bars.
@@ -59,20 +63,6 @@ function getStatusIcon(status) {
     }
 }
 
-function getRewardText(reward) {
-    if (!reward) return 'Unknown reward';
-    switch (reward.type) {
-        case 'passiveItemSlot':
-            return 'Unlock a display slot';
-        case 'passiveFamiliarSlot':
-            return 'Unlock an adoption slot';
-        case 'special':
-            return reward.description || 'Special reward';
-        default:
-            return reward.type ? `Unlock ${reward.type}` : 'Special reward';
-    }
-}
-
 function renderRoomCard(room) {
     const statusClass = room.completion.isCompleted ? 'completed' :
         room.completion.challengeCompleted ? 'partial' : 'locked';
@@ -90,43 +80,6 @@ function renderRoomCard(room) {
             </div>
         </div>
     `;
-}
-
-/**
- * Build a restoration project's active quest (the shape the quest system expects).
- * @returns {Object|null}
- */
-export function createRestorationQuest(projectId, wingId, now = new Date()) {
-    const project = restorationProjects[projectId];
-    const wing = wings[wingId];
-    if (!project || !wing) return null;
-
-    return {
-        month: String(now.getMonth() + 1),
-        year: String(now.getFullYear()),
-        type: RESTORATION_QUEST_TYPE,
-        prompt: `${project.name}: ${project.completionPrompt}`,
-        book: '',
-        bookAuthor: '',
-        notes: '',
-        status: 'active',
-        rewards: {
-            xp: 0,
-            dollars: 0,
-            blueprints: 0,
-            items: []
-        },
-        buffs: [],
-        restorationData: {
-            wingId,
-            wingName: wing?.name || '',
-            projectId,
-            projectName: project.name,
-            cost: project.cost || 0,
-            rewardType: project.reward?.type || null,
-            rewardSuggestedItems: project.reward?.suggestedItems || []
-        }
-    };
 }
 
 /**
@@ -152,9 +105,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     let lastWingCard = null;
 
     function getCompletedBookInfo(projectId) {
-        const completed = stateAdapter.getCompletedQuests() || [];
-        const quest = completed.find((q) =>
-            q.type === RESTORATION_QUEST_TYPE && q.restorationData?.projectId === projectId);
+        const quest = findRestorationQuest(stateAdapter.getCompletedQuests(), projectId);
         if (!quest) return null;
         const title = questBookName(quest, (id) => stateAdapter.getBook?.(id));
         if (!title) return null;
@@ -164,7 +115,10 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
 
     function renderProjectCard(project, isWingReady, blueprints) {
         const canAfford = blueprints >= project.cost;
+        const inProgress = !project.isCompleted
+            && findRestorationQuest(stateAdapter.getActiveAssignments(), project.id) !== null;
         const statusClass = project.isCompleted ? 'completed' :
+            inProgress ? 'in-progress' :
             !isWingReady ? 'locked' :
             canAfford ? 'available' : 'unaffordable';
         const completedBookInfo = project.isCompleted ? getCompletedBookInfo(project.id) : null;
@@ -172,22 +126,22 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         return `
             <div class="project-card ${statusClass}" data-project-id="${project.id}">
                 <div class="project-header">
-                    <h4>${project.name}</h4>
+                    <h4>${escapeHtml(project.name)}</h4>
                     <span class="project-cost">
                         <span class="blueprint-icon" aria-hidden="true">📜</span> ${project.cost}
                     </span>
                 </div>
-                <p class="project-description">${project.description}</p>
+                <p class="project-description">${escapeHtml(project.description)}</p>
                 <div class="project-prompt">
-                    <strong>To Complete:</strong> ${project.completionPrompt}
+                    <strong>To Complete:</strong> ${escapeHtml(project.completionPrompt)}
                 </div>
                 <div class="project-reward">
-                    <strong>Reward:</strong> ${getRewardText(project.reward)}
+                    <strong>Reward:</strong> ${escapeHtml(getRewardText(project.reward))}
                 </div>
-                ${!project.isCompleted && isWingReady ? `
+                ${inProgress ? '<div class="in-progress-badge">In progress</div>' : ''}
+                ${!project.isCompleted && !inProgress && isWingReady ? `
                     <button type="button" class="add-to-quest-tracker-btn"
-                            data-project-id="${project.id}"
-                            data-wing-id="${project.wingId}">
+                            data-project-id="${project.id}">
                         Add to Quest Tracker
                     </button>
                 ` : ''}
@@ -280,6 +234,8 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
                 </div>
             </div>
 
+            ${wingId === HEART_WING_ID ? '<a class="rpg-btn rpg-btn-primary heart-room__link heart-room__link--wing" data-nav-section="heart" href="#heart">Enter the room</a>' : ''}
+
             <div class="wing-rooms-section">
                 <h3>Dungeon Rooms</h3>
                 <div class="rooms-grid">
@@ -329,22 +285,15 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     }
 
     function startProject(button) {
-        const { projectId, wingId } = button.dataset;
-        const blueprints = controller.getLibraryState().blueprints;
-        const cost = restorationProjects[projectId]?.cost || 0;
-        if (blueprints < cost) {
-            toast.error(`You need ${cost - blueprints} more Dusty Blueprints to start this project. (Cost: ${cost}, You have: ${blueprints})`);
+        const { projectId } = button.dataset;
+        const result = startRestorationProject({ projectId, stateAdapter });
+        if (!result.ok) {
+            const { level, text } = startFailureMessage(result, restorationProjects[projectId]);
+            toast[level](text);
             return;
         }
-
-        const quest = createRestorationQuest(projectId, wingId);
-        if (!quest) {
-            toast.error('Failed to create quest. Please try again.');
-            return;
-        }
-        stateAdapter.addActiveQuests([quest]);
         saveState?.();
-        if (onQuestStarted) onQuestStarted(quest);
+        if (onQuestStarted) onQuestStarted(result.quest);
         else toast.success('Restoration quest added to your active quests');
     }
 

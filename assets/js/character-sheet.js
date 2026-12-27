@@ -49,12 +49,14 @@ import { ExternalCurriculumController } from './controllers/ExternalCurriculumCo
 import { FundController } from './controllers/FundController.js';
 import { LibraryTidyController } from './controllers/LibraryTidyController.js';
 import { TodayController } from './controllers/TodayController.js';
+import { HeartRoomController } from './controllers/HeartRoomController.js';
 import { FinishedListController } from './controllers/FinishedListController.js';
 import { getSupabaseClient } from './services/supabaseClient.js';
 import { startLibrarySync } from './services/ShelfBookService.js';
 import { startReadStatusSync } from './services/ReadStatusSync.js';
 import { createFinishedSheet } from './ui/finishedSheet.js';
 import { createPurchaseSheet } from './ui/purchaseSheet.js';
+import { ignorePointerClicks } from './ui/ignorePointerClicks.js';
 import { resolveLibraryCatalog } from './services/LibraryCatalogService.js';
 
 // Track unique books completed for XP calculation
@@ -163,17 +165,21 @@ export async function initializeCharacterSheet() {
     createPurchaseSheet({ stateAdapter, saveState, form });
 
     // Library Restoration (stage 5): a section on the sheet's own adapter and save.
+    const onQuestStarted = () => {
+        // Same refresh the deck controllers do after addActiveQuests.
+        ui.renderActiveAssignments();
+        switchToTab('quests');
+        ignorePointerClicks(); // a double tap must not reach the new quest's card
+        toast.success('Restoration quest added to your active quests');
+    };
     initializeRestorationSection({
         root: document.querySelector('[data-tab-panel="restoration"]'),
         stateAdapter,
         saveState: () => saveState(form),
-        onQuestStarted: () => {
-            // Same refresh the deck controllers do after addActiveQuests.
-            ui.renderActiveAssignments();
-            switchToTab('quests');
-            toast.success('Restoration quest added to your active quests');
-        }
+        onQuestStarted
     });
+    // The Heart of the Library: the room behind the Restoration section's wing 6.
+    const heartRoomController = new HeartRoomController(stateAdapter, form, { ...dependencies, onQuestStarted });
 
     // Today reads what the other controllers write, so it is built and initialized last.
     const todayController = new TodayController(stateAdapter, form, dependencies);
@@ -198,6 +204,7 @@ export async function initializeCharacterSheet() {
     // The tidy review (D9) asks the household library in the background; never awaited.
     libraryTidyController.initialize().catch((error) => console.warn('[LibraryTidy] init failed:', error?.name || 'unknown'));
     todayController.initialize();
+    heartRoomController.initialize();
     finishedListController.initialize();
 
     // --- COLLAPSIBLE PANELS (Add Book, Active Temporary Buffs, Draw Quest Cards) ---

@@ -1,7 +1,7 @@
 import { STORAGE_KEYS, stampQuestListStatus } from './storageKeys.js';
 import { safeGetJSON } from '../utils/storage.js';
 import { setStateKey, setSaveJSON } from './persistence.js';
-import { validateBookTidy } from './dataValidator.js';
+import { validateBookTidy, validateRoomDecor } from './dataValidator.js';
 import { deriveBookType, isBookType, normalizeBookStatus, normalizeLibraryFields } from '../utils/bookTypes.js';
 import { withoutTypeDerivedTags } from '../utils/bookTagRules.js';
 import { buildSourceId } from './helperDiscoveryShared.js';
@@ -40,7 +40,9 @@ const EVENTS = Object.freeze({
     // Real-dollar Fund (dollar economy); payload { balanceCents }
     FUND_CHANGED: 'fundChanged',
     // Schema v20: the Unsorted-books review; payload is the new bookTidy
-    BOOK_TIDY_CHANGED: 'bookTidyChanged'
+    BOOK_TIDY_CHANGED: 'bookTidyChanged',
+    // Schema v23: the Heart room's theme and shown repairs; payload is the new roomDecor
+    ROOM_DECOR_CHANGED: 'roomDecorChanged'
 });
 
 /** Set type and the library fields from the v20 rules (a shelf book needs a libraryBookId). */
@@ -1469,6 +1471,56 @@ export class StateAdapter {
         }
         if (!this.setBookTidy(nextTidy, { restoredIds })) return failed;
         return await writeBooks() ? { ok: true } : failed;
+    }
+
+    /**
+     * The Heart room's theme and the repairs already played back (schema v23,
+     * localStorage-backed). Like getBookTidy, the stored record wins over this tab's RAM copy.
+     * @returns {{ theme: 'dark'|'light', shownRepairs: string[] }}
+     */
+    getRoomDecor() {
+        const stored = this._storedRoomDecor();
+        if (stored) {
+            this.state[STORAGE_KEYS.ROOM_DECOR] = stored;
+            return stored;
+        }
+        return validateRoomDecor(this.state[STORAGE_KEYS.ROOM_DECOR]);
+    }
+
+    /** The validated roomDecor in storage, or null when none is stored (or it is unreadable). */
+    _storedRoomDecor() {
+        const raw = safeGetJSON(STORAGE_KEYS.ROOM_DECOR, null);
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        return validateRoomDecor(raw);
+    }
+
+    /**
+     * Set the room's theme, keeping the stored shown repairs. An unknown theme becomes 'dark'.
+     * @param {'dark'|'light'} theme
+     * @returns {Object|null} the new roomDecor, or null when the write was refused or failed
+     */
+    setRoomTheme(theme) {
+        return this._persistRoomDecor({ ...this.getRoomDecor(), theme });
+    }
+
+    /**
+     * Record repairs as played back. They are added to the stored list, which never shrinks.
+     * @param {string[]} projectIds
+     * @returns {Object|null} the new roomDecor, or null when the write was refused or failed
+     */
+    markRepairsShown(projectIds) {
+        const current = this.getRoomDecor();
+        const added = Array.isArray(projectIds) ? projectIds : [];
+        return this._persistRoomDecor({ ...current, shownRepairs: [...current.shownRepairs, ...added] });
+    }
+
+    /** Write through the schema write gate; RAM and listeners change only when it succeeds. */
+    _persistRoomDecor(next) {
+        const decor = validateRoomDecor(next);
+        if (!setSaveJSON(STORAGE_KEYS.ROOM_DECOR, decor)) return null;
+        this.state[STORAGE_KEYS.ROOM_DECOR] = decor;
+        this.emit(EVENTS.ROOM_DECOR_CHANGED, decor);
+        return decor;
     }
 
     /**

@@ -1,0 +1,475 @@
+/**
+ * HeartRoomController - the Heart of the Library section (`[data-tab-panel="heart"]`): the
+ * picture, the project list beside it, and the playback of repairs finished since the last visit.
+ *
+ * heartRoomViewModel says what to show and HeartRoomScene draws the picture. Repairs are still
+ * finished by QuestController; the room only starts a project's quest and reads the result.
+ *
+ * Playback: a repair is recorded as shown just before it fades in, so leaving or reloading at any
+ * moment replays nothing and keeps the rest for next time. Recording emits ROOM_DECOR_CHANGED at
+ * once, so while `playing` is set a state change refreshes only the list, never the picture.
+ * Nothing plays or is recorded while a reward receipt covers the room, while the page is hidden
+ * (another tab, a locked phone), or when the pictures did not load. A repair whose own pictures
+ * are missing is drawn as far as possible, and plays on a later visit. Skip records every repair
+ * still waiting, but not one already held back for a missing picture: that stays unsaved.
+ */
+
+import { BaseController } from './BaseController.js';
+import { restorationProjects } from '../character-sheet/data.js';
+import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
+import { isCalculationReceiptOpen, RECEIPT_CLOSED_EVENT } from '../character-sheet/ui.js';
+import { createHeartRoomScene } from '../components/HeartRoomScene.js';
+import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
+import { getEquippedOrDisplayedItemNames } from '../services/RoomVisualizationService.js';
+import { getActiveTab } from '../tabs.js';
+import { toast } from '../ui/toast.js';
+import { escapeHtml } from '../utils/sanitize.js';
+import { createHeartRoomViewModel, layersAddedBy } from '../viewModels/heartRoomViewModel.js';
+
+const SECTION = 'heart';
+const CHANDELIER = 'polish-grand-chandelier';
+
+/**
+ * How long the room is seen as it was before a visit's first repair: the 1 s fade-in
+ * (.heart-theme in heart-room.css), then a moment at rest.
+ */
+const ARRIVE_MS = 1600;
+/** How long the camera rests on a piece before its repair, and on the repair after it. */
+const LOOK_MS = 1000;
+const FADE_MS = 2200;
+
+const RERENDER_EVENTS = [
+    STATE_EVENTS.COMPLETED_RESTORATION_PROJECTS_CHANGED,
+    STATE_EVENTS.ACTIVE_ASSIGNMENTS_CHANGED,
+    STATE_EVENTS.DUSTY_BLUEPRINTS_CHANGED,
+    STATE_EVENTS.EQUIPPED_ITEMS_CHANGED,
+    STATE_EVENTS.PASSIVE_ITEM_SLOTS_CHANGED,
+    STATE_EVENTS.PASSIVE_FAMILIAR_SLOTS_CHANGED,
+    STATE_EVENTS.ROOM_DECOR_CHANGED
+];
+
+const receiptClosed = () => new Promise((resolve) => {
+    document.addEventListener(RECEIPT_CLOSED_EVENT, resolve, { once: true });
+});
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function prefersReducedMotion() {
+    return typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** The right-hand side of a closed row. */
+function statusText({ state, cost }) {
+    switch (state) {
+        case 'repaired': return 'Repaired';
+        case 'waiting': return 'Finished';
+        case 'in-progress': return 'In progress';
+        default: return `${cost} blueprints`;
+    }
+}
+
+function actionHtml({ id, state, missingBlueprints }) {
+    switch (state) {
+        case 'ready':
+            return `<button type="button" class="rpg-btn rpg-btn-primary" data-heart-start="${escapeHtml(id)}">Start this repair</button>`;
+        case 'short':
+            return `<p>You need ${missingBlueprints} more Dusty Blueprint${missingBlueprints === 1 ? '' : 's'}.</p>`;
+        case 'waiting':
+            return '<p>Finished. Watch the room.</p>';
+        case 'in-progress':
+            return '<p>In progress <a class="heart-project__link" href="#quests" data-nav-section="quests">See it in Quests</a></p>';
+        default:
+            return '<p>Repaired</p>';
+    }
+}
+
+function detailHtml(project) {
+    return `<p>${escapeHtml(project.description)}</p>`
+        + `<p><strong>To complete:</strong> ${escapeHtml(project.completionPrompt)}</p>`
+        + `<p><strong>Unlocks:</strong> ${escapeHtml(project.rewardText)}</p>`
+        + actionHtml(project);
+}
+
+export class HeartRoomController extends BaseController {
+    initialize() {
+        this.panel = document.querySelector(`[data-tab-panel="${SECTION}"]`);
+        if (!this.panel) return;
+
+        this.scene = null;       // built on the first draw, so nothing loads before a visit
+        this.visible = false;
+        this.run = 0;            // a playback stops once this moves on from its own number
+        this.playing = false;    // from entering until playback ends
+        this.stale = false;      // something changed while playing that the picture lacks
+        this.camera = 'room';
+        this.openId = null;
+        this.rows = new Map();
+        this.forgetVisit();
+
+        const { stateAdapter } = this;
+        this.unsubscribers = RERENDER_EVENTS.map((event) => stateAdapter.on(event, () => this.onStateChange()));
+        this.addEventListener(window, 'tos:tabChanged', (event) => this.onSection(event.detail?.tabId));
+        this.addEventListener(this.panel, 'click', (event) => this.onClick(event));
+        this.onSection(getActiveTab());
+    }
+
+    destroy() {
+        this.stopPlayback();
+        (this.unsubscribers || []).forEach((off) => off());
+        this.unsubscribers = [];
+        this.scene?.destroy();
+        super.destroy();
+    }
+
+    part(name) {
+        return this.panel.querySelector(`[data-heart="${name}"]`);
+    }
+
+    // --- Visits --------------------------------------------------------------
+
+    onSection(tabId) {
+        const visible = tabId === SECTION;
+        if (visible === this.visible) return;
+        this.visible = visible;
+        if (visible) this.enter();
+        else this.leave();
+    }
+
+    enter() {
+        this.refresh();
+        void this.play({ arriving: true });
+    }
+
+    leave() {
+        this.stopPlayback();
+        this.playing = false;
+        this.lookAt('room');
+        this.setSkippable(false);
+        this.announce('');
+        this.forgetVisit();
+    }
+
+    /** What was not saved is remembered only until the player leaves. */
+    forgetVisit() {
+        this.unsavedShown = new Set();
+        this.unsavedTheme = null;
+    }
+
+    // --- Drawing -------------------------------------------------------------
+
+    /** Read the save again and update everything but the picture. */
+    refresh() {
+        const { stateAdapter } = this;
+        const decor = stateAdapter.getRoomDecor();
+        this.view = createHeartRoomViewModel({
+            completed: stateAdapter.getCompletedRestorationProjects(),
+            shown: [...decor.shownRepairs, ...this.unsavedShown],
+            blueprints: stateAdapter.getDustyBlueprints(),
+            activeQuests: stateAdapter.getActiveAssignments(),
+            itemNames: getEquippedOrDisplayedItemNames(stateAdapter.state),
+            theme: this.unsavedTheme || decor.theme
+        });
+        this.renderList();
+        this.part('theme').textContent = this.view.theme === 'dark' ? 'Light theme' : 'Dark theme';
+    }
+
+    drawScene(options) {
+        this.stale = false;
+        this.scene ||= (this.dependencies.createScene || createHeartRoomScene)({
+            frame: this.part('frame'),
+            onSelect: (projectId) => this.selectFromPicture(projectId)
+        });
+        return this.scene.show({ ...this.view, selectedId: this.openId }, options);
+    }
+
+    /** The picture changes now, or when playback ends. */
+    drawSceneWhenIdle() {
+        if (this.playing) this.stale = true;
+        else void this.drawScene();
+    }
+
+    onStateChange() {
+        if (!this.visible) return;
+        this.refresh();
+        // A quest can be finished from the ＋ sheet with the room open: play its repair here.
+        if (!this.playing && this.view.pending.length > 0) void this.play();
+        else this.drawSceneWhenIdle();
+    }
+
+    /** Rows are updated in place, so a change never takes keyboard focus away. */
+    renderList() {
+        const { projects, repairedCount } = this.view;
+        this.part('progress').textContent = `${repairedCount} of ${projects.length} projects repaired`;
+        projects.forEach((project) => {
+            if (!this.rows.has(project.id)) this.rows.set(project.id, this.createRow(project));
+            const { item, button, status, detail } = this.rows.get(project.id);
+            const isOpen = project.id === this.openId;
+            item.dataset.state = project.state;
+            button.setAttribute('aria-expanded', String(isOpen));
+            status.textContent = statusText(project);
+            detail.hidden = !isOpen;
+            const drawn = `${project.state} ${project.missingBlueprints}`;
+            if (detail.dataset.drawn !== drawn) {
+                detail.dataset.drawn = drawn;
+                detail.innerHTML = detailHtml(project);
+            }
+        });
+    }
+
+    createRow({ id, name }) {
+        const item = document.createElement('li');
+        item.className = 'heart-project';
+        item.dataset.projectId = id;
+        const detailId = `heart-project-${id}`;
+        item.innerHTML = `
+            <button type="button" class="heart-project__row" data-heart-row="${escapeHtml(id)}" aria-controls="${escapeHtml(detailId)}">
+                <span class="heart-project__name">${escapeHtml(name)}</span>
+                <span class="heart-project__status"></span>
+            </button>
+            <div class="heart-project__detail" id="${escapeHtml(detailId)}"></div>`;
+        this.part('projects').append(item);
+        return {
+            item,
+            button: item.querySelector('.heart-project__row'),
+            status: item.querySelector('.heart-project__status'),
+            detail: item.querySelector('.heart-project__detail')
+        };
+    }
+
+    announce(text) {
+        this.part('live').textContent = text;
+    }
+
+    announceRepairs(ids) {
+        this.announce(`Repaired: ${ids.map((id) => restorationProjects[id].name).join(', ')}.`);
+    }
+
+    lookAt(camera) {
+        if (camera === this.camera) return;
+        this.camera = camera;
+        this.scene.lookAt(camera);
+        this.part('look').textContent = camera === 'room' ? 'Look closer' : 'Whole room';
+    }
+
+    /** Skip takes the camera button's place while playback moves the camera. */
+    setSkippable(skippable) {
+        const [skip, look] = [this.part('skip'), this.part('look')];
+        const [next, previous] = skippable ? [skip, look] : [look, skip];
+        const hadFocus = document.activeElement === previous;
+        next.hidden = false;
+        if (hadFocus) next.focus({ preventScroll: true });
+        previous.hidden = true;
+    }
+
+    // --- Playback ------------------------------------------------------------
+
+    /** Whatever play() is waiting for, it does nothing more. */
+    stopPlayback() {
+        this.run = (this.run || 0) + 1;
+        this.stopWaitingForPage?.();
+    }
+
+    /** For a hidden page: resolves when it can be seen, or when playback is stopped. */
+    pageVisible() {
+        return new Promise((resolve) => {
+            const onChange = () => { if (!document.hidden) this.stopWaitingForPage(); };
+            this.stopWaitingForPage = () => {
+                document.removeEventListener('visibilitychange', onChange);
+                this.stopWaitingForPage = null;
+                resolve();
+            };
+            document.addEventListener('visibilitychange', onChange);
+        });
+    }
+
+    /**
+     * Show the room as last seen, then play each repair finished since, oldest first.
+     * `arriving`: the visit starts here, so the room is still fading in.
+     */
+    async play({ arriving = false } = {}) {
+        this.stopPlayback();
+        const { run } = this;
+        const stopped = () => run !== this.run;
+        this.playing = true;
+
+        // Browsers do not decode pictures in a hidden page: they would count as missing.
+        if (document.hidden) {
+            await this.pageVisible();
+            if (stopped()) return;
+            this.refresh(); // another tab may have changed the save meanwhile
+        }
+        await this.drawScene();
+        if (stopped()) return;
+        if (this.part('frame').classList.contains('heart-frame--no-art')) {
+            // Nothing to watch: count them as repaired for now, and play them another day.
+            this.showForThisVisit(this.view.pending);
+            this.stale = true;
+            this.endPlayback();
+            return;
+        }
+
+        if (arriving && this.view.pending.length > 0 && !prefersReducedMotion()) {
+            this.setSkippable(!isCalculationReceiptOpen());
+            if (document.hidden) await this.pageVisible();
+            if (stopped()) return;
+            await wait(ARRIVE_MS);
+            if (stopped()) return;
+        }
+
+        let moved = false;
+        for (let id = this.nextPending(); id; id = this.nextPending()) {
+            // The completion event that starts playback comes just before its receipt opens, so
+            // this is checked here, after an await, rather than in onStateChange().
+            if (isCalculationReceiptOpen()) {
+                this.setSkippable(false);
+                await receiptClosed();
+                if (stopped()) return;
+                continue; // there may be another
+            }
+            if (document.hidden) {
+                await this.pageVisible();
+                if (stopped()) return;
+                continue; // a receipt may have opened
+            }
+            if (prefersReducedMotion()) {
+                this.showAllPending({ onlyLoaded: true });
+                return;
+            }
+            if (!this.hasPictures(id)) {
+                this.showForThisVisit([id]);
+                void this.drawScene();
+                continue;
+            }
+            moved = true;
+            this.setSkippable(true);
+            this.lookAt(this.view.projects.find((project) => project.id === id).camera);
+            await wait(LOOK_MS);
+            if (stopped()) return;
+            // Something came up meanwhile: the checks above deal with it.
+            if (isCalculationReceiptOpen() || document.hidden || !this.hasPictures(id)) continue;
+
+            this.markShown([id]);
+            this.announceRepairs([id]);
+            if (id === CHANDELIER) {
+                await this.drawScene({ lightChandelier: true });
+            } else {
+                void this.drawScene();
+                await wait(FADE_MS);
+            }
+            if (stopped()) return;
+        }
+        if (moved) this.lookAt('room');
+        this.endPlayback();
+    }
+
+    /**
+     * The next repair to play. The save is read again each time: a repair finished meanwhile joins
+     * the end, and one that another tab has shown (which sends no event here) does not play twice.
+     */
+    nextPending() {
+        const { repairedCount } = this.view;
+        this.refresh();
+        if (this.view.repairedCount !== repairedCount) this.stale = true;
+        return this.view.pending[0];
+    }
+
+    /** Whether everything a repair adds to the room, as it now is, can be seen. */
+    hasPictures(id, repaired = this.repairedIds()) {
+        return this.scene.hasLoaded(layersAddedBy(id, repaired));
+    }
+
+    repairedIds() {
+        return this.view.projects.filter(({ state }) => state === 'repaired').map((project) => project.id);
+    }
+
+    /**
+     * Skip, or reduced motion: everything left appears at once.
+     * `onlyLoaded` records just the repairs whose pictures loaded; Skip records all that are still
+     * waiting, since the player chose not to watch. A repair already held back for a missing
+     * picture is no longer waiting, so it stays unsaved.
+     */
+    showAllPending({ onlyLoaded = false } = {}) {
+        this.stopPlayback();
+        const { pending } = this.view;
+        const repaired = this.repairedIds();
+        const seen = pending.filter((id, i) => !onlyLoaded || this.hasPictures(id, [...repaired, ...pending.slice(0, i)]));
+        const unseen = pending.filter((id) => !seen.includes(id));
+        if (unseen.length > 0) this.showForThisVisit(unseen);
+        if (seen.length > 0) {
+            this.markShown(seen);
+            this.announceRepairs(seen);
+        }
+        this.stale = true; // even with nothing left: drawing again ends the chandelier's candles
+        this.lookAt('room');
+        this.endPlayback();
+    }
+
+    endPlayback() {
+        this.playing = false;
+        this.setSkippable(false);
+        if (this.stale) void this.drawScene();
+    }
+
+    /** Record repairs as shown; if the save refuses, treat them as shown for this visit. */
+    markShown(ids) {
+        // When it saves, its event refreshes the list.
+        if (!this.stateAdapter.markRepairsShown(ids)) this.showForThisVisit(ids);
+    }
+
+    showForThisVisit(ids) {
+        ids.forEach((id) => this.unsavedShown.add(id));
+        this.refresh();
+    }
+
+    // --- Controls ------------------------------------------------------------
+
+    onClick(event) {
+        const button = event.target instanceof Element ? event.target.closest('button') : null;
+        if (!button) return;
+        const { heart, heartRow, heartStart } = button.dataset;
+        if (heartRow) this.openRow(heartRow === this.openId ? null : heartRow);
+        else if (heartStart) this.startProject(heartStart);
+        else if (heart === 'theme') this.switchTheme();
+        else if (heart === 'look') this.lookAt(this.camera === 'room' ? 'nook' : 'room');
+        else if (heart === 'skip') this.showAllPending();
+    }
+
+    openRow(projectId) {
+        this.openId = projectId;
+        this.renderList();
+        this.drawSceneWhenIdle(); // its outline is highlighted
+    }
+
+    selectFromPicture(projectId) {
+        this.openRow(projectId);
+        this.rows.get(projectId)?.item.scrollIntoView({
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+            block: 'nearest'
+        });
+    }
+
+    switchTheme() {
+        const theme = this.view.theme === 'dark' ? 'light' : 'dark';
+        this.unsavedTheme = null;
+        const saved = this.stateAdapter.setRoomTheme(theme);
+        if (!saved) {
+            this.unsavedTheme = theme;
+            this.refresh();
+        }
+        // The event redrew the room unless a write was refused or playback is running. The player
+        // asked for this one, so it does not wait; it shows no repair that has not played.
+        if (!saved || this.playing) void this.drawScene();
+    }
+
+    startProject(projectId) {
+        const { stateAdapter, dependencies: { onQuestStarted } } = this;
+        const result = startRestorationProject({ projectId, stateAdapter });
+        if (!result.ok) {
+            const { level, text } = startFailureMessage(result, restorationProjects[projectId]);
+            toast[level](text);
+            return;
+        }
+        this.saveState();
+        if (onQuestStarted) onQuestStarted(result.quest);
+        else toast.success('Restoration quest added to your active quests');
+    }
+}

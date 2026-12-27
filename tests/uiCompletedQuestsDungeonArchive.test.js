@@ -210,6 +210,35 @@ describe('ui.renderCompletedQuests dungeon archive sections', () => {
     expect(document.querySelector('.calculation-receipt-backdrop')).toBeNull();
   });
 
+  test('each way of closing a receipt says so once, after it is off the page', () => {
+    jest.useFakeTimers();
+    const receipt = { base: { xp: 15 }, modifiers: [], final: { xp: 15 }, items: [] };
+    const openAtClose = [];
+    const onClosed = () => openAtClose.push(ui.isCalculationReceiptOpen());
+    document.addEventListener(ui.RECEIPT_CLOSED_EVENT, onClosed);
+    try {
+      const ways = [
+        () => document.querySelector('.calculation-receipt__close').click(),
+        () => document.querySelector('.calculation-receipt-backdrop').click(),
+        () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+        () => jest.advanceTimersByTime(10000)
+      ];
+      ways.forEach((close, i) => {
+        expect(ui.isCalculationReceiptOpen()).toBe(false);
+        ui.displayCalculationReceipt(receipt);
+        expect(ui.isCalculationReceiptOpen()).toBe(true);
+        expect(openAtClose).toHaveLength(i);
+        close();
+        jest.advanceTimersByTime(10000);
+        expect(openAtClose).toHaveLength(i + 1);
+      });
+      expect(openAtClose).toEqual([false, false, false, false]);
+    } finally {
+      document.removeEventListener(ui.RECEIPT_CLOSED_EVENT, onClosed);
+      jest.useRealTimers();
+    }
+  });
+
   test('legacy receipt with only Ink/Paper base values shows no currency line', () => {
     ui.displayCalculationReceipt({
       base: { xp: 0, inkDrops: 10, paperScraps: 5, blueprints: 0 },

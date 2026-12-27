@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<!-- THROWAWAY MOCKUP: sample progress, never touches the real game or save. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library map mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@400..700&family=Source+Serif+Pro:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root { --bg:#1d1613; --panel:#2a201b; --line:#5a4636; --text:#f0e2cc; --soft:#c4ae92; --gold:#e0ad4f; --ink:#1a1210; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 'Source Serif Pro', Georgia, serif; }
+h1, h2, h3 { font-family:'Lora', Georgia, serif; margin:0; line-height:1.25; text-wrap:balance; }
+p { margin:0; }
+header, main { max-width:1180px; margin:0 auto; padding-inline:16px; }
+header { padding-block:16px 12px; display:flex; flex-wrap:wrap; gap:8px 24px; align-items:baseline; justify-content:space-between; }
+header h1 { font-size:1.5rem; }
+.sample { color:var(--soft); font-size:.9rem; }
+button { font:inherit; color:inherit; cursor:pointer; min-height:44px; padding:8px 16px; border-radius:6px; border:1px solid var(--line); background:var(--panel); }
+button:hover:not(:disabled) { border-color:var(--gold); }
+button:disabled { cursor:not-allowed; color:var(--soft); }
+button.primary { background:var(--gold); color:var(--ink); border-color:var(--gold); font-weight:700; }
+button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+[hidden] { display:none !important; }
+
+.bar { display:flex; gap:12px; align-items:center; min-height:44px; margin-bottom:10px; flex-wrap:wrap; }
+.bar p { color:var(--soft); }
+.frame { overflow:hidden; border:1px solid var(--line); border-radius:8px; background:#d9bf93; }
+#map { display:block; width:100%; height:auto; transition:transform .7s cubic-bezier(.5,0,.2,1), opacity .35s; }
+#map.entering { opacity:0; transition:transform .7s cubic-bezier(.6,0,.4,1), opacity .35s .35s; }
+.room { cursor:pointer; outline:none; }
+.room .gray { fill:#808080; mix-blend-mode:saturation; pointer-events:none; }
+.room .dark { pointer-events:none; }
+.room .edge { fill:transparent; stroke:transparent; stroke-width:3; stroke-linejoin:round; }
+.room:hover .edge, .room:focus-visible .edge { stroke:#fff3cf; stroke-width:4; fill:rgba(255,240,190,.14); }
+.room.enterable .edge { stroke:var(--gold); }
+.legend { display:flex; flex-wrap:wrap; gap:6px 20px; margin:10px 0 0; color:var(--soft); font-size:.95rem; }
+.legend span::before { content:''; display:inline-block; width:14px; height:14px; margin-right:7px; vertical-align:-2px; border:1px solid var(--soft); border-radius:3px; background:var(--c); }
+.info { display:grid; grid-template-columns:120px 1fr; gap:18px; margin:16px 0 32px; padding:16px; background:var(--panel); border-radius:8px; min-height:150px; }
+.info.noart { grid-template-columns:1fr; }
+.info img { width:120px; border-radius:5px; display:block; }
+.info img.locked { filter:grayscale(1) brightness(.5); }
+.info p { margin-top:6px; max-width:62ch; }
+
+.roomview { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr); gap:20px; padding-bottom:32px; animation:arrive .5s ease-out; }
+@keyframes arrive { from { opacity:0; transform:scale(.94); } }
+#frame { position:relative; aspect-ratio:1; overflow:hidden; border-radius:8px; border:1px solid var(--line); background:#17202b; align-self:start; }
+#cam { position:absolute; inset:0; transform-origin:0 0; transition:transform 1.1s cubic-bezier(.45,0,.2,1); }
+#cam img { position:absolute; display:block; opacity:0; transition:opacity 1s; pointer-events:none; }
+#cam img.on, .set.on { opacity:1; }
+.set { position:absolute; inset:0; opacity:0; transition:opacity 1s; pointer-events:none; }
+.tint { position:absolute; mix-blend-mode:color; opacity:0; transition:opacity .5s, background-color .5s; pointer-events:none; -webkit-mask-size:100% 100%; mask-size:100% 100%; }
+.warmup { animation:warmup 3.5s 1.2s both; }
+@keyframes warmup { from { opacity:0; } }
+.figure { position:absolute; inset:0; opacity:0; transition:opacity .8s; pointer-events:none; }
+.figure { transition-delay:.5s; }
+.figure.on { opacity:1; transition-delay:0s; }
+#cam img[data-layer=fire] { animation:burn 1.7s ease-in-out infinite; }
+@keyframes burn { 20% { filter:brightness(1.1); } 45% { filter:brightness(.9); } 60% { filter:brightness(1.05); } 80% { filter:brightness(.94); } }
+.sunny .figure { filter:brightness(1.05) sepia(.14) saturate(1.1); }
+.tones { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+.tones button { width:44px; height:44px; min-height:0; padding:0; border-radius:50%; border:2px solid var(--line); }
+.tones button[aria-checked=true] { outline:3px solid #e0ad4f; outline-offset:2px; }
+#scene { position:absolute; inset:0; width:100%; height:100%; display:block; }
+#wide { position:absolute; left:10px; top:10px; background:rgba(29,22,19,.88); }
+#scene .obj { cursor:pointer; outline:none; }
+#scene .hit { stroke:transparent; stroke-width:2.5; stroke-linejoin:round; transition:stroke .2s; }
+#scene .obj:hover .hit, #scene .obj:focus-visible .hit, #scene .obj.sel .hit { stroke:#ffe19a; }
+#scene .pop { animation:pop .5s ease-out; }
+@keyframes pop { from { opacity:0; transform:translateY(-14px); } }
+.pop-soft { animation:soft .6s ease-out; }
+@keyframes soft { from { opacity:.2; } }
+.close .pin { display:none; }
+#frame.close #scene .hit { stroke:transparent; }
+.pin { pointer-events:none; animation:bob 1.8s ease-in-out infinite; }
+@keyframes bob { 50% { transform:translateY(-5px); } }
+#scene .hit { fill:transparent; }
+.flame, .flame + path { pointer-events:none; }
+.flame { animation:flick 1.6s ease-in-out infinite; }
+@keyframes flick { 50% { opacity:.72; } }
+.side h2 { font-size:1.35rem; }
+.side p#progress { color:var(--soft); margin:4px 0 12px; }
+.proj { display:block; width:100%; text-align:left; margin-bottom:8px; padding:10px 14px; }
+.proj[aria-expanded="true"] { border-color:var(--gold); }
+.proj .row { display:flex; justify-content:space-between; gap:12px; }
+.proj .row span:last-child { color:var(--gold); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.detail { padding:2px 14px 16px; }
+.detail p { margin-bottom:10px; }
+.detail .soft { color:var(--soft); }
+.tabs { display:flex; gap:8px; margin:12px 0 16px; }
+.tabs button { flex:1; }
+.tabs [aria-pressed="true"], .pick[aria-pressed="true"] { border-color:var(--gold); background:#46331f; }
+.side h3 { font-size:1.1rem; margin:18px 0 8px; }
+.lengths { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.lengths button { padding-inline:4px; margin:0; text-align:center; }
+.pick { display:block; width:100%; text-align:left; margin-bottom:8px; }
+.pick small { display:block; color:var(--soft); font-size:.9rem; }
+.wide { width:100%; margin-top:12px; }
+.demo { display:flex; gap:10px; align-items:center; min-height:44px; color:var(--soft); font-size:.95rem; }
+.demo input { width:20px; height:20px; accent-color:var(--gold); }
+.clock { font:600 clamp(3.5rem,9vw,5rem)/1.1 'Lora',Georgia,serif; font-variant-numeric:tabular-nums; margin:20px 0 4px; }
+.earned { font:600 2rem/1.3 'Lora',Georgia,serif; color:var(--gold); margin:10px 0 2px; }
+.side ul { margin:6px 0 0; padding-left:20px; } .side .soft { color:var(--soft); }
+.items { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.item { display:grid; grid-template-columns:32px 1fr; gap:10px; align-items:center; text-align:left; padding:8px 10px; line-height:1.25; }
+.item[aria-pressed="true"] { border-color:var(--gold); background:#46331f; }
+.item i { width:32px; height:32px; border-radius:5px; border:1.5px solid var(--ink); }
+.item small { display:block; color:var(--gold); font-size:.9rem; margin-top:2px; }
+.item.owned small { color:var(--soft); }
+.buy { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-top:10px; }
+.flip { transform-box:fill-box; transform-origin:0 50%; animation:flip 7s ease-in-out infinite; }
+@keyframes flip { 0%,82% { transform:scaleX(1); } 94%,100% { transform:scaleX(-1); } }
+.steam { animation:steam 3s ease-in-out infinite; }
+@keyframes steam { 0% { opacity:0; transform:translateY(5px); } 50% { opacity:.8; } 100% { opacity:0; transform:translateY(-9px); } }
+.tail { transform-box:fill-box; transform-origin:0 100%; animation:tail 3.5s ease-in-out infinite; }
+@keyframes tail { 50% { transform:rotate(9deg); } }
+@media (max-width:760px) {
+  .roomview { display:block; }
+  #frame { position:sticky; top:0; z-index:2; margin-bottom:16px; }
+  .info { grid-template-columns:84px 1fr; } .info img { width:84px; }
+}
+@media (prefers-reduced-motion:reduce) { *, #map, #map.entering, #cam, #cam img, .set, .tint, .figure { transition-duration:.01s !important; transition-delay:0s !important; animation:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Library restoration</h1>
+  <p class="sample">Mockup with sample progress. <strong id="bp"></strong> Dusty Blueprints, <strong id="pts">120</strong> sprint points</p>
+</header>
+<main>
+  <section id="mapview">
+    <div class="bar"><button id="zoomout" hidden>Whole library</button><p id="hint"></p></div>
+    <div class="frame"><svg id="map" viewBox="0 0 1015 768" role="group" aria-label="Library map"></svg></div>
+    <div class="legend">
+      <span style="--c:#2c2926">Locked</span><span style="--c:#8d7a60">Cleared, not yet restored</span><span style="--c:#e0ad4f">Open to enter</span>
+    </div>
+    <div class="info noart" id="info" aria-live="polite"></div>
+  </section>
+  <section id="roomview" hidden>
+    <div class="bar" id="roombar"><button id="back">Back to map</button><button id="theme"></button><button id="reset">Start over</button></div>
+    <div class="roomview">
+      <div id="frame"><div id="cam"><svg id="scene" viewBox="0 0 640 640" role="group" aria-label="Heart of the Library"></svg></div><button id="wide" hidden>Whole room</button></div>
+      <div class="side">
+        <h2>Heart of the Library</h2>
+        <div class="tabs" id="tabs"><button data-mode="read">Read</button><button data-mode="restore">Restore</button><button data-mode="decorate">Decorate</button></div>
+        <div id="read"></div>
+        <div id="decorate"></div>
+        <div id="restore"><p id="progress" aria-live="polite"></p><div id="projects"></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const CDN = 'https://cdhorluhpuchzlnahzlt.supabase.co/storage/v1/object/public/tome-of-secrets-images/';
+const $ = id => document.getElementById(id);
+const phone = () => innerWidth <= 760;
+
+/* ---------- Map ---------- */
+// Outlines are hand-traced over the current map image.
+const WINGS = {
+  1: ['The Scholarly Archives', 8], 2: ["Heart's Gallery", 2], 3: ['The Innovation Spire', 3],
+  4: ['The Enchanted Realm', 8], 5: ['The Shadow Quarter', 5], 6: ['Heart of the Library', 0] };
+const ROOMS = [
+  ['heart', 'Heart of the Library', 6, '349,288 507,243 667,288 667,438 598,476 507,517 420,478 349,438'],
+  ["the-authors-study", "The Author's Study", 1, '186,92 332,25 386,55 386,108 340,140 262,182 186,142'],
+  ['the-archivists-riddle', "The Archivist's Riddle", 1, '267,166 341,122 410,160 410,196 347,239 267,196'],
+  ['the-grand-gallery', 'The Grand Gallery', 1, '386,55 620,55 620,146 580,152 580,208 430,208 430,146 386,140'],
+  ['the-philosophy-alcove', 'The Philosophy Alcove', 1, '620,72 645,43 727,84 727,150 652,200 582,196 582,152 620,146'],
+  ['the-ballroom', 'The Ballroom', 2, '660,207 752,162 836,232 760,283 660,268'],
+  ['the-lost-garden', 'The Lost Garden', 2, '776,140 868,98 972,138 972,208 895,250 836,230 776,184'],
+  ['the-stage', 'The Stage', 2, '890,226 980,268 980,330 942,340 890,306'],
+  ['the-tearoom', 'The Tearoom', 2, '760,283 836,234 890,250 890,306 942,342 846,410 712,338'],
+  ['the-starlit-observatory', 'The Starlit Observatory', 3, '56,190 80,162 118,154 158,172 164,232 186,250 180,312 148,372 66,360'],
+  ['the-laboratory', 'The Laboratory', 3, '194,264 252,233 324,268 324,340 250,352 194,322'],
+  ['the-clockwork-chamber', 'The Clockwork Chamber', 3, '150,350 194,322 250,352 296,362 218,440 190,436 186,396 150,374'],
+  ['the-astral-archives', 'The Astral Archives', 3, '46,392 74,364 120,359 168,376 190,408 188,452 158,484 112,495 66,482 46,444'],
+  ['the-glimmering-pools', 'The Glimmering Pools', 4, '138,560 172,530 212,546 212,484 262,460 330,478 340,522 290,556 246,560 238,622 180,636 138,606'],
+  ['the-endless-corridor', 'The Endless Corridor', 4, '292,556 342,512 412,508 412,574 332,634 306,652 304,700 254,720 196,704 196,640 240,620'],
+  ['the-throne-room', 'The Throne Room', 4, '412,540 462,525 508,544 508,622 466,652 412,636 386,604'],
+  ['the-apothecary', 'The Apothecary', 4, '330,640 384,622 432,650 432,688 382,717 330,708 312,676'],
+  ['the-hall-of-whispers', 'The Hall of Whispers', 5, '558,540 700,456 758,508 640,590 594,618 558,600'],
+  ['the-neglected-archives', 'The Neglected Archives', 5, '700,456 786,404 962,494 962,556 902,592 850,530 758,508'],
+  ['the-cursed-tome', 'The Cursed Tome', 5, '680,570 758,510 850,532 902,594 826,622 826,672 784,698 746,672 746,614'],
+  ['the-shrouds-heart', "The Shroud's Heart", 5, '592,620 658,578 746,614 746,682 674,718 592,676'],
+  ['the-mimics-lair', "The Mimic's Lair", 5, '828,622 890,592 956,622 956,680 890,719 828,690'],
+];
+const CLEARED = new Set(['the-starlit-observatory', 'the-laboratory', 'the-tearoom', 'the-hall-of-whispers']);
+const INTRO = 'Pick a glowing or dimmed room to look closer. The Heart of the Library is open to enter.';
+let zoomedWing = null, busy = false;
+
+function buildMap() {
+  $('map').innerHTML = `<image href="${CDN}library-renovation-wo-room-labels.png" width="1015" height="768" preserveAspectRatio="none"/>` +
+    ROOMS.map(([id, name, wing, pts]) => {
+      const heart = id === 'heart', cleared = CLEARED.has(id);
+      const label = heart ? 'open to enter' : cleared ? 'cleared' : 'locked';
+      const wash = heart ? '' : cleared
+        ? `<polygon class="dark" points="${pts}" fill="#9a7a4c" opacity=".3"/>`
+        : `<polygon class="gray" points="${pts}"/><polygon class="dark" points="${pts}" fill="#15110f" opacity=".62"/>`;
+      return `<g class="room ${heart ? 'enterable' : ''}" data-id="${id}" tabindex="0" role="button" aria-label="${name}, ${label}">${wash}<polygon class="edge" points="${pts}"/></g>`;
+    }).join('');
+  $('map').querySelectorAll('.room').forEach(g => activate(g, () => pickRoom(g.dataset.id)));
+}
+function activate(el, fn) {
+  el.addEventListener('click', fn);
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
+}
+function zoomTo(ptsList, fill) {
+  const n = ptsList.join(' ').split(/[ ,]+/).map(Number), xs = n.filter((_, i) => i % 2 === 0), ys = n.filter((_, i) => i % 2);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min(1015 / (x1 - x0), 768 / (y1 - y0)) * fill;
+  const tx = (507.5 - (x0 + x1) / 2 * k) / 1015 * 100, ty = (384 - (y0 + y1) / 2 * k) / 768 * 100;
+  $('map').style.transformOrigin = '0 0';
+  $('map').style.transform = `translate(${tx}%, ${ty}%) scale(${k})`;
+}
+function resetZoom() {
+  zoomedWing = null; $('map').style.transform = ''; $('map').classList.remove('entering'); $('zoomout').hidden = true;
+  $('hint').textContent = phone() ? 'Tap a wing to zoom in, then tap a room.' : 'Click any room.';
+}
+function pickRoom(id) {
+  if (busy) return;
+  const [, name, wing, pts] = ROOMS.find(r => r[0] === id);
+  if (id === 'heart') return enterHeart(pts);
+  // Rooms are too small to tap accurately on a phone, so the first tap zooms to the wing.
+  if (phone() && zoomedWing !== wing) {
+    zoomedWing = wing; zoomTo(ROOMS.filter(r => r[2] === wing).map(r => r[3]), .94);
+    $('zoomout').hidden = false; $('hint').textContent = WINGS[wing][0];
+    showInfo(WINGS[wing][0], 'Tap a room to see it.'); return;
+  }
+  const cleared = CLEARED.has(id), all = ROOMS.filter(r => r[2] === wing), done = all.filter(r => CLEARED.has(r[0])).length;
+  showInfo(name, `${WINGS[wing][0]}: ${done} of ${all.length} rooms cleared.`,
+    cleared ? 'You cleared this room. Clear the rest of the wing to start restoring it.' : 'Locked. Draw this room from the dungeon deck and complete it to clear it.',
+    id, !cleared);
+}
+function showInfo(title, a, b = '', art = '', locked = false) {
+  $('info').classList.toggle('noart', !art);
+  $('info').innerHTML = (art ? `<img class="${locked ? 'locked' : ''}" src="${CDN}dungeons/${art}.png" alt="">` : '') + `<div><h2>${title}</h2><p>${a}</p><p>${b}</p></div>`;
+}
+function enterHeart(pts) {
+  busy = true; zoomTo([pts], 1.5); $('map').classList.add('entering');
+  setTimeout(() => { $('mapview').hidden = true; $('roomview').hidden = false; busy = false; renderRoom(); $('back').focus({ preventScroll: true }); scrollTo(0, 0); }, 720);
+}
+$('zoomout').onclick = () => { resetZoom(); showInfo('The library', INTRO); };
+$('back').onclick = () => { goTo('room'); decor.preview = null; $('roomview').hidden = true; $('mapview').hidden = false; resetZoom(); };
+
+/* ---------- Heart of the Library (real room art; reader, cat, rug and atmosphere objects are placeholders) ---------- */
+const PROJECTS = [
+  ['entrance', 'Restore the Grand Entrance', 20, 'The grand double doors and welcome mat need attention. First impressions matter.', 'Read the first book in a new-to-you series or by a new-to-you author.', 'Display Slot'],
+  ['desk', 'Repair the Front Desk', 25, 'Where books are checked in and out. The desk needs refinishing and organization.', 'Read a book by a marginalized or BIPOC author.', 'Display Slot'],
+  ['nook', 'Create Cozy Reading Nooks', 30, 'Comfortable chairs, good lighting, and spaces designed for getting lost in stories.', 'Read a book in an especially comfortable or cozy location.', 'Display Slot'],
+  ['catalog', 'Restore the Main Card Catalog', 35, 'The central organizational system for the entire library. Massive and crucial.', 'Read a book from a popular reading list or book club.', 'Display Slot'],
+  ['chandelier', 'Polish the Grand Chandelier', 40, 'A stunning centerpiece that lights the heart of the library. Each crystal must sparkle.', 'Read a classic or award-winning book.', 'Adoption Slot, so a familiar can move in'],
+];
+const START = 150;
+let done = new Set(), selected = null, fresh = null;
+const INK = '#1a1210';
+
+/* ---------- Hall art ---------- */
+// Made by export_grand_hall.py. [left, top, width, height] in percent of the room picture.
+const LAYERS = { doors: [7.178, 33.203, 18.408, 39.062], catalog: [62.598, 46.582, 12.549, 17.236], bookcase: [73.975, 30.908, 19.385, 43.359], chandelier: [54.395, 10.107, 20.605, 36.23], unlit: [54.395, 10.107, 20.605, 36.23], hearth: [23.096, 34.033, 19.141, 33.105], hearthclean: [23.096, 34.033, 19.141, 33.105], nook: [36.621, 42.822, 26.855, 24.17], nookclean: [36.621, 42.822, 26.855, 24.17], desk: [56.982, 62.549, 23.926, 21.24], deskclean: [56.982, 62.549, 23.926, 21.24], floor: [6.055, 55.908, 87.891, 41.992], walls: [3.662, 0.488, 92.627, 99.414], 'tint-walls': [6.299, 7.227, 87.451, 65.381], 'tint-booth': [36.719, 43.213, 26.66, 15.332], 'tint-rug': [28.906, 70.166, 38.721, 22.754] };
+const TINTS = { walls: LAYERS['tint-walls'], rug: LAYERS['tint-rug'], booth: LAYERS['tint-booth'] };
+// Candle flames in the lit chandelier, in lighting order, as percentages of the hall picture.
+const FLAMES = [[602, 915], [668, 1003], [825, 1040], [982, 1003], [1048, 915], [982, 822], [907, 838], [825, 848], [742, 838], [668, 822], [713, 780], [747, 735], [825, 717], [902, 735], [935, 780]]
+  .map(([x, y]) => [(1100 + (x - 520) / 1.3158) / 20.48, (440 + (y - 550) / 1.3158) / 20.48]);
+const LIGHTING = { first: 1.1, each: .2, polish: 4.3 }; // seconds after the repair starts
+const PATCHES = ['floor', 'walls', 'doors', 'catalog', 'bookcase', 'hearth', 'hearthclean', 'nook', 'nookclean', 'desk', 'deskclean', 'unlit', ...FLAMES.map((f, i) => 'flame' + i), 'chandelier'];
+const place = (el, [l, t, w, h]) => Object.assign(el.style, { left: l + '%', top: t + '%', width: w + '%', height: h + '%' });
+let themeName = 'dark';
+const sets = {};
+// Layers are made once and only fade in or out, so repairs and theme changes never flicker.
+function themeSet(name) {
+  if (sets[name]) return sets[name];
+  const set = document.createElement('div'); set.className = 'set';
+  for (const n of ['rundown', ...PATCHES, 'full']) {
+    const i = new Image(); i.alt = ''; i.dataset.layer = n; const f = n.startsWith('flame') ? FLAMES[n.slice(5)] : null, file = f ? 'chandelier' : n, at = LAYERS[file] || [0, 0, 100, 100];
+    i.src = `hall/${name}-${file}.webp`; place(i, at); set.append(i);
+    // A flame is a small round window onto the lit chandelier.
+    if (f) i.style.webkitMaskImage = i.style.maskImage = `radial-gradient(ellipse ${1.9 / at[2] * 100}% ${2.2 / at[3] * 100}% at ${(f[0] - at[0]) / at[2] * 100}% ${(f[1] - at[1]) / at[3] * 100}%, #000 35%, transparent)`;
+  }
+  $('cam').insertBefore(set, $('cam').querySelector('.tint') || $('scene'));
+  return sets[name] = set;
+}
+for (const g in TINTS) {
+  const d = document.createElement('div'); d.className = 'tint'; d.id = 'tint-' + g; place(d, TINTS[g]);
+  d.style.webkitMaskImage = d.style.maskImage = `url(hall/tint-${g}.webp)`; $('cam').insertBefore(d, $('scene'));
+}
+let lightTimer = null;
+function endLighting() { clearTimeout(lightTimer); for (const k in sets) for (const i of sets[k].children) i.style.transitionDelay = i.style.transitionDuration = ''; }
+function renderHall() {
+  const n = done.size, on = new Set(['rundown']), clean = n >= 2;
+  if (clean) on.add('floor'); if (n >= 3) on.add('walls'); if (n >= 4) on.add('bookcase'); if (n === 5) on.add('full');
+  if (done.has('entrance')) on.add('doors');
+  if (done.has('nook')) { on.add('hearth'); if (clean) on.add('hearthclean'); } // the fireplace is part of the reading nook
+  if (done.has('catalog')) on.add('catalog');
+  if (done.has('chandelier')) { on.add('unlit').add('chandelier'); FLAMES.forEach((f, i) => on.add('flame' + i)); }
+  for (const id of ['nook', 'desk']) if (done.has(id)) { on.add(id); if (clean) on.add(id + 'clean'); }
+  const set = themeSet(themeName);
+  if (fresh === 'chandelier') {
+    const wait = { chandelier: LIGHTING.polish, full: LIGHTING.polish };
+    FLAMES.forEach((f, i) => wait['flame' + i] = LIGHTING.first + i * LIGHTING.each);
+    for (const i of set.children) { const w = wait[i.dataset.layer]; i.style.transitionDelay = w ? w + 's' : ''; if (i.dataset.layer.startsWith('flame')) i.style.transitionDuration = '.35s'; }
+    clearTimeout(lightTimer); lightTimer = setTimeout(endLighting, 5600);
+  }
+  // Moving to a theme for the first time waits for its pictures, so the room never blinks out.
+  Promise.all([...set.querySelectorAll('img')].map(i => i.decode().catch(() => {}))).then(() => { for (const k in sets) sets[k].classList.toggle('on', k === themeName); });
+  for (const k in sets) for (const i of sets[k].children) i.classList.toggle('on', on.has(i.dataset.layer));
+  for (const g in TINTS) {
+    const c = look(g), ok = g === 'booth' ? done.has('nook') : g === 'rug' ? clean : true;
+    if (c[1]) $('tint-' + g).style.backgroundColor = c[1];
+    $('tint-' + g).style.opacity = c[1] && ok ? 1 : 0;
+  }
+  $('frame').style.background = themeName === 'dark' ? '#17202b' : '#342821';
+  $('theme').textContent = themeName === 'dark' ? 'Light theme' : 'Dark theme';
+}
+$('theme').onclick = () => { themeName = themeName === 'dark' ? 'light' : 'dark'; renderHall(); renderFigures(); };
+
+/* ---------- Camera ---------- */
+// [center x, center y, zoom] in scene units.
+const CAMS = { room: [320, 320, 1], nook: [291, 318, 2.1], entrance: [110, 338, 1.7], desk: [432, 464, 2.2], catalog: [443, 353, 2.6], chandelier: [416, 225, 2] };
+let cam = 'room', camTimer = null;
+function goTo(name) {
+  clearTimeout(camTimer); cam = name;
+  const [x, y, k] = CAMS[name], shift = c => Math.min(0, Math.max(1 - k, .5 - c / 640 * k)) * 100;
+  $('cam').style.transform = `translate(${shift(x)}%, ${shift(y)}%) scale(${k})`;
+  $('frame').classList.toggle('close', name !== 'room');
+  $('wide').hidden = name === 'room' || sprint.phase === 'running';
+}
+$('wide').onclick = () => { goTo('room'); renderRoom(); };
+
+// Rough outlines for clicking.
+const view = pts => pts.split(' ').map(p => p.split(',').map(n => (n * 640 / 1932).toFixed(1)).join()).join(' ');
+const HIT = {
+  entrance: view('150,1392 146,984 161,872 201,764 255,692 318,650 390,674 444,737 478,827 486,1212 203,1350'),
+  catalog: view('1222,960 1275,900 1330,905 1445,1015 1445,1190 1390,1228 1228,1145'),
+  desk: view('1138,1300 1180,1238 1250,1238 1475,1380 1480,1510 1365,1572 1290,1535 1140,1440'),
+  nook: view('712,900 820,832 1112,832 1222,900 1220,1085 1115,1147 1040,1120 1030,1160 1012,1258 918,1258 900,1160 893,1120 820,1147 712,1085 762,1150 566,1260 482,1212 480,1015 530,980 500,850 505,750 565,690 625,760 625,850 605,910 690,945 712,1040'),
+  chandelier: view('1240,470 1275,470 1345,550 1430,670 1430,760 1385,850 1257,878 1130,850 1080,760 1080,670 1170,550'),
+};
+
+/* ---------- Decorate ---------- */
+// First item in each group is the free starting look. [id, name, price, colors]
+const SHOP = {
+  walls: ['Wallpaper', [['original', 'Original', 0, ['#2f5a45', '']], ['blue', 'Midnight blue', 60, ['#25365f', '#47597f']], ['burgundy', 'Burgundy', 60, ['#5b222b', '#7d4a50']], ['plum', 'Plum', 60, ['#4a2d57', '#67506f']]]],
+  rug: ['Rugs', [['original', 'Persian red', 0, ['#8a2f33', '']], ['emerald', 'Emerald', 40, ['#1f5a40', '#40705a']], ['sapphire', 'Sapphire', 40, ['#27457f', '#465f91']]]],
+  booth: ['Booth leather', [['original', 'Original', 0, ['#8a2f35', '']], ['forest', 'Forest green', 50, ['#28543c', '#41684f']], ['navy', 'Navy', 50, ['#2a3f6b', '#465a80']], ['plumb', 'Aubergine', 50, ['#55305f', '#694c72']]]],
+};
+const newDecor = () => ({ owned: new Set(), use: { walls: 'original', rug: 'original', booth: 'original' }, preview: null });
+let decor = newDecor();
+const shown = g => decor.preview?.g === g ? decor.preview.id : decor.use[g];
+const itemOf = (g, id) => SHOP[g][1].find(i => i[0] === id);
+const look = g => itemOf(g, shown(g))[3];
+
+function renderDecorate() {
+  const el = $('decorate'), pv = decor.preview;
+  el.innerHTML = `<h3 id="skinlabel">Your reader's skin tone</h3><div class="tones" role="radiogroup" aria-labelledby="skinlabel">${TONES.map(([id, name, c]) => `<button role="radio" data-tone="${id}" aria-label="${name}" title="${name}" aria-checked="${tone === id}" style="background:${c}"></button>`).join('')}</div><p class="soft">Tap anything to try it in the room.</p>` + Object.entries(SHOP).map(([g, [title, items]]) => {
+    const locked = g === 'booth' && !done.has('nook') ? 'Restore the Cozy Reading Nooks to choose the leather.' : g === 'rug' && done.size < 2 ? 'The rug is too worn. Finish two repairs to clean the floor.' : '';
+    return `<h3>${title}</h3>` + (locked ? `<p class="soft">${locked}</p>` : `<div class="items">${items.map(([id, name, price, c]) => {
+      const own = !price || decor.owned.has(g + id);
+      return `<button class="item ${own ? 'owned' : ''}" data-g="${g}" data-id="${id}" aria-pressed="${shown(g) === id}"><i style="background:${c[0]}"></i><span>${name}<small>${decor.use[g] === id ? 'In use' : own ? 'Owned' : price + ' points'}</small></span></button>`;
+    }).join('')}</div>`) + (pv?.g === g ? buyRow(g, pv.id) : '');
+  }).join('');
+  el.querySelectorAll('.item').forEach(b => b.onclick = () => {
+    const { g, id } = b.dataset;
+    if (!itemOf(g, id)[2] || decor.owned.has(g + id)) { decor.use[g] = id; decor.preview = null; } else decor.preview = { g, id };
+    goTo(g === 'booth' ? 'nook' : 'room'); renderRoom(); $('decorate').querySelector(`[data-g="${g}"][data-id="${id}"]`).focus({ preventScroll: true });
+  });
+  el.querySelectorAll('[data-tone]').forEach(b => b.onclick = () => { tone = b.dataset.tone; goTo('nook'); renderRoom(); $('decorate').querySelector(`[data-tone="${tone}"]`).focus({ preventScroll: true }); });
+  const buy = $('buy');
+  if (buy) buy.onclick = () => {
+    const { g, id } = decor.preview; points -= itemOf(g, id)[2]; decor.owned.add(g + id); decor.use[g] = id; decor.preview = null;
+    renderRoom(); $('decorate').querySelector(`[data-g="${g}"][data-id="${id}"]`).focus({ preventScroll: true });
+  };
+  if ($('unpreview')) $('unpreview').onclick = () => { decor.preview = null; renderRoom(); };
+}
+function buyRow(g, id) {
+  const [, name, price] = itemOf(g, id), short = price - points;
+  return `<div class="buy">${short > 0 ? `<span>${name} needs ${short} more points.</span>` : `<button class="primary" id="buy">Buy ${name} for ${price}</button>`}<button id="unpreview">Put it back</button></div>`;
+}
+
+const reading = () => sprint.phase === 'running' || sprint.phase === 'done';
+/* ---------- Reader and cat ---------- */
+// Made by export_reader_and_cat.py from the booth close-up; same percent positions as LAYERS.
+const FIGURES = { fire: [28.285, 54.039, 4.583, 6.173], reader: [44.242, 43.283, 7.507, 13.785], 'reader-shadow': [43.692, 42.916, 8.397, 14.544], cat: [52.952, 49.979, 3.819, 2.302], 'cat-shadow': [52.455, 49.456, 4.735, 3.27], 'cat-awake': [53.135, 49.534, 3.636, 2.668], 'cat-awake-shadow': [52.612, 49.064, 4.604, 3.662], 'reader-toe': [49.526, 56.545, 0.785, 0.419], candle: [44.634, 37.371, 10.96, 4.342], 'candle-shadow': [44.294, 37.397, 11.693, 4.787], tea: [48.27, 58.193, 3.636, 1.91], 'tea-shadow': [47.982, 57.591, 4.473, 3.113], music: [58.759, 52.699, 4.735, 11.222], 'music-shadow': [58.158, 52.124, 5.886, 12.268], skin: [46.465, 44.721, 4.185, 5.807] };
+const TONES = [['deep', 'Deep', '#4f3024'], ['umber', 'Umber', '#6f4530'], ['brown', 'Brown', '#8f5c3e'], ['tan', 'Tan', '#ad774f'], ['honey', 'Honey', '#c9946a'], ['fair', 'Fair', '#e6b996']];
+let tone = 'brown';
+const figure = {};
+for (const who of ['cat', 'cat-awake', 'reader', 'fire', 'candle', 'tea', 'music']) {
+  const d = figure[who] = document.createElement('div'); d.className = 'figure';
+  for (const n of [...(who === 'fire' ? [] : [who + '-shadow']), who, ...(who === 'reader' ? ['reader-toe', ...TONES.map(t => 'skin-' + t[0])] : [])]) {
+    const i = new Image(); i.alt = ''; i.dataset.layer = n; i.src = `hall/${n}.webp`; place(i, FIGURES[n.startsWith('skin') ? 'skin' : n]); d.append(i);
+  }
+  $('cam').insertBefore(d, $('scene'));
+}
+function renderFigures() {
+  figure.reader.classList.toggle('on', reading() || mode === 'decorate' && cam === 'nook');
+  // The cat sleeps on the booth's blanket, so it waits for the booth as well as the chandelier.
+  // It dozes off when a sprint starts and lifts its head when the timer ends.
+  const home = done.has('chandelier') && done.has('nook'), asleep = sprint.phase === 'running';
+  figure.cat.classList.toggle('on', home && asleep); figure['cat-awake'].classList.toggle('on', home && !asleep);
+  for (const i of figure.reader.children) {
+    const n = i.dataset.layer;
+    i.classList.toggle('on', n === 'reader-toe' ? !done.has('nook') : !n.startsWith('skin') || n === 'skin-' + tone);
+  }
+  for (const [a] of ATMOS) figure[a === 'hearth' ? 'fire' : a].classList.toggle('on', showing(a));
+  for (const who in figure) if (who !== 'reader') for (const i of figure[who].children) i.classList.add('on');
+  $('cam').classList.toggle('sunny', themeName === 'light');
+}
+
+/* ---------- Reading sprint ---------- */
+// Pretend these four were drawn this month; the real list comes from your active buffs.
+const ATMOS = [
+  ['hearth', 'The Cozy Hearth', 'Sit by a fire, real or from a television.'],
+  ['tea', "The Herbalist's Nook", 'Brew a special cup of tea or a hot beverage.'],
+  ['candle', 'The Candlelight Study', 'Light a candle while you read.'],
+  ['music', 'The Soundscape Spire', "Put on ambient music or a 'bookish vibe' video."],
+];
+// The hearth and the tea table are part of the reading nook, so they wait for that repair.
+const waiting = a => (a === 'hearth' || a === 'tea') && !done.has('nook');
+const showing = a => sprint.atmos.has(a) && !waiting(a);
+const glow = (x, y, rad, kind = 'glow') => `<circle class="flame" cx="${x}" cy="${y}" r="${rad}" fill="url(#${kind})"/>`;
+// The objects are pictures (see FIGURES); only what moves is drawn here: firelight, steam and music notes.
+const PROP = {
+  hearth: () => glow(196, 368, 24, 'ember') + `<ellipse class="flame" cx="212" cy="392" rx="52" ry="24" fill="url(#ember)"/>`,
+  tea: () => `<g transform="translate(310 370)" stroke="#fff3dc" stroke-width="1.3" fill="none" stroke-linecap="round"><path class="steam" d="M-2 -3q-3 -4 0 -7t0 -7M3 -3q3 -4 0 -7t0 -7"/></g>`,
+  candle: () => glow(295, 247, 20, 'ember') + glow(344, 247, 20, 'ember'),
+  music: () => `<g transform="translate(377 338) scale(.42)"><g class="steam" fill="#fff3dc"><ellipse rx="5" ry="3.8"/><path d="M4.5 0v-18l10 3" stroke="#fff3dc" stroke-width="2.4" fill="none"/><ellipse cx="-15" cy="-16" rx="4" ry="3"/><path d="M-11.500 -16v-14" stroke="#fff3dc" stroke-width="2" fill="none"/></g></g>`,
+};
+let mode = 'read', points = 120, loggedToday = new Set(), ticker = null, fast = true;
+const START_POINTS = 120;
+let sprint = { phase: 'setup', len: 25, atmos: new Set() };
+const FINISH_BONUS = 5;
+const elapsed = () => Math.min(sprint.len * 60, (Date.now() - sprint.start) / 1000 * (sprint.fast ? 60 : 1));
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function startSprint() {
+  sprint = { ...sprint, phase: 'running', start: Date.now(), fast };
+  // Measured from the start time, not counted down, so a locked phone does not stall it.
+  ticker = setInterval(tick, 200); goTo('nook'); renderRoom(); $('endearly').focus({ preventScroll: true });
+  if (phone()) scrollTo({ top: 0, behavior: 'smooth' });
+}
+function tick() {
+  const left = sprint.len * 60 - elapsed();
+  if (left <= 0) return endSprint(true);
+  $('clock').textContent = mmss(Math.ceil(left)); document.title = mmss(Math.ceil(left)) + ' reading';
+}
+function endSprint(finished) {
+  clearInterval(ticker); document.title = 'Library map mockup';
+  const mins = finished ? sprint.len : Math.floor(elapsed() / 60), picked = mins ? [...sprint.atmos] : [];
+  sprint = { ...sprint, phase: 'done', finished, mins, newly: picked.filter(a => !loggedToday.has(a)), again: picked.filter(a => loggedToday.has(a)) };
+  sprint.newly.forEach(a => loggedToday.add(a));
+  points += mins + (finished ? FINISH_BONUS : 0);
+  goTo('nook'); renderRoom(); $('donehead').focus({ preventScroll: true });
+}
+function renderRead() {
+  const el = $('read'), title = a => ATMOS.find(x => x[0] === a)[1];
+  if (sprint.phase === 'setup') {
+    el.innerHTML = `<h3>How long?</h3><div class="lengths">${[15, 25, 45, 60].map(n => `<button class="pick" data-len="${n}" aria-pressed="${n === sprint.len}">${n} min</button>`).join('')}</div>
+      <h3>This month's atmospheres</h3>${ATMOS.map(([id, n, d]) => `<button class="pick" data-at="${id}" aria-pressed="${sprint.atmos.has(id)}">${n}<small>${loggedToday.has(id) ? 'Already logged today' : waiting(id) && sprint.atmos.has(id) ? 'Counts now. Restore the reading nooks to see it in the room.' : d}</small></button>`).join('')}
+      <button class="primary wide" id="start">Start reading</button>
+      <label class="demo"><input type="checkbox" id="fast" ${fast ? 'checked' : ''}> Mockup speed: one minute passes each second</label>`;
+    el.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { sprint.len = +b.dataset.len; renderRead(); el.querySelector(`[data-len="${sprint.len}"]`).focus(); });
+    el.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { const a = b.dataset.at; sprint.atmos.has(a) ? sprint.atmos.delete(a) : (sprint.atmos.add(a), fresh = a); renderRoom(); el.querySelector(`[data-at="${a}"]`).focus({ preventScroll: true }); });
+    $('start').onclick = startSprint; $('fast').onchange = e => fast = e.target.checked;
+  } else if (sprint.phase === 'running') {
+    el.innerHTML = `<p class="clock" id="clock" role="timer">${mmss(Math.ceil(sprint.len * 60 - elapsed()))}</p><p class="soft">Enjoy your book.</p><button class="wide" id="endearly">End early</button>`;
+    $('endearly').onclick = () => endSprint(false);
+  } else {
+    const { mins, finished, newly, again } = sprint;
+    el.innerHTML = `<h3 id="donehead" tabindex="-1" style="outline:none">${mins ? `You read for ${mins} minute${mins === 1 ? '' : 's'}` : 'Sprint ended'}</h3>
+      <p class="earned">+${mins + (finished ? FINISH_BONUS : 0)} points</p><p class="soft">${finished ? `${mins} for time, ${FINISH_BONUS} for finishing.` : mins ? 'One for each minute.' : 'Less than a minute, so nothing was logged.'}</p>
+      ${newly.length ? `<h3>Logged for today</h3><ul>${newly.map(a => `<li>${title(a)}</li>`).join('')}</ul>` : ''}
+      ${again.length ? `<p class="soft" style="margin-top:10px">Already logged today: ${again.map(title).join(', ')}.</p>` : ''}
+      <button class="primary wide" id="again">Read again</button><button class="wide" id="godecorate">Spend points</button>`;
+    $('again').onclick = () => { sprint = { ...sprint, phase: 'setup' }; goTo('room'); renderRoom(); };
+    $('godecorate').onclick = () => setMode('decorate');
+  }
+}
+function setMode(m) { goTo('room'); mode = m; decor.preview = null; if (m !== 'read' && sprint.phase === 'done') sprint.phase = 'setup'; renderRoom(); }
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+
+const PINS = { entrance: [106, 203], catalog: [437, 288], desk: [402, 402], nook: [320, 262], chandelier: [416, 148] };
+
+function renderRoom() {
+  let s = '<defs><radialGradient id="glow"><stop offset="0" stop-color="#ffd98a" stop-opacity=".6"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient><radialGradient id="ember"><stop offset="0" stop-color="#ff9836" stop-opacity=".42"/><stop offset="1" stop-color="#ff9836" stop-opacity="0"/></radialGradient></defs>';
+  const restoring = mode === 'restore', prop = a => showing(a) ? `<g class="${fresh === a ? 'pop' : ''}">${PROP[a]()}</g>` : '';
+  renderHall(); renderFigures();
+  if (done.has('desk')) s += glow(398, 420, 30);
+  if (done.has('chandelier')) s += `<g class="${fresh === 'chandelier' ? 'warmup' : ''}">${glow(416, 225, 95)}</g>`;
+  s += prop('hearth') + prop('music') + prop('candle') + prop('tea');
+  if (restoring) for (const [id, name] of PROJECTS) s += `<g class="obj ${selected === id ? 'sel' : ''}" data-id="${id}" tabindex="0" role="button" aria-label="${name}, ${done.has(id) ? 'restored' : 'needs repair'}"><polygon class="hit" points="${HIT[id]}"/></g>`;
+  else if (cam === 'room') s += `<g class="obj" data-id="booth" tabindex="0" role="button" aria-label="Look closer at the reading booth"><polygon class="hit" points="${HIT.nook}"/></g>`;
+  if (restoring) for (const [id] of PROJECTS) if (!done.has(id)) { const [x, y] = PINS[id]; s += `<g class="pin"><circle cx="${x}" cy="${y}" r="13" fill="#e0ad4f" stroke="${INK}" stroke-width="2"/><path d="M${x - 5} ${y + 6}l7 -8M${x - 3} ${y - 6}l8 7" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/></g>`; }
+  $('scene').innerHTML = s;
+  $('scene').querySelectorAll('.obj').forEach(g => activate(g, () => { if (g.dataset.id === 'booth') { goTo('nook'); renderRoom(); if (!$('wide').hidden) $('wide').focus({ preventScroll: true }); return; } selected = g.dataset.id; fresh = null; renderRoom(); $('p-' + selected).scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }));
+  fresh = null;
+
+  const left_ = START - PROJECTS.filter(p => done.has(p[0])).reduce((a, p) => a + p[2], 0);
+  $('bp').textContent = left_; $('pts').textContent = points;
+  const running = sprint.phase === 'running';
+  $('roombar').hidden = $('tabs').hidden = running;
+  $('read').hidden = mode !== 'read'; $('restore').hidden = !restoring; $('decorate').hidden = mode !== 'decorate';
+  renderDecorate();
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+  renderRead();
+  $('progress').textContent = done.size === 5 ? 'Fully restored. A familiar has moved in.' : `${done.size} of 5 projects restored. Pick something in the room or from the list.`;
+  $('projects').innerHTML = PROJECTS.map(([id, name, cost, desc, prompt, reward]) => {
+    const on = done.has(id), open = selected === id;
+    return `<button class="proj" id="p-${id}" data-id="${id}" aria-expanded="${open}"><span class="row"><span>${name}</span><span>${on ? 'Restored' : cost + ' Blueprints'}</span></span></button>` +
+      (open ? `<div class="detail"><p>${desc}</p><p class="soft">To complete: ${prompt}</p><p class="soft">Unlocks: ${reward}.</p>${on ? '' : `<button class="primary" data-fix="${id}">Restore for ${cost} Blueprints</button>`}</div>` : '');
+  }).join('');
+  $('projects').querySelectorAll('.proj').forEach(b => b.onclick = () => { const id = b.dataset.id; selected = selected === id ? null : id; renderRoom(); $('p-' + id).focus({ preventScroll: true }); });
+  const fix = $('projects').querySelector('[data-fix]');
+  if (fix) fix.onclick = () => { const id = fix.dataset.fix; if (phone()) $('frame').scrollIntoView({ behavior: 'smooth' });
+    // Glide in, let the repair appear, then step back to see the whole room.
+    fix.disabled = true; goTo(id);
+    camTimer = setTimeout(() => { done.add(id); fresh = id; renderRoom(); $('p-' + id).focus({ preventScroll: true }); camTimer = setTimeout(() => goTo('room'), id === 'chandelier' ? 5600 : 2200); }, 1000); };
+}
+$('reset').onclick = () => { endLighting(); goTo('room'); done = new Set(); selected = null; points = START_POINTS; decor = newDecor(); tone = 'brown'; loggedToday = new Set(); sprint = { phase: 'setup', len: 25, atmos: new Set() }; renderRoom(); };
+
+addEventListener('resize', () => { if (!busy) resetZoom(); });
+buildMap(); resetZoom(); showInfo('The library', INTRO); $('bp').textContent = START;
+</script>
+</body>
+</html>

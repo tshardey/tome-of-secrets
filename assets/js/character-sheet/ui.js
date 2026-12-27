@@ -1609,6 +1609,14 @@ export function renderShelfBooks(booksCompleted, shelfColors = []) {
     }
 }
 
+/** Sent on `document` after a calculation receipt has closed, by the player or by itself. */
+export const RECEIPT_CLOSED_EVENT = 'tos:receiptClosed';
+
+/** True while a calculation receipt covers the page. */
+export function isCalculationReceiptOpen() {
+    return document.querySelector('.calculation-receipt') !== null;
+}
+
 /**
  * Display calculation receipt breakdown for a completed quest
  * @param {Object} receipt - Receipt object from Reward.getReceipt()
@@ -1657,6 +1665,7 @@ export function displayCalculationReceipt(receipt, questType = '', questPrompt =
         document.removeEventListener('keydown', onKeydown);
         backdrop.remove();
         receiptContainer.remove();
+        document.dispatchEvent(new CustomEvent(RECEIPT_CLOSED_EVENT));
     }
     function onKeydown(event) {
         if (event.key === 'Escape') close();

@@ -14,7 +14,7 @@ const { archiveFallbackEscapes } = require('./helpers/tomeCardFallback');
 const SHEET = 'character-sheet.html';
 
 // Same list as phone-sections.spec.js.
-const SECTIONS = ['today', 'quests', 'inventory', 'library', 'restoration', 'campaigns',
+const SECTIONS = ['today', 'quests', 'inventory', 'library', 'restoration', 'heart', 'campaigns',
     'external-curriculum', 'character', 'abilities', 'environment', 'archived', 'finished'];
 const PAGES = ['./', 'core-mechanics.html', 'rewards.html'];
 const VIEWPORTS = [{ width: 1024, height: 768 }, { width: 1280, height: 800 }];

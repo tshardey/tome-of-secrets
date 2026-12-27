@@ -6,9 +6,11 @@
 
 import { BaseQuestHandler } from './BaseQuestHandler.js';
 import { RewardCalculator } from '../services/RewardCalculator.js';
+import { findRestorationQuest, startFailureMessage } from '../restoration/startProject.js';
 import { isWingReadyForRestoration } from '../restoration/wingProgress.js';
 import { safeGetJSON } from '../utils/storage.js';
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { characterState } from '../character-sheet/state.js';
 
 export class RestorationQuestHandler extends BaseQuestHandler {
     constructor(formElements, data) {
@@ -73,6 +75,16 @@ export class RestorationQuestHandler extends BaseQuestHandler {
             };
         }
 
+        // Check if the project is already an active quest
+        if (findRestorationQuest(characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS], projectId)) {
+            const { text } = startFailureMessage({ reason: 'in-progress' }, project);
+            return {
+                valid: false,
+                error: text,
+                errors: { 'restoration-project-select': text }
+            };
+        }
+
         // Check if player has enough blueprints
         const currentBlueprints = safeGetJSON(STORAGE_KEYS.DUSTY_BLUEPRINTS, 0);
         const cost = project.cost || 0;
@@ -80,7 +92,7 @@ export class RestorationQuestHandler extends BaseQuestHandler {
             const needed = cost - currentBlueprints;
             return {
                 valid: false,
-                error: `You need ${needed} more Dusty Blueprints to start this project. (Cost: ${cost}, You have: ${currentBlueprints})`,
+                error: startFailureMessage({ reason: 'blueprints', missing: needed }, project).text,
                 errors: { 'restoration-project-select': `Need ${needed} more blueprints.` }
             };
         }
