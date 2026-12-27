@@ -127,7 +127,7 @@ A sprint can log a day for the atmospheric buffs you used. This is the bridge be
 | The Soundscape Spire | A gramophone, music notes | Ready |
 | The Excavation, The Soaking in Nature, The Wanderer's Path, Head in the Clouds | Nothing yet | **Needed later** |
 
-- The fire and the tea need the reading nook repaired. Until then they still count, and the picker says "Counts now. Restore the reading nooks to see it in the room."
+- **Every atmosphere shows as soon as it is chosen, whatever has been repaired.** None waits for the reading nook or any other repair: having to repair the room before seeing your own atmospheres was confusing (maintainer, 2026-12-27; this replaces the first draft, where the fire and the tea needed the nook). So each atmosphere's picture must also look right over the rundown room, including the fire in the ruined fireplace and the tea on the bare table.
 - The four without art can be chosen and logged, and are marked "No picture yet" *(my call)*.
 - The older room picture on Environment stays until all eight buffs and the item stickers (gnome, moth, painting) have art in the new room. Then it is removed *(my call)*.
 
@@ -223,6 +223,8 @@ Reading time per book; more to buy; art for the other four atmospheres; more fam
 ## Decided by the maintainer after the first draft
 
 - A sprint can remember which book was read, and the choice can be skipped (2026-12-26).
+- Atmospheres never wait for a repair before they show in the room (2026-12-27, section 5).
+- Head in the Clouds is an armchair. The Mystical Moth may be larger than life, since it is magical, but must not dominate the room (2026-12-27).
 
 ## My calls, to check while reading
 
