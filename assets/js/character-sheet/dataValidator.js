@@ -7,7 +7,7 @@
  * **CRITICAL:** Never lose player data. If data is invalid, fix it or use safe defaults.
  */
 
-import { STORAGE_KEYS, createEmptyCharacterState, createDefaultBookTidy, stampQuestListStatus } from './storageKeys.js';
+import { STORAGE_KEYS, createEmptyCharacterState, createDefaultBookTidy, createDefaultRoomDecor, stampQuestListStatus } from './storageKeys.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { normalizeQuestPeriod, PERIOD_TYPES } from '../services/PeriodService.js';
 import { validateHelperState } from './helperDiscoveryShared.js';
@@ -38,8 +38,9 @@ import { isMultiMonthCooldown, normalizeCooldown } from '../services/effectCoold
  * Version 20: Book types (type, libraryBookId, libraryTagsBase, shelfMatchDismissed); audiobook replaces the audio tag and every other book is Unsorted; status 'other' becomes 'reading'; shelfCategory is removed; bookTidy
  * Version 21: Every-2-months effect cooldowns (effectCooldowns entries may carry cadence: 'every-2-months')
  * Version 22: A quest's status matches its list ('active' | 'completed' | 'discarded', QUEST_LIST_STATUS)
+ * Version 23: The Heart room (roomDecor: { theme, shownRepairs })
  */
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 /**
  * Schema version key in localStorage
@@ -616,6 +617,26 @@ export function validateBookTidy(raw) {
     };
 }
 
+const ROOM_THEMES = ['dark', 'light'];
+
+/**
+ * Validate the Heart room state (schema v23).
+ * Shape: { theme: 'dark'|'light', shownRepairs: string[] }
+ * shownRepairs holds the restoration project ids whose repair has been played back, each once.
+ * @param {*} raw
+ * @returns {{ theme: string, shownRepairs: string[] }}
+ */
+export function validateRoomDecor(raw) {
+    const fallback = createDefaultRoomDecor();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return fallback;
+    }
+    return {
+        theme: ROOM_THEMES.includes(raw.theme) ? raw.theme : fallback.theme,
+        shownRepairs: [...new Set(validateStringArray(raw.shownRepairs, 'roomDecor.shownRepairs'))]
+    };
+}
+
 /**
  * Validate a single external curriculum prompt
  */
@@ -1096,6 +1117,7 @@ export function validateCharacterState(state) {
     );
     validated[STORAGE_KEYS.EFFECT_COOLDOWNS] = validateEffectCooldownState(state[STORAGE_KEYS.EFFECT_COOLDOWNS]);
     validated[STORAGE_KEYS.BOOK_TIDY] = validateBookTidy(state[STORAGE_KEYS.BOOK_TIDY]);
+    validated[STORAGE_KEYS.ROOM_DECOR] = validateRoomDecor(state[STORAGE_KEYS.ROOM_DECOR]);
 
     return validated;
 }

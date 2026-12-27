@@ -7,7 +7,7 @@
  * **CRITICAL:** Migrations should preserve all player data. Never lose progress.
  */
 
-import { STORAGE_KEYS, QUEST_LIST_STATUS, createDefaultBookTidy, stampQuestListStatus } from './storageKeys.js';
+import { STORAGE_KEYS, QUEST_LIST_STATUS, createDefaultBookTidy, createDefaultRoomDecor, stampQuestListStatus } from './storageKeys.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { getStoredSchemaVersion, SCHEMA_VERSION, saveSchemaVersion } from './dataValidator.js';
 import { safeGetJSON, safeRemoveJSON } from '../utils/storage.js';
@@ -673,6 +673,23 @@ export function migrateToVersion22(state) {
 }
 
 /**
+ * Migration from schema version 22 to version 23: the Heart room. Adds roomDecor when absent:
+ * the dark theme and no shown repairs, so repairs finished before the room existed play back on
+ * the first visit. One already there is kept. Idempotent.
+ * @param {Object} state
+ * @returns {Object}
+ */
+export function migrateToVersion23(state) {
+    const migrated = { ...state };
+    const key = STORAGE_KEYS.ROOM_DECOR;
+    const value = migrated[key];
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        migrated[key] = createDefaultRoomDecor();
+    }
+    return migrated;
+}
+
+/**
  * Delete the retired state keys from every store (IndexedDB and localStorage).
  * activeCurses/completedCurses used to be IndexedDB-backed, so old copies may be
  * orphaned there as well as in localStorage.
@@ -1005,6 +1022,9 @@ export function migrateState(state, { fromVersion } = {}) {
             case 22:
                 migratedState = migrateToVersion22(migratedState);
                 break;
+            case 23:
+                migratedState = migrateToVersion23(migratedState);
+                break;
             default:
                 console.warn(`No migration defined for version ${nextVersion}`);
                 break;
@@ -1057,7 +1077,9 @@ export function loadAndMigrateState() {
         STORAGE_KEYS.FUND_BALANCE_CENTS,
         STORAGE_KEYS.FUND_LEDGER,
         // Schema v20. Absent until migrated: the v20 migration decides its starting status.
-        STORAGE_KEYS.BOOK_TIDY
+        STORAGE_KEYS.BOOK_TIDY,
+        // Schema v23
+        STORAGE_KEYS.ROOM_DECOR
     ];
 
     stateKeys.forEach(key => {
@@ -1072,6 +1094,8 @@ export function loadAndMigrateState() {
             defaultValue = 'd6';
         } else if (key === STORAGE_KEYS.BOOK_TIDY) {
             defaultValue = null;
+        } else if (key === STORAGE_KEYS.ROOM_DECOR) {
+            defaultValue = createDefaultRoomDecor();
         } else {
             defaultValue = [];
         }

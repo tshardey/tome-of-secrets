@@ -300,7 +300,7 @@ describe('schema v22 migration', () => {
     });
 
     it('is the current schema', () => {
-        expect(SCHEMA_VERSION).toBe(22);
+        expect(SCHEMA_VERSION).toBe(23);
     });
 
     it('migrateState from v21 sets every quest status from its list, without mutating the input', () => {
@@ -329,7 +329,7 @@ describe('schema v22 migration', () => {
         resetStateLoadedForTests();
         await loadState();
         expectStatusesMatchLists(characterState);
-        expect(localStorage.getItem(SCHEMA_VERSION_KEY)).toBe('22');
+        expect(localStorage.getItem(SCHEMA_VERSION_KEY)).toBe(String(SCHEMA_VERSION));
         const storedCompleted = await getStateKey(COMPLETED, []);
         expect(statuses(storedCompleted)).toEqual(['completed', 'completed']);
         expect(statuses(await getStateKey(DISCARDED, []))).toEqual(['discarded']);
@@ -342,7 +342,7 @@ describe('schema v22 migration', () => {
         expect({ a: characterState[ACTIVE], c: characterState[COMPLETED], d: characterState[DISCARDED] }).toEqual(firstLoad);
 
         const snapshot = await buildLocalSnapshot();
-        expect(snapshot.version).toBe(22);
+        expect(snapshot.version).toBe(SCHEMA_VERSION);
         expectStatusesMatchLists(snapshot.data.characterState);
     });
 
