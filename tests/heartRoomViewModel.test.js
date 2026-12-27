@@ -128,6 +128,17 @@ describe('createHeartRoomViewModel', () => {
         expect(stateOf(model({ completed: [DOORS], shown: [], blueprints: 99 }), DOORS)).toBe('waiting');
     });
 
+    test('a finished repair is waiting even if its quest is still active', () => {
+        const m = model({ completed: [DOORS], shown: [], activeQuests: [questFor(DOORS)] });
+        expect(stateOf(m, DOORS)).toBe('waiting');
+    });
+
+    test('only a restoration quest puts a project in progress', () => {
+        const otherQuest = { ...questFor(DOORS), type: '♣ Side Quest' };
+        expect(stateOf(model({ blueprints: 20, activeQuests: [otherQuest] }), DOORS)).toBe('ready');
+        expect(stateOf(model({ blueprints: 19, activeQuests: [otherQuest] }), DOORS)).toBe('short');
+    });
+
     test('the cat needs the Tome-Bound Cat and the nook', () => {
         expect(model({ itemNames: ['Tome-Bound Cat'] }).catAwake).toBe(false);
         expect(model({ completed: [NOOK], shown: [NOOK] }).catAwake).toBe(false);
