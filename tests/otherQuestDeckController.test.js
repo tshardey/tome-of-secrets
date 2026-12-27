@@ -288,6 +288,8 @@ describe('OtherQuestDeckController', () => {
 
             const { OtherQuestDeckController } = require('../assets/js/controllers/OtherQuestDeckController.js');
             const { STORAGE_KEYS } = require('../assets/js/character-sheet/storageKeys.js');
+            const { toast } = require('../assets/js/ui/toast.js');
+            const warning = jest.spyOn(toast, 'warning').mockImplementation(() => {});
 
             const stateAdapter = { on: jest.fn(), addActiveQuests: jest.fn() };
             const controller = new OtherQuestDeckController(stateAdapter, null, { saveState: jest.fn() });
@@ -300,6 +302,7 @@ describe('OtherQuestDeckController', () => {
 
             addWith('🔨 Restoration Project');
             expect(stateAdapter.addActiveQuests).not.toHaveBeenCalled();
+            expect(warning.mock.calls).toEqual([['"Restore the Grand Entrance" is already in your quest log.']]);
 
             // Only a restoration quest counts as the project being in progress.
             addWith('⭐ Extra Credit');

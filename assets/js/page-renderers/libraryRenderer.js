@@ -15,6 +15,7 @@ import { findRestorationQuest, startFailureMessage, startRestorationProject } fr
 import { questBookName } from '../utils/questLinkRules.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { toast } from '../ui/toast.js';
+import { HEART_WING_ID } from '../viewModels/heartRoomViewModel.js';
 
 /**
  * State changes that alter the map, the progress bar or an open wing's projects.
@@ -30,8 +31,6 @@ const RERENDER_EVENTS = [
 ];
 
 const WING_ORDER = ['1', '2', '3', '4', '5', '6'];
-/** The Heart of the Library: the one wing with a room to enter (HeartRoomController.js). */
-const HEART_WING_ID = '6';
 
 export { createRestorationQuest } from '../restoration/startProject.js';
 export { RESTORATION_QUEST_TYPE } from '../services/completionCore.js';

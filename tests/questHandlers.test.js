@@ -507,6 +507,19 @@ describe('Quest Handlers', () => {
             expect(validation.error).toContain('Dusty Blueprints');
         });
 
+        it('says how many blueprints are missing', () => {
+            safeSetJSON(STORAGE_KEYS.DUSTY_BLUEPRINTS, 5);
+            formElements.restorationWingSelect.value = '6';
+            formElements.restorationProjectSelect.value = 'restore-grand-entrance';
+
+            const { cost } = data.restorationProjects['restore-grand-entrance'];
+            expect(new RestorationQuestHandler(formElements, data).validate()).toMatchObject({
+                valid: false,
+                error: `You need ${cost - 5} more Dusty Blueprints to start this project. (Cost: ${cost}, You have: 5)`,
+                errors: { 'restoration-project-select': `Need ${cost - 5} more blueprints.` }
+            });
+        });
+
         it('should validate project is not already completed', () => {
             // Mark a project as completed
             const projectId = Object.keys(data.restorationProjects || {})[0] || 'test-project';

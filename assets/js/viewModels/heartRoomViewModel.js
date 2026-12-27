@@ -10,7 +10,8 @@ import { heartRoom, restorationProjects } from '../character-sheet/data.js';
 import { getRewardText } from '../restoration/rewardText.js';
 import { findRestorationQuest } from '../restoration/startProject.js';
 
-const HEART_WING_ID = '6';
+/** The Heart of the Library: the one wing with a room to enter (HeartRoomController.js). */
+export const HEART_WING_ID = '6';
 const NOOK = 'create-cozy-nooks';
 const CAT_ITEM = 'Tome-Bound Cat';
 
@@ -53,6 +54,17 @@ export function visibleLayers(shownProjectIds) {
         if (repaired.length >= CLEAN_FLOOR_COUNT) clean.forEach((layer) => layers.add(layer));
     }
     return layers;
+}
+
+/**
+ * The layers one more repair adds to the room: its own piece, and whatever its number improves.
+ * @param {string} projectId
+ * @param {string[]} repairedIds - Repairs the room already shows
+ * @returns {string[]}
+ */
+export function layersAddedBy(projectId, repairedIds) {
+    const before = visibleLayers(repairedIds);
+    return [...visibleLayers([...repairedIds, projectId])].filter((layer) => !before.has(layer));
 }
 
 /**

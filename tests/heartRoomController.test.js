@@ -20,7 +20,7 @@ const [DOORS, DESK, NOOK, CATALOG, LIGHT] = ['restore-grand-entrance', 'repair-f
 const ALL = [DOORS, DESK, NOOK, CATALOG, LIGHT];
 const nameOf = (id) => restorationProjects[id].name;
 
-let stateAdapter, controller, scene, createScene, saveState, onQuestStarted, cameras, holding, select, picturesFail;
+let stateAdapter, controller, scene, createScene, saveState, onQuestStarted, cameras, holding, select, picturesFail, missing, pageHidden;
 
 const panel = () => document.querySelector('[data-tab-panel="heart"]');
 const part = (name) => panel().querySelector(`[data-heart="${name}"]`);
@@ -61,6 +61,12 @@ const refuseWrites = () => {
     jest.spyOn(stateAdapter, 'setRoomTheme').mockReturnValue(null);
 };
 
+/** Lock the phone, or switch to another tab. */
+const setPageHidden = (hidden) => {
+    pageHidden = hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+};
+
 const receipt = () => document.querySelector('.calculation-receipt');
 const closeReceipt = () => click(receipt().querySelector('.calculation-receipt__close'));
 /** As QuestController.handleCompleteQuest: the receipt follows the completion in the same step. */
@@ -83,6 +89,9 @@ beforeEach(() => {
     delete window.matchMedia;
     holding = null;
     picturesFail = false;
+    missing = [];
+    pageHidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => pageHidden });
     cameras = [];
     scene = {
         // The chandelier's show takes as long as the real one.
@@ -91,6 +100,7 @@ beforeEach(() => {
             if (holding) return new Promise((resolve) => holding.push(resolve));
             return lightChandelier ? new Promise((resolve) => setTimeout(resolve, 5600)) : Promise.resolve();
         }),
+        hasLoaded: jest.fn((layers) => !picturesFail && !layers.some((layer) => missing.includes(layer))),
         lookAt: jest.fn((name) => { cameras.push(name); }),
         destroy: jest.fn()
     };
@@ -107,6 +117,7 @@ afterEach(() => {
     jest.restoreAllMocks();
     jest.useRealTimers();
     delete window.matchMedia;
+    delete document.hidden;
 });
 
 describe('opening the room', () => {
@@ -754,13 +765,215 @@ describe('when the pictures do not load', () => {
         expect(row(DESK).dataset.state).toBe('repaired');
     });
 
-    test('a picture that fails later does not stop playback', async () => {
+    test('pictures that fail later stop nothing, but the repairs they hide are not saved', async () => {
         complete(DESK, NOOK);
         await openAtRest();
-        await advance(500);
+        await advance(1500);
         picturesFail = true;
         await runPlayback();
+        expect(shown()).toEqual([DESK]);
+        expect(part('progress').textContent).toBe('2 of 5 projects repaired');
+        expect(cameras.at(-1)).toBe('room');
+    });
+});
+
+describe('when only some pictures load', () => {
+    const everyPieceMissing = ['doors', 'desk', 'nook', 'hearth', 'catalog', 'chandelier'];
+
+    test('the repair without its picture is not saved or announced, and plays next visit', async () => {
+        complete(...ALL);
+        missing = ['nook'];
+        const said = [];
+        new MutationObserver(() => { if (live()) said.push(live()); }).observe(part('live'), { childList: true });
+        open();
+        await runPlayback();
+        expect(shown()).toEqual([DOORS, DESK, CATALOG, LIGHT]);
+        expect(said).toEqual([DOORS, DESK, CATALOG, LIGHT].map((id) => `Repaired: ${nameOf(id)}.`));
+        expect(cameras).toEqual(['entrance', 'desk', 'catalog', 'chandelier', 'room']);
+        expect(repairedIn(lastView())).toEqual(ALL); // drawn as far as it can be
+
+        leave();
+        missing = [];
+        cameras.length = 0;
+        open();
+        await runPlayback();
+        expect(cameras).toEqual(['nook', 'room']);
+        expect(shown()).toEqual([DOORS, DESK, CATALOG, LIGHT, NOOK]);
+    });
+
+    test('every layer a repair adds counts, not only its own piece', async () => {
+        complete(DOORS, DESK);
+        missing = ['floor']; // comes with the second repair
+        open();
+        await runPlayback();
+        expect(shown()).toEqual([DOORS]);
+    });
+
+    test('with only the ruins loaded, none is saved and the camera stays put', async () => {
+        complete(...ALL);
+        missing = everyPieceMissing;
+        open();
+        await runPlayback();
+        expect(shown()).toEqual([]);
+        expect(live()).toBe('');
+        expect(cameras).toEqual([]);
+        expect(part('progress').textContent).toBe('5 of 5 projects repaired');
+        expect(part('skip').hidden).toBe(true);
+    });
+
+    test('a picture lost while the camera looks at the piece holds that repair too', async () => {
+        complete(DESK);
+        await openAtRest();
+        await advance(500);
+        missing = ['desk'];
+        await runPlayback();
+        expect(shown()).toEqual([]);
+        expect(cameras).toEqual(['desk', 'room']);
+    });
+
+    test('reduced motion checks each repair', async () => {
+        reduceMotion();
+        complete(...ALL);
+        missing = ['desk'];
+        open();
+        await flush();
+        expect(shown()).toEqual([DOORS, NOOK, CATALOG, LIGHT]);
+        expect(live()).toBe(`Repaired: ${[DOORS, NOOK, CATALOG, LIGHT].map(nameOf).join(', ')}.`);
+        expect(repairedIn(lastView())).toEqual(ALL);
+    });
+
+    test('reduced motion with only the ruins loaded saves and says nothing', async () => {
+        reduceMotion();
+        complete(...ALL);
+        missing = everyPieceMissing;
+        const mark = jest.spyOn(stateAdapter, 'markRepairsShown');
+        open();
+        await flush();
+        expect(mark).not.toHaveBeenCalled();
+        expect(live()).toBe('');
+        expect(repairedIn(lastView())).toEqual(ALL);
+    });
+
+    test('Skip saves them all: the player chose it', async () => {
+        complete(...ALL);
+        missing = everyPieceMissing;
+        open();
+        await flush();
+        click(part('skip'));
+        expect(shown()).toEqual(ALL);
+    });
+});
+
+describe('while the page is hidden', () => {
+    test('nothing starts until it is visible, and the rest is counted from then', async () => {
+        complete(DESK);
+        pageHidden = true;
+        open();
+        await runPlayback();
+        expect(scene.lookAt).not.toHaveBeenCalled();
+        expect(shown()).toEqual([]);
+        document.dispatchEvent(new Event('visibilitychange')); // still hidden
+        await runPlayback();
+        expect(scene.lookAt).not.toHaveBeenCalled();
+        setPageHidden(false);
+        await advance(REST - 100);
+        expect(cameras).toEqual([]);
+        await runPlayback();
+        expect(cameras).toEqual(['desk', 'room']);
+        expect(shown()).toEqual([DESK]);
+    });
+
+    test('the picture is not drawn before then, since a hidden page never finishes loading it', async () => {
+        pageHidden = true;
+        open();
+        await runPlayback();
+        expect(scene.show).not.toHaveBeenCalled();
+        setPageHidden(false);
+        await flush();
+        expect(scene.show).toHaveBeenCalledTimes(1);
+    });
+
+    test('a fading repair finishes and the next one waits', async () => {
+        complete(DESK, NOOK);
+        await openAtRest();
+        await advance(1500);
+        setPageHidden(true);
+        await runPlayback();
+        expect(shown()).toEqual([DESK]);
+        expect(cameras).toEqual(['desk']);
+        setPageHidden(false);
+        await runPlayback();
         expect(shown()).toEqual([DESK, NOOK]);
+        expect(cameras).toEqual(['desk', 'nook', 'room']);
+    });
+
+    test('hidden while the camera looks at a piece, that repair waits and gets its look again', async () => {
+        complete(DESK);
+        await openAtRest();
+        await advance(500);
+        setPageHidden(true);
+        await runPlayback();
+        expect(shown()).toEqual([]);
+        setPageHidden(false);
+        await advance(900);
+        expect(shown()).toEqual([]);
+        await advance(100);
+        expect(shown()).toEqual([DESK]);
+    });
+
+    test('leaving while hidden cancels it, and removes the listener', async () => {
+        const [added, removed] = ['addEventListener', 'removeEventListener'].map((name) => jest.spyOn(document, name));
+        const listeners = (spy) => spy.mock.calls.filter(([type]) => type === 'visibilitychange').map(([, fn]) => fn);
+        complete(DESK);
+        pageHidden = true;
+        open();
+        await advance(500);
+        leave();
+        expect(listeners(added)).toHaveLength(1);
+        expect(listeners(removed)).toEqual(listeners(added));
+        setPageHidden(false);
+        await runPlayback();
+        expect(cameras).toEqual([]);
+        expect(shown()).toEqual([]);
+    });
+
+    test('so does destroy()', async () => {
+        const remove = jest.spyOn(document, 'removeEventListener');
+        complete(DESK);
+        pageHidden = true;
+        open();
+        await flush();
+        controller.destroy();
+        expect(remove).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+        setPageHidden(false);
+        await runPlayback();
+        expect(shown()).toEqual([]);
+    });
+
+    test('a receipt that closes itself while hidden still leaves the repair waiting', async () => {
+        open();
+        await runPlayback();
+        completeWithReceipt(DOORS);
+        setPageHidden(true);
+        await runPlayback();
+        expect(receipt()).toBeNull();
+        expect(shown()).toEqual([]);
+        setPageHidden(false);
+        await runPlayback();
+        expect(shown()).toEqual([DOORS]);
+    });
+
+    test('reduced motion waits as well', async () => {
+        reduceMotion();
+        complete(DESK);
+        pageHidden = true;
+        open();
+        await runPlayback();
+        expect(shown()).toEqual([]);
+        expect(live()).toBe('');
+        setPageHidden(false);
+        await flush();
+        expect(shown()).toEqual([DESK]);
     });
 });
 
