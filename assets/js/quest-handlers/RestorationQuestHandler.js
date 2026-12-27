@@ -92,7 +92,7 @@ export class RestorationQuestHandler extends BaseQuestHandler {
             const needed = cost - currentBlueprints;
             return {
                 valid: false,
-                error: `You need ${needed} more Dusty Blueprints to start this project. (Cost: ${cost}, You have: ${currentBlueprints})`,
+                error: startFailureMessage({ reason: 'blueprints', missing: needed }, project).text,
                 errors: { 'restoration-project-select': `Need ${needed} more blueprints.` }
             };
         }

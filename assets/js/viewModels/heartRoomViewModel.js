@@ -10,7 +10,8 @@ import { heartRoom, restorationProjects } from '../character-sheet/data.js';
 import { getRewardText } from '../restoration/rewardText.js';
 import { findRestorationQuest } from '../restoration/startProject.js';
 
-const HEART_WING_ID = '6';
+/** The Heart of the Library: the one wing with a room to enter (HeartRoomController.js). */
+export const HEART_WING_ID = '6';
 const NOOK = 'create-cozy-nooks';
 const CAT_ITEM = 'Tome-Bound Cat';
 

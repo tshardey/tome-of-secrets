@@ -13,7 +13,7 @@ import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
 import { characterState } from '../character-sheet/state.js';
 import { RewardCalculator } from '../services/RewardCalculator.js';
 import { assignQuestToPeriod, PERIOD_TYPES } from '../services/PeriodService.js';
-import { findRestorationQuest } from '../restoration/startProject.js';
+import { findRestorationQuest, startFailureMessage } from '../restoration/startProject.js';
 
 /** Month names for fallback when assignQuestToPeriod does not set month/year (e.g. invalid period). */
 const MONTH_NAMES = [
@@ -304,7 +304,8 @@ export class OtherQuestDeckController extends BaseController {
             const prompt = `${project.name}: ${project.completionPrompt}`;
 
             if (findRestorationQuest(activeQuests, projectId)) {
-                toast.warning(`"${project.name}" is already in your quest log.`);
+                const { level, text } = startFailureMessage({ reason: 'in-progress' }, project);
+                toast[level](text);
                 continue;
             }
 
