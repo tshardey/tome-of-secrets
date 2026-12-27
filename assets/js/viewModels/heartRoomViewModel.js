@@ -8,7 +8,7 @@
 
 import { heartRoom, restorationProjects } from '../character-sheet/data.js';
 import { getRewardText } from '../restoration/rewardText.js';
-import { findActiveRestorationQuest } from '../restoration/startProject.js';
+import { findRestorationQuest } from '../restoration/startProject.js';
 
 const HEART_WING_ID = '6';
 const NOOK = 'create-cozy-nooks';
@@ -82,7 +82,7 @@ export function createHeartRoomViewModel({ completed, shown, blueprints, activeQ
     const stateOf = ({ id, cost }) => {
         if (repaired.includes(id)) return 'repaired';
         if (pending.includes(id)) return 'waiting';
-        if (findActiveRestorationQuest(activeQuests, id)) return 'in-progress';
+        if (findRestorationQuest(activeQuests, id)) return 'in-progress';
         return blueprints >= cost ? 'ready' : 'short';
     };
 

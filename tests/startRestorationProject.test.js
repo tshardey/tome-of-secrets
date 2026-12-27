@@ -3,7 +3,8 @@
  */
 import {
     createRestorationQuest,
-    findActiveRestorationQuest,
+    findRestorationQuest,
+    startFailureMessage,
     startRestorationProject
 } from '../assets/js/restoration/startProject.js';
 import * as libraryRenderer from '../assets/js/page-renderers/libraryRenderer.js';
@@ -86,18 +87,36 @@ describe('startRestorationProject', () => {
     });
 });
 
-describe('findActiveRestorationQuest', () => {
+describe('findRestorationQuest', () => {
     test('returns the project\'s quest, or null when there is none', () => {
         const quest = createRestorationQuest(DOORS, '6');
-        expect(findActiveRestorationQuest([createRestorationQuest(DESK, '6'), quest], DOORS)).toBe(quest);
-        expect(findActiveRestorationQuest([quest], DESK)).toBeNull();
-        expect(findActiveRestorationQuest([], DOORS)).toBeNull();
-        expect(findActiveRestorationQuest(undefined, DOORS)).toBeNull();
+        expect(findRestorationQuest([createRestorationQuest(DESK, '6'), quest], DOORS)).toBe(quest);
+        expect(findRestorationQuest([quest], DESK)).toBeNull();
+        expect(findRestorationQuest([], DOORS)).toBeNull();
+        expect(findRestorationQuest(undefined, DOORS)).toBeNull();
     });
 
     test('ignores a quest of another type that carries the project id', () => {
         const other = { type: '⭐ Extra Credit', restorationData: { projectId: DOORS } };
-        expect(findActiveRestorationQuest([other], DOORS)).toBeNull();
+        expect(findRestorationQuest([other], DOORS)).toBeNull();
+    });
+});
+
+describe('startFailureMessage', () => {
+    const project = { name: 'Restore the Grand Entrance', cost: 20 };
+
+    test.each([
+        [{ reason: 'blueprints', missing: 15 }, 'error',
+            'You need 15 more Dusty Blueprints to start this project. (Cost: 20, You have: 5)'],
+        [{ reason: 'in-progress' }, 'warning', '"Restore the Grand Entrance" is already in your quest log.'],
+        [{ reason: 'completed' }, 'warning', '"Restore the Grand Entrance" is already restored.']
+    ])('%o', (result, level, text) => {
+        expect(startFailureMessage({ ok: false, ...result }, project)).toEqual({ level, text });
+    });
+
+    test('an unknown project has no name to show', () => {
+        expect(startFailureMessage({ ok: false, reason: 'unknown' }, undefined))
+            .toEqual({ level: 'error', text: 'Failed to create quest. Please try again.' });
     });
 });
 

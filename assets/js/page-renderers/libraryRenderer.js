@@ -11,7 +11,7 @@ import { restorationProjects, allItems } from '../character-sheet/data.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { RestorationController } from '../controllers/RestorationController.js';
 import { getRewardText } from '../restoration/rewardText.js';
-import { findActiveRestorationQuest, startRestorationProject } from '../restoration/startProject.js';
+import { findRestorationQuest, startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { questBookName } from '../utils/questLinkRules.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { toast } from '../ui/toast.js';
@@ -104,8 +104,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     let lastWingCard = null;
 
     function getCompletedBookInfo(projectId) {
-        // The same match, run over the finished quests.
-        const quest = findActiveRestorationQuest(stateAdapter.getCompletedQuests(), projectId);
+        const quest = findRestorationQuest(stateAdapter.getCompletedQuests(), projectId);
         if (!quest) return null;
         const title = questBookName(quest, (id) => stateAdapter.getBook?.(id));
         if (!title) return null;
@@ -115,29 +114,30 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
 
     function renderProjectCard(project, isWingReady, blueprints) {
         const canAfford = blueprints >= project.cost;
+        const inProgress = !project.isCompleted
+            && findRestorationQuest(stateAdapter.getActiveAssignments(), project.id) !== null;
         const statusClass = project.isCompleted ? 'completed' :
+            inProgress ? 'in-progress' :
             !isWingReady ? 'locked' :
             canAfford ? 'available' : 'unaffordable';
         const completedBookInfo = project.isCompleted ? getCompletedBookInfo(project.id) : null;
-        const inProgress = !project.isCompleted
-            && findActiveRestorationQuest(stateAdapter.getActiveAssignments(), project.id) !== null;
 
         return `
             <div class="project-card ${statusClass}" data-project-id="${project.id}">
                 <div class="project-header">
-                    <h4>${project.name}</h4>
+                    <h4>${escapeHtml(project.name)}</h4>
                     <span class="project-cost">
                         <span class="blueprint-icon" aria-hidden="true">📜</span> ${project.cost}
                     </span>
                 </div>
-                <p class="project-description">${project.description}</p>
+                <p class="project-description">${escapeHtml(project.description)}</p>
                 <div class="project-prompt">
-                    <strong>To Complete:</strong> ${project.completionPrompt}
+                    <strong>To Complete:</strong> ${escapeHtml(project.completionPrompt)}
                 </div>
                 <div class="project-reward">
                     <strong>Reward:</strong> ${escapeHtml(getRewardText(project.reward))}
                 </div>
-                ${inProgress ? '<div class="project-prompt project-in-progress">In progress</div>' : ''}
+                ${inProgress ? '<div class="in-progress-badge">In progress</div>' : ''}
                 ${!project.isCompleted && !inProgress && isWingReady ? `
                     <button type="button" class="add-to-quest-tracker-btn"
                             data-project-id="${project.id}">
@@ -281,22 +281,12 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         root.querySelector(`.wing-card[data-wing-id="${lastWingCard}"]`)?.focus();
     }
 
-    function showStartError(projectId, { reason, missing }) {
-        const project = restorationProjects[projectId];
-        if (reason === 'blueprints') {
-            toast.error(`You need ${missing} more Dusty Blueprints to start this project. (Cost: ${project.cost}, You have: ${stateAdapter.getDustyBlueprints()})`);
-        } else if (reason === 'in-progress') {
-            toast.warning(`"${project.name}" is already in your quest log.`);
-        } else {
-            toast.error('Failed to create quest. Please try again.');
-        }
-    }
-
     function startProject(button) {
         const { projectId } = button.dataset;
         const result = startRestorationProject({ projectId, stateAdapter });
         if (!result.ok) {
-            showStartError(projectId, result);
+            const { level, text } = startFailureMessage(result, restorationProjects[projectId]);
+            toast[level](text);
             return;
         }
         saveState?.();

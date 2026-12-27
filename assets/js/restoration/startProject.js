@@ -45,12 +45,12 @@ export function createRestorationQuest(projectId, wingId, now = new Date()) {
 
 /**
  * The restoration quest for a project, or null when the list has none.
- * @param {Array<Object>} [activeQuests]
+ * @param {Array<Object>} [quests] - Active or completed quests
  * @param {string} projectId
  * @returns {Object|null}
  */
-export function findActiveRestorationQuest(activeQuests, projectId) {
-    return (activeQuests || []).find((quest) =>
+export function findRestorationQuest(quests, projectId) {
+    return (quests || []).find((quest) =>
         quest?.type === RESTORATION_QUEST_TYPE && quest.restorationData?.projectId === projectId) || null;
 }
 
@@ -68,7 +68,7 @@ export function startRestorationProject({ projectId, stateAdapter }) {
     const quest = createRestorationQuest(projectId, project?.wingId);
     if (!quest) return { ok: false, reason: 'unknown' };
     if (stateAdapter.isRestorationProjectCompleted(projectId)) return { ok: false, reason: 'completed' };
-    if (findActiveRestorationQuest(stateAdapter.getActiveAssignments(), projectId)) {
+    if (findRestorationQuest(stateAdapter.getActiveAssignments(), projectId)) {
         return { ok: false, reason: 'in-progress' };
     }
     const missing = (project.cost || 0) - stateAdapter.getDustyBlueprints();
@@ -76,4 +76,26 @@ export function startRestorationProject({ projectId, stateAdapter }) {
 
     stateAdapter.addActiveQuests([quest]);
     return { ok: true, quest };
+}
+
+/**
+ * What to tell the player when startRestorationProject refuses.
+ * @param {{ reason: string, missing?: number }} result - The failed result
+ * @param {{ name: string, cost: number }} [project] - Absent when the project is unknown
+ * @returns {{ level: 'error'|'warning', text: string }}
+ */
+export function startFailureMessage({ reason, missing }, project) {
+    switch (reason) {
+        case 'blueprints':
+            return {
+                level: 'error',
+                text: `You need ${missing} more Dusty Blueprints to start this project. (Cost: ${project.cost}, You have: ${project.cost - missing})`
+            };
+        case 'in-progress':
+            return { level: 'warning', text: `"${project.name}" is already in your quest log.` };
+        case 'completed':
+            return { level: 'warning', text: `"${project.name}" is already restored.` };
+        default:
+            return { level: 'error', text: 'Failed to create quest. Please try again.' };
+    }
 }

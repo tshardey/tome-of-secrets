@@ -132,6 +132,15 @@ describe('initializeRestorationSection', () => {
         expect($('.add-to-quest-tracker-btn[data-project-id="repair-front-desk"]')).not.toBeNull();
     });
 
+    test('a started project keeps its in-progress look when blueprints drop below the cost', () => {
+        click(wingCard(HEART));
+        click(startButton());
+        expect(projectCard().className).toBe('project-card in-progress');
+        stateAdapter.spendDustyBlueprints(20); // 5 left
+        expect(projectCard().className).toBe('project-card in-progress');
+        expect(projectCard().querySelector('.in-progress-badge').textContent).toBe('In progress');
+    });
+
     test('a completed project shows Completed, not In progress, even with a leftover quest', () => {
         characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = [PROJECT];
         characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] = [createRestorationQuest(PROJECT, HEART)];
@@ -150,6 +159,35 @@ describe('initializeRestorationSection', () => {
         expect(saveState).not.toHaveBeenCalled();
         expect(onQuestStarted).not.toHaveBeenCalled();
         expect(warning).toHaveBeenCalledWith('"Restore the Grand Entrance" is already in your quest log.');
+    });
+
+    test('a stale button for a finished project says it is restored', () => {
+        const warning = jest.spyOn(toast, 'warning');
+        click(wingCard(HEART));
+        characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS].push(PROJECT);
+        click(startButton());
+        expect(restorationQuests()).toHaveLength(0);
+        expect(warning).toHaveBeenCalledWith('"Restore the Grand Entrance" is already restored.');
+    });
+
+    test('the project name, description and prompt are escaped, and apostrophes stay readable', () => {
+        const original = { ...restorationProjects[PROJECT] };
+        const orreryPrompt = restorationProjects['calibrate-orrery'].completionPrompt;
+        expect(orreryPrompt).toContain("you've");
+        Object.assign(restorationProjects[PROJECT], {
+            name: '<img src=x> name',
+            description: '<img src=x> description',
+            completionPrompt: `<img src=x> ${orreryPrompt}`
+        });
+        try {
+            click(wingCard(HEART));
+            expect(projectCard().querySelector('img')).toBeNull();
+            expect(projectCard().querySelector('h4').textContent).toBe('<img src=x> name');
+            expect(projectCard().querySelector('.project-description').textContent).toBe('<img src=x> description');
+            expect(projectCard().querySelector('.project-prompt').textContent).toContain(`<img src=x> ${orreryPrompt}`);
+        } finally {
+            Object.assign(restorationProjects[PROJECT], original);
+        }
     });
 
     test('the reward text is escaped', () => {
@@ -203,6 +241,17 @@ describe('initializeRestorationSection', () => {
         expect(info.querySelector('img')).toBeNull();
         expect(info.textContent).toContain('<img src=x onerror=alert(1)>');
         expect(info.textContent).toContain('by A & B');
+    });
+
+    test('the book line comes from the project\'s own restoration quest', () => {
+        characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = [PROJECT];
+        characterState[STORAGE_KEYS.COMPLETED_QUESTS] = [
+            { type: RESTORATION_QUEST_TYPE, book: 'Other project', restorationData: { projectId: 'repair-front-desk' } },
+            { type: '⭐ Extra Credit', book: 'Other type', restorationData: { projectId: PROJECT } },
+            { type: RESTORATION_QUEST_TYPE, book: 'Piranesi', restorationData: { projectId: PROJECT } }
+        ];
+        click(wingCard(HEART));
+        expect(projectCard().querySelector('.completed-book-info em').textContent).toBe('Piranesi');
     });
 
     test('a newly completed quest re-renders room progress and the book line', () => {

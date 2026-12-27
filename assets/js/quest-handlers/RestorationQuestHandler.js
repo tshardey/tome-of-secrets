@@ -6,9 +6,11 @@
 
 import { BaseQuestHandler } from './BaseQuestHandler.js';
 import { RewardCalculator } from '../services/RewardCalculator.js';
+import { findRestorationQuest, startFailureMessage } from '../restoration/startProject.js';
 import { isWingReadyForRestoration } from '../restoration/wingProgress.js';
 import { safeGetJSON } from '../utils/storage.js';
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { characterState } from '../character-sheet/state.js';
 
 export class RestorationQuestHandler extends BaseQuestHandler {
     constructor(formElements, data) {
@@ -70,6 +72,16 @@ export class RestorationQuestHandler extends BaseQuestHandler {
                 valid: false,
                 error: 'Invalid project selected.',
                 errors: { 'restoration-project-select': 'Invalid project selected.' }
+            };
+        }
+
+        // Check if the project is already an active quest
+        if (findRestorationQuest(characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS], projectId)) {
+            const { text } = startFailureMessage({ reason: 'in-progress' }, project);
+            return {
+                valid: false,
+                error: text,
+                errors: { 'restoration-project-select': text }
             };
         }
 
