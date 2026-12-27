@@ -97,6 +97,11 @@ test.describe('Restoration on desktop', () => {
         const detail = panel(page).locator('[data-restoration="detail"]');
         await expect(detail).toBeVisible();
         await expect(detail).toBeFocused();
+        // Each project says what finishing it unlocks.
+        await expect(detail.locator('.project-card[data-project-id="restore-grand-entrance"] .project-reward'))
+            .toHaveText('Reward: Unlock a display slot');
+        await expect(detail.locator('.project-card[data-project-id="polish-grand-chandelier"] .project-reward'))
+            .toHaveText('Reward: Unlock an adoption slot');
         await page.keyboard.press('Escape');
         await expect(detail).toBeHidden();
         await expect(heart).toBeFocused();

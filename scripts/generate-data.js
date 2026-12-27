@@ -41,6 +41,7 @@ const JSON_EXPORTS = {
     'wings.json': 'wings',
     'restorationProjects.json': 'restorationProjects',
     'roomThemes.json': 'roomThemes',
+    'heartRoom.json': 'heartRoom',
     'bookTags.json': 'bookTags'
 };
 

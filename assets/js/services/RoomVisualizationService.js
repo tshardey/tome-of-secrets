@@ -69,7 +69,7 @@ export function getStickerForBuff(buffName, themeId = DEFAULT_THEME_ID) {
  * @param {Object} characterState - Full character state
  * @returns {Array<string>} Item names (unique)
  */
-function getEquippedOrDisplayedItemNames(characterState) {
+export function getEquippedOrDisplayedItemNames(characterState) {
     const seen = new Set();
     const add = (name) => { if (name) seen.add(name); };
     const equipped = characterState?.[STORAGE_KEYS.EQUIPPED_ITEMS];
