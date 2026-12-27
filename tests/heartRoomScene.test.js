@@ -44,11 +44,11 @@ const track = (promise) => {
     promise.then(() => { state.done = true; });
     return state;
 };
-/** Pictures of one theme stay pending until the returned function is called. */
+/** Pictures of one theme, or one file, stay pending until the returned function is called. */
 const hold = (theme) => {
     const waiting = [];
     const before = decodePicture;
-    decodePicture = (img) => (img.src.includes(`${theme}-`)
+    decodePicture = (img) => (img.src.includes(theme.includes('-') ? theme : `${theme}-`)
         ? new Promise((resolve, reject) => waiting.push({ resolve, reject }))
         : before(img));
     return {
@@ -270,6 +270,71 @@ describe('failed pictures', () => {
     });
 });
 
+describe('pictures that never answer', () => {
+    const LIMIT = 8000;
+    const reduceMotion = () => { window.matchMedia = () => ({ matches: true }); };
+    beforeEach(() => jest.useFakeTimers());
+
+    test.each([['', () => {}], [' with reduced motion', reduceMotion]])('the room opens without them after 8 s%s', async (_name, setUp) => {
+        setUp();
+        const dark = hold('dark');
+        const showing = track(scene.show(view()));
+        jest.advanceTimersByTime(LIMIT - 1);
+        await flush();
+        expect([showing.done, themeEl('dark').classList.contains('on')]).toEqual([false, false]);
+        jest.advanceTimersByTime(1);
+        await flush();
+        expect([showing.done, themeEl('dark').classList.contains('on'), noArt()]).toEqual([true, true, true]);
+
+        dark.release();
+        await flush();
+        expect(noArt()).toBe(false);
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test('a stalled picture nobody should see does not mark the frame', async () => {
+        const desk = hold('dark-desk.webp');
+        const showing = scene.show(view());
+        await flush();
+        jest.advanceTimersByTime(LIMIT);
+        await showing;
+        expect(noArt()).toBe(false);
+        desk.release();
+    });
+
+    test('later repairs do not wait 8 s again for the same stalled pictures', async () => {
+        hold('dark');
+        const first = scene.show(view());
+        jest.advanceTimersByTime(LIMIT);
+        await first;
+        const next = track(scene.show(view({ repaired: [DESK] })));
+        jest.advanceTimersByTime(0);
+        await flush();
+        expect(next.done).toBe(true);
+        expect(noArt()).toBe(true);
+    });
+
+    test('a replaced request cannot time out over the latest one', async () => {
+        hold('light');
+        const light = scene.show(view({ theme: 'light' }));
+        await scene.show(view());
+        await light;
+        expect(jest.getTimerCount()).toBe(0);
+        jest.advanceTimersByTime(LIMIT);
+        await flush();
+        expect([frame.dataset.theme, noArt()]).toEqual(['dark', false]);
+    });
+
+    test('destroy() leaves no timer', async () => {
+        hold('dark');
+        const showing = scene.show(view());
+        expect(jest.getTimerCount()).toBe(1);
+        scene.destroy();
+        await showing;
+        expect(jest.getTimerCount()).toBe(0);
+    });
+});
+
 describe('outlines and pins', () => {
     test('outlines are focusable buttons named with their state', async () => {
         await scene.show(view({ repaired: [DOORS], active: [NOOK] }));
@@ -279,6 +344,10 @@ describe('outlines and pins', () => {
         expect(outline(DESK).getAttribute('aria-label')).toBe('Repair the Front Desk, needs repair');
         expect(outline(NOOK).getAttribute('aria-label')).toMatch(/, in progress$/);
         expect(outline(DOORS).getAttribute('aria-label')).toMatch(/, repaired$/);
+        const waiting = createHeartRoomViewModel({ completed: [DESK], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark' });
+        await scene.show(waiting);
+        expect(outline(DESK).getAttribute('aria-label')).toBe('Repair the Front Desk, finished');
+        expect(outline(DESK).querySelector('.heart-pin')).not.toBeNull();   // the picture is still broken
         expect(outline(DESK).querySelector('polygon').getAttribute('points')).toBe(heartRoom.projects[DESK].outline);
         expect(frame.querySelector('svg').getAttribute('viewBox')).toBe('0 0 640 640');
     });
@@ -290,6 +359,16 @@ describe('outlines and pins', () => {
         expect(press(outline(NOOK), ' ').defaultPrevented).toBe(true);
         expect(press(outline(NOOK), 'Tab').defaultPrevented).toBe(false);
         expect(onSelect.mock.calls).toEqual([[DOORS], [DESK], [NOOK]]);
+    });
+
+    test('holding a key selects once and still does not scroll', async () => {
+        await scene.show(view());
+        ['Enter', ' '].forEach((key) => {
+            const event = new KeyboardEvent('keydown', { key, repeat: true, bubbles: true, cancelable: true });
+            outline(DESK).dispatchEvent(event);
+            expect(event.defaultPrevented).toBe(true);
+        });
+        expect(onSelect).not.toHaveBeenCalled();
     });
 
     test('a pin sits on every project that is not repaired', async () => {
@@ -310,8 +389,10 @@ describe('outlines and pins', () => {
         await scene.show(view({ repaired: [DESK], selectedId: DESK }));
         expect(document.activeElement).toBe(outline(DESK));
         expect(all('.heart-outline.selected')).toEqual([outline(DESK)]);
+        expect(all('[aria-current="true"]')).toEqual([outline(DESK)]);
         await scene.show(view());
         expect(all('.heart-outline.selected')).toEqual([]);
+        expect(all('[aria-current]')).toEqual([]);
     });
 });
 
@@ -325,6 +406,17 @@ describe('light effects', () => {
         expect(glows()).toEqual(['desk']);
         await scene.show(view({ repaired: [LIGHT] }));
         expect(glows()).toEqual(['chandelier']);
+    });
+
+    test('glows are placed from the data and hidden from screen readers', async () => {
+        await scene.show(view({ repaired: [DESK, LIGHT] }));
+        ['desk', 'chandelier'].forEach((name) => {
+            const glow = frame.querySelector(`.heart-glow[data-glow="${name}"]`);
+            const circle = glow.querySelector('circle');
+            expect(['cx', 'cy', 'r'].map((key) => Number(circle.getAttribute(key)))).toEqual(heartRoom.glows[name]);
+            expect(glow.getAttribute('aria-hidden')).toBe('true');
+        });
+        expect(frame.querySelector('defs').getAttribute('aria-hidden')).toBe('true');
     });
 });
 
@@ -342,6 +434,10 @@ describe('camera', () => {
         scene.lookAt('room');
         expect(cam().style.transform).toBe(wholeRoom);
         expect(frame.classList.contains('heart-frame--close')).toBe(false);
+    });
+
+    test('an unknown camera is named in the error', () => {
+        expect(() => scene.lookAt('attic')).toThrow('Unknown Heart room camera: attic');
     });
 
     test('the camera never shows past the edge of the picture', () => {
