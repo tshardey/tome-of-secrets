@@ -55,16 +55,17 @@ PROPS = {
 # Other seats the maintainer compared with the chair, and the stone gnome, which was rejected. Exported only when named.
 OTHERS = {
     "clouds-chair-s": PROPS["clouds"],
-    "clouds-chair-l": PROPS["clouds"],
+    "clouds-chair-m": PROPS["clouds"],
     "clouds-ottoman": ("nook-atmospheres", "nook-closeup", [(650, 1400), (900, 1400), (1020, 1470), (1080, 1680), (1080, 1780), (650, 1780)]),
     "gnome-stone": ("nook-redone", "nook-furnished", STONE_GNOME),
 }
-TRACED = {"clouds", "clouds-chair-s", "clouds-chair-l", "gnome-stone", "moth"}
+TRACED = {"clouds", "clouds-chair-s", "clouds-chair-m", "gnome-stone", "moth"}
 # (scale, a point on the close-up, where that point goes)
 CHAIR_TOP = (545, 1290)
 MOVED = {
-    # At 1.15 the seated reader's head comes level with the top of the back. It stands nearer the viewer than drawn, clear of the cleaning box.
-    "clouds": (1.15, CHAIR_TOP, (535, 1375)), "clouds-chair-s": (1, CHAIR_TOP, (560, 1375)), "clouds-chair-l": (1.3, CHAIR_TOP, (520, 1375)),
+    # The maintainer chose 1.3 (2026-12-27): position [34.363, 59.686, 14.826, 17.649], shadow [33.615, 58.699, 16.255, 19.281].
+    # At 1.15 the seated reader's head comes level with the top of the back; 1.3 is roomier and stands on the rug's back corner.
+    "clouds": (1.3, CHAIR_TOP, (520, 1375)), "clouds-chair-s": (1, CHAIR_TOP, (560, 1375)), "clouds-chair-m": (1.15, CHAIR_TOP, (535, 1375)),
     "gnome": (1, (0, 0), (115 / K, 0)),  # out of the left-hand candles, into the gap
     "gnome-stone": (.82, (1804, 1587), (1812, 1578)), "moth": (.8, (1640, 1567), (1644, 1568)),
 }

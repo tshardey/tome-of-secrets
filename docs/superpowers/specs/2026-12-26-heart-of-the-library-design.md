@@ -224,7 +224,7 @@ Reading time per book; more to buy; art for the other four atmospheres; more fam
 
 - A sprint can remember which book was read, and the choice can be skipped (2026-12-26).
 - Atmospheres never wait for a repair before they show in the room (2026-12-27, section 5).
-- Head in the Clouds is an armchair. The Mystical Moth may be larger than life, since it is magical, but must not dominate the room (2026-12-27).
+- Head in the Clouds is an armchair, at 130% of its drawn size. The Mystical Moth may be larger than life, since it is magical, but must not dominate the room; it rests on the desk lamp. The Garden Gnome is the first, cuter one, in the middle of the window sill (2026-12-27).
 
 ## My calls, to check while reading
 

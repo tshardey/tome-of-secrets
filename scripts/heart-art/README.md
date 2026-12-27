@@ -59,7 +59,7 @@ Each has a `-shadow` file. `export_nook_props.py` finds a prop by what plain dar
 
 Round 12 redrew the footstool (as an armchair), the gnome and the moth. The armchair and moth are used. The stone gnome was rejected, so the gnome is the round 11 one again. It was drawn into `nook-furnished.png`, the close-up with the reader, the cat and the other props already laid on, so the model could see what to stay clear of. That works better than describing the room it has. `MOVED` in the script sets the final size and place, which costs nothing.
 
-The chair is 115% of its drawn size: check a seat by standing the reader in it, not by how it fills the floor. Other candidates are exported only when named: `clouds-chair-s` (100%), `clouds-chair-l` (130%), `clouds-ottoman` (the footstool) and `gnome-stone`.
+The chair is 130% of its drawn size, the maintainer's choice over 100% and 115% (at 115% the seated reader's head is level with the top of the back). The sizes are one picture with different position numbers. Other candidates are exported only when named: `clouds-chair-s` (100%), `clouds-chair-m` (115%), `clouds-ottoman` (the footstool) and `gnome-stone`.
 
 The sill, the desk lamp and the floor are there in both the ruined and finished rooms, so nothing waits for a repair. The script also lays every prop over the ruined room (`contact-*-rundown-*.png`).
 
