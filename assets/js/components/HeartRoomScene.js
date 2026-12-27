@@ -38,7 +38,7 @@
  * .heart-theme img[data-layer]
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
  *   in 1s. No max-width, border or shadow from site-wide img rules.
- *   Inline: left, top, width, height; mask-image (and -webkit-) on flame0 to flame14;
+ *   Inline: left, top, width, height; visibility (hidden while failed); mask-image (and -webkit-) on flame0 to flame14;
  *   transition-delay and transition-duration while the candles catch, so CSS must not force those
  *   with !important except for reduced motion.
  * .heart-cat                   wraps two img: the shadow, then the cat
@@ -113,8 +113,9 @@ function createPicture(file, [left, top, width, height]) {
         picture.status = 'loading';
         img.src = toLocalOrCdnUrl(`${heartRoom.imageBase}${file}.webp`);
         picture.settled = img.decode().then(
-            () => { picture.status = 'loaded'; },
-            () => { picture.status = 'failed'; }
+            () => { picture.status = 'loaded'; img.style.visibility = ''; },
+            // Hidden, or the browser draws its broken-picture icon in the room.
+            () => { picture.status = 'failed'; img.style.visibility = 'hidden'; }
         );
     };
     picture.load();

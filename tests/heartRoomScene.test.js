@@ -262,6 +262,16 @@ describe('failed pictures', () => {
         expect(noArt()).toBe(false);
     });
 
+    test('a failed picture is hidden, so no broken-picture icon shows, until it loads', async () => {
+        failing('dark-rundown');
+        await scene.show(view());
+        expect(layer('rundown').style.visibility).toBe('hidden');
+        expect(layer('floor').style.visibility).toBe('');
+        failing();
+        await scene.show(view());
+        expect(layer('rundown').style.visibility).toBe('');
+    });
+
     test('a theme that loads clears the mark left by one that did not', async () => {
         failing('dark-rundown');
         await scene.show(view());

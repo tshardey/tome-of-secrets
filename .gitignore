@@ -38,3 +38,6 @@ _config.supabase.yml
 # Brainstorming visual-companion mockups (local only)
 /.superpowers/
 
+
+# Room art is served from Supabase Storage and never committed (scripts/heart-art/README.md)
+/assets/images/heart/

@@ -1,0 +1,31 @@
+<!-- HEART OF THE LIBRARY: the room (HeartRoomController.js draws it, components/HeartRoomScene.js
+     owns the picture). Opened from Restoration; not in the nav groups. -->
+<section class="tab-panel" data-tab-panel="heart" aria-labelledby="heart-title">
+<div class="heart-room">
+    <div class="heart-room__bar">
+        <a class="rpg-btn rpg-btn-secondary heart-room__link" data-nav-section="restoration" href="{{ site.baseurl }}/character-sheet.html#restoration">Back to Restoration</a>
+        <button type="button" class="rpg-btn rpg-btn-secondary" data-heart="theme">Light theme</button>
+    </div>
+
+    <div class="heart-room__layout">
+        <div class="heart-room__picture">
+            <div class="heart-frame" data-heart="frame">
+                <!-- The scene adds the room after these. -->
+                <button type="button" class="rpg-btn rpg-btn-secondary heart-frame__control" data-heart="look">Look closer</button>
+                <button type="button" class="rpg-btn rpg-btn-secondary heart-frame__control" data-heart="skip" hidden>Skip</button>
+                <!-- Shown by heart-room.css when the scene marks the frame .heart-frame--no-art -->
+                <p class="heart-frame__message">The room's pictures didn't load. You can still see and start repairs here.</p>
+            </div>
+        </div>
+
+        <div class="heart-room__side">
+            <h2 class="heart-room__title" id="heart-title">🏛️ Heart of the Library</h2>
+            <p class="heart-room__progress" data-heart="progress"></p>
+            <ul class="heart-projects" data-heart="projects"></ul>
+        </div>
+    </div>
+
+    <p class="visually-hidden" aria-live="polite" data-heart="live"></p>
+</div>
+</section>
+<!-- END HEART OF THE LIBRARY -->

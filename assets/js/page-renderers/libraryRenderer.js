@@ -30,6 +30,8 @@ const RERENDER_EVENTS = [
 ];
 
 const WING_ORDER = ['1', '2', '3', '4', '5', '6'];
+/** The Heart of the Library: the one wing with a room to enter (HeartRoomController.js). */
+const HEART_WING_ID = '6';
 
 export { createRestorationQuest } from '../restoration/startProject.js';
 export { RESTORATION_QUEST_TYPE } from '../services/completionCore.js';
@@ -232,6 +234,8 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
                     ${wingData.genres.map((g) => `<span class="genre-tag">${g}</span>`).join('')}
                 </div>
             </div>
+
+            ${wingId === HEART_WING_ID ? '<a class="rpg-btn rpg-btn-primary heart-room__link heart-room__link--wing" data-nav-section="heart" href="#heart">Enter the room</a>' : ''}
 
             <div class="wing-rooms-section">
                 <h3>Dungeon Rooms</h3>
