@@ -18,8 +18,8 @@ const room = (page) => page.locator('[data-tab-panel="heart"]');
 const todayBox = (page) => page.locator('#today-sprint');
 const todayLink = (page) => todayBox(page).locator('[data-quick-action]'); // anchor.js adds a link to the heading
 const plusAction = (page) => page.locator('#plus-sheet').getByRole('link', { name: /Start a reading sprint/ });
-/** The sprint panel's heading, or the room's title where there is no panel. */
-const heading = (page) => page.locator('[data-tab-panel="heart"] [data-sprint="heading"], #heart-title').first();
+const sprint = (page, name) => room(page).locator(`[data-sprint="${name}"]`);
+const heading = (page) => sprint(page, 'heading');
 const record = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('runningSprint')));
 const said = (page) => page.evaluate(() => window.sprintSaid.filter(Boolean));
 
@@ -79,6 +79,15 @@ const coverRoom = (page) => page.evaluate(() => {
     document.querySelector('[data-tab-panel="heart"]').append(cover);
 });
 const pressed = (page) => page.evaluate(() => window.pressed);
+
+/** One tap at the middle of an element, scrolled into view, whatever is ready for it: a finger on the phone. */
+async function tapNow(page, locator, testInfo) {
+    await locator.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await locator.boundingBox();
+    const point = [x + width / 2, y + height / 2];
+    if (isPhone(testInfo)) await page.touchscreen.tap(...point);
+    else await page.mouse.click(...point);
+}
 
 /** Whether what is drawn at the element's middle is the element itself. */
 const isOnTop = (locator) => locator.evaluate((el) => {
@@ -160,6 +169,78 @@ test.describe('ways in', () => {
         await expect(clock(page)).toBeVisible();
         await doubleTapInto(clock(page));
         expect((await record(page)).endedAt).toBeNull();
+    });
+
+    for (const from of ['＋', 'Today']) {
+        test(`the second tap of a double tap on ${from} does not press the real Start reading`, async ({ page }, testInfo) => {
+            await page.emulateMedia({ reducedMotion: 'reduce' }); // the page scrolls to the top at once
+            await open(page);
+            if (from === '＋') await openPlus(page);
+            const way = from === '＋' ? plusAction(page) : todayLink(page);
+            await way.click({ trial: true });
+            await page.clock.pauseAt(new Date(EVENING.getTime() + 5 * 60_000)); // the second tap comes at once
+            await tapNow(page, way, testInfo);
+            await expect(heading(page)).toHaveText('Read here');
+            await tapNow(page, sprint(page, 'start'), testInfo);
+            await expect(heading(page)).toHaveText('Read here');
+            expect(await record(page)).toBeNull();
+
+            await page.clock.runFor(600);
+            await tapNow(page, sprint(page, 'start'), testInfo); // on purpose
+            await expect(heading(page)).toHaveText('Reading');
+            // Nor does the second half of this one press End early.
+            await tapNow(page, sprint(page, 'end'), testInfo);
+            await expect(heading(page)).toHaveText('Reading');
+            expect((await record(page)).endedAt).toBeNull();
+        });
+    }
+
+    test('from Today to the room and back: a whole sprint through the real buttons', async ({ page }) => {
+        await open(page);
+        await todayLink(page).click();
+        await expect(heading(page)).toHaveText('Read here');
+        await expect(heading(page)).toBeFocused();
+        await page.clock.runFor(600);
+        await sprint(page, 'start').click();
+        await expect(heading(page)).toHaveText('Reading');
+        await expect(clock(page)).toBeHidden();
+        await page.clock.runFor(600);
+
+        await goTo(page, 'library');
+        await expect(clock(page)).toHaveText(/2[45]:\d\d/);
+        await clock(page).click();
+        await expect(heading(page)).toHaveText('Reading');
+        await expect(clock(page)).toBeHidden();
+        await page.clock.runFor(600);
+
+        await goTo(page, 'quests');
+        await page.clock.fastForward('25:01');
+        await expect(clock(page)).toContainText('Sprint finished');
+        await expect(page).toHaveTitle('Sprint finished');
+        await clock(page).click();
+        await expect(heading(page)).toHaveText('You read for 25 minutes');
+        await expect(sprint(page, 'points')).toHaveText('+30 points');
+        await page.clock.runFor(600);
+        await sprint(page, 'again').click();
+        await expect(heading(page)).toHaveText('Read here');
+        await expect(page).toHaveTitle(TITLE);
+        await goTo(page, 'today');
+        await expect(todayBox(page)).toContainText('30 points saved');
+    });
+
+    test('under a minute the room, the clock, Today and the title all say it ended', async ({ page, context }) => {
+        const other = await context.newPage();
+        await open(other);
+        await open(page, 'heart');
+        await sprint(page, 'start').click();
+        await expect(clock(other)).toBeVisible();
+        await page.clock.runFor(20_000);
+        await sprint(page, 'end').click();
+        await expect(heading(page)).toHaveText('Sprint ended');
+        await expect(clock(other)).toContainText('Sprint ended');
+        await expect(clock(other)).toHaveAccessibleName('Sprint ended. Go to the room');
+        await expect(todayBox(other)).toContainText('Sprint ended');
+        for (const tab of [page, other]) await expect(tab).toHaveTitle('Sprint ended');
     });
 
     test('＋ on a Rules page goes to the room; that page has no clock, and the sprint runs on', async ({ page }) => {

@@ -330,6 +330,31 @@ describe('heartRoom.json', () => {
         }
     });
 
+    /** An object's picture in the 640-unit view: left, top, right, bottom. */
+    const boxOf = (file) => {
+        const [left, top, width, height] = heartRoom.figures[file].map((n) => n * 6.4);
+        return [left, top, left + width, top + height];
+    };
+
+    test('no pin covers an atmosphere or an item', () => {
+        const [radius, bob] = [13, 5]; // .heart-pin: drawn and animated by HeartRoomScene and heart-room.css
+        const files = heartRoom.objects.filter(({ buff, item }) => buff || item).map(({ id }) => id)
+            .filter((id) => !id.startsWith('cat')); // the cat comes with the repaired booth, and so without its pin
+        for (const { pin: [x, y] } of Object.values(heartRoom.projects)) {
+            const covered = files.filter((file) => {
+                const [left, top, right, bottom] = boxOf(file);
+                return x + radius > left && x - radius < right && y + radius > top && y - radius - bob < bottom;
+            });
+            expect(covered).toEqual([]);
+        }
+    });
+
+    test('steam comes from the teapot, the only tea thing that is there in the ruined room', () => {
+        const [left, top, right, bottom] = boxOf('tea');
+        const [x, y] = heartRoom.effects.tea.steam;
+        expect(x > left && x < right && y > top && y < bottom).toBe(true);
+    });
+
     test('the desk and chandelier glows lie in the 640-unit view', () => {
         expect(Object.keys(heartRoom.glows).sort()).toEqual(['chandelier', 'desk']);
         for (const [x, y, radius] of Object.values(heartRoom.glows)) {

@@ -17,7 +17,7 @@
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { atmosphericBuffsById } from '../character-sheet/data.js';
 import { todayIsoDate } from '../services/FundLedgerService.js';
-import { formatClock } from '../services/sprintRules.js';
+import { formatClock, outcomeText } from '../services/sprintRules.js';
 import { toast } from '../ui/toast.js';
 import { STEPPER_MAX } from '../ui/Stepper.js';
 import { escapeHtml } from '../utils/sanitize.js';
@@ -34,7 +34,7 @@ const HEADINGS = {
     running: () => 'Reading',
     saving: () => 'Saving your sprint…',
     unsaved: () => 'Sprint finished',
-    finished: ({ result: { minutes } }) => (minutes < 1 ? 'Sprint ended' : `You read for ${count(minutes, 'minute')}`)
+    finished: ({ result }) => (result.minutes < 1 ? outcomeText(result) : `You read for ${count(result.minutes, 'minute')}`)
 };
 
 function button(name, label, style = 'primary') {

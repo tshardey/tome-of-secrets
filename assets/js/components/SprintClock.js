@@ -6,7 +6,7 @@
  * needs nothing special here.
  */
 
-import { formatClock } from '../services/sprintRules.js';
+import { formatClock, outcomeText } from '../services/sprintRules.js';
 import { getActiveTab } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
 
@@ -17,19 +17,20 @@ const BODY_CLASS = 'has-sprint-clock';
 const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 /** What the clock shows, or null when there is no sprint. */
-function clockText({ phase, secondsLeft }) {
+function clockText({ phase, running, secondsLeft }) {
     switch (phase) {
         case 'running': return formatClock(secondsLeft);
         case 'saving': return 'Saving sprint…';
         case 'unsaved': return 'Sprint not saved';
-        case 'finished': return 'Sprint finished';
+        case 'finished': return outcomeText(running.result);
         default: return null;
     }
 }
 
-function finishedMessage({ minutes, points }) {
-    if (minutes < 1) return 'Sprint ended. Less than a minute, so nothing was logged.';
-    return `Sprint finished. ${count(minutes, 'minute')} read, ${count(points, 'point')}.`;
+function finishedMessage(result) {
+    const { minutes, points } = result;
+    if (minutes < 1) return `${outcomeText(result)}. Less than a minute, so nothing was logged.`;
+    return `${outcomeText(result)}. ${count(minutes, 'minute')} read, ${count(points, 'point')}.`;
 }
 
 /** What there is to say about a snapshot, or null. Each `key` is said once. */
