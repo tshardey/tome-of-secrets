@@ -8,12 +8,11 @@
 
 import { heartRoom, restorationProjects } from '../character-sheet/data.js';
 import { DEFAULT_SKIN_TONE } from '../config/decorConfig.js';
+import { HEART_WING_ID } from '../restoration/heartWing.js';
 import { getRewardText } from '../restoration/rewardText.js';
 import { findRestorationQuest } from '../restoration/startProject.js';
 import { repairsInRoom } from '../services/decorRules.js';
 
-/** The Heart of the Library: the one wing with a room to enter (HeartRoomController.js). */
-export const HEART_WING_ID = '6';
 const NOOK = 'create-cozy-nooks';
 
 const HEART_PROJECTS = Object.values(restorationProjects).filter((p) => p.wingId === HEART_WING_ID);

@@ -15,7 +15,7 @@ import { findRestorationQuest, startFailureMessage, startRestorationProject } fr
 import { questBookName } from '../utils/questLinkRules.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { toast } from '../ui/toast.js';
-import { HEART_WING_ID } from '../viewModels/heartRoomViewModel.js';
+import { HEART_WING_ID } from '../restoration/heartWing.js';
 
 /**
  * State changes that alter the map, the progress bar or an open wing's projects.
