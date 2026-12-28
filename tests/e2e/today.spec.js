@@ -1,4 +1,4 @@
-const { test, expect } = require('./fixtures');
+const { test, expect, waitForAppReady } = require('./fixtures');
 const { seedDesktopState } = require('./helpers/desktopState');
 
 /**
@@ -287,6 +287,56 @@ test.describe('Today desktop polish', () => {
         expect(reading.y).toBeLessThan(atmosphere.y);
         expect(atmosphere.y).toBeLessThan(recent.y);
         expect(await noSidewaysScroll(page)).toBe(true);
+    });
+});
+
+/** The stepper records the local day it was tapped on (reading sprints check that date). */
+test.describe('Atmosphere days', () => {
+    test.use({ timezoneId: 'America/Denver' });
+
+    const KEY = 'the-cozy-hearth';
+
+    /** The buff as saved in IndexedDB (persistence.js), or null. */
+    const storedBuff = (page) => page.evaluate((key) => new Promise((resolve, reject) => {
+        const open = indexedDB.open('tomeOfSecrets');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result;
+            const get = db.transaction('state', 'readonly').objectStore('state').get('atmosphericBuffs');
+            get.onerror = () => { db.close(); reject(get.error); };
+            get.onsuccess = () => { db.close(); resolve(get.result?.[key] ?? null); };
+        };
+    }), KEY);
+
+    test('+ twice then − once shows 1 day and saves today once; Environment agrees', async ({ page }) => {
+        // 23:30 on December 27 in Denver, already December 28 in UTC.
+        await page.clock.setFixedTime(new Date('2026-12-28T06:30:00Z'));
+        await page.goto(`${SHEET}#today`);
+        await waitForAppReady(page);
+
+        const row = page.locator(`#today-atmosphere .atmo-row[data-atmo-row="${KEY}"]`);
+        const count = row.locator('.stepper__value');
+        await page.locator('#today-atmosphere summary', { hasText: 'Not active this month' }).click();
+        await row.getByRole('button', { name: 'One more day: The Cozy Hearth' }).click();
+        await expect(count).toHaveText('1');
+        await row.getByRole('button', { name: 'One more day: The Cozy Hearth' }).click();
+        await expect(count).toHaveText('2');
+        await row.getByRole('button', { name: 'One fewer day: The Cozy Hearth' }).click();
+        await expect(count).toHaveText('1');
+        await expect.poll(() => storedBuff(page))
+            .toEqual({ daysUsed: 1, isActive: false, loggedOn: ['2026-12-27'] });
+
+        // Change section without a reload.
+        await page.evaluate(() => { window.location.hash = '#environment'; });
+        const envRow = page.locator(`#atmospheric-buffs-body .atmo-row[data-atmo-row="${KEY}"]`);
+        await expect(envRow).toBeVisible();
+        await expect(envRow.locator('.stepper__value')).toHaveText('1');
+
+        // Environment's own + follows the same rule.
+        await envRow.getByRole('button', { name: 'One more day: The Cozy Hearth' }).click();
+        await expect(envRow.locator('.stepper__value')).toHaveText('2');
+        await expect.poll(() => storedBuff(page))
+            .toEqual({ daysUsed: 2, isActive: false, loggedOn: ['2026-12-27'] });
     });
 });
 
