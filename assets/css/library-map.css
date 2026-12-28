@@ -477,7 +477,9 @@
         grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
         gap: 20px;
         align-items: start;
-        min-height: 100vh; /* what the panel's does below the map: the page never gets too short to stay put */
+        /* What the panel's does below the map: the page never gets too short to stay put. At least 170px of
+           it are above the map. */
+        min-height: calc(100vh - 170px);
     }
 
     .library-panel {
