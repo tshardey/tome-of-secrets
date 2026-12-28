@@ -1071,7 +1071,8 @@ export class StateAdapter {
     /**
      * Take the sprints, atmosphere days and room purchases into memory as they are stored now,
      * after this or another tab credited a sprint or bought a decoration. Otherwise this tab's
-     * next save puts the old days back, and it shows an old balance.
+     * next save puts the old days back, and it shows an old balance. Only what changed is announced,
+     * so a page that reads again when the player returns is not drawn again for nothing.
      */
     async reloadSprintData() {
         let buffs;
@@ -1086,12 +1087,17 @@ export class StateAdapter {
             sprints = await getStateKey(STORAGE_KEYS.READING_SPRINTS, this.state[STORAGE_KEYS.READING_SPRINTS]);
             purchases = await getStateKey(STORAGE_KEYS.ROOM_PURCHASES, this.state[STORAGE_KEYS.ROOM_PURCHASES]);
         } while (writesBefore !== this._atmosphereWrites);
-        this.state[STORAGE_KEYS.ATMOSPHERIC_BUFFS] = buffs;
-        this.state[STORAGE_KEYS.READING_SPRINTS] = sprints;
-        this.state[STORAGE_KEYS.ROOM_PURCHASES] = purchases;
-        this.emit(EVENTS.READING_SPRINTS_CHANGED, this.getReadingSprints());
-        this.emit(EVENTS.ROOM_PURCHASES_CHANGED, this.getRoomPurchases());
-        this.emit(EVENTS.ATMOSPHERIC_BUFFS_CHANGED, this.getAtmosphericBuffs());
+        const take = (key, value) => {
+            const changed = JSON.stringify(value) !== JSON.stringify(this.state[key]);
+            this.state[key] = value;
+            return changed;
+        };
+        const buffsChanged = take(STORAGE_KEYS.ATMOSPHERIC_BUFFS, buffs);
+        const sprintsChanged = take(STORAGE_KEYS.READING_SPRINTS, sprints);
+        const purchasesChanged = take(STORAGE_KEYS.ROOM_PURCHASES, purchases);
+        if (sprintsChanged) this.emit(EVENTS.READING_SPRINTS_CHANGED, this.getReadingSprints());
+        if (purchasesChanged) this.emit(EVENTS.ROOM_PURCHASES_CHANGED, this.getRoomPurchases());
+        if (buffsChanged) this.emit(EVENTS.ATMOSPHERIC_BUFFS_CHANGED, this.getAtmosphericBuffs());
     }
 
     // Buff month counter helper

@@ -241,8 +241,8 @@ export class HeartRoomController extends BaseController {
             return Object.values(stateAdapter.getRoomDecor().inUse).some((id) => id !== ORIGINAL && !owned.includes(id));
         };
         if (!this.visible || !(this.decorating || lacksItemInUse())) return;
-        // Its events redraw the room.
-        stateAdapter.reloadSprintData().catch((error) => console.error('The points could not be read again.', error));
+        // Draw also when it sends no event: the other tab may have changed only roomDecor.
+        stateAdapter.reloadSprintData().then(() => this.onStateChange()).catch((error) => console.error('The points could not be read again.', error));
     }
 
     leave() {

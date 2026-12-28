@@ -2269,8 +2269,8 @@ describe('decorating', () => {
             window.matchMedia = jest.fn(() => ({ matches: true })); // and reduced motion
             click(itemButton(EMERALD));
             expect(scrolled).toEqual([
-                [inGroup('booth', 'text'), { block: 'nearest', behavior: 'smooth' }],
-                [inGroup('rug', 'text'), { block: 'nearest', behavior: 'auto' }]
+                [inGroup('booth', 'row'), { block: 'nearest', behavior: 'smooth' }],
+                [inGroup('rug', 'row'), { block: 'nearest', behavior: 'auto' }]
             ]);
         });
 
@@ -2860,6 +2860,17 @@ describe('decorating', () => {
             open();
             await advance(100);
             expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+
+        test('a look it changed is drawn here, also when no point or purchase changed', async () => {
+            own(bought(BURGUNDY, 60));
+            await openDecorate();
+            expect(colorOf('walls')).toBeNull();
+            store(STORAGE_KEYS.ROOM_DECOR, { ...stateAdapter.getRoomDecor(), inUse: { walls: BURGUNDY, rug: 'original', booth: 'original' } });
+            decorFromAnotherTab();
+            await advance(100);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+            expect(statusOf(itemButton(BURGUNDY))).toBe('In use');
         });
 
         test('with Decorate closed and nothing missing, returning reads nothing again', async () => {

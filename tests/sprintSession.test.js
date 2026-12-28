@@ -835,6 +835,28 @@ describe('reloadSprintData', () => {
         expect(stored('atmosphericBuffs')[HEARTH].daysUsed).toBe(6);
     });
 
+    test('announces only what changed', async () => {
+        const { adapter } = openTab();
+        const said = [];
+        ['ATMOSPHERIC_BUFFS_CHANGED', 'READING_SPRINTS_CHANGED', 'ROOM_PURCHASES_CHANGED']
+            .forEach((name) => adapter.on(STATE_EVENTS[name], () => said.push(name)));
+        const heard = async () => {
+            said.length = 0;
+            await adapter.reloadSprintData();
+            return said;
+        };
+        await heard();
+        expect(await heard()).toEqual([]);
+        put('roomPurchases', [{ id: 'walls-plum', price: 60, boughtAt: null }]);
+        expect(await heard()).toEqual(['ROOM_PURCHASES_CHANGED']);
+        put('atmosphericBuffs', { [HEARTH]: { ...stored('atmosphericBuffs')[HEARTH], daysUsed: 9 } });
+        expect(await heard()).toEqual(['ATMOSPHERIC_BUFFS_CHANGED']);
+        expect(adapter.getAtmosphericBuff(HEARTH).daysUsed).toBe(9);
+        put('readingSprints', [{ id: 'elsewhere', points: 5 }]);
+        expect(await heard()).toEqual(['READING_SPRINTS_CHANGED']);
+        expect(await heard()).toEqual([]);
+    });
+
     test('nothing stored under a key keeps what memory has', async () => {
         const { adapter } = openTab();
         localStorage.removeItem('atmosphericBuffs');

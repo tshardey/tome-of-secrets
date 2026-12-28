@@ -66,6 +66,9 @@ describe('Today section', () => {
         TodayController.prototype.initialize.mockRestore();
     });
 
+    // Or it would still answer the document's events in the next test, on the same characterState.
+    afterEach(() => todayController.destroy());
+
     it('renders all six boxes, empty states for a new player, month-end $0', () => {
         ['#today-reading', '#today-atmosphere', '#today-recent', '#today-restoration', '#today-loadout', '#today-keeper']
             .forEach((id) => expect($(id)).not.toBeNull());
@@ -315,6 +318,21 @@ describe('Today section', () => {
         expect(document.activeElement.id).toBe('today-reading-title');
     });
 
+    it('drawing again gives focus back without scrolling to it', () => {
+        characterState[STORAGE_KEYS.BOOKS] = { b1: makeBook('b1', 'First Book') };
+        characterState.activeAssignments.push(quest({ book: 'First Book', bookId: 'b1' }));
+        todayRender();
+        const focus = jest.spyOn(HTMLElement.prototype, 'focus');
+        for (const control of ['#today-reading .finish-quest-btn', '#today-atmosphere summary']) {
+            $(control).focus();
+            focus.mockClear();
+            todayRender();
+            expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+            expect(document.activeElement).toBe($(control));
+        }
+        focus.mockRestore();
+    });
+
     it('loadout lists equipped items and restoration shows its counts', () => {
         characterState.equippedItems = [{ name: 'Tome-Bound Cat' }];
         todayRender();
@@ -508,6 +526,13 @@ describe('Today section', () => {
                 expect(status()).toBe('0 points saved');
                 await comeBack();
                 expect(status()).toBe('30 points saved');
+            });
+
+            it('draws no card again when only the points changed', async () => {
+                const render = jest.spyOn(todayController, 'render');
+                await comeBack();
+                await comeBack();
+                expect(render).not.toHaveBeenCalled();
             });
 
             it('reads nothing while hidden, on another section or after destroy', async () => {

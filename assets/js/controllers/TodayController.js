@@ -208,10 +208,10 @@ export class TodayController extends BaseController {
             const buttons = container.querySelectorAll('.today-card__action');
             const next = buttons[Math.min(focusedIndex, buttons.length - 1)];
             if (next) {
-                next.focus();
+                next.focus({ preventScroll: true });
             } else {
                 // The heading carries tabindex="-1" in today.html so it can take focus here.
-                this.panel.querySelector('#today-reading-title')?.focus();
+                this.panel.querySelector('#today-reading-title')?.focus({ preventScroll: true });
             }
         }
     }

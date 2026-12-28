@@ -6,8 +6,9 @@
  * Everything is built once and then updated in place. Trying colors quickly is not guarded against
  * double taps, so nothing may move under the finger: each group keeps one row of fixed height
  * (.heart-decorate__row) for its text and its Buy and Put it back buttons. On the phone that row
- * can be below the fold: revealRow() scrolls to it after the tap, and a second tap of a double tap
- * that would then land on another button is ignored.
+ * can be below the fold: revealRow() scrolls to it after the tap. So a quick second tap can land on
+ * another button than the player saw there. Buy, which cannot be undone, ignores every press of a
+ * pointer until the player has stopped tapping; the other buttons ignore only a double tap.
  *
  * The panel is inside the character sheet's form, which saves every element with an id. So
  * nothing here has one, and every button is type="button".
@@ -20,6 +21,9 @@ import { escapeHtml } from '../utils/sanitize.js';
 /** A double tap: this soon (as in ignorePointerClicks.js), and this near, in px. */
 const DOUBLE_TAP_MS = 500;
 const DOUBLE_TAP_PX = 30;
+
+/** How long after a pointer chose an item, or last pressed in the panel since, Buy ignores it. */
+const BUY_GUARD_MS = 800;
 
 const HINT = 'Tap one to try it in the room.';
 const TINT_FAILED = "The color can't be shown right now.";
@@ -127,6 +131,7 @@ function setText(el, text) {
 export function createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPutBack, onClose }) {
     let isBuilt = false;
     let lastPick = null; // the click that last chose an item: { button, x, y, time }
+    let buyGuardedUntil = -Infinity; // on the clock of event.timeStamp
     const part = (name, within = root) => within.querySelector(`[data-decor="${name}"]`);
     const groupEl = (id) => root.querySelector(`[data-decor-group="${id}"]`);
     const itemEl = (groupId, itemId) => groupEl(groupId).querySelector(`[data-decor-item="${itemId}"]`);
@@ -184,10 +189,20 @@ export function createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPu
             && Math.hypot(clientX - lastPick.x, clientY - lastPick.y) < DOUBLE_TAP_PX;
     }
 
+    /** Whether Buy ignores this press, wherever it lands. Each press meanwhile starts the time again. */
+    function isTooSoonToBuy({ detail, timeStamp }, pressed) {
+        if (detail === 0) return false; // from the keyboard
+        const isGuarded = timeStamp < buyGuardedUntil;
+        if (isGuarded || pressed?.dataset.decorItem) buyGuardedUntil = timeStamp + BUY_GUARD_MS;
+        return isGuarded;
+    }
+
     function onClick(event) {
         const pressed = event.target instanceof Element ? event.target.closest('button') : null;
+        const tooSoonToBuy = isTooSoonToBuy(event, pressed);
         if (!pressed || isStrayTap(event, pressed)) return;
         const { decor, decorTone, decorItem } = pressed.dataset;
+        if (decor === 'buy' && tooSoonToBuy) return;
         lastPick = decorItem && event.detail > 0
             ? { button: pressed, x: event.clientX, y: event.clientY, time: event.timeStamp }
             : null;
@@ -207,11 +222,11 @@ export function createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPu
             part('heading').focus({ preventScroll: true });
         },
         /**
-         * Scroll no further than it takes to see a group's buttons and what is written below them.
-         * The space around them is `scroll-margin` in heart-room.css.
+         * Scroll no further than it takes to see a group's buttons and the room below them, where a
+         * refusal may be written later. The space around it is `scroll-margin` in heart-room.css.
          */
         revealRow(groupId, { behavior }) {
-            part('text', groupEl(groupId)).scrollIntoView({ block: 'nearest', behavior });
+            part('row', groupEl(groupId)).scrollIntoView({ block: 'nearest', behavior });
         },
         focusItem(groupId, itemId) {
             itemEl(groupId, itemId).focus({ preventScroll: true });

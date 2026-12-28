@@ -94,7 +94,7 @@ test('each item says whether it is in use, owned or for sale; the one on show is
     expect(isVisible(inGroup('walls', 'actions'))).toBe(false);
 });
 
-describe('the second tap of a double tap, after the panel scrolled under it', () => {
+describe('quick taps, after the panel scrolled under them', () => {
     const tap = (el, { x = 100, y = 500, at = 0, detail = 1 } = {}) => {
         const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: x, clientY: y });
         Object.defineProperty(event, 'timeStamp', { value: at });
@@ -103,21 +103,60 @@ describe('the second tap of a double tap, after the panel scrolled under it', ()
     const burgundy = () => itemButton('walls', 'walls-burgundy');
     beforeEach(() => draw('walls', trying()));
 
-    test('presses neither Buy nor another item', () => {
+    const buy = () => inGroup('walls', 'buy');
+
+    test('a double tap presses no other button', () => {
         tap(burgundy());
-        tap(inGroup('walls', 'buy'), { at: 250, y: 505 });
+        tap(inGroup('walls', 'put-back'), { at: 250, y: 505 });
         tap(itemButton('rug', 'rug-emerald'), { at: 400 });
-        expect(calls.onBuy).not.toHaveBeenCalled();
+        expect(calls.onPutBack).not.toHaveBeenCalled();
         expect(calls.onPick.mock.calls).toEqual([['walls', 'walls-burgundy']]);
     });
 
     test.each([
         ['somewhere else', { at: 250, y: 560 }],
         ['later', { at: 501 }],
-        ['from the keyboard', { at: 250, detail: 0, x: 0, y: 0 }]
-    ])('but Buy pressed %s counts', (_name, press) => {
+        ['from the keyboard', { at: 250, detail: 0 }]
+    ])('but Put it back pressed %s counts', (_name, press) => {
         tap(burgundy());
-        tap(inGroup('walls', 'buy'), press);
+        tap(inGroup('walls', 'put-back'), press);
+        expect(calls.onPutBack).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+        ['in the same place', { at: 250 }],
+        ['somewhere else', { at: 250, x: 20, y: 700 }],
+        ['just before 800 ms', { at: 799, y: 700 }]
+    ])('Buy pressed %s is ignored', (_name, press) => {
+        tap(burgundy());
+        tap(buy(), press);
+        expect(calls.onBuy).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ['after 800 ms', { at: 800 }],
+        ['at once from the keyboard, in the same place', { at: 250, detail: 0 }]
+    ])('Buy pressed %s counts', (_name, press) => {
+        tap(burgundy());
+        tap(buy(), press);
+        expect(calls.onBuy).toHaveBeenCalledTimes(1);
+    });
+
+    test('each press in the panel meanwhile starts the time again: on Buy, an item or nothing', () => {
+        tap(burgundy());
+        tap(buy(), { at: 700 });
+        tap(itemButton('walls', 'walls-plum'), { at: 1400, y: 300 });
+        tap(buy(), { at: 2100 });
+        tap(root, { at: 2800, y: 700 });
+        tap(buy(), { at: 3599 });
+        expect(calls.onBuy).not.toHaveBeenCalled();
+        tap(buy(), { at: 4399 });
+        expect(calls.onBuy).toHaveBeenCalledTimes(1);
+    });
+
+    test('an item chosen with the keyboard does not hold up a press on Buy', () => {
+        tap(burgundy(), { detail: 0 });
+        tap(buy(), { at: 100 });
         expect(calls.onBuy).toHaveBeenCalledTimes(1);
     });
 

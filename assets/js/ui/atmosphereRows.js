@@ -114,10 +114,10 @@ function focusTarget(target) {
     // A control inside a closed fold can't take focus: give it to the fold's summary.
     const fold = target.closest?.('details');
     if (fold && !fold.open && target.tagName !== 'SUMMARY') {
-        fold.querySelector('summary')?.focus();
+        fold.querySelector('summary')?.focus({ preventScroll: true });
         return;
     }
-    target.focus();
+    target.focus({ preventScroll: true });
 }
 
 function restoreFocus(container, saved) {

@@ -54,6 +54,18 @@ const bought = (id, price) => ({ id, price, boughtAt: '2026-12-27T02:00:00.000Z'
 /** After a change of screen the page ignores pointer clicks for half a second. */
 const passClickGuard = (page) => page.clock.runFor(600);
 
+/** Buy as a calm player does: it ignores a pointer for 0.8 s after the last tap on an item. */
+async function pressBuy(page, groupId) {
+    await page.clock.runFor(900);
+    await inGroup(page, groupId, 'buy').click();
+}
+
+/** What is stored now, put there behind the page's back. */
+const store = (page, values) => page.evaluate(async (changed) => {
+    const { updateStateKeys } = await import('/assets/js/character-sheet/persistence.js');
+    await updateStateKeys(Object.fromEntries(Object.keys(changed).map((key) => [key, []])), () => changed);
+}, values);
+
 async function setUp(page, { points = 0, completed = THREE, shown = completed, owned = [], inUse = {}, extra = {} } = {}) {
     const art = await serveArt(page);
     await seed(page, {
@@ -123,7 +135,7 @@ test.describe('Points into colors', () => {
         await expectColor(page, 'walls', BURGUNDY_RGB);
         await expect(inGroup(page, 'walls', 'buy')).toHaveText('Buy Burgundy for 60 points');
         expect(await purchases(page)).toEqual([]);
-        await inGroup(page, 'walls', 'buy').click();
+        await pressBuy(page, 'walls');
         await expect(inGroup(page, 'walls', 'text')).toHaveText('Burgundy is yours.');
         await expect(decor(page, 'balance')).toHaveText('30 points');
         await expect(item(page, BURGUNDY)).toBeFocused();
@@ -205,7 +217,7 @@ test.describe('Two tabs', () => {
         await openDecorate(other);
         await item(other, PLUM).click();
         await item(page, BURGUNDY).click();
-        await inGroup(page, 'walls', 'buy').click();
+        await pressBuy(page, 'walls');
         await expect(inGroup(page, 'walls', 'text')).toHaveText('Burgundy is yours.');
 
         await expect(decor(other, 'balance')).toHaveText('60 points');
@@ -225,7 +237,7 @@ test.describe('Two tabs', () => {
         await openDecorate(page);
         await openDecorate(other);
         await item(page, BURGUNDY).click();
-        await inGroup(page, 'walls', 'buy').click();
+        await pressBuy(page, 'walls');
         await expect(decor(other, 'balance')).toHaveText('0 points');
         await expect(item(other, BURGUNDY)).toContainText('In use');
         await expectColor(other, 'walls', BURGUNDY_RGB);
@@ -240,7 +252,7 @@ test.describe('Two tabs', () => {
         await expect(status).toHaveText('90 points saved');
         await openDecorate(page);
         await item(page, BURGUNDY).click();
-        await inGroup(page, 'walls', 'buy').click();
+        await pressBuy(page, 'walls');
         await expect(decor(page, 'balance')).toHaveText('30 points');
         // Playwright's tabs are all visible, so changing tabs sends no event.
         await today.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -274,6 +286,7 @@ test.describe('A double tap', () => {
 
         await passClickGuard(page);
         await item(page, BURGUNDY).click();
+        await page.clock.runFor(900);
         await inGroup(page, 'walls', 'buy').dblclick();
         await expect(inGroup(page, 'walls', 'text')).toHaveText('Burgundy is yours.');
         await expect(decor(page, 'balance')).toHaveText('140 points');
@@ -367,7 +380,7 @@ test.describe('Pictures that fail', () => {
         await expect(panel(page).locator('.heart-frame--no-art')).toBeVisible();
         await item(page, BURGUNDY).click();
         await expect(inGroup(page, 'walls', 'text')).toHaveText(CAN_BUY);
-        await inGroup(page, 'walls', 'buy').click();
+        await pressBuy(page, 'walls');
         await expect(inGroup(page, 'walls', 'text')).toHaveText(`Burgundy is yours. ${CAN_USE}`);
         await passClickGuard(page);
         await item(page, 'walls-midnight-blue').click();
@@ -403,7 +416,7 @@ test.describe('Pictures that fail', () => {
         await expect(inGroup(page, 'walls', 'text')).toHaveText(CAN_BUY);
         await expectColor(page, 'walls', null);
         await expect(panel(page).locator('.heart-frame--no-art')).toHaveCount(0);
-        await inGroup(page, 'walls', 'buy').click();
+        await pressBuy(page, 'walls');
         await expect(inGroup(page, 'walls', 'text')).toHaveText(`Burgundy is yours. ${CAN_USE}`);
         expect(await purchases(page)).toEqual([BURGUNDY]);
 
@@ -540,6 +553,7 @@ test('Put it back shows only while an item is tried, in one place with and witho
     await item(page, EMERALD).click(); // the points cover it
     await expect(inGroup(page, 'rug', 'buy')).toBeVisible();
     const withBuy = await place('rug');
+    await page.clock.runFor(600); // or, scrolled to the same place, the next tap counts as a double tap
     await item(page, PLUM).click();
     await expect(inGroup(page, 'rug', 'put-back')).toBeHidden();
     await expect(inGroup(page, 'walls', 'buy')).toBeHidden();
@@ -601,6 +615,11 @@ test('on the desktop the picture stays in sight while the last group is tried', 
     await expect(part(page, 'frame')).toBeInViewport({ ratio: 0.99 });
 });
 
+const middleOf = async (locator) => {
+    const { x, y, width, height } = await locator.boundingBox();
+    return [x + width / 2, y + height / 2];
+};
+
 test.describe('On the phone', () => {
     test.beforeEach(({}, testInfo) => {
         test.skip(testInfo.project.name !== 'phone', 'phone layout');
@@ -640,12 +659,12 @@ test.describe('On the phone', () => {
         });
     }
 
-    /** Scroll until the item ends just above the bottom bar, so its Buy row is below the fold. */
-    const putAtBottom = async (page, id) => {
-        await item(page, id).evaluate((el) => {
+    /** Scroll until the item ends this far above the bottom bar: at 10 px its Buy row is below the fold. */
+    const putAtBottom = async (page, id, gap = 10) => {
+        await item(page, id).evaluate((el, px) => {
             const bar = document.querySelector('.bottom-bar').getBoundingClientRect().top;
-            window.scrollBy({ top: el.getBoundingClientRect().bottom - bar + 10, behavior: 'instant' });
-        });
+            window.scrollBy({ top: el.getBoundingClientRect().bottom - bar + px, behavior: 'instant' });
+        }, gap);
         await expect(item(page, id)).toBeInViewport();
     };
 
@@ -700,9 +719,8 @@ test.describe('On the phone', () => {
         await page.emulateMedia({ reducedMotion: 'reduce' }); // the scroll is over at once
         await setUp(page, { points: 500 });
         await openDecorate(page);
-        await putAtBottom(page, BURGUNDY);
-        const { x, y, width, height } = await item(page, BURGUNDY).boundingBox();
-        const finger = [x + width / 2, y + height / 2];
+        await putAtBottom(page, BURGUNDY, 91); // the scroll then brings Buy to where the item was
+        const finger = await middleOf(item(page, BURGUNDY));
         await page.mouse.click(...finger);
         const isUnder = () => page.evaluate(([left, top]) => document.elementFromPoint(left, top).closest('button')?.dataset.decor, finger);
         await expect.poll(isUnder).toBe('buy');
@@ -711,10 +729,63 @@ test.describe('On the phone', () => {
         await expect(inGroup(page, 'walls', 'buy')).toHaveText('Buy Burgundy for 60 points');
         expect(await purchases(page)).toEqual([]);
 
-        await passClickGuard(page);
+        await page.clock.runFor(900);
         await page.mouse.click(...finger);
         await expect(inGroup(page, 'walls', 'text')).toHaveText('Burgundy is yours.');
     });
+
+    for (const [first, second] of [[BLUE, BURGUNDY], [EMERALD, 'rug-sapphire'], ['booth-forest-green', NAVY]]) {
+        test(`tapping ${first} and quickly where ${second} was buys nothing, and a calm tap on Buy does`, async ({ page }) => {
+            await page.emulateMedia({ reducedMotion: 'reduce' }); // the scroll is over at once
+            await setUp(page, { points: 500 });
+            await openDecorate(page);
+            await putAtBottom(page, second);
+            await page.clock.pauseAt(new Date(EVENING.getTime() + 60_000)); // the time between taps is exact
+            const groupId = first.split('-')[0];
+            const secondPlace = await middleOf(item(page, second));
+            const expectNothingBought = async () => {
+                await page.waitForTimeout(300); // real time, for a purchase to be stored
+                expect(await purchases(page)).toEqual([]);
+                await expect(decor(page, 'balance')).toHaveText('500 points');
+            };
+            await page.mouse.click(...await middleOf(item(page, first)));
+            await page.clock.runFor(300);
+            await page.mouse.click(...secondPlace);
+            await expectNothingBought();
+
+            // Also on Buy itself, wherever it now is, and however often.
+            await page.mouse.click(...await middleOf(item(page, first)));
+            for (let i = 0; i < 4; i += 1) {
+                await page.clock.runFor(300);
+                await page.mouse.click(...await middleOf(inGroup(page, groupId, 'buy')));
+            }
+            await expectNothingBought();
+
+            await page.clock.runFor(1000);
+            await page.mouse.click(...await middleOf(inGroup(page, groupId, 'buy')));
+            await expect.poll(() => purchases(page)).toEqual([first]);
+        });
+    }
+
+    for (const [width, height] of [[390, 844], [390, 650], [320, 650], [320, 568]]) {
+        test(`at ${width} by ${height} a refusal is written clear of the bottom bar and ＋`, async ({ page }) => {
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await page.setViewportSize({ width, height });
+            await setUp(page, { points: 60 });
+            await openDecorate(page);
+            await putAtBottom(page, BURGUNDY);
+            await item(page, BURGUNDY).click();
+            await store(page, { readingSprints: [{ ...earned(60)[0], id: 'another-save' }] });
+            await pressBuy(page, 'walls');
+            const text = inGroup(page, 'walls', 'text');
+            await expect(text).toHaveText('Your save changed in another tab. Check your points and try again.');
+            const [end, covers] = await text.evaluate((el) => [
+                el.getBoundingClientRect().bottom,
+                Math.min(...['.bottom-bar', '.bottom-bar__plus'].map((name) => document.querySelector(name).getBoundingClientRect().top))
+            ]);
+            expect(end).toBeLessThanOrEqual(covers);
+        });
+    }
 
     test('the picture stays in sight while colors are tried', async ({ page }) => {
         await setUp(page);

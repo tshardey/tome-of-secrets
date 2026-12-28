@@ -219,7 +219,8 @@ sprints: `roomDecor` is in localStorage, where checking the points and paying wo
 two tabs could spend the same points. It writes nothing when
 
 - the item is already owned (`{ ok: true, bought: false }`);
-- its group is locked (`locked`), or there are too few points (`short`);
+- its group is locked (`locked`), or there are too few points (`short`). What unlocks a group is
+  `getRepairsInRoom()`: repairs that are finished and saved as shown. The Decorate screen asks it too;
 - the stored save is not the one this tab was showing, for example after another account signed in
   (`changed`);
 - the item is not in the shop (`unknown`), or the write failed (`storage`).
@@ -620,8 +621,8 @@ The `heart` section draws a room that improves with each repair. Its parts:
 | `assets/js/controllers/HeartRoomController.js` | Reads the save, plays finished repairs, and decides whether the sprint, Decorate or playback has the room, in that order. `SprintPanel.js` and `DecoratePanel.js` draw the two screens beside the picture. |
 
 The room must work with no pictures at all: a layer that fails shows a message, and an object or a color
-that fails is left out. The panels are inside the character sheet's form, which saves every element that
-has an `id`, so nothing in them may have one, and every button needs `type="button"`. How the pictures
+that fails is left out. The panels are inside the character sheet's form, which saves every field that
+has an `id` (it skips buttons), so nothing in them may have one, and every button needs `type="button"`. How the pictures
 and masks are made and uploaded is in `scripts/heart-art/README.md`.
 
 #### Adding something to buy in Decorate
@@ -644,9 +645,10 @@ prices stay out of the ADR-003 pipeline.
 If an item is removed, players keep their purchase record and its points stay spent, but the room shows
 the original look.
 
-A new *group* is more work: its mask and an entry in `tints` and `masks` in `heartRoom.json`, its text in
-`LOCKED_TEXTS` in `HeartRoomController.js`, and a new schema version, since `roomDecor.inUse` gains a
-field.
+A new *group* is more work: its entry in `DECOR_GROUPS`, its mask and an entry in `tints` and `masks` in
+`heartRoom.json`, its text in `LOCKED_TEXTS` and its camera in `pickDecor()` in `HeartRoomController.js`
+(every group but `booth` shows the whole room), and a new schema version, since `roomDecor.inUse` gains
+a field.
 
 ### UI Rendering
 
