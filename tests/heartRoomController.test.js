@@ -2011,7 +2011,10 @@ describe('decorating', () => {
     const isOpen = () => !decorate().hidden;
     const colorOf = (groupId, view = lastView()) => view.tints.find((tint) => tint.group === groupId)?.color ?? null;
     const sprintPart = (name) => part('sprint').querySelector(`[data-sprint="${name}"]`);
-    const tap = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    /** Each button has a place of its own, as on a screen: the panel compares where taps land. */
+    const tap = (el) => el.dispatchEvent(new MouseEvent('click', {
+        bubbles: true, cancelable: true, detail: 1, clientX: 0, clientY: 60 * [...panel().querySelectorAll('button')].indexOf(el)
+    }));
     const purchases = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.ROOM_PURCHASES) || '[]').map(({ id }) => id);
     const savedLook = () => stateAdapter.getRoomDecor().inUse;
     const store = (key, value) => localStorage.setItem(key, JSON.stringify(value));
@@ -2135,6 +2138,55 @@ describe('decorating', () => {
             expect(shown()).toEqual([DOORS]);
         });
 
+        describe('repairs shown for this visit only do not count, as in buyDecoration', () => {
+            const NOT_SAVED = "Your finished repairs couldn't be shown or saved yet. Come back to the room later to open this.";
+            const openWithUnsaved = async (...repairs) => {
+                earn(200);
+                complete(...repairs);
+                open();
+                await runPlayback();
+                click(part('decorate-open'));
+                await advance(600);
+            };
+            const lockedTexts = () => ['walls', 'rug', 'booth'].map((id) => inGroup(id, 'locked').textContent);
+
+            test.each([
+                ['no picture loaded', () => { picturesFail = true; }],
+                ['the save refused them', refuseWrites]
+            ])('%s: every group is locked and says why', async (_name, breakIt) => {
+                breakIt();
+                await openWithUnsaved(...THREE);
+                expect(part('progress').textContent).toBe('3 of 5 projects repaired');
+                expect(lockedTexts()).toEqual([NOT_SAVED, NOT_SAVED, NOT_SAVED]);
+                expect([...decorate().querySelectorAll('[data-decor-item]')].filter(isVisible)).toEqual([]);
+                expect(await stateAdapter.buyDecoration(BURGUNDY)).toEqual({ ok: false, reason: 'locked' });
+            });
+
+            test('a group that also needs more repairs says how many', async () => {
+                picturesFail = true;
+                await openWithUnsaved(DOORS, DESK);
+                expect(lockedTexts()).toEqual([
+                    'Finish 3 repairs to clean the walls first. You have 2.', NOT_SAVED,
+                    'Restore the Cozy Reading Nooks to choose the leather.'
+                ]);
+            });
+
+            test('they open once the repairs have played on a later visit', async () => {
+                picturesFail = true;
+                await openWithUnsaved(...THREE);
+                leave();
+                picturesFail = false;
+                open();
+                await runPlayback();
+                click(part('decorate-open'));
+                await advance(600);
+                expect(isVisible(itemButton(BURGUNDY))).toBe(true);
+                click(itemButton(BURGUNDY));
+                await buy();
+                expect(purchases()).toEqual([BURGUNDY]);
+            });
+        });
+
         test('two repairs open the rug only', async () => {
             await openDecorate([DOORS, DESK]);
             expect(isVisible(itemButton(EMERALD))).toBe(true);
@@ -2202,6 +2254,24 @@ describe('decorating', () => {
             const after = JSON.parse(before);
             expect(localStorage.getItem(STORAGE_KEYS.ROOM_DECOR)).toBe(after[STORAGE_KEYS.ROOM_DECOR]);
             expect(purchases()).toEqual([BLUE]);
+        });
+
+        test('on the phone an item for sale brings its Buy row into view, as little as needed', async () => {
+            own(bought(BLUE, 60));
+            await openDecorate();
+            const scrolled = [];
+            jest.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function record(options) { scrolled.push([this, options]); });
+            click(itemButton(BURGUNDY));
+            expect(scrolled).toEqual([]); // the desktop
+            window.matchMedia = jest.fn((query) => ({ matches: query === '(max-width: 768px)' }));
+            click(itemButton(NAVY));
+            click(itemButton(BLUE)); // owned: nothing to buy
+            window.matchMedia = jest.fn(() => ({ matches: true })); // and reduced motion
+            click(itemButton(EMERALD));
+            expect(scrolled).toEqual([
+                [inGroup('booth', 'row'), { block: 'nearest', behavior: 'smooth' }],
+                [inGroup('rug', 'row'), { block: 'nearest', behavior: 'auto' }]
+            ]);
         });
 
         test('one item at a time, the camera going where it can be seen', async () => {
@@ -2790,6 +2860,17 @@ describe('decorating', () => {
             open();
             await advance(100);
             expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+
+        test('a look it changed is drawn here, also when no point or purchase changed', async () => {
+            own(bought(BURGUNDY, 60));
+            await openDecorate();
+            expect(colorOf('walls')).toBeNull();
+            store(STORAGE_KEYS.ROOM_DECOR, { ...stateAdapter.getRoomDecor(), inUse: { walls: BURGUNDY, rug: 'original', booth: 'original' } });
+            decorFromAnotherTab();
+            await advance(100);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+            expect(statusOf(itemButton(BURGUNDY))).toBe('In use');
         });
 
         test('with Decorate closed and nothing missing, returning reads nothing again', async () => {

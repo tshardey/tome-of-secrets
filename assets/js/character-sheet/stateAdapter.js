@@ -11,7 +11,7 @@ import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isBookQ
 import { spendUseCountBuffs } from '../utils/useCountBuffs.js';
 import { logAtmosphereDay } from '../services/atmosphereDays.js';
 import { pointBalance } from '../services/sprintRules.js';
-import { findItem, isGroupUnlocked } from '../services/decorRules.js';
+import { findItem, isGroupUnlocked, repairsInRoom } from '../services/decorRules.js';
 import { COOLDOWNS, buildCooldownEntry, cooldownsSurvivingMonthEnd, isCooldownEntryAvailable } from '../services/effectCooldowns.js';
 
 const EVENTS = Object.freeze({
@@ -1035,7 +1035,7 @@ export class StateAdapter {
             };
             if (!holdsAll(sprints, seenSprints) || !holdsAll(purchases, seenPurchases)) outcome = 'changed';
             else if (purchases.some((entry) => entry?.id === itemId)) outcome = 'owned';
-            else if (!isGroupUnlocked(item.group, this._repairsInRoom())) outcome = 'locked';
+            else if (!isGroupUnlocked(item.group, this.getRepairsInRoom())) outcome = 'locked';
             else if (pointBalance(sprints, purchases) < item.price) outcome = 'short';
             // Enough points are stored, but this tab was not showing them. An empty save has no
             // ids to miss above, so this is what stops it from spending another account's points.
@@ -1050,10 +1050,13 @@ export class StateAdapter {
         return { ok: false, reason: outcome };
     }
 
-    /** The repairs the room shows as done: finished, and already played back (as heartRoomViewModel counts them). */
-    _repairsInRoom() {
-        const { shownRepairs } = this.getRoomDecor();
-        return this.getCompletedRestorationProjects().filter((id) => shownRepairs.includes(id));
+    /**
+     * What the unlock rules count, for the Decorate screen and the purchase alike: repairs that are
+     * finished and saved as shown. One shown only for this visit does not count.
+     * @returns {string[]}
+     */
+    getRepairsInRoom() {
+        return repairsInRoom(this.getCompletedRestorationProjects(), this.getRoomDecor().shownRepairs);
     }
 
     /** The write is done: a listener that fails while showing it must not make it look refused. */
@@ -1068,7 +1071,8 @@ export class StateAdapter {
     /**
      * Take the sprints, atmosphere days and room purchases into memory as they are stored now,
      * after this or another tab credited a sprint or bought a decoration. Otherwise this tab's
-     * next save puts the old days back, and it shows an old balance.
+     * next save puts the old days back, and it shows an old balance. Only what changed is announced,
+     * so a page that reads again when the player returns is not drawn again for nothing.
      */
     async reloadSprintData() {
         let buffs;
@@ -1083,12 +1087,17 @@ export class StateAdapter {
             sprints = await getStateKey(STORAGE_KEYS.READING_SPRINTS, this.state[STORAGE_KEYS.READING_SPRINTS]);
             purchases = await getStateKey(STORAGE_KEYS.ROOM_PURCHASES, this.state[STORAGE_KEYS.ROOM_PURCHASES]);
         } while (writesBefore !== this._atmosphereWrites);
-        this.state[STORAGE_KEYS.ATMOSPHERIC_BUFFS] = buffs;
-        this.state[STORAGE_KEYS.READING_SPRINTS] = sprints;
-        this.state[STORAGE_KEYS.ROOM_PURCHASES] = purchases;
-        this.emit(EVENTS.READING_SPRINTS_CHANGED, this.getReadingSprints());
-        this.emit(EVENTS.ROOM_PURCHASES_CHANGED, this.getRoomPurchases());
-        this.emit(EVENTS.ATMOSPHERIC_BUFFS_CHANGED, this.getAtmosphericBuffs());
+        const take = (key, value) => {
+            const changed = JSON.stringify(value) !== JSON.stringify(this.state[key]);
+            this.state[key] = value;
+            return changed;
+        };
+        const buffsChanged = take(STORAGE_KEYS.ATMOSPHERIC_BUFFS, buffs);
+        const sprintsChanged = take(STORAGE_KEYS.READING_SPRINTS, sprints);
+        const purchasesChanged = take(STORAGE_KEYS.ROOM_PURCHASES, purchases);
+        if (sprintsChanged) this.emit(EVENTS.READING_SPRINTS_CHANGED, this.getReadingSprints());
+        if (purchasesChanged) this.emit(EVENTS.ROOM_PURCHASES_CHANGED, this.getRoomPurchases());
+        if (buffsChanged) this.emit(EVENTS.ATMOSPHERIC_BUFFS_CHANGED, this.getAtmosphericBuffs());
     }
 
     // Buff month counter helper

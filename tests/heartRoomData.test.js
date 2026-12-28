@@ -2,6 +2,7 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { DECOR_GROUPS, SKIN_TONES } from '../assets/js/config/decorConfig.js';
 import { validateHeartRoom } from '../scripts/validateHeartRoom.js';
 
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/data', name), 'utf8'));
@@ -54,6 +55,20 @@ describe('validateHeartRoom', () => {
 
     test('a box may fill the room exactly', () => {
         expect(problems((room) => { room.masks['paper-walls'] = [0, 0, 100, 100]; })).toEqual([]);
+    });
+});
+
+describe('the room and the shop (decorConfig.js) agree', () => {
+    const room = read('heartRoom.json');
+    const sorted = (ids) => [...ids].sort();
+
+    test('every group for sale has its tint, and every tint its group', () => {
+        expect(sorted(Object.keys(room.tints))).toEqual(sorted(DECOR_GROUPS.map(({ id }) => id)));
+    });
+
+    test('every skin tone has its picture, and every such picture its tone', () => {
+        const tones = room.objects.filter(({ skin }) => skin).map(({ skin }) => skin);
+        expect(sorted(tones)).toEqual(sorted(SKIN_TONES.map(([id]) => id)));
     });
 });
 

@@ -332,6 +332,57 @@ test.describe('Atmosphere days', () => {
     });
 });
 
+test.describe('Coming back to the tab', () => {
+    /** Playwright's tabs are all visible, so changing tabs sends no event. The read takes a moment. */
+    const comeBack = async (page) => {
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await page.waitForTimeout(400);
+    };
+    const finish = (page) => page.locator('#today-reading .finish-quest-btn').first();
+    const scrollY = (page) => page.evaluate(() => Math.round(window.scrollY));
+
+    test.beforeEach(async ({ page }) => {
+        await seedDesktopState(page);
+        await page.goto(`${SHEET}#today`);
+        await waitForAppReady(page);
+        await page.setViewportSize({ width: page.viewportSize().width, height: 500 }); // much to scroll
+    });
+
+    test('nothing moves and focus stays, whether or not another tab changed the days', async ({ page }) => {
+        await finish(page).evaluate((el) => {
+            window.focused = el;
+            el.focus();
+            window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+        });
+        const before = await scrollY(page);
+        expect(before).toBeGreaterThan(300);
+        await comeBack(page);
+        expect(await scrollY(page)).toBe(before);
+        expect(await page.evaluate(() => document.activeElement === window.focused)).toBe(true); // the same element
+
+        await page.evaluate(async () => {
+            const { updateStateKeys } = await import('/assets/js/character-sheet/persistence.js');
+            await updateStateKeys({ atmosphericBuffs: {} }, ({ atmosphericBuffs }) => ({
+                atmosphericBuffs: { ...atmosphericBuffs, 'the-candlight-study': { daysUsed: 9, isActive: true } }
+            }));
+        });
+        await comeBack(page);
+        await expect(page.locator('#today-atmosphere [data-atmo-row="the-candlight-study"] .stepper__value')).toHaveText('9');
+        await expect(finish(page)).toBeFocused();
+        expect(await scrollY(page)).toBe(before);
+    });
+
+    test('with the Finished sheet open, closing it returns focus to its button', async ({ page }) => {
+        await finish(page).click();
+        const sheet = page.locator('#finished-sheet');
+        await expect(sheet).toBeVisible();
+        await comeBack(page);
+        await page.keyboard.press('Escape');
+        await expect(sheet).toBeHidden();
+        await expect(finish(page)).toBeFocused();
+    });
+});
+
 test.describe('Today in both layouts', () => {
     test('Back from Quests returns to Today', async ({ page }) => {
         await page.goto(SHEET);

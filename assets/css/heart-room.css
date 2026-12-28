@@ -775,6 +775,12 @@
         scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-size) + 24px);
         scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
     }
+
+    /* Brought into view when an item is tapped (revealRow), also clear of the ＋, which stands 20px
+       above the bar. */
+    .heart-decorate .heart-decorate__row {
+        scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 28px);
+    }
 }
 
 /* A narrow phone (320px): every name fits its button, and Buy fits two lines. */

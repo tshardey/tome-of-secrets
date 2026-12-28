@@ -22,6 +22,17 @@ export function findItem(itemId) {
 }
 
 /**
+ * When a repair counts: once it is both finished and shown, so nothing gets ahead of the picture.
+ * What unlocks a group is asked of StateAdapter.getRepairsInRoom(), which takes `shownIds` from the save.
+ * @param {string[]} completedIds - Finished restoration projects, oldest first
+ * @param {string[]} shownIds - Repairs the room has played
+ * @returns {string[]} In the order completed
+ */
+export function repairsInRoom(completedIds, shownIds) {
+    return completedIds.filter((id) => shownIds.includes(id));
+}
+
+/**
  * @param {string} groupId
  * @param {string[]} repairedIds - Repairs the room has shown; other wings' projects do not count
  * @returns {boolean}

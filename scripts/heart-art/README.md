@@ -20,14 +20,15 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 |---|---|
 | `blockout.py` | `blockout-grand.png`, a plan of the room to scale. No AI. |
 | `prompts.py` | The prompts, in order, with the pictures each one needs |
-| `export_hall.py` | Room layers for both themes, the fire and the color masks. Prints positions as percentages. |
-| `export_figures.py` | Reader, six skin tones and both cats. Prints positions. |
+| `export_hall.py` | Room layers for both themes, and the fire. Prints positions as percentages. |
+| `export_masks.py` | The 14 masks that let Decorate color the wallpaper and the booth's leather, with contact sheets and a check. See [The color masks](#the-color-masks). |
+| `export_figures.py` | Reader, six skin tones and both cats. Prints positions. **Never import from it:** it has no `__main__` guard, so an import runs the whole export and rewrites 13 files in `hall/`. |
 | `export_atmospheres.py` | Fire, candles, tea and gramophone. Prints positions. |
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 
-The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`.
+The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`. **Do not run `export_hall.py` or `export_figures.py` just to try them:** their pictures are already online.
 
 `prompts.py` only holds data: `prompt`, `reference_image`, `model` (`gemini-nano-banana-3`), size and shape. The maintainer's own image script reads it. Images cost about $0.05 each at 2K, so ask first.
 
@@ -85,18 +86,19 @@ The site loads the room from the public bucket, at the path in `imageBase` (`ass
 mkdir -p assets/images/heart/v1
 cp <main checkout>/.superpowers/heart-of-the-library/hall/*.webp assets/images/heart/v1/
 cd assets/images/heart/v1
-rm -f tint-*.webp hearth.webp hearth-shadow.webp clouds-{angled,chair,ottoman}*.webp gnome-stone*.webp
+rm -f tint-walls.webp tint-booth.webp hearth.webp hearth-shadow.webp clouds-{angled,chair,ottoman}*.webp gnome-stone*.webp
 cd -
 ```
 
-That leaves 64 files, 4.8 MB. Check that `clouds.webp` equals `hall/clouds-angled-d.webp`, and the same for the shadow (see above).
+That leaves 79 files, 5.0 MB. Check that `clouds.webp` equals `hall/clouds-angled-d.webp`, and the same for the shadow (see above).
 
 - **The room (32, online):** 15 layers for each theme (`dark-*`, `light-*`), `cat-awake` and `cat-awake-shadow`.
 - **Reading sprints (13, online):** `reader`, `reader-shadow`, `reader-toe`, `skin-brown`, `cat`, `cat-shadow`, `fire`, and `candle`, `tea` and `music`, each with its `-shadow`.
 - **Reading sprints and items (14, 0.3 MB, online since 2026-12-27):** `excavation`, `nature`, `wanderer`, `clouds`, `gnome`, `moth` and `painting`, each with its `-shadow`.
-- **Not loaded yet (5, online):** the other skin tones, `skin-deep`, `skin-fair`, `skin-honey`, `skin-tan` and `skin-umber`.
+- **The other skin tones (5, online):** `skin-deep`, `skin-fair`, `skin-honey`, `skin-tan` and `skin-umber`. Each loads when it is chosen in Decorate.
+- **Color masks (15, 0.26 MB, not uploaded yet):** the 14 from `export_masks.py`, and `tint-rug`. They are listed under [The color masks](#the-color-masks).
 
-Leave out the color masks (`tint-*`), which have a known flaw (below), `hearth.webp` and `hearth-shadow.webp`, which nothing uses (the fire is `fire.webp`), and the armchairs and gnome that were not chosen. Adding a new file to `v1` later is fine. Changing one is not (step 3).
+Leave out `tint-walls.webp` and `tint-booth.webp`, the first masks, which the new ones replaced, `hearth.webp` and `hearth-shadow.webp`, which nothing uses (the fire is `fire.webp`), and the armchairs and gnome that were not chosen. Adding a new file to `v1` later is fine. Changing one is not (step 3).
 
 ### 2. Dry run, then upload
 
@@ -143,7 +145,7 @@ Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY, Env:SUPABASE_URL, Env:LOCAL_IMAGES_DI
 
 The dry run should print `Object prefix: heart/v1` and `Cache-Control: max-age=31536000`, then one line per file, each ending in `heart/v1/<name>.webp (image/webp, … bytes)`. Stop if any line shows a `.png` or a path outside `heart/v1/`: that is a source picture or the wrong folder.
 
-**All 64 files of `v1` were uploaded on 2026-12-27** (the first 50 with the hall, the 14 above with the reading sprints), with the Supabase CLI instead of the script, because the CLI was already logged in and needs no storage key. From a `docker compose run --rm dev` shell, in `/workspace`, once per file:
+**The 64 files that are not color masks were uploaded on 2026-12-27** (the first 50 with the hall, the 14 above with the reading sprints), with the Supabase CLI instead of the script, because the CLI was already logged in and needs no storage key. From a `docker compose run --rm dev` shell, in `/workspace`, once per file:
 
 ```bash
 supabase storage cp assets/images/heart/v1/<name>.webp ss:///tome-of-secrets-images/heart/v1/<name>.webp \
@@ -158,10 +160,45 @@ To check a file online, use a real download, not `curl -I`: the bucket answers a
 curl -s -o /dev/null -D - <images_cdn_base>/heart/v1/dark-rundown.webp
 ```
 
+For a mask, add `-H "Origin: https://tome-of-secrets.com"` and look for `Access-Control-Allow-Origin` in the answer. Browsers refuse a mask from another site without it, and the room then keeps its original color.
+
 ### 3. Changing a picture later
 
 Browsers keep `v1` for a year, so a replaced file would not reach anyone who has seen the old one. Put the whole set, with the change, in a new folder `v2`, upload it with `OBJECT_PREFIX=heart/v2`, and change `imageBase` to `assets/images/heart/v2/` in the same PR.
 
-## Known flaw
+## The color masks
 
-The wallpaper mask (`tints()` in `export_hall.py`) misses paper around the chandelier's candles, the bookcase and the doors, so the original green shows through other colors. See section 7 of `docs/superpowers/specs/2026-12-26-heart-of-the-library-design.md` before reusing it.
+Decorate lays one flat color over the room for each group, with `mix-blend-mode: color`: the picture keeps its light and shade and takes the color's hue. A mask, black with the shape in its alpha channel, cuts the color to the wallpaper, the rug or the leather. The light pictures line up with the dark ones, so one set serves both themes. A new color needs no art, only an entry in `decorConfig.js` (see `project-docs/EXTENDING-THE-CODEBASE.md`).
+
+| File in `hall/` | Shown |
+|---|---|
+| `paper-walls` | With any paid wallpaper |
+| `paper-doors`, `paper-catalog`, `paper-bookcase`, `paper-chandelier`, `paper-hearth`, `paper-nook` | That piece shows as repaired |
+| The same six with `-ruined` | It does not |
+| `leather-booth` | With any paid leather |
+| `tint-rug` | With any paid rug |
+
+**Why each piece has two.** Beside a broken piece the page shows the ruined picture's wall, where other bits of paper are bare: the wrecked chandelier hangs differently and has fewer candles, and plaster shows through. The page adds the masks it needs together in one layer, so they may overlap. A gap would show as a green seam. `heartRoom.json` lists them under `tints`. A piece's mask lies exactly over that piece's box in `layers`; the other three have boxes in `masks`.
+
+**How `export_masks.py` finds paper:**
+
+1. It starts from `grand-dark-shell.png`, the same hall with no furniture: paper is where that picture is green.
+2. It takes away what is redder than any paper: wood, brass, wax and leather. This is done for the finished and the ruined picture separately.
+3. It takes away the shapes traced at the top of the script, for things color cannot tell from paper: the arch, window, mirror, frames and bookcase, the bust and candles on the mantel, the chandelier's glass, and all of the wreck. Around a traced edge, what is clearly green stays paper.
+4. Paper by a flame counts as paper up to the flame. The color layer keeps brightness, so the glow stays.
+5. Bare plaster gets no color. Cobwebs, and one small strip of greenish plaster by the pilaster, get half.
+6. The leather is a traced outline, with no color test.
+
+To fix an edge, change the traced points and run it again. They are read off the room seen at 1932 px.
+
+```bash
+python scripts/heart-art/export_masks.py           # masks, check and contact sheets, about 1 minute
+python scripts/heart-art/export_masks.py --check   # check the masks on disk; writes nothing
+python scripts/heart-art/export_masks.py --old     # check the first mask, tint-walls.webp; it must fail
+```
+
+**The check** builds the room as the page does, in both themes and at seven stages: all five repairs; all but the chandelier; all but the doors; desk, nook and catalog; doors, desk and chandelier; doors, catalog and chandelier; and nook, catalog and chandelier. It colors the walls burgundy and counts the pixels that are still green (at most 450, or 1,000 with the wrecked chandelier, whose metal is grey-green) and those colored outside the paper (none allowed). It exits with 1 if any stage fails. It knows only the large traced shapes, so it would miss color on a candle or a crystal: **look at the sheets as well**, `masks-<theme>-<color>.jpg` and `masks-<theme>-leather-rugs.jpg` in `source/`.
+
+**Nothing can make `tint-rug.webp` again.** `tints()` in `export_hall.py` made it, and was removed because its wallpaper mask missed paper around the candles, the bookcase and the doors. The rug's mask was good and is kept as it is, so back it up with `source/`.
+
+**The 15 files are not uploaded yet.** Once they are, a changed mask needs a new file name or a new folder (step 3 above), because browsers keep the old one for a year.

@@ -88,6 +88,9 @@ const LOCKED_TEXTS = {
     rug: ({ repairs }, have) => `Finish ${count(repairs, 'repair')} to clean the floor first. You have ${have}.`,
     booth: () => 'Restore the Cozy Reading Nooks to choose the leather.'
 };
+const PLAY_FIRST = 'Press Done to see your finished repair first.';
+/** Repairs shown for this visit only: their pictures did not load, or the save refused. */
+const REPAIRS_NOT_SAVED = "Your finished repairs couldn't be shown or saved yet. Come back to the room later to open this.";
 const LOOK_NOT_SAVED = "The change couldn't be saved.";
 
 const prefersReducedMotion = () => matchesMedia('(prefers-reduced-motion: reduce)');
@@ -238,8 +241,8 @@ export class HeartRoomController extends BaseController {
             return Object.values(stateAdapter.getRoomDecor().inUse).some((id) => id !== ORIGINAL && !owned.includes(id));
         };
         if (!this.visible || !(this.decorating || lacksItemInUse())) return;
-        // Its events redraw the room.
-        stateAdapter.reloadSprintData().catch((error) => console.error('The points could not be read again.', error));
+        // Draw also when it sends no event: the other tab may have changed only roomDecor.
+        stateAdapter.reloadSprintData().then(() => this.onStateChange()).catch((error) => console.error('The points could not be read again.', error));
     }
 
     leave() {
@@ -385,16 +388,10 @@ export class HeartRoomController extends BaseController {
         return this.stateAdapter.getRoomPurchases().map(({ id }) => id);
     }
 
-    /** Finished, and shown in the room: what the unlock rules count. Read from the save each time. */
-    repairsInRoom() {
-        const shown = [...this.stateAdapter.getRoomDecor().shownRepairs, ...this.unsavedShown];
-        return this.stateAdapter.getCompletedRestorationProjects().filter((id) => shown.includes(id));
-    }
-
     /** The colors to show, after dropping a preview that no longer makes sense. */
     chooseLook() {
         const ownedIds = this.ownedIds();
-        const repairedIds = this.repairsInRoom();
+        const repairedIds = this.stateAdapter.getRepairsInRoom();
         const tried = findItem(this.trying);
         if (tried && !isGroupUnlocked(tried.group, repairedIds)) this.trying = null;
         else if (tried && ownedIds.includes(tried.id) && this.buying !== tried.id) {
@@ -421,7 +418,8 @@ export class HeartRoomController extends BaseController {
     decorateView() {
         const balance = this.stateAdapter.getPointBalance();
         const owned = this.ownedIds();
-        const repaired = this.repairsInRoom();
+        const repaired = this.stateAdapter.getRepairsInRoom();
+        const completed = this.stateAdapter.getCompletedRestorationProjects();
         const tried = findItem(this.trying);
         return {
             balance,
@@ -438,9 +436,9 @@ export class HeartRoomController extends BaseController {
                 };
                 let lockedText = null;
                 if (!isGroupUnlocked(id, repaired)) {
-                    lockedText = isGroupUnlocked(id, [...repaired, ...this.view.pending])
-                        ? 'Press Done to see your finished repair first.'
-                        : LOCKED_TEXTS[id](needs, this.view.repairedCount);
+                    if (isGroupUnlocked(id, [...repaired, ...this.view.pending])) lockedText = PLAY_FIRST;
+                    else if (isGroupUnlocked(id, completed)) lockedText = REPAIRS_NOT_SAVED;
+                    else lockedText = LOCKED_TEXTS[id](needs, this.view.repairedCount);
                 }
                 return {
                     id, name, lockedText,
@@ -521,6 +519,9 @@ export class HeartRoomController extends BaseController {
             this.trying = itemId;
             this.message = null;
             this.redrawDecor();
+            if (matchesMedia(PHONE_QUERY)) {
+                this.decoratePanel.revealRow(groupId, { behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+            }
             return;
         }
         // Pressing the one already up says nothing new, so what it last said stays.
@@ -541,7 +542,7 @@ export class HeartRoomController extends BaseController {
     async buyTried() {
         const item = findItem(this.trying);
         if (!item || this.buying) return;
-        if (!isGroupUnlocked(item.group, this.repairsInRoom())) {
+        if (!isGroupUnlocked(item.group, this.stateAdapter.getRepairsInRoom())) {
             this.refusePurchase(item, 'locked');
             return;
         }

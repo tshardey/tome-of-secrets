@@ -2,7 +2,7 @@
  * decorConfig and decorRules: what can be bought, what is unlocked and which colors show.
  */
 import { DECOR_GROUPS, DEFAULT_SKIN_TONE, ORIGINAL, SKIN_TONES } from '../assets/js/config/decorConfig.js';
-import { findItem, isGroupUnlocked, lookOf } from '../assets/js/services/decorRules.js';
+import { findItem, isGroupUnlocked, lookOf, repairsInRoom } from '../assets/js/services/decorRules.js';
 import { restorationProjects } from '../assets/js/character-sheet/data.js';
 
 const NOOK = 'create-cozy-nooks';
@@ -50,6 +50,13 @@ describe('the shop', () => {
 });
 
 describe('unlocking', () => {
+    test('a repair counts when it is both finished and shown, in the order finished', () => {
+        const [doors, desk, catalog] = WITHOUT_NOOK;
+        expect(repairsInRoom([desk, doors, NOOK], [doors, catalog, desk])).toEqual([desk, doors]);
+        expect(repairsInRoom([], ALL)).toEqual([]);
+        expect(repairsInRoom(ALL, [])).toEqual([]);
+    });
+
     test.each([['walls', 2, false], ['walls', 3, true], ['walls', 5, true], ['rug', 1, false], ['rug', 2, true]])(
         '%s at %i repairs: %s',
         (group, count, unlocked) => expect(isGroupUnlocked(group, ALL.slice(0, count))).toBe(unlocked)
