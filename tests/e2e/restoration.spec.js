@@ -915,10 +915,10 @@ test.describe('The hallways change with their wings', () => {
         const art = await openMap(page, save());
         await expectHalls(page, NEW_PLAYER);
         await goTo(page, 'quests');
-        await page.evaluate(() => { Math.random = () => 0.25; }); // the sixth of 21 rooms: number 6
+        await page.evaluate(() => { Math.random = () => 0.78; }); // the 17th of 21 rooms: number 17, not the first of its wing
         await page.locator('#room-deck-container').click();
         await page.locator('#add-selected-cards-btn').click();
-        await expect(page.locator('#active-assignments-container')).toContainText(dungeonRooms['6'].challenge);
+        await expect(page.locator('#active-assignments-container')).toContainText(dungeonRooms['17'].challenge);
         await goTo(page, 'restoration');
         await expectHalls(page, { ...NEW_PLAYER, 'hall-west': 'ruined' });
         expect(hallsRequested(art)).toEqual(ALL_RUINED); // each still once
