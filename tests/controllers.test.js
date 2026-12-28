@@ -2222,6 +2222,47 @@ describe('Controllers', () => {
             expect(days('Garden Gnome')).toBe(2);
             expect(shownDays('Garden Gnome')).toBe('2');
         });
+
+        describe('the dates it logs', () => {
+            const entry = () => characterState.atmosphericBuffs[key];
+
+            afterEach(() => {
+                jest.restoreAllMocks();
+                jest.useRealTimers();
+            });
+
+            it('+ records today; − leaves the dates alone', () => {
+                // 23:30 on December 27 at UTC-7. The local getters are faked because the test
+                // machine may run in UTC, where the local and UTC dates never differ.
+                jest.useFakeTimers();
+                jest.setSystemTime(new Date('2026-12-28T06:30:00Z'));
+                jest.spyOn(Date.prototype, 'getFullYear').mockReturnValue(2026);
+                jest.spyOn(Date.prototype, 'getMonth').mockReturnValue(11);
+                jest.spyOn(Date.prototype, 'getDate').mockReturnValue(27);
+
+                stepButton(1).click();
+                stepButton(1).click();
+                expect(entry()).toEqual({ daysUsed: 2, isActive: false, loggedOn: ['2026-12-27'] });
+
+                stepButton(-1).click();
+                stepButton(-1).click();
+                expect(entry()).toEqual({ daysUsed: 0, isActive: false, loggedOn: ['2026-12-27'] });
+            });
+
+            it('+ keeps earlier dates and the Active flag', () => {
+                const today = todayIsoDate();
+                const yesterday = todayIsoDate(new Date(Date.now() - 36 * 60 * 60 * 1000));
+                adapter.updateAtmosphericBuff(key, { daysUsed: 4, isActive: true, loggedOn: [yesterday] });
+                stepButton(1).click();
+                expect(entry()).toEqual({ daysUsed: 5, isActive: true, loggedOn: [yesterday, today] });
+            });
+
+            it('− alone writes no date', () => {
+                adapter.setAtmosphericBuffDaysUsed(key, 3);
+                stepButton(-1).click();
+                expect(entry()).toEqual({ daysUsed: 2, isActive: false });
+            });
+        });
     });
 
     describe('EndOfMonthController', () => {

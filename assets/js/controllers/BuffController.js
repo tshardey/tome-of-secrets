@@ -17,6 +17,8 @@ import * as RoomVisualization from '../components/RoomVisualization.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { getRoomTheme } from '../character-sheet/data.js';
 import { isForcedAtmosphericBuff, getBuffState } from '../services/AtmosphericBuffService.js';
+import { logAtmosphereDay } from '../services/atmosphereDays.js';
+import { todayIsoDate } from '../services/FundLedgerService.js';
 import { STEPPER_MIN, STEPPER_MAX } from '../ui/Stepper.js';
 
 const DEFAULT_THEME_ID = 'cozy-modern';
@@ -133,6 +135,9 @@ export class BuffController extends BaseController {
     /**
      * Add or remove one day, clamped to the stepper's bounds (0 to 31).
      * Never activates an inactive buff: "active" means drawn this month.
+     * + also records today's date, so a reading sprint today does not count the day again.
+     * − leaves the dates alone: at worst that costs one more tap on +, never a day paid twice.
+     * Rows re-render via ATMOSPHERIC_BUFFS_CHANGED.
      * @param {string} buffKey
      * @param {number} step - +1 or -1
      */
@@ -140,10 +145,14 @@ export class BuffController extends BaseController {
         if (!buffKey || !step) return;
         const { stateAdapter } = this;
         const current = getBuffState(stateAdapter.state, buffKey).daysUsed;
+        if (step > 0) {
+            stateAdapter.updateAtmosphericBuff(buffKey, (entry) =>
+                logAtmosphereDay({ ...entry, daysUsed: current }, todayIsoDate(), { repeat: true }).entry);
+            return;
+        }
         const next = Math.min(STEPPER_MAX, Math.max(STEPPER_MIN, current + step));
         if (next === current) return;
         stateAdapter.setAtmosphericBuffDaysUsed(buffKey, next);
-        // Rows re-render via ATMOSPHERIC_BUFFS_CHANGED.
     }
 
     /**
