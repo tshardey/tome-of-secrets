@@ -1,9 +1,9 @@
 # Heart of the Library: a room you restore, read in and decorate
 
 **Status:** approved by the maintainer 2026-12-26
-**Plans** (in `docs/superpowers/plans/`): stage 1, the room, `2026-12-26-heart-room-stage-1.md`; stage 2, sprints, `2026-12-27-heart-room-stage-2-sprints.md`; stage 3, decorating, `2026-12-27-heart-room-stage-3-decorating.md`; stage 4 gets its own
+**Plans** (in `docs/superpowers/plans/`): stage 1, the room, `2026-12-26-heart-room-stage-1.md`; stage 2, sprints, `2026-12-27-heart-room-stage-2-sprints.md`; stage 3, decorating, `2026-12-27-heart-room-stage-3-decorating.md`; stage 4, the map, `2026-12-28-heart-room-stage-4-map.md`
 **Date:** 2026-12-26
-**Mockup:** `docs/superpowers/mockups/heart-of-the-library/index.html` (throwaway; how to run it is in `scripts/heart-art/README.md`)
+**Mockup:** `docs/superpowers/mockups/heart-of-the-library/index.html` (throwaway; how to run it is in `scripts/heart-art/README.md`; its map shows the old picture and is out of date)
 **Art:** never committed. Sources and exported layers are in the git-ignored `.superpowers/heart-of-the-library/` in the maintainer's main checkout. Scripts and prompts are in `scripts/heart-art/`.
 
 Items marked *(my call)* were not stated by the maintainer. They are collected at the end.
@@ -50,11 +50,14 @@ The model is *Spirit City: Lofi Sessions*: a cozy place you sit in while you do 
 
 The Restoration section's banner picture and wing cards become one map you can click.
 
-- Each dungeon room is a shape over the map picture: **locked** (gray and dark), **cleared** (lightly dimmed) or **open to enter** (highlighted; only the Heart for now). "Cleared" is `checkRoomCompletion`, and wing progress is `getWingProgress`; add no new rules.
-- Picking a room shows its name, wing, progress ("2 of 4 rooms cleared") and card art. The wing's restoration projects stay reachable from here: everything in today's wing detail panel (genres, rooms, projects, prompts, rewards, "Completed with") must still be available. Today a locked wing cannot be opened at all; on the map a locked wing or room shows its name and progress, and its projects stay hidden until it unlocks, as now.
-- **On the phone** rooms are too small to tap, so the first tap zooms to the wing and the second picks a room. A "Whole library" button zooms out.
+- **The picture is new top-down art** *(maintainer, 2026-12-28)*: one building seen from above, painted in the Heart room's style. The Heart is in the middle, a hallway runs around it, an entrance hall comes in from below, and the 21 dungeon rooms lie around it in wing blocks sharing walls (the "Ring" layout).
+- **Each dungeon room has three looks, each with its own art:** **locked** (the ruined art in gray, with a lock the page draws), **ruined** (unlocked, not yet cleared), and **restored** (as soon as that room is cleared). "Cleared" is `checkRoomCompletion`, and wing progress is `getWingProgress`; add no new rules. A room is unlocked once one of its quests is in the tracker or finished. A wing's own lock is something else: it opens only when all its rooms are cleared.
+- **The Heart** is the one room you can enter and is highlighted. It looks ruined until all its repairs are finished and shown by the room, then restored. It is never locked.
+- **The hallways** change too. Each piece of hallway belongs to one wing, and the entrance hall to the Heart. It is gray, without a lock icon, while every room of the wing is still locked; ruined once any of them is unlocked; restored when all are cleared. The entrance hall is ruined until the Heart is restored on the map, and never gray. Hallways are never clickable and have no name.
+- The map and a list beside it replace the wing cards and the panel that slides over the page. Picking a room shows its name, wing, progress ("2 of 4 rooms cleared") and, on a computer, an enlarged view of its piece of the map; the dungeon cards are not used here. The map has no names painted on it: the name shows in a line above it when a room is pointed at or picked. The wing's restoration projects stay reachable from here: everything in today's wing detail panel (genres, rooms, projects, prompts, rewards, "Completed with") must still be available. Today a locked wing cannot be opened at all; on the map a locked wing or room shows its name and progress, and its projects stay hidden until it unlocks, as now.
+- **On the phone** rooms are too small to tap, so the first tap zooms to the wing and the second picks a room. A "Whole library" button zooms out. Touch tablets work the same way; with a mouse the map does not zoom.
 - Entering the Heart zooms into the map and fades into the room.
-- The mockup's `ROOMS` outlines are traced over the current picture and can be reused. Its wing membership and "cleared" list are samples; use `wings.json` and `dungeonRooms.json`.
+- The outlines come with the new art (`map-ring-rooms.json`) and are checked against `wings.json` and `dungeonRooms.json`. The mockup's `ROOMS` were traced over the old picture and are not used.
 
 ### 2. The room
 
@@ -164,7 +167,7 @@ A sprint can log a day for the atmospheric buffs you used. This is the bridge be
 - Layers export to WebP. Positions are percentages printed by the export scripts. Put them in `roomThemes.json` or a sibling data file, not in code.
 - Files go to the existing public bucket (`tome-of-secrets-images`) and load through `toCdnImageUrlIfConfigured`. `scripts/upload-images-to-supabase.mjs` can upload from a chosen folder. Only finished layers are uploaded, never sources.
 - **Caching:** the bucket currently answers `Cache-Control: private, no-cache`, so pictures are checked again on every visit. Upload the room with a long cache time and a version in the path, such as `heart/v1/`. The upload script does not set a cache time yet, so add that first.
-- **Size:** load one theme at a time (about 2 MB dark, 2.4 MB light, plus 0.3 MB of figures). The map picture is a **7.2 MB PNG**; serve a WebP well under 1 MB on this screen.
+- **Size:** load one theme at a time (about 2 MB dark, 2.4 MB light, plus 0.3 MB of figures). The map is one WebP of the whole building in ruins (2048 × 1536, 0.53 MB) with small pieces laid over it, one per room and look: 45 files, 1.41 MB in all, of which a visit loads under 1 MB, and 12 or 14 more for the hallways. It replaces a 7.2 MB PNG.
 - Color masks load from another site, which browsers allow only with CORS headers. The bucket sends them today; the site must fall back to the original wallpaper if a mask fails.
 - **Who uploads:** it needs the maintainer's storage key and their local art, so it is a step for the maintainer (or an agent on their machine, with their yes) **before the first PR merges**.
 - **If a picture fails to load** the room must stay usable: the project list, the timer and points work without any art.
@@ -219,7 +222,7 @@ The save version is 22 today. Each stage adds its own version for the fields it 
 - Whether the room is its own section or lives inside Restoration, and its URL. It must be linkable, and Back must return to the map.
 - Module names and boundaries, and how PRs are split.
 - Exact timings and transitions, starting from the mockup's.
-- How the map picture and its outlines are stored.
+- How the map's pieces and outlines are stored.
 
 ## Later ideas, not designed
 
@@ -230,6 +233,12 @@ Reading time per book; more to buy; more familiars; reader hair and outfits, inc
 - A sprint can remember which book was read, and the choice can be skipped (2026-12-26).
 - Atmospheres never wait for a repair before they show in the room (2026-12-27, section 5).
 - Head in the Clouds is an armchair, turned about 52 degrees toward the round table and standing a little away from it (candidate D; the straight chair at 130% was chosen first and then replaced). The Mystical Moth may be larger than life, since it is magical, but must not dominate the room; it rests on the desk lamp. The Garden Gnome is the first, cuter one, in the middle of the window sill (2026-12-27).
+- The library map gets new top-down art in the Ring layout, in the Heart room's painted style, instead of the old picture. The room art is finished as it is (2026-12-28, section 1).
+- Three looks per room on the map, each with its own art: locked until one of the room's quests is in the tracker or finished, then ruined, and restored as soon as it is cleared, without waiting for its wing (2026-12-28).
+- The Heart on the map is ruined until all its repairs are finished and shown, then restored; never locked (2026-12-28).
+- The hallways change their look too, wing by wing: gray while all the wing's rooms are locked, ruined once any is unlocked, restored when all are cleared. The entrance hall follows the Heart and is never gray (2026-12-28).
+- A picked room shows an enlarged piece of the map, not its dungeon card. No names are painted on the map. Touch tablets zoom to the wing first, as the phone does (2026-12-28).
+- The map and a list beside it replace the wing cards and the wing panel. On a computer the map does not zoom; one tap on the Heart enters it, on the phone too (2026-12-28).
 
 ## My calls, to check while reading
 
