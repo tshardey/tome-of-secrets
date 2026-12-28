@@ -216,6 +216,25 @@ test.describe('In by the map, and back', () => {
         await enter(page);
     });
 
+    test('dark runs into dark: the room does not fade in from the page, and does by any other way', async ({ page }) => {
+        await setUp(page);
+        await open(page, 'restoration');
+        await page.evaluate(() => {
+            window.fades = [];
+            window.addEventListener('tos:tabChanged', ({ detail }) => {
+                if (detail.tabId === 'heart') window.fades.push(getComputedStyle(document.querySelector('[data-tab-panel="heart"]')).animationName);
+            });
+        });
+        await enter(page);
+        await backToMap(page);
+        await page.goForward();
+        await expect(room(page)).toBeVisible();
+        await backToMap(page);
+        await section(page).locator('.library-header a[data-nav-section="heart"]').press('Enter');
+        await expect(room(page)).toBeVisible();
+        expect(await page.evaluate(() => window.fades)).toEqual(['none', 'fadeIn', 'fadeIn']);
+    });
+
     for (const pictures of ['aborted', 'held']) {
         test(`with every picture ${pictures}, the Heart still opens`, async ({ page }) => {
             const art = await setUp(page);

@@ -31,6 +31,8 @@ import { toast } from '../ui/toast.js';
 import { createLibraryMapViewModel, WHOLE_LIBRARY } from '../viewModels/libraryMapViewModel.js';
 
 const SECTION = 'restoration';
+/** On a section: it opens without the usual fade (tabs.css). */
+const AT_ONCE = 'tab-panel--at-once';
 
 /** A picked wing fills the map on phones and touch tablets, where the rooms are too small to tap. */
 const ZOOM_QUERY = `${PHONE_QUERY}, (pointer: coarse)`;
@@ -88,6 +90,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     const part = (name) => root.querySelector(`[data-library="${name}"]`);
     const frame = part('map');
     const wholeButton = part('whole');
+    const room = document.querySelector('[data-tab-panel="heart"]');
 
     let place = WHOLE_LIBRARY;
     let view = null;
@@ -209,6 +212,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         cameFromHeart = true;
         // Before the room is under the finger. Whoever is still tapping would end a sprint there.
         ignorePointerClicks({ untilPause: true });
+        room?.classList.add(AT_ONCE); // the map is dark, and so is the room at first: no fade between them
         switchToTab('heart', { scroll: false });
         window.scrollTo({ top: 0, behavior: 'instant' }); // nothing may still move when the guard ends
         document.getElementById('main')?.focus({ preventScroll: true });
@@ -265,6 +269,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     function onTabChanged(event) {
         const wasOpen = isOpen;
         onSection(event.detail?.tabId);
+        if (event.detail?.tabId !== 'heart') room?.classList.remove(AT_ONCE); // hidden by now, so nothing starts to fade
         if (isOpen && !wasOpen) returnToSection();
     }
 

@@ -770,6 +770,25 @@ describe('the map and the list together', () => {
             expect(getActiveTab()).toBe('heart');
         });
 
+        test('only the entrance from the map opens the room without a fade', async () => {
+            const isAtOnce = () => $('[data-tab-panel="heart"]').classList.contains('tab-panel--at-once');
+            let atSwitch = null;
+            window.addEventListener('tos:tabChanged', () => { atSwitch = isAtOnce(); }, { once: true });
+            pressMap(heart());
+            await flush();
+            expect(isAtOnce()).toBe(false);
+            arrive();
+            await flush();
+            expect(atSwitch).toBe(true); // before the room was shown
+            switchToTab('heart'); // a link to where the player is
+            expect(isAtOnce()).toBe(true); // or it would fade in now
+
+            switchToTab('today');
+            expect(isAtOnce()).toBe(false);
+            switchToTab('heart');
+            expect(isAtOnce()).toBe(false);
+        });
+
         test('two presses on the Heart enter once', async () => {
             const { length } = window.history;
             const switches = [];

@@ -15,6 +15,11 @@
     display: block;
 }
 
+/* The Heart of the Library, entered from the map (page-renderers/libraryRenderer.js) */
+.tab-panel--at-once {
+    animation: none;
+}
+
 @keyframes fadeIn {
     from {
         opacity: 0;
