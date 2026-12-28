@@ -20,7 +20,9 @@
  * - Objects (view.objects: atmospheres, items, the reader) are extras. Each is requested the first
  *   time it is shown and appears when it has loaded. A slow or failed one never delays show(),
  *   marks the frame or changes hasLoaded(). A failed one is tried again by the next show() that
- *   wants it. One with `needs` in the data also waits for that object's picture.
+ *   wants it. One with `needs` in the data also waits for that object's picture. One with
+ *   `standIn` takes over from that object: the one it replaces stays until its picture has loaded,
+ *   and for good if it fails. If it fails and the other was never shown, the other is requested.
  * - view.selectable: false (default true) turns the outlines off: no pointer, no keyboard, and
  *   nothing for a screen reader.
  *
@@ -33,8 +35,8 @@
  *   position: relative; aspect-ratio: 1; overflow: hidden. Default background #17202b.
  *   [data-theme="dark|light"]  set when that theme becomes visible, so absent until the first
  *                              one does. Background: dark #17202b, light #342821. While it is
- *                              absent, .heart-object and .heart-effect have opacity: 0, or they
- *                              would float in an empty frame.
+ *                              absent, .heart-object, .heart-effect and .heart-glow have
+ *                              opacity: 0, or they would float in an empty frame.
  *   .heart-frame--no-art       rundown, or a layer that should show, failed or timed out: show
  *                              the no-picture message and make the outlines visible.
  *   .heart-frame--close        the camera is on anything but `room`: hide pins and outline
@@ -323,11 +325,19 @@ export function createHeartRoomScene({ frame, onSelect }) {
         }
     }
 
-    /** Ask for the pictures of the wanted objects that are not here yet. */
+    /** Ask for an object's pictures that are not here yet; `onSettled` runs as each arrives or fails. */
+    function loadObject({ files }, onSettled) {
+        files.map((file) => objectPictures.get(file))
+            .filter(({ status }) => status === 'idle' || status === 'failed')
+            .forEach((picture) => void picture.load().then(onSettled));
+    }
+
     function loadObjects() {
-        heartRoom.objects.filter(({ id }) => objects.has(id)).forEach(({ files }) => files.forEach((file) => {
-            const picture = objectPictures.get(file);
-            if (picture.status === 'idle' || picture.status === 'failed') void picture.load().then(drawObjects);
+        heartRoom.objects.filter(({ id }) => objects.has(id)).forEach((object) => loadObject(object, () => {
+            drawObjects();
+            const { id, standIn } = object;
+            if (!standIn || !objects.has(id) || objectPictures.get(id).status !== 'failed') return;
+            loadObject(heartRoom.objects.find((other) => other.id === standIn), drawObjects);
         }));
     }
 
@@ -335,9 +345,11 @@ export function createHeartRoomScene({ frame, onSelect }) {
     function drawObjects() {
         if (destroyed) return;
         const hasPicture = (id) => objectPictures.get(id).status === 'loaded';
+        const standsIn = (id) => heartRoom.objects.some((other) =>
+            other.standIn === id && objects.has(other.id) && !hasPicture(other.id));
         heartRoom.objects.forEach(({ id, files, needs }) => {
             // The main picture first: no shadow, skin, toe or steam without the thing it belongs to.
-            const visible = objects.has(id) && hasPicture(id) && (!needs || hasPicture(needs));
+            const visible = (objects.has(id) || standsIn(id)) && hasPicture(id) && (!needs || hasPicture(needs));
             files.map((file) => objectPictures.get(file)).forEach(({ img, status }) =>
                 img.classList.toggle('on', visible && status === 'loaded'));
             if (heartRoom.effects[id]) drawLight(effects, id, visible, createEffect);

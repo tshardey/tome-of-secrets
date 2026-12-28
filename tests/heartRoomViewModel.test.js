@@ -290,6 +290,11 @@ describe('heartRoom.json', () => {
         expect(heartRoom.objects.filter(({ needs }) => needs).map(({ id, needs }) => [id, needs])).toEqual([['reader-toe', 'reader']]);
     });
 
+    test('only the two cats stand in for each other', () => {
+        expect(heartRoom.objects.filter(({ standIn }) => standIn).map(({ id, standIn }) => [id, standIn]))
+            .toEqual([['cat', 'cat-awake'], ['cat-awake', 'cat']]);
+    });
+
     test('the armchair is the turned one, away from the table', () => {
         // Candidate D (scripts/heart-art/README.md); the straight chair stood elsewhere.
         expect(heartRoom.figures.clouds).toEqual([37.408, 57.924, 11.122, 16.051]);

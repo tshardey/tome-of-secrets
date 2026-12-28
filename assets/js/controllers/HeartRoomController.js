@@ -1,6 +1,7 @@
 /**
  * HeartRoomController - the Heart of the Library section (`[data-tab-panel="heart"]`): the
- * picture, the project list beside it, and the playback of repairs finished since the last visit.
+ * picture, the project list beside it, the playback of repairs finished since the last visit, and
+ * the room around a reading sprint.
  *
  * heartRoomViewModel says what to show and HeartRoomScene draws the picture. Repairs are still
  * finished by QuestController; the room only starts a project's quest and reads the result.
@@ -12,16 +13,25 @@
  * (another tab, a locked phone), or when the pictures did not load. A repair whose own pictures
  * are missing is drawn as far as possible, and plays on a later visit. Skip records every repair
  * still waiting, but not one already held back for a missing picture: that stays unsaved.
+ *
+ * Reading sprints: components/SprintPanel.js owns the screens and follows sprintSession by itself;
+ * this follows it for everything around them. From the start until the finished screen is closed
+ * the sprint has the room: play() shows the reading nook instead of playing, so every repair not
+ * yet played waits, unrecorded, and plays after Read again or on a later visit.
  */
 
 import { BaseController } from './BaseController.js';
-import { restorationProjects } from '../character-sheet/data.js';
+import { atmosphericBuffsById, restorationProjects } from '../character-sheet/data.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { isCalculationReceiptOpen, RECEIPT_CLOSED_EVENT } from '../character-sheet/ui.js';
 import { createHeartRoomScene } from '../components/HeartRoomScene.js';
+import { chosenAtmospheres, createSprintPanel } from '../components/SprintPanel.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
+import { todayIsoDate } from '../services/FundLedgerService.js';
 import { getEquippedOrDisplayedItemNames } from '../services/RoomVisualizationService.js';
 import { getActiveTab } from '../tabs.js';
+import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
+import { PHONE_QUERY } from '../ui/shellNav.js';
 import { toast } from '../ui/toast.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { createHeartRoomViewModel, layersAddedBy } from '../viewModels/heartRoomViewModel.js';
@@ -45,7 +55,11 @@ const RERENDER_EVENTS = [
     STATE_EVENTS.EQUIPPED_ITEMS_CHANGED,
     STATE_EVENTS.PASSIVE_ITEM_SLOTS_CHANGED,
     STATE_EVENTS.PASSIVE_FAMILIAR_SLOTS_CHANGED,
-    STATE_EVENTS.ROOM_DECOR_CHANGED
+    STATE_EVENTS.ROOM_DECOR_CHANGED,
+    // What the sprint panel offers and counts
+    STATE_EVENTS.ATMOSPHERIC_BUFFS_CHANGED,
+    STATE_EVENTS.READING_SPRINTS_CHANGED,
+    STATE_EVENTS.BOOKS_CHANGED
 ];
 
 const receiptClosed = () => new Promise((resolve) => {
@@ -53,10 +67,11 @@ const receiptClosed = () => new Promise((resolve) => {
 });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function prefersReducedMotion() {
-    return typeof window.matchMedia === 'function'
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function matchesMedia(query) {
+    return typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
 }
+
+const prefersReducedMotion = () => matchesMedia('(prefers-reduced-motion: reduce)');
 
 /** The right-hand side of a closed row. */
 function statusText({ state, cost }) {
@@ -90,6 +105,9 @@ function detailHtml(project) {
         + actionHtml(project);
 }
 
+/** Which of the sprint's screens is up. The next sprint is another screen, a tick is not. */
+const screenOf = ({ phase, running }) => `${phase} ${running?.id ?? ''}`;
+
 export class HeartRoomController extends BaseController {
     initialize() {
         this.panel = document.querySelector(`[data-tab-panel="${SECTION}"]`);
@@ -105,9 +123,26 @@ export class HeartRoomController extends BaseController {
         this.rows = new Map();
         this.forgetVisit();
 
-        const { stateAdapter } = this;
+        const { stateAdapter, dependencies: { sprintSession } } = this;
+        this.sprintPanel = createSprintPanel({
+            root: this.part('sprint'),
+            session: sprintSession,
+            getAtmospheres: () => this.activeAtmospheres(),
+            getBooks: () => stateAdapter.getBooksByStatus('reading')
+                .map((book) => ({ id: book.id, title: book.title, onQuest: stateAdapter.isBookOnActiveQuest(book) })),
+            getBalance: () => stateAdapter.getPointBalance()
+        });
+        this.screen = screenOf(sprintSession.snapshot());
         this.unsubscribers = RERENDER_EVENTS.map((event) => stateAdapter.on(event, () => this.onStateChange()));
-        this.addEventListener(window, 'tos:tabChanged', (event) => this.onSection(event.detail?.tabId));
+        // After the panel's own subscription, so its screen is already drawn here.
+        this.unsubscribers.push(sprintSession.subscribe((sprint) => this.onSprint(sprint)));
+        this.addEventListener(window, 'tos:tabChanged', (event) => {
+            const wasVisible = this.visible;
+            this.onSection(event.detail?.tabId);
+            // The second tap of a double tap on a link to the room would land on what is now under
+            // it, such as End early. (A page that loads on the room has had no first tap.)
+            if (this.visible && !wasVisible) ignorePointerClicks();
+        });
         this.addEventListener(this.panel, 'click', (event) => this.onClick(event));
         this.onSection(getActiveTab());
     }
@@ -116,6 +151,7 @@ export class HeartRoomController extends BaseController {
         this.stopPlayback();
         (this.unsubscribers || []).forEach((off) => off());
         this.unsubscribers = [];
+        this.sprintPanel?.destroy();
         this.scene?.destroy();
         super.destroy();
     }
@@ -146,6 +182,8 @@ export class HeartRoomController extends BaseController {
         this.setSkippable(false);
         this.announce('');
         this.forgetVisit();
+        // The finished screen has been seen. (dismiss() leaves any other sprint alone.)
+        this.dependencies.sprintSession.dismiss();
     }
 
     /** What was not saved is remembered only until the player leaves. */
@@ -160,14 +198,21 @@ export class HeartRoomController extends BaseController {
     refresh() {
         const { stateAdapter } = this;
         const decor = stateAdapter.getRoomDecor();
-        this.view = createHeartRoomViewModel({
+        const { phase, running, setup } = this.dependencies.sprintSession.snapshot();
+        const isSetup = phase === 'setup';
+        const view = createHeartRoomViewModel({
             completed: stateAdapter.getCompletedRestorationProjects(),
             shown: [...decor.shownRepairs, ...this.unsavedShown],
             blueprints: stateAdapter.getDustyBlueprints(),
             activeQuests: stateAdapter.getActiveAssignments(),
             itemNames: getEquippedOrDisplayedItemNames(stateAdapter.state),
-            theme: this.unsavedTheme || decor.theme
+            theme: this.unsavedTheme || decor.theme,
+            atmospheres: isSetup ? chosenAtmospheres(setup, this.activeAtmospheres()) : running.atmospheres,
+            reader: isSetup ? null : phase === 'running' ? 'reading' : 'finished'
         });
+        this.view = { ...view, selectable: isSetup };
+        this.sprintPanel.render();
+        this.panel.querySelectorAll('[data-heart-rest]').forEach((el) => { el.hidden = !isSetup; });
         this.renderList();
         this.part('theme').textContent = this.view.theme === 'dark' ? 'Light theme' : 'Dark theme';
     }
@@ -193,6 +238,63 @@ export class HeartRoomController extends BaseController {
         // A quest can be finished from the ＋ sheet with the room open: play its repair here.
         if (!this.playing && this.view.pending.length > 0) void this.play();
         else this.drawSceneWhenIdle();
+    }
+
+    // --- Reading sprints -----------------------------------------------------
+
+    /** This month's active buffs, without the rows that are items or their modifiers. */
+    activeAtmospheres() {
+        const saved = this.stateAdapter.getAtmosphericBuffs();
+        const today = todayIsoDate();
+        return this.dependencies.ui.buildAtmosphereRows()
+            .filter((row) => row.isActive && !row.isTrackableItem && !row.isModifierItem)
+            .map(({ key, name }) => ({
+                id: key,
+                name,
+                description: atmosphericBuffsById.get(key)?.description ?? '',
+                loggedToday: Boolean(saved[key]?.loggedOn?.includes(today))
+            }));
+    }
+
+    isReading() {
+        return this.dependencies.sprintSession.snapshot().phase !== 'setup';
+    }
+
+    /** Called for every change of the sprint, also each second of the clock. */
+    onSprint(sprint) {
+        const previous = this.screen;
+        this.screen = screenOf(sprint);
+        if (!this.visible) return;
+        if (this.screen !== previous) this.onSprintScreen(sprint.phase);
+        else if (sprint.phase === 'setup') this.onSetupChoice();
+    }
+
+    /** The player asked for an atmosphere, so like the theme it does not wait for playback. */
+    onSetupChoice() {
+        const before = [...this.view.objects].join();
+        this.refresh();
+        if ([...this.view.objects].join() === before) return; // a length or a book
+        // A hidden page (the choice came from another tab) draws nothing before it can be seen.
+        if (document.hidden) this.drawSceneWhenIdle();
+        else void this.drawScene();
+    }
+
+    /** A sprint started, ended or was closed: by the player, the clock or another tab. */
+    onSprintScreen(phase) {
+        const hadFocus = this.panel.contains(document.activeElement);
+        // Another button is now where the last one was. A double tap, or a tap meant for End early
+        // just as the time ran out, must not press it.
+        ignorePointerClicks();
+        this.refresh();
+        const isSetup = phase === 'setup';
+        if (isSetup) this.lookAt('room');
+        void this.play({ arriving: isSetup });
+
+        const { activeElement } = document;
+        if (hadFocus && (activeElement === document.body || activeElement.closest('[hidden]'))) this.sprintPanel.focusHeading();
+        // On the phone the picture is pinned over the top of the page: the screen starts below it.
+        this.part('sprint').querySelector('[data-sprint="heading"]')
+            .scrollIntoView({ block: matchesMedia(PHONE_QUERY) ? 'start' : 'nearest' });
     }
 
     /** Rows are updated in place, so a change never takes keyboard focus away. */
@@ -282,8 +384,10 @@ export class HeartRoomController extends BaseController {
     }
 
     /**
-     * Show the room as last seen, then play each repair finished since, oldest first.
-     * `arriving`: the visit starts here, so the room is still fading in.
+     * Show the room as last seen, then play each repair finished since, oldest first. During a
+     * sprint, show the reading nook instead: every repair waits.
+     * `arriving`: the visit starts here (the room is still fading in), or the camera has just come
+     * back from a sprint.
      */
     async play({ arriving = false } = {}) {
         this.stopPlayback();
@@ -296,6 +400,12 @@ export class HeartRoomController extends BaseController {
             await this.pageVisible();
             if (stopped()) return;
             this.refresh(); // another tab may have changed the save meanwhile
+        }
+        if (this.isReading()) {
+            this.stale = true;
+            this.endPlayback();
+            this.lookAt('nook');
+            return;
         }
         await this.drawScene();
         if (stopped()) return;
