@@ -218,9 +218,11 @@ export async function writeSnapshotLocally(snapshot) {
       // saveState() (or any full persist) can overwrite IndexedDB / localStorage
       // with stale RAM — e.g. book box subscription definitions after a cloud pull.
       characterState[key] = cloneStateValue(state[key]);
-    } else if (SPRINT_CREDIT_KEYS.includes(key)) {
-      // Left as stored (see the sync engine's leaveUnchangedCredits), but memory still has to match.
-      characterState[key] = await getStateKey(key, characterState[key]);
     }
+  }
+  // Left as stored (see the sync engine's leaveUnchangedCredits), but memory still has to match.
+  // Read last: a sprint can be credited while any of the keys above is written.
+  for (const key of SPRINT_CREDIT_KEYS) {
+    if (state[key] === undefined) characterState[key] = await getStateKey(key, characterState[key]);
   }
 }
