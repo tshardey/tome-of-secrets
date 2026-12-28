@@ -1,4 +1,6 @@
+import { spawnSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { libraryMap } from '../assets/js/character-sheet/data.js';
 import { HEART_WING_ID, isHeartProject } from '../assets/js/restoration/heartWing.js';
@@ -73,6 +75,7 @@ describe('validateLibraryMap', () => {
         ['no imageBase', (map) => { delete map.imageBase; }, /imageBase is not a folder/],
         ['an imageBase without its slash', (map) => { map.imageBase = 'assets/images/library-map/v1'; }, /imageBase is not a folder/],
         ['no base', (map) => { delete map.base; }, /base is missing/],
+        ['a base with its ending', (map) => { map.base = 'map-base.webp'; }, /base "map-base.webp" must not end in \.webp/],
         ['a size of one number', (map) => { map.size.pop(); }, /size is not a width and a height/]
     ])('%s is reported', (_name, breakIt, message) => {
         expect(problems(breakIt)).toEqual([expect.stringMatching(message)]);
@@ -85,6 +88,7 @@ describe('validateLibraryMap', () => {
     test.each([
         ['a wing that does not exist', (map) => { map.halls['hall-attic'] = { ...inTheNight(), wing: 'attic' }; }, /hall-attic has unknown wing "attic"/],
         ['a wing named by its key', (map) => { map.halls['hall-attic'] = { ...inTheNight(), wing: '3' }; }, /hall-attic has unknown wing "3"/],
+        ['a name with its ending', (map) => { map.halls['hall-attic.webp'] = { ...inTheNight(), wing: 'innovation-spire' }; }, /"hall-attic.webp" must not end in \.webp/],
         ['a box past the edge', (map) => { map.halls['hall-east'].box[2] = 2000; }, /box of hall-east is not whole px on the map/],
         ['an outline outside its box', (map) => { map.halls['hall-east'].box[2] = 40; }, /outline of hall-east leaves its box/],
         ['two that overlap', (map) => { map.halls['hall-west'] = hall('innovation-spire', 625.7, 480, 705.5, 1014.8); }, /hall-north and hall-west overlap/],
@@ -98,6 +102,52 @@ describe('validateLibraryMap', () => {
         // Room 18 lies below room 17 along the same hallway, so that one may be named as well.
         found.forEach((problem) => expect(problem).toMatch(/hall/));
     });
+});
+
+test.each([[null], ['ruined'], [7], [[[1, 1], [2, 1], [2, 2]]]])('a hallway that is %j is reported, not a crash', (hallway) => {
+    expect(problemsWithHalls((map) => { map.halls['hall-attic'] = hallway; }))
+        .toEqual([expect.stringMatching(/hall-attic is not an object/)]);
+    expect(problems((map) => { map.halls = { 'hall-attic': hallway }; }))
+        .toContainEqual(expect.stringMatching(/hall-attic is not an object/));
+});
+
+test('wings.json without the Heart is reported', () => {
+    const { 6: _heart, ...others } = wings;
+    expect(validateLibraryMap(read('libraryMap.json'), { dungeonRooms, wings: others }))
+        .toEqual([expect.stringMatching(/no wing in wings\.json has the id "heart-of-library"/)]);
+});
+
+test('without a Heart wing, no project is a Heart project', () => {
+    jest.isolateModules(() => {
+        jest.doMock('../assets/js/character-sheet/data.js', () => ({ wings: {}, restorationProjects }));
+        const heartWing = require('../assets/js/restoration/heartWing.js');
+        expect(heartWing.HEART_WING_ID).toBeUndefined();
+        expect(heartWing.isHeartProject('paint-the-roof')).toBe(false);
+        expect(heartWing.isHeartProject('repair-front-desk')).toBe(false);
+    });
+    jest.dontMock('../assets/js/character-sheet/data.js');
+});
+
+test('validate-data fails, naming the problem, when only the library map is broken', () => {
+    const root = path.join(__dirname, '..');
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'library-map-data-'));
+    try {
+        // The real script, on a copy of the data.
+        fs.writeFileSync(path.join(copy, 'package.json'), '{ "type": "module" }');
+        fs.mkdirSync(path.join(copy, 'scripts'));
+        fs.readdirSync(path.join(root, 'scripts')).filter((name) => name.endsWith('.js'))
+            .forEach((name) => fs.copyFileSync(path.join(root, 'scripts', name), path.join(copy, 'scripts', name)));
+        fs.cpSync(path.join(root, 'assets/data'), path.join(copy, 'assets/data'), { recursive: true });
+        const map = read('libraryMap.json');
+        delete map.rooms['7'];
+        fs.writeFileSync(path.join(copy, 'assets/data/libraryMap.json'), JSON.stringify(map));
+        const { status, stdout } = spawnSync(process.execPath, [path.join(copy, 'scripts/validate-data.js')], { encoding: 'utf8' });
+        expect(status).toBe(1);
+        expect(stdout).toContain('libraryMap.json: room 7 is missing');
+        expect(stdout).toContain('Errors (1)');
+    } finally {
+        fs.rmSync(copy, { recursive: true, force: true });
+    }
 });
 
 test('the page gets the file as it is', () => {

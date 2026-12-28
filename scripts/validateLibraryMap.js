@@ -1,6 +1,7 @@
 /**
  * Checks assets/data/libraryMap.json: every dungeon room and the Heart is on the map once, every
- * piece lies on the map and around its outline, and no two outlines overlap.
+ * piece lies on the map and around its outline, and no two outlines overlap. The Heart's wing must
+ * also be in wings.json, since the map and the room look for it there.
  *
  * A pure function, shared by scripts/validate-data.js and the Jest suite, so the rules live in one
  * place. It does not look at the pictures.
@@ -9,6 +10,11 @@
 /** Overlaps are looked for at every point of a grid this many px apart. */
 const GRID = 8;
 
+const HEART_WING = 'heart-of-library';
+
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+/** The page adds .webp to the name of every picture. */
+const hasEnding = (name) => /\.webp$/i.test(name);
 const isPoint = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite);
 const isOutline = (outline) => Array.isArray(outline) && outline.length >= 3 && outline.every(isPoint);
 const isSize = (size) => Array.isArray(size) && size.length === 2 && size.every((n) => Number.isInteger(n) && n > 0);
@@ -82,6 +88,7 @@ export function validateLibraryMap(libraryMap, { dungeonRooms, wings }) {
 
     check(typeof imageBase === 'string' && imageBase.endsWith('/'), 'imageBase is not a folder ending in "/"');
     check(typeof base === 'string' && base !== '', 'base is missing');
+    check(!hasEnding(base), `base "${base}" must not end in .webp`);
     check(isSize(size), 'size is not a width and a height in whole px');
     check(heart, 'heart is missing');
     check(rooms, 'rooms is missing');
@@ -92,16 +99,21 @@ export function validateLibraryMap(libraryMap, { dungeonRooms, wings }) {
     for (const number of Object.keys(rooms)) check(dungeonRooms[number], `there is no dungeon room ${number}`);
 
     const wingIds = Object.values(wings).map(({ id }) => id);
-    const hallWings = Object.values(halls).map(({ wing }) => wing);
-    for (const [name, { wing }] of Object.entries(halls)) check(wingIds.includes(wing), `${name} has unknown wing "${wing}"`);
-    if (hallWings.length > 0) {
+    check(wingIds.includes(HEART_WING), `no wing in wings.json has the id "${HEART_WING}"`);
+    const pieces = Object.entries(halls).filter(([name, hall]) => check(isObject(hall), `${name} is not an object`));
+    for (const [name, { wing }] of pieces) {
+        check(!hasEnding(name), `the name "${name}" must not end in .webp`);
+        check(wingIds.includes(wing), `${name} has unknown wing "${wing}"`);
+    }
+    if (Object.keys(halls).length > 0) {
+        const hallWings = pieces.map(([, { wing }]) => wing);
         for (const id of wingIds) check(hallWings.includes(id), `wing "${id}" has no hallway`);
     }
 
     const shapes = [
         ...(heart ? [{ name: 'the Heart', hasCenter: true, ...heart }] : []),
         ...Object.entries(rooms).map(([number, room]) => ({ name: `room ${number}`, hasCenter: true, ...room })),
-        ...Object.entries(halls).map(([name, hall]) => ({ name, hasCenter: false, ...hall }))
+        ...pieces.map(([name, hall]) => ({ name, hasCenter: false, ...hall }))
     ];
     const drawable = shapes.filter(({ name, hasCenter, outline, box, center }) => {
         const hasOutline = check(isOutline(outline), `the outline of ${name} is not three or more points`);

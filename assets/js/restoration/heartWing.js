@@ -16,5 +16,5 @@ export const HEART_WING_ID = Object.keys(wings || {}).find((key) => wings[key].i
  * @returns {boolean} False for another wing's project and for an unknown one
  */
 export function isHeartProject(projectId) {
-    return restorationProjects[projectId]?.wingId === HEART_WING_ID;
+    return HEART_WING_ID !== undefined && restorationProjects[projectId]?.wingId === HEART_WING_ID;
 }
