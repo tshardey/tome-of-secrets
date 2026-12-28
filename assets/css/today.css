@@ -453,10 +453,6 @@
         padding-block: 6px;
     }
 
-    .today-sprint__link {
-        min-height: 36px;
-    }
-
     /* Compact rows like the mockup: book and quest lines, no prompt (the phone keeps it). */
     .today-card {
         padding: 6px 10px;

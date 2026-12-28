@@ -105,6 +105,7 @@ test.describe('ways in', () => {
     test("Today's box opens the room, and Back returns to Today", async ({ page }) => {
         await open(page);
         await expect(todayBox(page)).toContainText('0 points saved');
+        expect((await todayLink(page).boundingBox()).height).toBeGreaterThanOrEqual(44);
         await todayLink(page).click();
         await expect(room(page)).toBeVisible();
         await expect(page).toHaveURL(/#heart$/);
@@ -306,6 +307,29 @@ test.describe('the clock', () => {
         await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
         await expect(clock(page)).toHaveText(/5:\d\d/);
         await expect(page).toHaveTitle(/^5:\d\d · Reading$/);
+    });
+
+    test('a sprint that ends in a background tab is announced once, on return', async ({ page }) => {
+        await open(page, 'quests');
+        await start(page);
+        await page.clock.runFor(1000);
+        // Headless tabs always count as visible, so the page is told otherwise. Its timers run on.
+        const see = (state) => page.evaluate((value) => {
+            Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
+            document.dispatchEvent(new Event('visibilitychange'));
+        }, state);
+        await see('hidden');
+        await page.clock.fastForward('25:01');
+        await expect(page).toHaveTitle('Sprint finished');
+        expect(await said(page)).toEqual(['Reading sprint started, 25 minutes.']);
+
+        const both = ['Reading sprint started, 25 minutes.', 'Sprint finished. 25 minutes read, 30 points.'];
+        await see('visible');
+        await expect.poll(() => said(page)).toEqual(both);
+        await see('hidden');
+        await see('visible');
+        await page.clock.runFor(2000);
+        expect(await said(page)).toEqual(both);
     });
 
     test('never covers the end of the page, and stays behind a sheet', async ({ page }, testInfo) => {

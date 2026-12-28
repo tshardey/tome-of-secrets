@@ -3,9 +3,11 @@
    components/SprintClock.js): fixed at the lower right on every section but the room.
    Below the bottom bar (900), the header (950), drawers (1000) and sheets (1100).
    ========================================================================== */
-body {
+:root {
     --sprint-clock-h: 48px;
     --sprint-clock-bottom: 16px;
+    /* What the clock takes from the bottom of the window, with a gap above it. */
+    --sprint-clock-space: calc(var(--sprint-clock-bottom) + var(--sprint-clock-h) + 16px);
 }
 
 .sprint-clock__link {
@@ -50,24 +52,20 @@ body {
 
 /* The end of the page scrolls clear of the clock, and so does a control reached with Tab. */
 body.has-sprint-clock .shell-main {
-    padding-bottom: calc(var(--sprint-clock-bottom) + var(--sprint-clock-h) + 16px);
+    padding-bottom: var(--sprint-clock-space);
 }
 
 html:has(body.has-sprint-clock) {
-    scroll-padding-bottom: 80px;
+    scroll-padding-bottom: var(--sprint-clock-space);
 }
 
 @media (max-width: 768px) {
     /* Above the bottom bar and its raised ＋ button. */
-    body {
+    :root {
         --sprint-clock-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
     }
 
     .sprint-clock__link {
         right: calc(12px + env(safe-area-inset-right));
-    }
-
-    html:has(body.has-sprint-clock) {
-        scroll-padding-bottom: calc(138px + env(safe-area-inset-bottom));
     }
 }

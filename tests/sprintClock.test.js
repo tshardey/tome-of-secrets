@@ -58,6 +58,12 @@ function open(initial = setup) {
     return { session, clock };
 }
 
+/** Leave the tab, or come back to it. */
+function see(state) {
+    visibility = state;
+    document.dispatchEvent(new Event('visibilitychange'));
+}
+
 /** Everything the live region was given, one entry per write (an empty write is a clearing). */
 async function heard() {
     await Promise.resolve(); // MutationObserver callbacks
@@ -275,17 +281,75 @@ describe('announcements', () => {
         ]);
     });
 
-    test('a hidden tab says nothing, then or when it is seen again', async () => {
-        visibility = 'hidden';
-        const { session } = open();
-        session.say(running(1500));
-        session.say(finished());
-        visibility = 'visible';
-        session.say(finished());
+    test('a sprint that ends in a hidden tab is announced once, when the tab is seen again', async () => {
+        const { session } = open(running(1500));
+        see('hidden');
+        [saving(), finished(), finished()].forEach(session.say);
         expect(await heard()).toEqual([]);
-        // The next sprint is news again.
+
+        see('visible');
+        expect(await heard()).toEqual(['Sprint finished. 25 minutes read, 30 points.']);
+        see('hidden');
+        see('visible');
+        session.say(finished());
+        expect(await heard()).toEqual(['Sprint finished. 25 minutes read, 30 points.']);
+    });
+
+    test('a failed save in a hidden tab is announced on return too', async () => {
+        const { session } = open(running(1));
+        see('hidden');
+        [saving(), unsaved()].forEach(session.say);
+        see('visible');
+        expect(await heard()).toEqual(['Your sprint is finished but could not be saved yet.']);
+    });
+
+    test('a start missed while hidden stays unsaid; the next one is news', async () => {
+        const { session } = open();
+        see('hidden');
+        session.say(running(1500));
+        see('visible');
+        session.say(running(1400));
+        expect(await heard()).toEqual([]);
+        session.say(finished());
         session.say(running(1500, 's2'));
-        expect(await heard()).toEqual(['Reading sprint started, 25 minutes.']);
+        expect(await heard()).toEqual([
+            'Sprint finished. 25 minutes read, 30 points.', 'Reading sprint started, 25 minutes.'
+        ]);
+    });
+
+    test('a sprint closed before the tab is seen again is not announced', async () => {
+        const { session } = open(running(1));
+        see('hidden');
+        session.say(finished());
+        session.say(setup);
+        see('visible');
+        expect(await heard()).toEqual([]);
+    });
+
+    test('two visible windows each say it once', async () => {
+        const second = root().cloneNode(true);
+        document.body.append(second);
+        const spoken = [];
+        new MutationObserver((changes) => changes.forEach(({ addedNodes }) => spoken.push(addedNodes[0]?.textContent)))
+            .observe(second.querySelector('[aria-live]'), { childList: true });
+        const { session } = open(running(1));
+        const other = fakeSession(running(1));
+        clocks.push(createSprintClock({ root: second, session: other }));
+
+        [session, other].forEach((each) => { each.say(finished()); each.say(finished()); });
+        see('visible'); // focus moving between them changes nothing
+        const once = ['Sprint finished. 25 minutes read, 30 points.'];
+        expect(await heard()).toEqual(once);
+        expect(spoken).toEqual(once);
+    });
+
+    test('after destroy a return to the tab says nothing', async () => {
+        const { session, clock } = open(running(1));
+        see('hidden');
+        session.say(finished());
+        clock.destroy();
+        see('visible');
+        expect(await heard()).toEqual([]);
     });
 
     test('closing the sprint empties the region, so the same words are news next time', async () => {
@@ -327,6 +391,26 @@ describe('with the real session', () => {
 
         expect(link().textContent).toContain('Sprint finished');
         expect(document.title).toBe('Sprint finished');
+    });
+
+    test.each([
+        ['its timers ran on', () => jest.advanceTimersByTimeAsync(1000)],
+        ['the page was frozen', async () => {}]
+    ])('a sprint that ended while the tab was hidden is announced once on return: %s', async (_name, whileHidden) => {
+        session.start({ plannedMinutes: 25, atmospheres: [], book: null });
+        await heard();
+        said = [];
+        see('hidden');
+        jest.setSystemTime(START.getTime() + 25 * 60_000);
+        await whileHidden();
+        expect(await heard()).toEqual([]);
+
+        see('visible');
+        await jest.advanceTimersByTimeAsync(1000);
+        see('hidden');
+        see('visible');
+        await jest.advanceTimersByTimeAsync(1000);
+        expect(await heard()).toEqual(['Sprint finished. 25 minutes read, 30 points.']);
     });
 
     test('after the phone was locked the clock reads the time, it did not count', () => {

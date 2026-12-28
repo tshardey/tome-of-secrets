@@ -3,7 +3,7 @@
  */
 import { initializeCharacterSheet } from '../assets/js/character-sheet.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
-import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
+import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAdapter.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { computeAtmosphericPayout } from '../assets/js/services/atmosphericPayout.js';
 import { TodayController } from '../assets/js/controllers/TodayController.js';
@@ -458,6 +458,14 @@ describe('Today section', () => {
             session().dismiss();
             expect(status()).toBe('30 points saved');
             expect(link().textContent).toBe('Start a reading sprint');
+        });
+
+        it('new points without news from the session still show', () => {
+            const render = jest.spyOn(todayController, 'render');
+            characterState.readingSprints = [{ id: 'a', points: 30 }];
+            todayController.stateAdapter.emit(STATE_EVENTS.READING_SPRINTS_CHANGED, characterState.readingSprints);
+            expect(status()).toBe('30 points saved');
+            expect(render).not.toHaveBeenCalled();
         });
 
         it('says when the sprint is not saved', () => {

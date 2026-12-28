@@ -88,12 +88,15 @@ export function createSprintClock({ root, session }) {
             return;
         }
         if (known.has(news.key)) return;
+        const hidden = document.visibilityState === 'hidden';
+        // A hidden page says how the sprint ended when it is seen again. A start is old news by then.
+        if (hidden && snapshot.phase !== 'running') return;
         known.add(news.key);
-        // Another tab may be the one being read; what this one missed is old when it is seen again.
-        live.textContent = document.visibilityState === 'hidden' ? '' : news.text;
+        live.textContent = hidden ? '' : news.text;
     }
 
     const onSection = () => render(session.snapshot());
+    const onVisibility = () => announce(session.snapshot());
     // The clock goes and the room comes under the finger: a second tap must not press End early.
     const onClick = () => ignorePointerClicks();
 
@@ -108,12 +111,14 @@ export function createSprintClock({ root, session }) {
         announce(snapshot);
     });
     window.addEventListener('tos:tabChanged', onSection);
+    document.addEventListener('visibilitychange', onVisibility);
     link.addEventListener('click', onClick);
 
     return {
         destroy() {
             unsubscribe();
             window.removeEventListener('tos:tabChanged', onSection);
+            document.removeEventListener('visibilitychange', onVisibility);
             link.removeEventListener('click', onClick);
             show(false);
             document.title = pageTitle;
