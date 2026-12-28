@@ -12,6 +12,9 @@
  * minimum height, so the map stays under the finger. Wherever something else can come under it, a
  * second tap is ignored (ui/ignorePointerClicks.js); go() says when.
  *
+ * The Heart is entered from the map: it zooms in and goes dark, then the section changes. Whoever leaves
+ * before that stays where they went.
+ *
  * The map requests its pictures when it is first drawn, so it is drawn only while the section is open.
  */
 
@@ -89,6 +92,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     let place = WHOLE_LIBRARY;
     let view = null;
     let isOpen = false;
+    let cameFromHeart = false; // the last way out of the section was through the Heart in the map
     let pointedAt = null; // the label of the wing or room under the mouse, or with focus
 
     const zooming = watchMedia(ZOOM_QUERY, () => draw({ animate: false }));
@@ -103,10 +107,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         frame,
         onWing: (wingId) => go({ wingId, roomNumber: null }, 'map'),
         onRoom: (roomNumber) => go({ wingId: wingOfRoom(roomNumber).id, roomNumber }, 'map'),
-        onHeart: () => {
-            switchToTab('heart');
-            document.getElementById('main')?.focus({ preventScroll: true });
-        },
+        onHeart: () => void enterHeart(),
         onPoint: (label) => {
             pointedAt = label;
             renderBar();
@@ -199,6 +200,35 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         if (from !== 'map' || isZoom || hasMoved) ignorePointerClicks();
     }
 
+    /* ---- Into the Heart, and back ---- */
+
+    async function enterHeart() {
+        if (map.isMoving()) return;
+        ignorePointerClicks();
+        if (!await map.enterHeart()) return; // the player went somewhere else meanwhile
+        cameFromHeart = true;
+        ignorePointerClicks(); // before the room is under the finger
+        switchToTab('heart', { scroll: false });
+        window.scrollTo({ top: 0, behavior: 'instant' }); // nothing may still move when the guard ends
+        document.getElementById('main')?.focus({ preventScroll: true });
+    }
+
+    /** On nothing, on something another section has hidden, or on the page's content as a whole. */
+    function isFocusLost() {
+        const { activeElement } = document;
+        return !activeElement || activeElement === document.body || activeElement.id === 'main'
+            || activeElement.closest('[data-tab-panel]:not(.active)') !== null;
+    }
+
+    /** After Back or Forward. A link to the section focuses #main right after this, and wins. */
+    function returnToSection() {
+        const wasInHeart = cameFromHeart;
+        cameFromHeart = false;
+        if (!isFocusLost()) return;
+        if (wasInHeart) map.focusHeart(); // does nothing while the map is zoomed in on another wing
+        if (isFocusLost()) panel.focusHeading();
+    }
+
     /* ---- Projects ---- */
 
     function startProject(projectId) {
@@ -225,13 +255,16 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     function onSection(tabId) {
         const wasOpen = isOpen;
         isOpen = tabId === SECTION;
+        if (wasOpen && !isOpen) map.reset(); // cancels an entrance; the map is never found zoomed in or dark
         if (!isOpen || wasOpen) return;
         map.open();
         draw({ animate: false });
     }
 
     function onTabChanged(event) {
+        const wasOpen = isOpen;
         onSection(event.detail?.tabId);
+        if (isOpen && !wasOpen) returnToSection();
     }
 
     function onWhole(event) {
