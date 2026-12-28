@@ -1,7 +1,7 @@
 # Heart of the Library: a room you restore, read in and decorate
 
 **Status:** approved by the maintainer 2026-12-26
-**Plans** (in `docs/superpowers/plans/`): stage 1, the room, `2026-12-26-heart-room-stage-1.md`; stage 2, sprints, `2026-12-27-heart-room-stage-2-sprints.md`; stage 3, decorating, `2026-12-27-heart-room-stage-3-decorating.md`; stage 4 gets its own
+**Plans** (in `docs/superpowers/plans/`): stage 1, the room, `2026-12-26-heart-room-stage-1.md`; stage 2, sprints, `2026-12-27-heart-room-stage-2-sprints.md`; stage 3, decorating, `2026-12-27-heart-room-stage-3-decorating.md`; stage 4, the map, `2026-12-28-heart-room-stage-4-map.md`
 **Date:** 2026-12-26
 **Mockup:** `docs/superpowers/mockups/heart-of-the-library/index.html` (throwaway; how to run it is in `scripts/heart-art/README.md`)
 **Art:** never committed. Sources and exported layers are in the git-ignored `.superpowers/heart-of-the-library/` in the maintainer's main checkout. Scripts and prompts are in `scripts/heart-art/`.
