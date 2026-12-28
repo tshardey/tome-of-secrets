@@ -20,7 +20,7 @@
  * - Objects (view.objects: atmospheres, items, the reader) are extras. Each is requested the first
  *   time it is shown and appears when it has loaded. A slow or failed one never delays show(),
  *   marks the frame or changes hasLoaded(). A failed one is tried again by the next show() that
- *   wants it.
+ *   wants it. One with `needs` in the data also waits for that object's picture.
  * - view.selectable: false (default true) turns the outlines off: no pointer, no keyboard, and
  *   nothing for a screen reader.
  *
@@ -32,7 +32,9 @@
  * The frame (the controller's element; the scene does not add a base class to it)
  *   position: relative; aspect-ratio: 1; overflow: hidden. Default background #17202b.
  *   [data-theme="dark|light"]  set when that theme becomes visible, so absent until the first
- *                              one does. Background: dark #17202b, light #342821.
+ *                              one does. Background: dark #17202b, light #342821. While it is
+ *                              absent, .heart-object and .heart-effect have opacity: 0, or they
+ *                              would float in an empty frame.
  *   .heart-frame--no-art       rundown, or a layer that should show, failed or timed out: show
  *                              the no-picture message and make the outlines visible.
  *   .heart-frame--close        the camera is on anything but `room`: hide pins and outline
@@ -299,6 +301,7 @@ export function createHeartRoomScene({ frame, onSelect }) {
             el.removeAttribute('aria-hidden');
             el.removeAttribute('pointer-events');
         } else {
+            el.blur(); // not every browser drops focus with the tabindex
             el.removeAttribute('tabindex');
             el.setAttribute('aria-hidden', 'true');
             el.setAttribute('pointer-events', 'none');
@@ -331,9 +334,10 @@ export function createHeartRoomScene({ frame, onSelect }) {
     /** Show the wanted objects that have loaded. Runs again as each picture arrives. */
     function drawObjects() {
         if (destroyed) return;
-        heartRoom.objects.forEach(({ id, files }) => {
-            // Its own picture first: no shadow, skin or steam without the thing it belongs to.
-            const visible = objects.has(id) && objectPictures.get(id).status === 'loaded';
+        const hasPicture = (id) => objectPictures.get(id).status === 'loaded';
+        heartRoom.objects.forEach(({ id, files, needs }) => {
+            // The main picture first: no shadow, skin, toe or steam without the thing it belongs to.
+            const visible = objects.has(id) && hasPicture(id) && (!needs || hasPicture(needs));
             files.map((file) => objectPictures.get(file)).forEach(({ img, status }) =>
                 img.classList.toggle('on', visible && status === 'loaded'));
             if (heartRoom.effects[id]) drawLight(effects, id, visible, createEffect);

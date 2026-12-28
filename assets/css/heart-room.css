@@ -151,6 +151,11 @@
     opacity: 1;
 }
 
+/* Until the room itself is visible, its objects would float in an empty frame. */
+.heart-frame:not([data-theme]) :is(.heart-object, .heart-effect) {
+    opacity: 0;
+}
+
 .sunny .heart-object {
     filter: brightness(1.05) sepia(.14) saturate(1.1);
 }

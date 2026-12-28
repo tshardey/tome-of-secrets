@@ -53,7 +53,7 @@
         { "id": "fire", "files": ["fire"], "buff": "the-cozy-hearth" },
         { "id": "candle", "files": ["candle-shadow", "candle"], "buff": "the-candlight-study" },
         { "id": "reader", "files": ["reader-shadow", "reader", "skin-brown"] },
-        { "id": "reader-toe", "files": ["reader-toe"] },
+        { "id": "reader-toe", "files": ["reader-toe"], "needs": "reader" },
         { "id": "cat", "files": ["cat-shadow", "cat"], "item": "Tome-Bound Cat" },
         { "id": "cat-awake", "files": ["cat-awake-shadow", "cat-awake"], "item": "Tome-Bound Cat" },
         { "id": "tea", "files": ["tea-shadow", "tea"], "buff": "the-herbalists-nook" },

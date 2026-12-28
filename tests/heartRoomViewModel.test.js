@@ -286,6 +286,16 @@ describe('heartRoom.json', () => {
         heartRoom.objects.forEach(({ id, files }) => expect(files).toContain(id));
     });
 
+    test('the toe needs the reader, and nothing else needs another object', () => {
+        expect(heartRoom.objects.filter(({ needs }) => needs).map(({ id, needs }) => [id, needs])).toEqual([['reader-toe', 'reader']]);
+    });
+
+    test('the armchair is the turned one, away from the table', () => {
+        // Candidate D (scripts/heart-art/README.md); the straight chair stood elsewhere.
+        expect(heartRoom.figures.clouds).toEqual([37.408, 57.924, 11.122, 16.051]);
+        expect(heartRoom.figures['clouds-shadow']).toEqual([36.088, 56.254, 13.573, 19.148]);
+    });
+
     test('objects are listed back to front', () => {
         expect(heartRoom.objects.map(({ id }) => id)).toEqual(['painting', 'gnome', 'excavation', 'fire', 'candle',
             'reader', 'reader-toe', 'cat', 'cat-awake', 'tea', 'music', 'clouds', 'nature', 'wanderer', 'moth']);

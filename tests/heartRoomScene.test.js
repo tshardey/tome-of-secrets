@@ -251,6 +251,27 @@ describe('objects in the room', () => {
         expect([objectsOn(), effects(), noArt()]).toEqual([['tea'], ['tea'], false]);
     });
 
+    test('no toe without the reader', async () => {
+        failing('reader');
+        await scene.show(view({ reader: 'reading' }));
+        await flush();
+        expect(objectsOn()).toEqual([]);
+        failing();
+        await scene.show(view({ reader: 'reading' }));
+        await flush();
+        expect(objectsOn()).toEqual(['reader-shadow', 'reader', 'skin-brown', 'reader-toe']);
+    });
+
+    test('the toe waits for a reader that arrives late', async () => {
+        const reader = hold('/reader.webp');
+        await scene.show(view({ reader: 'reading' }));
+        await flush();
+        expect(objectsOn()).toEqual([]);
+        reader.release();
+        await flush();
+        expect(objectsOn()).toEqual(['reader-shadow', 'reader', 'skin-brown', 'reader-toe']);
+    });
+
     test('steam waits for the teapot', async () => {
         const teapot = hold('tea.webp');
         await scene.show(view({ atmospheres: [TEA] }));
@@ -617,6 +638,21 @@ describe('outlines and pins', () => {
         expect(state()).toEqual(inUse);
         press(outline(DESK), 'Enter');
         expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('focus when outlines are turned off', () => {
+    test('an outline with focus lets go of it; focus elsewhere stays', async () => {
+        await scene.show(view());
+        outline(DESK).focus();
+        expect(document.activeElement).toBe(outline(DESK));
+        await scene.show(view({ selectable: false }));
+        expect(document.activeElement).toBe(document.body);
+
+        document.body.insertAdjacentHTML('beforeend', '<button id="other"></button>');
+        document.getElementById('other').focus();
+        await scene.show(view({ selectable: false }));
+        expect(document.activeElement.id).toBe('other');
     });
 });
 

@@ -396,6 +396,7 @@ test.describe('Objects in the room', () => {
         return {
             root,
             show: (save) => page.evaluate((s) => window.showRoom(s), save),
+            startShowing: (save) => page.evaluate((s) => { void window.showRoom(s); }, save),
             object: (file) => root.locator(`.heart-object[data-object="${file}"]`),
             effect: (id) => root.locator(`.heart-effect[data-effect="${id}"]`),
         };
@@ -423,6 +424,33 @@ test.describe('Objects in the room', () => {
         await expect(prop('clouds')).toHaveCSS('filter', /sepia/);
         await expect(root.locator('.heart-effect')).toHaveCount(1);
         expect(await animation(effect('music').locator('.heart-steam'))).toBe('heart-steam-rise');
+    });
+
+    test('objects that load before the room stay hidden until it is visible', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' }); // no fade that starts at 0 to be fooled by
+        const art = await serveArt(page);
+        const release = art.hold('/dark-rundown');
+        const { root, startShowing, object: prop, effect } = await openScene(page);
+        await startShowing({ itemNames: ['Garden Gnome'], atmospheres: ['the-herbalists-nook'] });
+        const early = [prop('gnome'), prop('gnome-shadow'), prop('tea'), effect('tea')];
+        for (const file of ['gnome', 'gnome-shadow', 'tea']) await expect(prop(file)).toHaveClass(/\bon\b/); // loaded
+        await expect(effect('tea')).toHaveCount(1);
+        await expect(root).not.toHaveAttribute('data-theme');
+        for (const locator of early) await expect(locator).toHaveCSS('opacity', '0');
+
+        release();
+        await expect(root).toHaveAttribute('data-theme', 'dark');
+        for (const locator of early) await expect(locator).toHaveCSS('opacity', '1');
+    });
+
+    test('objects still show when every picture of the room itself fails', async ({ page }) => {
+        const art = await serveArt(page);
+        art.failOnly = '/dark-';
+        await seed(page, { extra: PROPS });
+        await openRoom(page);
+        await expect(message(page)).toBeVisible();
+        await expect(object(page, 'gnome')).toHaveCSS('opacity', '1');
+        await expect(outline(page, DESK)).toBeVisible();
     });
 
     test('with reduced motion objects appear at once and nothing moves', async ({ page }) => {
