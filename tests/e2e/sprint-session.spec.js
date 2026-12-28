@@ -204,6 +204,28 @@ test('three reloads, each between the save and the note of its result: still one
     await expect(days(page)).toHaveText('5');
 });
 
+test('a finished sprint missing from the database is credited again on the next load', async ({ page }) => {
+    await open(page);
+    await start(page);
+    await page.clock.fastForward('25:01');
+    await expectFinished(page);
+    const [saved] = await inDatabase(page, 'readingSprints');
+    // What a sync clash leaves: the cloud's copy, without this sprint or its day.
+    await page.evaluate(async (hearth) => {
+        const { updateStateKeys } = await import('/assets/js/character-sheet/persistence.js');
+        await updateStateKeys({ atmosphericBuffs: {}, readingSprints: [] }, ({ atmosphericBuffs }) => ({
+            atmosphericBuffs: { ...atmosphericBuffs, [hearth]: { daysUsed: 7, isActive: true, loggedOn: [] } },
+            readingSprints: []
+        }), true);
+    }, HEARTH);
+    expect(await inDatabase(page, 'readingSprints')).toEqual([]);
+
+    await reload(page);
+    await expect(days(page)).toHaveText('8');
+    expect(await inDatabase(page, 'readingSprints')).toEqual([saved]);
+    expect((await inDatabase(page, 'atmosphericBuffs'))[HEARTH]).toEqual({ daysUsed: 8, isActive: true, loggedOn: [DAY] });
+});
+
 test('across midnight the day is the one it started on', async ({ page }) => {
     await open(page);
     await page.clock.fastForward('03:50:00'); // 23:50

@@ -129,7 +129,10 @@ export function createSprintSession({ stateAdapter, getForcedBuffIds, now = () =
         try {
             await stateAdapter.reloadSprintData();
             const isSaved = stateAdapter.getReadingSprints().some(({ id }) => id === record.id);
-            if (record.result.points > 0 && !isSaved) await creditAgain(record);
+            // Still this sprint: during the read another tab may have closed it, or switched to
+            // another account, whose save must not get it.
+            const isCurrent = current()?.id === record.id;
+            if (record.result.points > 0 && !isSaved && isCurrent) await creditAgain(record);
         } catch (error) {
             inMemoryId = null; // the next return to the tab tries again
             console.error('The credited sprint could not be read.', error);

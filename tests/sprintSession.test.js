@@ -503,6 +503,47 @@ describe('two tabs and reloads', () => {
         });
     });
 
+    /** A finished sprint that a clash took out of the save; the next openTab() finds it missing. */
+    async function finishedButMissing() {
+        const first = openTab();
+        begin(first);
+        await advance(25 * MINUTE);
+        first.session.destroy();
+        put('readingSprints', []);
+        put('atmosphericBuffs', { [HEARTH]: active() });
+    }
+
+    test('an account switched in another tab during the read: the sprint is not credited to it', async () => {
+        await finishedButMissing();
+        const { reloadSprintData } = StateAdapter.prototype;
+        const reading = jest.spyOn(StateAdapter.prototype, 'reloadSprintData').mockImplementation(async function () {
+            await reloadSprintData.call(this);
+            clearSprintRecords();
+            put('atmosphericBuffs', { [HEARTH]: active(2) }); // the other account's save
+        });
+        const tab = openTab();
+        await settle();
+        expect(reading).toHaveBeenCalled();
+        expect(stored('readingSprints')).toEqual([]);
+        expect(stored('atmosphericBuffs')).toEqual({ [HEARTH]: active(2) });
+        expect(phase(tab)).toBe('setup');
+    });
+
+    test('a sprint closed elsewhere during the second credit does not come back', async () => {
+        await finishedButMissing();
+        const { creditSprint } = StateAdapter.prototype;
+        jest.spyOn(StateAdapter.prototype, 'creditSprint').mockImplementation(async function (...args) {
+            const outcome = await creditSprint.apply(this, args);
+            clearSprintRecords();
+            return outcome;
+        });
+        const tab = openTab();
+        await settle();
+        expect(stored('readingSprints')).toHaveLength(1); // it was credited again
+        expect(localStorage.getItem('runningSprint')).toBeNull();
+        expect(phase(tab)).toBe('setup');
+    });
+
     test('a sprint under a minute is never credited later', async () => {
         const first = openTab();
         begin(first);
