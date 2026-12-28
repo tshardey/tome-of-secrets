@@ -23,6 +23,9 @@ import { characterState, loadState, saveState } from '../assets/js/character-she
 import { updateStateKeys } from '../assets/js/character-sheet/persistence.js';
 import { snapshotToParts, partsToSnapshot } from '../assets/js/services/saveParts.js';
 import { buildLocalSnapshot, writeSnapshotLocally } from '../assets/js/services/saveSnapshot.js';
+import { createSyncEngine } from '../assets/js/services/syncEngine.js';
+import { __setSyncStoreBackendForTests } from '../assets/js/services/syncStore.js';
+import { createFakeSyncServer } from './helpers/fakeSyncServer.js';
 
 const VERSION_KEY = 'tomeOfSecrets_schemaVersion';
 const HEARTH = 'the-cozy-hearth';
@@ -104,6 +107,10 @@ describe('validateReadingSprints', () => {
         ['no start', { startedAt: undefined }],
         ['a start that is only a number', { startedAt: '7' }],
         ['an impossible start', { startedAt: '2026-13-45T00:00:00.000Z' }],
+        ['a start on a day that does not exist', { startedAt: '2026-02-30T18:00:00.000Z' }],
+        ['a start with no seconds or zone', { startedAt: '2026-12-27T18:00' }],
+        ['a start with no zone', { startedAt: '2026-12-27T18:00:00.000' }],
+        ['a start in another zone form', { startedAt: '2026-12-27T18:00:00.000+01:00' }],
         ['a part minute', { minutes: 1.5 }],
         ['minutes as text', { minutes: '25' }],
         ['a planned length of 0', { plannedMinutes: 0, minutes: 0 }],
@@ -262,6 +269,35 @@ describe('save and load', () => {
         expect(localStorage.getItem(VERSION_KEY)).toBe(String(SCHEMA_VERSION));
     });
 
+    test('loading keeps an atmosphere day another tab stored meanwhile', async () => {
+        const days = (daysUsed) => ({ [HEARTH]: { daysUsed, isActive: true, loggedOn: [] } });
+        localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
+        store('atmosphericBuffs', days(3));
+        const happened = storeWhenWriting('learnedAbilities', 'atmosphericBuffs', days(4));
+        await loadState();
+        expect(happened()).toBe(true);
+        expect(stored('atmosphericBuffs')).toEqual(days(4));
+        expect(characterState.atmosphericBuffs).toEqual(days(4));
+    });
+
+    test('loading an old save stores its migrated atmospheres, not what was stored', async () => {
+        localStorage.setItem(VERSION_KEY, '14'); // v15 renames them from display name to id
+        store('atmosphericBuffs', { 'The Candlight Study': { daysUsed: 3, isActive: true } });
+        await loadState();
+        const migrated = { 'the-candlight-study': { daysUsed: 3, isActive: true, loggedOn: [] } };
+        expect(stored('atmosphericBuffs')).toEqual(migrated);
+        expect(characterState.atmosphericBuffs).toEqual(migrated);
+    });
+
+    test('loading writes back repaired atmospheres', async () => {
+        localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
+        store('atmosphericBuffs', { [HEARTH]: { daysUsed: -2, isActive: true, loggedOn: ['x'] } });
+        await loadState();
+        const repaired = { [HEARTH]: { daysUsed: 0, isActive: true, loggedOn: [] } };
+        expect(stored('atmosphericBuffs')).toEqual(repaired);
+        expect(characterState.atmosphericBuffs).toEqual(repaired);
+    });
+
     test('loading writes back a repaired list', async () => {
         localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
         store('readingSprints', [SPRINT, { id: 'broken' }]);
@@ -313,6 +349,7 @@ describe('updateStateKeys', () => {
     });
 
     test('updateStateKeys writes nothing when the schema gate is closed', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
         localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
         rememberLoadedSchemaVersion();
         store('readingSprints', [SPRINT]);
@@ -330,6 +367,13 @@ describe('updateStateKeys', () => {
         store('readingSprints', [SPRINT]);
         expect(await updateStateKeys(DEFAULTS, () => { throw new Error('no'); })).toEqual({ ok: false, values: null });
         expect(stored()).toEqual([SPRINT]);
+        expect(announced).toEqual([]);
+    });
+
+    test('an async update is refused, not taken for "no change"', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        expect(await updateStateKeys(DEFAULTS, async () => ({ readingSprints: [SPRINT] }))).toEqual({ ok: false, values: null });
+        expect(stored()).toBeNull();
         expect(announced).toEqual([]);
     });
 
@@ -354,5 +398,86 @@ describe('updateStateKeys', () => {
         expect(await updateStateKeys(DEFAULTS, () => ({ readingSprints: [SPRINT], dustyBlueprints: 0 }))).toEqual({ ok: false, values: null });
         expect(stored('dustyBlueprints')).toBe(42);
         expect(stored()).toBeNull();
+    });
+});
+
+describe('a cloud sync while a sprint is credited', () => {
+    const OLD_DAYS = { [HEARTH]: { daysUsed: 2, isActive: true, loggedOn: ['2026-12-26'] } };
+
+    let engine;
+
+    beforeEach(() => {
+        localStorage.setItem(VERSION_KEY, String(SCHEMA_VERSION));
+        __setSyncStoreBackendForTests(null);
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        store('characterSheet', { level: '3' });
+        store('readingSprints', [SECOND]);
+        store('atmosphericBuffs', OLD_DAYS);
+        store('dustyBlueprints', 1);
+        Object.assign(characterState, { readingSprints: [SECOND], atmosphericBuffs: OLD_DAYS });
+    });
+
+    afterEach(() => engine.stop());
+
+    /** The cloud holds this device's save, plus `changes` from another device. */
+    async function cloudWith(changes) {
+        const { client, server } = createFakeSyncServer({ schemaVersion: SCHEMA_VERSION });
+        server.otherDevice(Object.fromEntries(snapshotToParts(await buildLocalSnapshot())));
+        engine = createSyncEngine({ supabase: client, userId: 'u1', reload: jest.fn() });
+        return { server, change: () => server.otherDevice(changes) };
+    }
+
+    /** Credit SPRINT and its day the moment the sync starts writing the state keys back. */
+    function creditDuringWrite() {
+        const setItem = Storage.prototype.setItem;
+        let credit = null;
+        jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (name, text) {
+            if (name === 'learnedAbilities' && credit === null) {
+                credit = updateStateKeys({ atmosphericBuffs: {}, readingSprints: [] }, ({ readingSprints }) => ({
+                    atmosphericBuffs: BUFFS, readingSprints: [...readingSprints, SPRINT]
+                }), true);
+            }
+            return setItem.call(this, name, text);
+        });
+        return async () => (await credit)?.ok;
+    }
+
+    function expectCredited() {
+        expect(stored()).toEqual([SECOND, SPRINT]);
+        expect(stored('atmosphericBuffs')).toEqual(BUFFS);
+        // In memory too, or this tab's next bulk save would put the old day count back.
+        expect(characterState.readingSprints).toEqual([SECOND, SPRINT]);
+        expect(characterState.atmosphericBuffs).toEqual(BUFFS);
+        expect(stored('dustyBlueprints')).toBe(9); // the cloud's change did arrive
+    }
+
+    test('a pull of an unrelated part keeps the sprint and its day', async () => {
+        const { change } = await cloudWith({ 'state.dustyBlueprints': 9 });
+        await engine.pull();
+        change();
+        const credited = creditDuringWrite();
+        expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: true });
+        expect(await credited()).toBe(true);
+        expectCredited();
+    });
+
+    test('a first sync that takes an unrelated part keeps them too', async () => {
+        const { change } = await cloudWith({ 'state.dustyBlueprints': 9 });
+        change();
+        const credited = creditDuringWrite();
+        await engine.start();
+        expect(await credited()).toBe(true);
+        expectCredited();
+    });
+
+    test('a pull that brings sprints and days writes them', async () => {
+        const { change } = await cloudWith({ 'state.readingSprints': [SPRINT], 'state.atmosphericBuffs': BUFFS });
+        await engine.pull();
+        change();
+        expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: true });
+        expect(stored()).toEqual([SPRINT]);
+        expect(stored('atmosphericBuffs')).toEqual(BUFFS);
+        expect(characterState.readingSprints).toEqual([SPRINT]);
+        expect(characterState.atmosphericBuffs).toEqual(BUFFS);
     });
 });

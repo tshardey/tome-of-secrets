@@ -8,6 +8,7 @@ import {
     rememberLoadedSchemaVersion,
     isSchemaWriteSafe,
     announceSchemaChangedElsewhere,
+    validateAtmosphericBuffs,
     validateReadingSprints,
     SCHEMA_VERSION
 } from './dataValidator.js';
@@ -120,10 +121,15 @@ export async function loadState(form = null) {
     // Persist:
     // - Always persist LARGE_STATE_KEYS (this performs the one-time migration localStorage -> IndexedDB)
     // - Persist small keys only if we had to fix/migrate/validate them
-    // - readingSprints: repair what is stored now, never write this tab's copy
+    // - readingSprints and atmosphericBuffs: repair what is stored now, never write this tab's
+    //   copy (except migrated atmospheres, which only this tab's copy has)
     for (const key of CHARACTER_STATE_KEYS) {
         if (key === STORAGE_KEYS.READING_SPRINTS) {
-            await loadReadingSprints();
+            await loadAsStored(key, [], validateReadingSprints);
+            continue;
+        }
+        if (key === STORAGE_KEYS.ATMOSPHERIC_BUFFS && !didMigrate) {
+            await loadAsStored(key, {}, validateAtmosphericBuffs);
             continue;
         }
         if (LARGE_STATE_KEYS.has(key) || needsSave) {
@@ -133,15 +139,14 @@ export async function loadState(form = null) {
 }
 
 /**
- * Validate the reading sprints as they are stored at this moment, and take them into memory.
- * Another tab may have finished a sprint since this one read its copy; writing that copy back,
- * as is done for the other large keys, would lose the sprint and its points.
+ * Validate a key as it is stored at this moment, and take it into memory. Another tab may have
+ * finished a sprint since this one read its copy; writing that copy back, as is done for the
+ * other large keys, would lose the sprint, its points or its atmosphere day.
  */
-async function loadReadingSprints() {
-    const key = STORAGE_KEYS.READING_SPRINTS;
-    const { ok, values } = await updateStateKeys({ [key]: [] }, (stored) => {
-        const sprints = validateReadingSprints(stored[key]);
-        return JSON.stringify(sprints) === JSON.stringify(stored[key]) ? null : { [key]: sprints };
+async function loadAsStored(key, defaultValue, validate) {
+    const { ok, values } = await updateStateKeys({ [key]: defaultValue }, (stored) => {
+        const valid = validate(stored[key]);
+        return JSON.stringify(valid) === JSON.stringify(stored[key]) ? null : { [key]: valid };
     });
     if (ok) characterState[key] = values[key];
 }

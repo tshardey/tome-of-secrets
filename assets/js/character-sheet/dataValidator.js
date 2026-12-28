@@ -360,7 +360,7 @@ function validateTemporaryBuff(buff, context = 'temporaryBuff') {
  * @param {*} atmosphericBuffs - Atmospheric buffs object to validate
  * @returns {Object} - Validated atmospheric buffs object
  */
-function validateAtmosphericBuffs(atmosphericBuffs) {
+export function validateAtmosphericBuffs(atmosphericBuffs) {
     if (!atmosphericBuffs || typeof atmosphericBuffs !== 'object') {
         return {};
     }
@@ -645,7 +645,7 @@ export function validateRoomDecor(raw) {
  * A finished reading sprint (schema v24).
  * @typedef {Object} ReadingSprint
  * @property {string} id
- * @property {string} startedAt - ISO date and time
+ * @property {string} startedAt - as toISOString() writes it, e.g. '2026-12-27T18:00:00.000Z'
  * @property {number} plannedMinutes - positive integer
  * @property {number} minutes - integer from 1 to plannedMinutes
  * @property {boolean} finished - false when it was ended early
@@ -655,7 +655,11 @@ export function validateRoomDecor(raw) {
  * @property {string|null} bookTitle
  */
 
-const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T/;
+/** Exactly what Date.prototype.toISOString() writes, and a date that exists. */
+const isIsoTimestamp = (value) => {
+    const time = typeof value === 'string' ? Date.parse(value) : NaN;
+    return !Number.isNaN(time) && new Date(time).toISOString() === value;
+};
 const isPositiveInteger = (value) => Number.isInteger(value) && value > 0;
 const nonEmptyStringOrNull = (value) => (typeof value === 'string' && value.trim() ? value : null);
 
@@ -673,7 +677,7 @@ export function validateReadingSprints(raw) {
         if (!sprint || typeof sprint !== 'object') continue;
         const { id, startedAt, plannedMinutes, minutes } = sprint;
         if (nonEmptyStringOrNull(id) === null || byId.has(id)) continue;
-        if (typeof startedAt !== 'string' || !ISO_DATE_TIME.test(startedAt) || Number.isNaN(Date.parse(startedAt))) continue;
+        if (!isIsoTimestamp(startedAt)) continue;
         if (!isPositiveInteger(plannedMinutes) || !isPositiveInteger(minutes) || minutes > plannedMinutes) continue;
         byId.set(id, {
             id,

@@ -195,3 +195,62 @@ test('a page that is still loading keeps a sprint another tab stores meanwhile',
     });
     expect(inMemory).toEqual([sprint('s1')]);
 });
+
+test('a transaction that aborts after its writes gives ok: false and announces nothing', async ({ page }) => {
+    await open(page);
+    const buffs = await inDatabase(page, 'atmosphericBuffs');
+    const result = await page.evaluate(async (entry) => {
+        const { updateStateKeys } = await import('/assets/js/character-sheet/persistence.js');
+        const announced = [];
+        window.addEventListener('tos:localStateChanged', (event) => announced.push(event.detail.key));
+        // Both writes succeed, then the transaction fails to commit (as when the disk is full).
+        const { put } = IDBObjectStore.prototype;
+        IDBObjectStore.prototype.put = function (value, key) {
+            const request = put.call(this, value, key);
+            if (key === 'readingSprints') request.addEventListener('success', () => this.transaction.abort());
+            return request;
+        };
+        const outcome = await updateStateKeys({ atmosphericBuffs: {}, readingSprints: [] },
+            () => ({ atmosphericBuffs: {}, readingSprints: [entry] }));
+        IDBObjectStore.prototype.put = put;
+        return { outcome, announced };
+    }, sprint('s1'));
+
+    expect(result).toEqual({ outcome: { ok: false, values: null }, announced: [] });
+    expect(await inDatabase(page, 'atmosphericBuffs')).toEqual(buffs);
+    expect(await inDatabase(page, 'readingSprints')).toBeUndefined();
+});
+
+for (const waitsFor of ['the database to open', "another tab's transaction"]) {
+    test(`a save upgraded while an update waits for ${waitsFor} is left alone`, async ({ page }) => {
+        await open(page);
+        const outcome = await page.evaluate(async ({ entry, opening }) => {
+            // Under another URL this is a second copy of the module, which has yet to open its database.
+            const { updateStateKeys } = await import(`/assets/js/character-sheet/persistence.js${opening ? '?second-copy' : ''}`);
+            const upgrade = () => localStorage.setItem('tomeOfSecrets_schemaVersion', '99');
+            const update = () => updateStateKeys({ readingSprints: [] }, () => ({ readingSprints: [entry] }));
+            if (opening) {
+                const result = update();
+                upgrade();
+                return result;
+            }
+            const db = await new Promise((resolve) => {
+                const request = indexedDB.open('tomeOfSecrets', 1);
+                request.onsuccess = () => resolve(request.result);
+            });
+            // A transaction kept busy with reads, so the update's has to queue behind it.
+            const store = db.transaction('state', 'readwrite').objectStore('state');
+            let release = false;
+            const hold = () => { store.get('books').onsuccess = () => { if (!release) hold(); }; };
+            hold();
+            const result = update();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            upgrade();
+            release = true;
+            return result;
+        }, { entry: sprint('s1'), opening: waitsFor === 'the database to open' });
+
+        expect(outcome).toEqual({ ok: false, values: null });
+        expect(await inDatabase(page, 'readingSprints')).toBeUndefined();
+    });
+}

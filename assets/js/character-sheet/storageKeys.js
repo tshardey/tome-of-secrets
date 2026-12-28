@@ -153,6 +153,13 @@ export const LARGE_STATE_KEYS = new Set([
     STORAGE_KEYS.READING_SPRINTS
 ]);
 
+/**
+ * The keys a finished reading sprint is credited to, in one updateStateKeys transaction. Code that
+ * writes the save back from a copy read earlier must leave these alone unless it changes them, or
+ * it undoes a sprint credited in between.
+ */
+export const SPRINT_CREDIT_KEYS = Object.freeze([STORAGE_KEYS.READING_SPRINTS, STORAGE_KEYS.ATMOSPHERIC_BUFFS]);
+
 /** The bookTidy of a save with nothing to sort. */
 export function createDefaultBookTidy() {
     return { status: 'done', postponedAt: null, completedAt: null, removedBooks: {} };

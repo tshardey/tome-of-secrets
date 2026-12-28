@@ -121,6 +121,19 @@ describe('switching accounts', () => {
         expect(record.base['form.keeperName'].value).toBe('Bea');
     });
 
+    test('the previous account\'s sprints and days never stay in the new account\'s save', async () => {
+        safeSetJSON(STORAGE_KEYS.READING_SPRINTS, [{ id: 'ada-sprint' }], true);
+        safeSetJSON(STORAGE_KEYS.ATMOSPHERIC_BUFFS, { 'the-cozy-hearth': { daysUsed: 3, isActive: true, loggedOn: [] } }, true);
+        await accountASynced();
+        const b = createFakeSyncServer({ userId: 'B' });
+        b.server.otherDevice({ 'form.keeperName': 'Bea' }); // a cloud save with neither key
+
+        expect((await start(b.client, 'B')).result).toBe('ready');
+        expect(safeGetJSON(STORAGE_KEYS.READING_SPRINTS, null)).toEqual([]);
+        expect(safeGetJSON(STORAGE_KEYS.ATMOSPHERIC_BUFFS, null)).toEqual({});
+        expect(sentText(b.server)).not.toContain('ada-sprint');
+    });
+
     test('switch_to_account_without_cloud_save_starts_empty', async () => {
         await accountASynced();
         const b = createFakeSyncServer({ userId: 'B' });

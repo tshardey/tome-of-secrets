@@ -178,7 +178,6 @@ function announceStateKey(source, key) {
  *   now stored. When `ok` is false it is null.
  */
 export async function updateStateKeys(defaults, update, suppressEvents = false) {
-    if (!canWriteSave()) return { ok: false, values: null };
     const keys = Object.keys(defaults);
     let db = null;
     if (isIndexedDBAvailable()) {
@@ -187,16 +186,18 @@ export async function updateStateKeys(defaults, update, suppressEvents = false) 
         } catch (error) {
             console.warn('IndexedDB is not available, falling back to localStorage.', error);
         }
-        // Another tab may have changed the save's version while the database opened.
-        if (!canWriteSave()) return { ok: false, values: null };
     }
 
     let values = null;
     let changed = null;
     /** Run `update`, refusing any key it was not given or that does not belong in IndexedDB. */
     const applyUpdate = (found) => {
+        // Checked here, just before the write: another tab may have changed the save's version
+        // while the database opened or while this waited for that tab's transaction.
+        if (!canWriteSave()) throw new Error('The save was changed by another version of the site.');
         values = found;
         changed = update(found) || {};
+        if (typeof changed.then === 'function') throw new Error('updateStateKeys needs a synchronous update.');
         const refused = [...keys, ...Object.keys(changed)].find((key) => !LARGE_STATE_KEYS.has(key) || !keys.includes(key));
         if (refused !== undefined) throw new Error(`updateStateKeys cannot write "${refused}".`);
     };
