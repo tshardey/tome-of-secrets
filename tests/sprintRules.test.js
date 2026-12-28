@@ -28,6 +28,14 @@ test('the balance adds up the points and skips anything that is not a number', (
     expect(pointBalance(undefined)).toBe(0);
 });
 
+test('the balance takes off the prices paid, and never shows below zero', () => {
+    expect(pointBalance([{ points: 90 }], [{ price: 60 }, { price: 'x' }, {}, null])).toBe(30);
+    expect(pointBalance([{ points: 60 }], [{ price: 60 }])).toBe(0);
+    expect(pointBalance([{ points: 30 }], [{ price: 60 }])).toBe(0);
+    expect(pointBalance([{ points: 30 }], undefined)).toBe(30);
+    expect(pointBalance([{ points: 30 }], null)).toBe(30);
+});
+
 test.each([[1500, '25:00'], [9, '0:09'], [3600, '60:00'], [61, '1:01'], [0, '0:00']])(
     '%i seconds read %s', (seconds, text) => expect(formatClock(seconds)).toBe(text)
 );

@@ -11,6 +11,7 @@ import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isBookQ
 import { spendUseCountBuffs } from '../utils/useCountBuffs.js';
 import { logAtmosphereDay } from '../services/atmosphereDays.js';
 import { pointBalance } from '../services/sprintRules.js';
+import { findItem, isGroupUnlocked } from '../services/decorRules.js';
 import { COOLDOWNS, buildCooldownEntry, cooldownsSurvivingMonthEnd, isCooldownEntryAvailable } from '../services/effectCooldowns.js';
 
 const EVENTS = Object.freeze({
@@ -43,10 +44,12 @@ const EVENTS = Object.freeze({
     FUND_CHANGED: 'fundChanged',
     // Schema v20: the Unsorted-books review; payload is the new bookTidy
     BOOK_TIDY_CHANGED: 'bookTidyChanged',
-    // Schema v23: the Heart room's theme and shown repairs; payload is the new roomDecor
+    // Schema v23: the Heart room's theme, shown repairs and look; payload is the new roomDecor
     ROOM_DECOR_CHANGED: 'roomDecorChanged',
     // Schema v24: finished reading sprints; payload is the list
-    READING_SPRINTS_CHANGED: 'readingSprintsChanged'
+    READING_SPRINTS_CHANGED: 'readingSprintsChanged',
+    // Schema v25: decorations bought for the Heart room; payload is the list
+    ROOM_PURCHASES_CHANGED: 'roomPurchasesChanged'
 });
 
 /** Set type and the library fields from the v20 rules (a shelf book needs a libraryBookId). */
@@ -923,8 +926,9 @@ export class StateAdapter {
         return Array.isArray(sprints) ? [...sprints] : [];
     }
 
+    /** Points earned by reading, less the points spent on decorations; never below zero. */
     getPointBalance() {
-        return pointBalance(this.getReadingSprints());
+        return pointBalance(this.getReadingSprints(), this.getRoomPurchases());
     }
 
     /**
@@ -991,22 +995,85 @@ export class StateAdapter {
         return true;
     }
 
+    // ==========================================
+    // Decorations for the Heart room (schema v25)
+    // ==========================================
+
+    /** @returns {import('./dataValidator.js').RoomPurchase[]} the decorations bought */
+    getRoomPurchases() {
+        const purchases = this.state[STORAGE_KEYS.ROOM_PURCHASES];
+        return Array.isArray(purchases) ? [...purchases] : [];
+    }
+
+    /**
+     * Buy a decoration with points. The points are checked and the purchase stored in one
+     * transaction, so two tabs or two presses cannot spend the same points. Buying one already
+     * owned costs nothing. Memory shows what is stored afterwards, whatever happened.
+     * @param {string} itemId
+     * @returns {Promise<{ ok: true, bought: boolean }
+     *   | { ok: false, reason: 'locked'|'short'|'changed'|'storage'|'unknown' }>} `bought` is false
+     *   when it was already owned. 'locked': the room has not shown the repairs its group needs.
+     *   'changed': the stored save is not the one this tab was showing.
+     */
+    async buyDecoration(itemId) {
+        const item = findItem(itemId);
+        if (!item) return { ok: false, reason: 'unknown' };
+        const { READING_SPRINTS, ROOM_PURCHASES } = STORAGE_KEYS;
+        // What this tab is showing. If the stored save lacks any of it, the save was replaced
+        // (another account, a restored backup, a sync clash) and the player has not seen the new one.
+        const seenSprints = this.getReadingSprints();
+        const seenPurchases = this.getRoomPurchases();
+        const seenBalance = this.getPointBalance();
+        let outcome = null;
+        const { ok } = await updateStateKeys({ [READING_SPRINTS]: [], [ROOM_PURCHASES]: [] }, (stored) => {
+            const listOf = (key) => (Array.isArray(stored[key]) ? stored[key] : []);
+            const sprints = listOf(READING_SPRINTS);
+            const purchases = listOf(ROOM_PURCHASES);
+            const holdsAll = (list, seen) => {
+                const ids = new Set(list.map((entry) => entry?.id));
+                return seen.every((entry) => ids.has(entry?.id));
+            };
+            if (!holdsAll(sprints, seenSprints) || !holdsAll(purchases, seenPurchases)) outcome = 'changed';
+            else if (purchases.some((entry) => entry?.id === itemId)) outcome = 'owned';
+            else if (!isGroupUnlocked(item.group, this._repairsInRoom())) outcome = 'locked';
+            else if (pointBalance(sprints, purchases) < item.price) outcome = 'short';
+            // Enough points are stored, but this tab was not showing them. An empty save has no
+            // ids to miss above, so this is what stops it from spending another account's points.
+            else if (seenBalance < item.price) outcome = 'changed';
+            else outcome = 'bought';
+            if (outcome !== 'bought') return null;
+            return { [ROOM_PURCHASES]: [...purchases, { id: itemId, price: item.price, boughtAt: new Date().toISOString() }] };
+        });
+        if (!ok) return { ok: false, reason: 'storage' };
+        await this._reloadAfterSprintWrite();
+        if (outcome === 'bought' || outcome === 'owned') return { ok: true, bought: outcome === 'bought' };
+        return { ok: false, reason: outcome };
+    }
+
+    /** The repairs the room shows as done: finished, and already played back (as heartRoomViewModel counts them). */
+    _repairsInRoom() {
+        const { shownRepairs } = this.getRoomDecor();
+        return this.getCompletedRestorationProjects().filter((id) => shownRepairs.includes(id));
+    }
+
     /** The write is done: a listener that fails while showing it must not make it look refused. */
     async _reloadAfterSprintWrite() {
         try {
             await this.reloadSprintData();
         } catch (error) {
-            console.error('The sprint was saved, but showing it failed.', error);
+            console.error('The change was saved, but showing it failed.', error);
         }
     }
 
     /**
-     * Take the sprints and atmosphere days into memory as they are stored now, after this or
-     * another tab credited a sprint. Otherwise this tab's next save puts the old days back.
+     * Take the sprints, atmosphere days and room purchases into memory as they are stored now,
+     * after this or another tab credited a sprint or bought a decoration. Otherwise this tab's
+     * next save puts the old days back, and it shows an old balance.
      */
     async reloadSprintData() {
         let buffs;
         let sprints;
+        let purchases;
         let writesBefore;
         do {
             // A + tap or End of Month during the read has changed memory and is on its way to
@@ -1014,10 +1081,13 @@ export class StateAdapter {
             writesBefore = this._atmosphereWrites;
             buffs = await getStateKey(STORAGE_KEYS.ATMOSPHERIC_BUFFS, this.state[STORAGE_KEYS.ATMOSPHERIC_BUFFS]);
             sprints = await getStateKey(STORAGE_KEYS.READING_SPRINTS, this.state[STORAGE_KEYS.READING_SPRINTS]);
+            purchases = await getStateKey(STORAGE_KEYS.ROOM_PURCHASES, this.state[STORAGE_KEYS.ROOM_PURCHASES]);
         } while (writesBefore !== this._atmosphereWrites);
         this.state[STORAGE_KEYS.ATMOSPHERIC_BUFFS] = buffs;
         this.state[STORAGE_KEYS.READING_SPRINTS] = sprints;
+        this.state[STORAGE_KEYS.ROOM_PURCHASES] = purchases;
         this.emit(EVENTS.READING_SPRINTS_CHANGED, this.getReadingSprints());
+        this.emit(EVENTS.ROOM_PURCHASES_CHANGED, this.getRoomPurchases());
         this.emit(EVENTS.ATMOSPHERIC_BUFFS_CHANGED, this.getAtmosphericBuffs());
     }
 
@@ -1589,9 +1659,10 @@ export class StateAdapter {
     }
 
     /**
-     * The Heart room's theme and the repairs already played back (schema v23,
-     * localStorage-backed). Like getBookTidy, the stored record wins over this tab's RAM copy.
-     * @returns {{ theme: 'dark'|'light', shownRepairs: string[] }}
+     * The Heart room's theme, the repairs already played back, the decorations in use and the
+     * reader's skin tone (schema v23 and v25, localStorage-backed). Like getBookTidy, the stored
+     * record wins over this tab's RAM copy.
+     * @returns {ReturnType<typeof validateRoomDecor>}
      */
     getRoomDecor() {
         const stored = this._storedRoomDecor();
@@ -1629,10 +1700,36 @@ export class StateAdapter {
         return this._persistRoomDecor({ ...current, shownRepairs: [...current.shownRepairs, ...added] });
     }
 
-    /** Write through the schema write gate; RAM and listeners change only when it succeeds. */
+    /**
+     * Put a decoration in use, or back to the group's original. An item from another group, or
+     * unknown, becomes the original. Ownership is not checked: lookOf ignores one not owned.
+     * @param {string} groupId
+     * @param {string} itemId - or 'original'
+     * @returns {Object|null} the new roomDecor, or null when the write was refused or failed
+     */
+    setDecorInUse(groupId, itemId) {
+        const current = this.getRoomDecor();
+        return this._persistRoomDecor({ ...current, inUse: { ...current.inUse, [groupId]: itemId } });
+    }
+
+    /**
+     * Set the reader's skin tone. An unknown one becomes the default.
+     * @param {string} skinTone - an id from SKIN_TONES
+     * @returns {Object|null} the new roomDecor, or null when the write was refused or failed
+     */
+    setSkinTone(skinTone) {
+        return this._persistRoomDecor({ ...this.getRoomDecor(), skinTone });
+    }
+
+    /**
+     * Write through the schema write gate; RAM and listeners change only when it succeeds.
+     * Nothing is written when nothing changes, since every write goes to the cloud and may clash.
+     * Listeners are still told: another tab may have made the change, and this one not drawn it.
+     */
     _persistRoomDecor(next) {
         const decor = validateRoomDecor(next);
-        if (!setSaveJSON(STORAGE_KEYS.ROOM_DECOR, decor)) return null;
+        const isNew = JSON.stringify(decor) !== JSON.stringify(this.getRoomDecor());
+        if (isNew && !setSaveJSON(STORAGE_KEYS.ROOM_DECOR, decor)) return null;
         this.state[STORAGE_KEYS.ROOM_DECOR] = decor;
         this.emit(EVENTS.ROOM_DECOR_CHANGED, decor);
         return decor;

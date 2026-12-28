@@ -38,10 +38,16 @@ export function sprintPoints(minutes, finished) {
     return minutes * pointsPerMinute + (finished ? finishBonus : 0);
 }
 
-/** All points earned. */
-export function pointBalance(sprints) {
-    return (Array.isArray(sprints) ? sprints : [])
-        .reduce((sum, sprint) => sum + (Number.isFinite(sprint?.points) ? sprint.points : 0), 0);
+/** The sum of one number field over a list; anything that is not a number counts as nothing. */
+const sumOf = (list, field) => (Array.isArray(list) ? list : [])
+    .reduce((sum, entry) => sum + (Number.isFinite(entry?.[field]) ? entry[field] : 0), 0);
+
+/**
+ * Points earned, less the prices paid at the time. More can be spent than earned when an older
+ * backup is restored while another device buys: that shows as 0, and new points fill the gap.
+ */
+export function pointBalance(sprints, purchases = []) {
+    return Math.max(0, sumOf(sprints, 'points') - sumOf(purchases, 'price'));
 }
 
 /** What became of a sprint, in the same words everywhere: under a minute nothing was finished. */

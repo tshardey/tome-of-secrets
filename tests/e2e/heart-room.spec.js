@@ -245,7 +245,7 @@ test.describe('Playback', () => {
 
         await part(page, 'theme').click();
         await expect(part(page, 'theme')).toHaveText('Dark theme');
-        expect(await saved(page, 'roomDecor')).toEqual({ theme: 'light', shownRepairs: [DOORS, DESK] });
+        expect(await saved(page, 'roomDecor')).toMatchObject({ theme: 'light', shownRepairs: [DOORS, DESK] });
         release();
         await expect(part(page, 'progress')).toHaveText('2 of 5 projects repaired');
         await expectNothingPlays(page, 'light');
