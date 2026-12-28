@@ -1,7 +1,7 @@
 # Heart of the Library: a room you restore, read in and decorate
 
 **Status:** approved by the maintainer 2026-12-26
-**Plans:** stage 1, the room: `docs/superpowers/plans/2026-12-26-heart-room-stage-1.md`; later stages get their own
+**Plans** (in `docs/superpowers/plans/`): stage 1, the room, `2026-12-26-heart-room-stage-1.md`; stage 2, sprints, `2026-12-27-heart-room-stage-2-sprints.md`; stage 3, decorating, `2026-12-27-heart-room-stage-3-decorating.md`; stage 4 gets its own
 **Date:** 2026-12-26
 **Mockup:** `docs/superpowers/mockups/heart-of-the-library/index.html` (throwaway; how to run it is in `scripts/heart-art/README.md`)
 **Art:** never committed. Sources and exported layers are in the git-ignored `.superpowers/heart-of-the-library/` in the maintainer's main checkout. Scripts and prompts are in `scripts/heart-art/`.
@@ -154,7 +154,7 @@ A sprint can log a day for the atmospheric buffs you used. This is the bridge be
 - Prices live in one config next to `GAME_CONFIG`. Everything costs 410 points, about 14 full 25-minute sprints, so **new things to buy are the first follow-up**.
 - The dark/light theme switch is free and affects only this room, not the site.
 
-**Known problem to solve, not copy.** In the mockup, changing the wallpaper leaves patches of green, mostly **around the chandelier's candles, the bookcase and the doors**. The color goes on through a mask made by looking for green pixels, minus hand-drawn outlines of the furniture. Candlelight turns the paper near the flames too yellow to be found, and the outlines are looser than the furniture. The real room needs a better mask. *Suggestion:* compare the finished room with `grand-dark-shell.png` (the same hall with no furniture), so that wallpaper is whatever sits on the wall and matches the empty room, and handle the light around the flames separately. That picture is dark only, so check whether the light theme needs its own mask. The left wall changed after that picture was made, so the doors and fireplace need their own edges.
+**Known problem to solve, not copy.** In the mockup, changing the wallpaper leaves patches of green, mostly **around the chandelier's candles, the bookcase and the doors**. The color goes on through a mask made by looking for green pixels, minus hand-drawn outlines of the furniture. Candlelight turns the paper near the flames too yellow to be found, and the outlines are looser than the furniture. The real room needs a better mask. *Suggestion:* compare the finished room with `grand-dark-shell.png` (the same hall with no furniture), so that wallpaper is whatever sits on the wall and matches the empty room, and handle the light around the flames separately. That picture is dark only, so check whether the light theme needs its own mask. The left wall changed after that picture was made, so the doors and fireplace need their own edges. *Checked for stage 3 (2026-12-27):* the comparison with the empty hall works, one set of masks serves both themes, and the wall beside a piece not yet repaired needs masks of its own.
 
 **Accept when:** with each paid wallpaper on, in both themes, at 3, 4 and 5 repairs (the stages where it can be used) and in every zoom, no green paper is visible, and no color spills onto candles, frames, wood, stone or metal. Judge it by looking at screenshots, not only by a pixel count.
 
@@ -177,11 +177,12 @@ The save version is 22 today. Each stage adds its own version for the fields it 
 | Key | Shape | Notes |
 |---|---|---|
 | `readingSprints` | `[{ id, startedAt, plannedMinutes, minutes, finished, points, atmospheres: [buffId], bookId, bookTitle }]` | `bookId` and `bookTitle` are `null` with no book. The title is a copy, so the record still reads well if the book is deleted. Finished sprints only. Goes in `LARGE_STATE_KEYS`, since it grows. |
-| `roomDecor` | `{ owned: [{ id, price, boughtAt }], inUse: { walls, rug, booth }, theme, skinTone, shownRepairs: [projectId] }` | `price` is what was paid. |
+| `roomPurchases` | `[{ id, price, boughtAt }]` | `price` is what was paid. Its own key, not part of `roomDecor` as first drafted: it is stored beside `readingSprints`, so checking the balance and buying are one step (stage 3 plan, 2026-12-27). |
+| `roomDecor` | `{ inUse: { walls, rug, booth }, theme, skinTone, shownRepairs: [projectId] }` | |
 | `atmosphericBuffs[id].loggedOn` | `['YYYY-MM-DD']`, default `[]` | **`validateAtmosphericBuffs` drops unknown fields today, so it must learn this one.** |
 
 - **The point balance is calculated, not stored:** points from all sprints minus prices paid. Nothing can drift, and later price changes do not rewrite history.
-- **Two tabs must not lose anything.** `saveState` writes every key from that tab's memory, so an old tab would erase a sprint or purchase made in another. Treat both new keys like `bookTidy`: leave them out of that bulk save, and have their `StateAdapter` methods read the stored value and merge before writing. `atmosphericBuffs` has the same weakness today; fixing it is separate work.
+- **Two tabs must not lose anything.** `saveState` writes every key from that tab's memory, so an old tab would erase a sprint or purchase made in another. Treat these new keys like `bookTidy`: leave them out of that bulk save, and have their `StateAdapter` methods read the stored value and merge before writing. `atmosphericBuffs` has the same weakness today; fixing it is separate work.
 - Two devices that both record a sprint before syncing collide on `readingSprints`. The normal rule applies (the cloud's copy wins, the other is kept as a backup). Losing a few points this way is acceptable *(my call)*.
 - The running sprint and the last setup choices are device-only and are not part of the save.
 - Unknown values (a removed wallpaper, a bad tone) fall back to the default and never delete purchases.
