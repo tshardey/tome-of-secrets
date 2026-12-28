@@ -15,13 +15,13 @@
  *   comes. One that failed leaves the ruined base to be seen.
  * - When a room changes its look, the old piece and lock stay until the new piece has loaded, has
  *   failed or has not answered for PICTURE_TIMEOUT_MS. A new lock shows at once.
- * - onWing, onRoom and onHeart are not called while the map moves, nor for a press that was made
- *   while it moved and arrives late, nor between enterHeart() and reset().
+ * - onWing, onRoom and onHeart are not called while the map moves, nor for a press that began before
+ *   it was still (held until then, or delivered late), nor between enterHeart() and reset().
  * - A movement ends when its transition does, or after MOVE_TIMEOUT_MS at the latest: then it jumps
  *   to its end, so the map is really still when isMoving() says so.
  * - show() with the place already on screen does not restart or stop a movement. During and after
  *   enterHeart() it updates looks and labels only; the map goes to that place at reset().
- * - enterHeart() leaves the map zoomed in and dark until reset(). It resolves true at the end of the
+ * - enterHeart() leaves the map zoomed in and dark until reset(), or until open(). It resolves true at the end of the
  *   movement, or false if reset() or destroy() came first, or if nothing was ever shown.
  * - The first show() is never animated.
  * - onPoint reports the button under the mouse, otherwise the focused one. Touch does not point.
@@ -32,7 +32,7 @@
  * The component sets the stack's transform, each piece's box, and --map-scale. All else is CSS. With
  * prefers-reduced-motion, CSS turns off every transition below.
  *
- * The frame (the caller's element), given the class .library-map
+ * The frame (the caller's element), given the class .library-map-frame
  *   position: relative; aspect-ratio: 4 / 3; the night color as background; touch-action:
  *   manipulation. overflow: clip, not only hidden: focusing a room at the edge would scroll it.
  *   .library-map--no-art      the base failed or timed out: show the message, fill the rooms
@@ -178,7 +178,7 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
     const message = htmlEl('p', 'library-map__message');
     message.textContent = NO_ART_TEXT;
     const veil = htmlEl('div', 'library-map__veil');
-    frame.classList.add('library-map');
+    frame.classList.add('library-map-frame');
     frame.append(skip, stack, message, veil);
 
     const slots = new Map();   // by room number, 'heart' or hallway id: { layer, pictures, wanted, el, … }
@@ -192,6 +192,7 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
     let movement = null;       // { timer } while the map moves
     let stillSince = 0;        // when the last movement ended
     let entering = null;       // { promise, resolve } from enterHeart() to reset()
+    let pressedAt = null;      // when the mouse or finger that is about to click went down
     let hovered = null;
     let focused = null;
     let reported = null;       // the label onPoint was last given
@@ -413,8 +414,10 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
     const buttonAt = (target) => target.closest?.('[role="button"]') || null;
 
     function press(el, event) {
-        // On a slow phone a tap made during a movement can arrive after its end.
-        if (!el || isMoving() || entering || event.timeStamp < stillSince) return;
+        // A click has the time of its release. The press may have begun while the map still moved; and
+        // on a slow phone a whole tap made during a movement can arrive after its end.
+        const beganAt = event.detail > 0 && pressedAt !== null ? pressedAt : event.timeStamp;
+        if (!el || isMoving() || entering || beganAt < stillSince) return;
         const { mapHeart, mapWing, mapRoom } = el.dataset;
         if (mapHeart !== undefined) onHeart();
         else if (mapRoom !== undefined) onRoom(mapRoom);
@@ -428,7 +431,12 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         onPoint(label);
     }
 
-    svg.addEventListener('click', (event) => press(buttonAt(event.target), event));
+    svg.addEventListener('pointerdown', (event) => { pressedAt = event.timeStamp; });
+    svg.addEventListener('pointercancel', () => { pressedAt = null; });
+    svg.addEventListener('click', (event) => {
+        press(buttonAt(event.target), event);
+        pressedAt = null;
+    });
     svg.addEventListener('keydown', (event) => {
         const target = buttonAt(event.target);
         if (!target || (event.key !== 'Enter' && event.key !== ' ')) return;
@@ -455,6 +463,12 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
     });
     skip.addEventListener('click', () => document.querySelector('[data-library="heading"]')?.focus());
     stack.addEventListener('transitionend', onTransitionEnd);
+    // Where the browser does not know overflow: clip, the frame can still be scrolled.
+    const holdStill = () => {
+        frame.scrollLeft = 0;
+        frame.scrollTop = 0;
+    };
+    frame.addEventListener('scroll', holdStill);
 
     // While the map moves, this only bends the movement to its new end.
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
@@ -466,9 +480,10 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
 
     /* ---- What the caller uses ---- */
 
-    /** The section was opened: request failed pictures once more. */
+    /** The section was opened: request failed pictures once more, and leave a finished entrance. */
     function open() {
         if (!view || destroyed) return;
+        if (entering && !isMoving()) reset(); // a map that was entered is never found dark
         const retry = (picture) => {
             if (picture.status === 'failed') picture.status = 'idle';
         };
@@ -525,6 +540,7 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         reset();
         destroyed = true;
         observer?.disconnect();
+        frame.removeEventListener('scroll', holdStill);
         pictureTimers.forEach(clearTimeout);
         [skip, stack, message, veil].forEach((el) => el.remove());
         frame.classList.remove('library-map--no-art', 'library-map--close', 'library-map--wings');

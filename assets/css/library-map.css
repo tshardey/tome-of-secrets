@@ -1,11 +1,12 @@
 /* ==========================================================================
    The library map (components/LibraryMap.js): the painted building, the pieces laid over it, the
-   outlines to press, and the zoom. The component's header comment lists what these rules must
-   provide. Everything in the stack is laid out in the map's own pixels, 2048 x 1536, and scaled as
-   a whole: never place a piece in percent, or Chrome's rounding pushes it off its walls.
+   outlines to press, and the zoom. The component puts .library-map-frame on its frame, and its
+   header comment lists what these rules must provide. Everything in the stack is laid out in the
+   map's own pixels, 2048 x 1536, and scaled as a whole: never place a piece in percent, or Chrome's
+   rounding pushes it off its walls.
    ========================================================================== */
 
-.library-map {
+.library-map-frame {
     position: relative;
     aspect-ratio: 4 / 3;
     overflow: hidden;
@@ -38,7 +39,7 @@
 /* --------------------------------------------------------------------------
    Pictures
    -------------------------------------------------------------------------- */
-.library-map .library-map__piece {
+.library-map-frame .library-map__piece {
     position: absolute;
     display: block;
     max-width: none;
@@ -50,7 +51,7 @@
     transition: opacity 0.5s, filter 0.5s;
 }
 
-.library-map .library-map__piece.on {
+.library-map-frame .library-map__piece.on {
     opacity: 1;
 }
 
@@ -61,7 +62,7 @@
 /* --------------------------------------------------------------------------
    Outlines, locks and the word Enter
    -------------------------------------------------------------------------- */
-.library-map [role="button"] {
+.library-map-frame [role="button"] {
     cursor: pointer;
     outline: none; /* the line shows focus */
 }
@@ -97,19 +98,19 @@
     stroke: #8a7a61;
 }
 
-.library-map .library-map__wing.is-picked .library-map__line {
+.library-map-frame .library-map__wing.is-picked .library-map__line {
     stroke: #cdb27a;
 }
 
-.library-map :is(.library-map__room, .library-map__heart).is-picked .library-map__line,
-.library-map [role="button"]:focus-visible .library-map__line {
+.library-map-frame :is(.library-map__room, .library-map__heart).is-picked .library-map__line,
+.library-map-frame [role="button"]:focus-visible .library-map__line {
     stroke: #ffe9b0;
     stroke-width: calc(3px / var(--map-scale, 1));
 }
 
 /* On a touch screen :hover would stay on whatever was tapped last. */
 @media (hover: hover) {
-    .library-map [role="button"]:hover .library-map__line {
+    .library-map-frame [role="button"]:hover .library-map__line {
         stroke: #ffe9b0;
         stroke-width: calc(3px / var(--map-scale, 1));
     }
@@ -151,7 +152,7 @@
     opacity: 1;
 }
 
-.library-map.is-moving .library-map__stack {
+.library-map-frame.is-moving .library-map__stack {
     transition: transform 450ms cubic-bezier(.45, 0, .2, 1);
 }
 
@@ -207,8 +208,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .library-map .library-map__piece,
-    .library-map.is-moving .library-map__stack,
+    .library-map-frame .library-map__piece,
+    .library-map-frame.is-moving .library-map__stack,
     .library-map--entering.is-moving .library-map__veil {
         transition: none;
     }

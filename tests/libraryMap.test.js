@@ -448,6 +448,17 @@ describe('pictures', () => {
         expect(isOn('map-base')).toBe(true);
     });
 
+    test('a picture that loaded but could not be decoded still shows', async () => {
+        const width0 = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
+        Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { configurable: true, get: () => 2048 });
+        failing('map-base');
+        map.show(view(), STILL);
+        await flush();
+        Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', width0);
+        expect(isOn('map-base')).toBe(true);
+        expect(noArt()).toBe(false);
+    });
+
     test('no answer for the base in 8 seconds: no-art; a late one clears it', async () => {
         const held = hold('map-base');
         map.show(view(), STILL);
@@ -518,6 +529,35 @@ describe('moving', () => {
         clickAt(5001);
         expect(presses()).toEqual([['room', '7']]);
         performance.now.mockRestore();
+    });
+
+    test('a press that goes down during a zoom and up after it does nothing; one that was cancelled is forgotten', () => {
+        const clock = jest.spyOn(performance, 'now').mockReturnValue(5000);
+        const send = (type, time, detail = 0) => {
+            const event = new MouseEvent(type, { bubbles: true, detail });
+            Object.defineProperty(event, 'timeStamp', { value: time });
+            room('7').firstChild.dispatchEvent(event);
+        };
+        map.show(view(), ZOOMS);
+        map.show(view({ wingId: '5' }), ZOOMS);
+        send('pointerdown', 4900);
+        arrive();
+        send('click', 5200, 1);
+        expect(presses()).toEqual([]);
+        send('pointerdown', 5300);
+        send('click', 5400, 1);
+        expect(presses()).toEqual([['room', '7']]);
+
+        // A finger that starts to scroll never clicks. A click without a pointerdown has only its own time.
+        send('pointerdown', 4900);
+        send('pointercancel', 4950);
+        send('click', 5500, 1);
+        expect(presses()).toHaveLength(2);
+        // Neither has a click from a script or a screen reader.
+        send('pointerdown', 4900);
+        send('click', 5600, 0);
+        expect(presses()).toHaveLength(3);
+        clock.mockRestore();
     });
 
     test('only the end of the stack’s own transform ends a movement', () => {
@@ -639,6 +679,30 @@ describe('moving', () => {
         expect(zoomed()).toBeCloseTo(2.26, 2);
     });
 
+    test('open() ends an entrance that has finished, not one under way', async () => {
+        map.show(view(), ZOOMS);
+        const entered = track(map.enterHeart());
+        map.open();
+        expect(map.isMoving()).toBe(true);
+        expect(frame.classList.contains('library-map--entering')).toBe(true);
+        arrive();
+        await flush();
+        expect(entered.value).toBe(true);
+        map.open();
+        expect(frame.classList.contains('library-map--entering')).toBe(false);
+        expect(transform()).toBe(WHOLE);
+        click(heart());
+        expect(presses()).toEqual([['heart']]);
+    });
+
+    test('a frame that was scrolled goes back at once', () => {
+        map.show(view(), STILL);
+        frame.scrollLeft = 50;
+        frame.scrollTop = 20;
+        frame.dispatchEvent(new Event('scroll'));
+        expect([frame.scrollLeft, frame.scrollTop]).toEqual([0, 0]);
+    });
+
     test('a second enterHeart() is the first one', () => {
         map.show(view(), ZOOMS);
         expect(map.enterHeart()).toBe(map.enterHeart());
@@ -693,11 +757,13 @@ test('destroy leaves the frame empty, and later calls and pictures do nothing', 
     const held = hold('map-base');
     map.show(view(), ZOOMS);
     map.destroy();
+    expect(jest.getTimerCount()).toBe(0);
     map.destroy();
     map.show(view(), ZOOMS);
     map.open();
     await held.fail();
     jest.advanceTimersByTime(10000);
     expect(frame.children).toHaveLength(0);
-    expect(frame.className).toBe('library-map');
+    expect(frame.className).toBe('library-map-frame');
+    expect(resize).toBeNull(); // no longer observed
 });

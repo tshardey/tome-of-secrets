@@ -296,6 +296,60 @@ test.describe('presses', () => {
         expect(rooms.filter(({ what, moving }) => moving || what[0] !== 'room')).toEqual([]);
     });
 
+    test('taps made while the page was busy, and delivered after the zoom, pick no room', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'phone');
+        await serveArt(page, 'library-map/v1');
+        const map = await openMap(page, { width: 390, follows: true });
+        await allLoaded(map);
+        const spot = await map.at(SHAPES[12].center);
+        await page.touchscreen.tap(...spot);
+        await page.waitForTimeout(150);
+        expect(await page.evaluate(() => window.map.isMoving())).toBe(true);
+        const busy = page.evaluate(() => {
+            const end = performance.now() + 700;
+            while (performance.now() < end); // no event gets through
+        });
+        const taps = [];
+        for (let i = 0; i < 5; i += 1) {
+            taps.push(page.touchscreen.tap(...spot));
+            await new Promise((resolve) => { setTimeout(resolve, 50); });
+        }
+        await Promise.all([busy, ...taps]);
+        await map.still();
+        await page.waitForTimeout(200);
+        expect(await map.news()).toEqual([['wing', '5']]);
+        await page.touchscreen.tap(...spot);
+        await expect.poll(map.news).toEqual([['wing', '5'], ['room', '12']]);
+    });
+
+    test('a press that goes down during the zoom and up after it picks no room', async ({ page }, testInfo) => {
+        await serveArt(page, 'library-map/v1');
+        const map = await openMap(page, { follows: true });
+        await allLoaded(map);
+        const [x, y] = await map.at(SHAPES[12].center);
+        const session = await page.context().newCDPSession(page);
+        const isTouch = testInfo.project.name === 'phone';
+        const touch = (type, touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+        const down = () => (isTouch ? touch('touchStart', [{ x, y }]) : page.mouse.down());
+        const up = () => (isTouch ? touch('touchEnd', []) : page.mouse.up());
+
+        await page.mouse.move(x, y);
+        await down();
+        await up();
+        await expect(map.frame).toHaveClass(/is-moving/);
+        await page.waitForTimeout(150);
+        await down();
+        expect(await page.evaluate(() => window.map.isMoving())).toBe(true);
+        await map.still();
+        await page.waitForTimeout(50);
+        await up();
+        await page.waitForTimeout(200);
+        expect(await map.news()).toEqual([['wing', '5']]);
+        await down();
+        await up();
+        await expect.poll(map.news).toEqual([['wing', '5'], ['room', '12']]);
+    });
+
     for (const width of [320, 360, 390]) {
         test(`every room of a zoomed wing is large enough and takes its press, ${width} px wide`, async ({ page }, testInfo) => {
             onlyOn(testInfo, 'phone');
@@ -407,6 +461,8 @@ test('all pictures aborted: message, outlines and locks are there, and every but
     expect(await fill('17')).toBe('rgb(58, 42, 32)');
     expect(await fill('9')).toBe('rgb(58, 42, 32)');
     await expect(map.room('9').locator('.library-map__lock')).toBeVisible();
+    await expect(map.room('9').locator('.library-map__line')).toHaveCSS('stroke', 'rgb(138, 122, 97)');
+    await expect(map.heart.locator('.library-map__line')).toHaveCSS('stroke', 'rgb(224, 173, 79)');
     await page.mouse.click(...await map.at(SHAPES[9].center));
     await map.still();
     await page.mouse.click(...await map.at(SHAPES[20].center));
@@ -416,6 +472,40 @@ test('all pictures aborted: message, outlines and locks are there, and every but
     await page.mouse.click(...await map.at(SHAPES.heart.center));
     expect((await map.news()).pop()).toEqual(['heart']);
     expect(await page.evaluate(() => window.map.enterHeart())).toBe(true);
+});
+
+test('the message without a picture takes no press: the lowest rooms work through it', async ({ page }) => {
+    const art = await serveArt(page, 'library-map/v1');
+    art.fail = true;
+    const map = await openMap(page, { zooms: false });
+    const message = map.frame.getByText(MESSAGE);
+    await expect(message).toBeVisible();
+    const box = await message.boundingBox();
+    const [x] = await map.at(SHAPES[12].center);
+    const y = box.y + 3;
+    expect(y).toBeLessThan((await map.at([0, 1455]))[1]); // still inside the Mimic's Lair
+    await page.mouse.click(x, y);
+    expect(await map.news()).toEqual([['room', '12']]);
+});
+
+test('what only the stylesheet decides', async ({ page }) => {
+    await serveArt(page, 'library-map/v1');
+    const map = await openMap(page, { zooms: false, place: { wingId: '3' } });
+    await allLoaded(map);
+    await expect(map.frame).toHaveCSS('touch-action', 'manipulation'); // or a double tap zooms the browser
+    await expect(map.frame.locator('.library-map__stack')).toHaveCSS('will-change', 'auto'); // or Chrome keeps it blurred
+    await expect(map.piece('map-base')).toHaveCSS('transition-duration', '0.5s, 0.5s');
+    // The picked wing's rooms have a line, others have none.
+    await expect(map.room('17').locator('.library-map__line')).toHaveCSS('stroke', 'rgb(205, 178, 122)');
+    await expect(map.room('9').locator('.library-map__line')).toHaveCSS('stroke', 'rgba(0, 0, 0, 0)');
+    // On a touch screen :hover would stay on what was tapped last.
+    const hoverRules = await page.evaluate(() => {
+        const sheet = [...document.styleSheets].find(({ href }) => href?.includes('/library-map.css'));
+        const collect = (rules, media) => [...rules].flatMap((rule) =>
+            (rule.selectorText?.includes(':hover') ? [media] : collect(rule.cssRules || [], rule.conditionText || media)));
+        return collect(sheet.cssRules, null);
+    });
+    expect(hoverRules).toEqual(['(hover: hover)']);
 });
 
 test('one piece aborted: only that piece is missing', async ({ page }) => {
@@ -488,6 +578,7 @@ test('entering goes dark late and stays dark; reset() brings the whole map back'
     expect(entered.value).toBe(true);
     expect(entered.atOnce).toBe(0);
     entered.seen.filter(([time]) => time < 170).forEach(([, dark]) => expect(dark).toBe(0));
+    entered.seen.filter(([time]) => time < 400).forEach(([, dark]) => expect(dark).toBeLessThan(0.9));
     expect(entered.atEnd).toBe(1);
     expect(entered.took).toBeLessThan(950);
     await expect(map.frame.locator('.library-map__veil')).toHaveCSS('background-color', 'rgb(23, 32, 43)');
