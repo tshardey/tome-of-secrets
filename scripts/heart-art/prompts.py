@@ -846,3 +846,26 @@ heart_round_16["map-ring-gallery-ruined-2"] = {
     "reference_image": [_RING + "gallery-ruined.png"],
     "model": "gemini-nano-banana-3", "aspect_ratio": "4:5", "image_size": "2K",
 }
+
+
+# Round 17: the hallways ruined, all of them in one picture. ring_map.py hallcut makes the two pictures it starts from.
+_HALL_RUIN = (
+    "Edit the FIRST image, a part of a library map seen from straight above. This is one frame of a before-and-after game, so the framing, the position, size and outline of every room, every wall, every door and every hallway "
+    "must match the first image exactly, to the pixel. The walls keep their dark wood color, brass edges and full thickness, with no gaps and no new openings; the doors in them stay as they are. Same art style, same ink line weight. "
+    "Whatever is cut off at the edges of the picture stays as it is. No people, no text, no letters, no numbers. "
+    "Change ONLY the grey stone hallways: the ring of hallway around the large center room, the side hallway that leads off to the left, and the entrance hallway that leads down to the steps. Every room and everything in it stays exactly as it is. "
+    "Show the hallways abandoned for a hundred years, before anyone restored them. It must be plain at a glance even when the picture is very small, so the changes are LARGE and run along the whole length of every hallway: "
+    "1. The dark blue runner carpet is a ruin: torn into separate ragged pieces of different lengths, with long stretches missing altogether, where the bare floor shows from side to side. What is left is faded to a pale, dusty grey-blue, with frayed, ripped ends, holes and curled corners. About half of the runner is gone, spread evenly over all the hallways. "
+    "2. The floor is pale with thick grey-brown dust, clearly lighter and browner than before. Many flagstones are cracked across, some are lifted and tilted, a few are missing and show dark earth. "
+    "3. Every small wall lamp is dead: dark, dull iron with broken glass, some hanging crooked. No lamp glows and there is no warm light anywhere in the hallways, not on the floor and not on the runner. "
+    "4. Thick pale cobwebs in the corners of the hallways, and small heaps of broken stone and plaster lying against the foot of the walls. "
+    "It is still plainly a hallway that one can walk along from end to end: nothing large lies in the way, there is no furniture and no big hole. It is quieter and emptier than the ruined rooms. Rubble and cobwebs stay on the hallway floor and never lie on a wall, on a door or in a room. "
+    "The SECOND image is the same map with its rooms ruined: take from it only the look of dust, cracks, torn carpet and cobwebs."
+)
+heart_round_17 = {
+    "map-ring-halls-ruined": {
+        "prompt": _HALL_RUIN,
+        "reference_image": [_RING + "4-halls.png", _RING + "ruined-halls-look.png"],
+        "model": "gemini-nano-banana-3", "aspect_ratio": "5:4", "image_size": "2K",
+    },
+}

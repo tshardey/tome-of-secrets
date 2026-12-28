@@ -29,7 +29,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
-| `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings back, measures the walls (round 16). No AI. |
+| `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
 | `export_map.py` | The map's pieces for the page, in `map/export/`, with a check. No AI. See [The chosen map](#round-16-the-chosen-map-restored-and-ruined). |
 
 The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`, `sketch_map.py` to `map/`. **Do not run `export_hall.py` or `export_figures.py` just to try them:** their pictures are already online.
@@ -122,9 +122,7 @@ The maintainer liked B's painting best, but its separate rooms read strangely wi
 9 pictures, about $0.45. The two finished maps, in `map/`, both 2336 x 1752:
 
 - **`map-ring-4.png`, restored.** `ring_map.py` closed the five extra doors and two windows of `map-ring-2` by copying the wall beside them, so nothing else moved. The generator only relit the Heart (`map-ring-heart-gold`) and tidied the Shadow Quarter, which looked half ruined even when restored (`map-ring-shadow-tidy`).
-- **`map-ring-ruined.png`, ruined.** Each wing was cut out enlarged, ruined on its own, and pasted back inside its rooms' outlines. Walls, doors and hallways are therefore the same pixels in both maps. Heart's Gallery took a second try (`map-ring-gallery-ruined-2`), because its ballroom and tearoom still looked whole at phone size.
-
-**The hallways have one look** for every state: the restored map's, clean stone with a few lit lamps.
+- **`map-ring-ruined.png`, ruined.** Each wing was cut out enlarged, ruined on its own, and pasted back inside its rooms' outlines. Walls and doors are therefore the same pixels in both maps. Its hallways are still the restored ones; `map-ring-ruined-2.png` from round 17 has them ruined, and is the one the export uses. Heart's Gallery took a second try (`map-ring-gallery-ruined-2`), because its ballroom and tearoom still looked whole at phone size.
 
 **What worked:** large damage reads on a phone (holes in the floor, a grey floor instead of a colored one, furniture on its side); cracks and cobwebs do not. Say "no light glows" and name each thing that must be out. The ruined Heart got `hall/dark-rundown.webp` as a second picture, for its decay only.
 
@@ -134,22 +132,44 @@ The maintainer liked B's painting best, but its separate rooms read strangely wi
 python <checkout>/scripts/heart-art/ring_map.py walls --again   # 1. from map-ring-2.png
 python <checkout>/scripts/heart-art/ring_map.py gold --again    # 2. map-ring-4.png
 python <checkout>/scripts/heart-art/ring_map.py ruin --again    # 3. map-ring-ruined.png, with each room's wall shift
-python <checkout>/scripts/heart-art/export_map.py               # 4. map/export/, then the check
+python <checkout>/scripts/heart-art/ring_map.py halls --again   # 4. map-ring-ruined-2.png, with the hallways' wall shift
+python <checkout>/scripts/heart-art/export_map.py               # 5. map/export/, then the check
 python <checkout>/scripts/heart-art/export_map.py --check       # only the check; writes nothing
 ```
 
-They also need `opencv-python-headless`. `ring_map.py` stops rather than replace a picture unless it is given `--again`.
+They also need `opencv-python-headless`. The pieces were exported with Pillow 13.0.0; another version may write other bytes for the same picture. `ring_map.py` stops rather than replace a picture unless it is given `--again`.
 
-**The pieces** are 45 WebP files made for a map 2048 px wide, and `map-ring-rooms.json`:
+**The pieces** are 57 WebP files (1.52 MB) made for a map 2048 px wide, and `map-ring-rooms.json`:
 
-- `map-base.webp` is the whole map with every room ruined. It lies at the bottom, and is all a player sees if a piece fails to load.
+- `map-base.webp` is the whole map with every room and hallway ruined. It lies at the bottom, and is all a player sees if a piece fails to load.
 - `room-<number>-restored.webp` and `room-<number>-ruined.webp`, with the numbers of `dungeonRooms.json`, and `room-heart-...`. Lay a piece over the base at its `box`. Its edge is soft, and it holds its own half of every doorway, up to the door leaf.
+- `hall-<name>-restored.webp` and `hall-<name>-ruined.webp`, six hallway pieces. See [Round 17](#round-17-hallways-that-change).
 - A locked room is its ruined piece in grey; the page draws the lock.
 - **The JSON is the one to use,** not `map-ring-rooms.json` in `map/`, which is the block plan's. In this one the Heart, the Lost Garden and the Glimmering Pools are traced by hand, and the doors are where they are drawn. Three of the Heart's doors stayed off center, because at the plan's places they would open behind bookcases.
 
-**The check** rebuilds the map from the base and the pieces: all restored, all ruined, and 20 random mixes. It compares them with the two maps, and at most 0.2% of any room may differ. It also moves one piece by 4 px and swaps a room's two pictures, and fails if it does not notice.
+**The check** rebuilds the map from the base and the pieces: all restored, all ruined, and 20 random mixes. It compares them with the two maps, and at most 0.2% of any room or hallway piece may differ. It also moves a room's piece and a hallway's piece by 4 px, swaps the two pictures of each, and fails if it does not notice. And it fails if the hallway outlines overlap each other or a room, or leave a gap.
 
-**What the scripts cannot make again** without the generator, so back them up: `map-ring-2.png`, `map-ring-heart-gold.png`, `map-ring-shadow-tidy.png`, and the seven `map-ring-*-ruined*.png` pictures of single wings.
+**What the scripts cannot make again** without the generator, so back them up: `map-ring-2.png`, `map-ring-heart-gold.png`, `map-ring-shadow-tidy.png`, the seven `map-ring-*-ruined*.png` pictures of single wings, and `map-ring-halls-ruined.png`.
+
+### Round 17: hallways that change
+
+1 picture, about $0.05. The maintainer wanted the hallways to change with the library, so each piece of hallway follows a wing: grey, ruined or restored. The entrance hall follows the Heart and is never grey.
+
+| Piece | Where | Wing |
+|---|---|---|
+| `hall-north` | The ring's top side with both corners, down to the first stone joint below the corner lamps | `scholarly-archives` |
+| `hall-east` | The ring's right side | `hearts-gallery` |
+| `hall-west` | The ring's left side and the side hall to the Spire | `innovation-spire` |
+| `hall-south-west` | The bottom side with its left corner, up to the entrance hall | `enchanted-realm` |
+| `hall-south-east` | The bottom side with its right corner, from the entrance hall | `shadow-quarter` |
+| `hall-entrance` | The entrance hall and the bottom side it meets, down to the steps | `heart-of-library` |
+
+`HALLS` in `ring_map.py` holds the outlines. The outdoor steps belong to no piece and never change.
+
+- **All hallways in one picture:** `ring_map.py hallcut` cuts them out, `map-ring-halls-ruined` ruins them, and `ring_map.py halls` pastes only the floor back. The walls had not moved (0.1 px or less).
+- **Fixed in code, not with another picture:** the dusty floor came out paler than the ruined rooms, warm patches were left where lamps had glowed, and one lamp too many was drawn. `quiet` in `ring_map.py` does this.
+- **Stacking:** the rooms in any order, then the hallway pieces in the JSON's order. A hallway piece is solid up to its cut and fades out over the next 7 px, on its neighbor's side. So two pieces in the same state show no line, and two in different states fade into each other.
+- **Doorways:** the hallway piece holds the floor on its side of a door, the room holds the other side, and the door leaf between them is the base's.
 
 ## Light must not carry its background
 
