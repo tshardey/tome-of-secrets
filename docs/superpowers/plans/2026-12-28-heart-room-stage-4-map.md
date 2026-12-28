@@ -17,32 +17,25 @@
 ## Decided by the maintainer (2026-12-28)
 
 - **The map and a list beside it replace the six wing cards and the panel that slides over the page.** The list starts as six wing rows. A picked wing shows today's detail: genres, theme, rooms, and project cards with cost, prompt, reward, "Completed with" and "Add to Quest Tracker". A picked room shows its details. A locked wing can now be opened to see its rooms and progress, with its projects hidden.
-- **Three looks per room, each with its own art.** *Locked*: the ruined art in gray, with a lock drawn by the page. *Ruined*: unlocked, not yet cleared. *Restored*: shown as soon as that room is cleared (`checkRoomCompletion`; no new rule).
+- **Three looks per room, each with its own art.** *Locked*: the ruined art in gray, with a lock drawn by the page, until one of the room's quests is in the tracker or finished. *Ruined*: from then until the room is cleared. *Restored*: as soon as it is cleared (`checkRoomCompletion`), whatever the rest of its wing looks like. A room needs this meaning of "unlocked" of its own, because a *wing* opens only when all its rooms are cleared. No game rule changes, and a wing's projects stay hidden until all its rooms are cleared.
 - **The Heart on the map is ruined until all its repairs are finished and the room has shown them, then restored.** It is never locked.
-- **The hallways change too, wing by wing.** They are cut into the pieces of art round 4, each belonging to one wing, and the entrance hall to the Heart. *Exactly when a piece changes is question 2 below.*
+- **The hallways change too, wing by wing.** They are cut into the pieces of art round 4, each belonging to one wing. A piece is gray, without a lock icon, while every room of its wing is locked; ruined once any of them is unlocked; restored when all are cleared. The entrance hall follows the Heart: ruined until the Heart is restored on the map, never gray.
 - **The room art is finished as it is.** The Grand Gallery and the Throne Room are ruined enough.
 - One tap on the Heart walks straight into the room, on the phone too.
 - While the phone is zoomed in on a wing, its Back button may leave the map.
 - The map starts at the whole library after a reload, and keeps your wing while you visit other sections. Nothing new is saved.
-- On a computer the map stays still when you click a room.
+- On a computer the map stays still when you click a room. **On a touch tablet it zooms to the wing first,** as on the phone, because the smallest rooms would be about 26 px high there.
+- **On a computer a picked room shows an enlarged view of its own piece of the map,** not its dungeon card, so no cards are uploaded. On the phone the zoomed map already shows it large.
+- **The map has no names painted on it.** The name shows in the line above when you point at or pick a room, and the list has every name.
 - A locked room's picture is shown grayed out.
 - Only a tap on the Heart in the picture plays the zoom and fade. The "Enter the room" links go at once.
 - Small pictures may go online in a new folder. You will still be asked, with the list, before the upload.
 
-## For the maintainer to confirm
+## Still open: the upload
 
-Each can be answered yes or no. *(planner's call)* in the tasks marks smaller choices.
+**May the new pictures go online: 45 for the rooms (1.41 MB) and 12 or 14 for the hallways?** Recommended: yes. The coordinator asks this at Task 6, after the maintainer has seen the real page. Nothing is uploaded before that, and Tasks 1 to 5 do not wait for it.
 
-1. **Should a room count as unlocked, and show in ruins instead of locked, once you have one of its quests in your tracker or have finished one?** Recommended: yes. By today's rules a wing opens only when *all* its rooms are cleared, so an uncleared room is never in an open wing. Without a meaning of its own, the ruined look would never appear on any of the 21 rooms. This way the lock comes off when you add a room from the dungeon deck, and the room is restored when you clear it. Only the picture and its wording change; no game rule does, and the wing's projects stay hidden until all its rooms are cleared.
-2. **Should a wing's hallway be gray while all its rooms are still locked (in the sense of question 1), ruined once any of them is unlocked, and restored when all of them are cleared?** Recommended: yes. The entrance hall would follow the Heart: ruined until the Heart is restored on the map, never gray. "Ruined while the wing is unlocked" cannot be used as it stands: a wing unlocks at the very moment its last room is cleared, so its hallway would jump from gray to restored. This question depends on question 1, since both turn on what "locked" means.
-3. **On a computer, should a picked room show an enlarged view of its own piece of the map instead of its dungeon card?** Recommended: yes. It matches the map, shows whether the room is ruined or restored, and needs no extra files. The cards would mean 21 more uploads, because today's are 7 to 15 MB each. On the phone the zoomed map already shows the room large, so nothing is repeated below it.
-4. **May the map have no names painted on it, with the name in the line above when you point at or pick a room?** Recommended: yes. The old picture had wing names on it and the new one has none. The rooms leave no free space for text at phone size, and the list has every name.
-5. **On a touch tablet, should the map zoom to a wing first, as on the phone?** Recommended: yes. You said a computer should not zoom, and it will not. On a tablet the smallest rooms would be about 26 px high without it, too small for a finger.
-6. **May the new pictures go online: 45 for the rooms (1.41 MB) and 12 or 14 for the hallways?** Recommended: yes. You will see them in the real page first (Task 6).
-
-Tasks 1 to 5 build questions 1 and 2 as recommended. Another answer to 1 changes only `isUnlocked` in `mapLooks.js` (Task 1) and the matching texts; another answer to 2 changes only `hallLook` beside it. Their tests change with them.
-
-If the answer to 3 is no, add 21 shrunk cards to the upload (400 × 596 WebP, 20 to 59 KB each in a trial) and show them where Task 3 shows the crop. Nothing else changes.
+*(planner's call)* in the tasks marks small choices of the plan's own.
 
 **Generated art: none in the tasks below.** The room art is finished. The hallway pieces are being made in a separate art round (round 4).
 
@@ -93,7 +86,7 @@ The reviewer must try these, and also break the code on purpose (remove a guard,
 | any | **5**, the hallway pieces, after 1 and 2, **once art round 4 is finished** | Touches only the data, its script and tests, so it can run beside 3 or 4 |
 | 4 | **6**, after all | Real pictures, upload, whole suite |
 
-**Do not hold up Tasks 1 to 4 for the hallways.** Their proposed rule (question 2) is built in Task 1. Until Task 5 brings the pieces, every hallway shows the base, and everything works.
+**Do not hold up Tasks 1 to 4 for the hallways.** Their rule is built in Task 1. Until Task 5 brings the pieces, every hallway shows the base, and everything works.
 
 - Each parallel worker gets its own worktree, branch and Docker project name (`tos-map-1`, `tos-map-2`, …). In a shared checkout only one agent may run git.
 - `data.json-exports.js` is git-ignored and made when the container starts. After editing JSON in a running container, run `node scripts/generate-data.js` from the repository root.
@@ -134,7 +127,7 @@ A top-down map of one building: the Heart in the middle, a hallway around it, an
 | Look | When | Drawn as |
 |---|---|---|
 | **Locked** | Not cleared, and none of its quests is active or finished | The room's ruined piece over the base, with the CSS filter `grayscale(1) brightness(.5)`, and a lock at the room's center |
-| **Ruined** | Not cleared, but unlocked: one of its quests is active or finished (question 1) | Nothing: the base already shows it |
+| **Ruined** | Not cleared, but unlocked: one of its quests is active or finished | Nothing: the base already shows it |
 | **Restored** | `checkRoomCompletion(number).isCompleted`, also while its wing is still locked | The room's restored piece over the base |
 | **The Heart** | Ruined or restored, never locked | As above, always with a gold outline and the word **Enter** |
 
@@ -159,8 +152,6 @@ Brief of art round 4, with the reasons for its cuts: `C:/Users/tierr/AppData/Roa
 | `hall-south-west` | The left half of the ring's bottom side, with its corner | Enchanted Realm |
 | `hall-south-east` | The right half of the bottom side, with its corner | Shadow Quarter |
 | `hall-entrance` | The entrance hall, down to the steps | The Heart |
-
-**Proposed (question 2), not yet decided:**
 
 | Look | A wing's hallway | The entrance hall | Drawn as |
 |---|---|---|---|
@@ -205,7 +196,7 @@ In the whole map at 320 px the wing blocks are 83 to 171 px wide and at least 49
 **The place** is `{ wingId: string|null, roomNumber: string|null }`: the whole library, a wing, or a room in a wing. Only `libraryRenderer.js` holds it. It survives visits to other sections and is gone after a reload.
 
 **Two separate questions decide how the section looks:**
-- **Does the map zoom?** Yes when `(max-width: 768px), (pointer: coarse)` matches: phones, and touch tablets (question 5). Below, "zooming map".
+- **Does the map zoom?** Yes when `(max-width: 768px), (pointer: coarse)` matches: phones, and touch tablets. Below, "zooming map".
 - **Where is the panel?** Beside the map from 1200 px (`minmax(0, 1.5fr) minmax(300px, 1fr)`, like the room), below it on anything narrower. With the site's menu open, a window of 1024 px leaves only 613 px for both.
 
 **Layout.** Title row ("Library Restoration", the existing "Enter the room" link) and the progress lines and bar come first. Below them is a bar, always 44 px high, with **Whole library** and one line of text; then the map; then the panel. The map is not pinned. On the phone the title row stays one row, so that at 390 × 650, with the map scrolled to the top, a picked room's name and state are visible under it.
@@ -298,7 +289,7 @@ A player in the middle of a project sees "In progress" on it in the wing view, a
 export const HEART_WING_ID;                       // the key in wings.json whose id is 'heart-of-library'
 export function isHeartProject(projectId): boolean
 
-// mapLooks.js (pure): every rule about looks, so that questions 1 and 2 have one place
+// mapLooks.js (pure): every rule about looks, in one place
 export function isUnlocked(roomNumber, { completedQuests, activeQuests }): boolean     // one of its quests is active or finished
 export function roomLook(roomNumber, { completedQuests, activeQuests, isCleared }): 'locked' | 'ruined' | 'restored'
 export function heartLook(heartProjectIds, repairsInRoom): 'ruined' | 'restored'
@@ -543,7 +534,7 @@ test('Enter and Space press once, also when held', () => { /* */ });
 **The panel** (`<section data-library="panel" aria-label="Wings and rooms">`) shows one of three views. Each begins with `<h3 data-library="heading" tabindex="-1">` in the same spot.
 - **Library:** heading `The library`; a legend for Locked, In ruins, Restored and Open to enter, drawn with small signs, not only colors; six rows, `data-go-wing`, the Heart first *(planner's call: it is the one that is open from the start)*. A row has the name, up to three genres, `2 of 4 rooms cleared`, `0 of 3 projects restored`, and Locked, Open or Restored in words.
 - **Wing:** heading, genres, theme; for the Heart the link `Enter the room` (`data-nav-section="heart"`, `href="#heart"`); the texts from the table under "How it behaves"; rooms as rows with `data-go-room`, their look in words, and "Challenge ✓" and encounters as now; then the project cards. A project in progress also links to Quests, with `data-nav-section="quests"`. The Heart shows no empty "Dungeon Rooms" heading. While all five of its projects are done but the map still shows it in ruins, it says `Every repair is done. Enter the room to see it finished.`
-- **Room:** heading, wing, `2 of 4 rooms cleared`, `stateText`, challenge and encounters, and a button to its wing: `See this wing's restoration projects` when it is open, `About <wing>` when it is locked. When the panel is **beside** the map, the room's own piece comes under the heading, in a box 200 px high whether or not it loads, `object-fit: contain`, never larger than the file, on the map's night color. It has the room's look: a locked one uses the same filter class as the map. A room in ruins needs its ruined piece, which the map did not load (at most 37 KB). One that fails is hidden; its `alt` is empty, since the name stands above it. When the panel is **below** the map, there is no picture *(question 3)*.
+- **Room:** heading, wing, `2 of 4 rooms cleared`, `stateText`, challenge and encounters, and a button to its wing: `See this wing's restoration projects` when it is open, `About <wing>` when it is locked. When the panel is **beside** the map, the room's own piece comes under the heading, in a box 200 px high whether or not it loads, `object-fit: contain`, never larger than the file, on the map's night color. It has the room's look: a locked one uses the same filter class as the map. A room in ruins needs its ruined piece, which the map did not load (at most 37 KB). One that fails is hidden; its `alt` is empty, since the name stands above it. When the panel is **below** the map, there is no picture.
 
 **The section**
 - `go(place, from)` sets the place and draws both parts. `from` is `'map'`, `'panel'` or `'bar'` and decides focus, as in the Focus table.
@@ -678,7 +669,7 @@ test('returning focuses the Heart only after entering by the map', () => { /* an
 - Modify: `assets/data/libraryMap.json` (only by running the script), `scripts/heart-art/make_library_map_json.py` and `scripts/validateLibraryMap.js` (only if the new JSON needs it)
 - Test: `tests/libraryMapData.test.js`, `tests/e2e/restoration.spec.js`
 
-The rule is already built (`hallLook`, Task 1; make sure it matches the maintainer's answer to question 2) and so is the drawing (Task 2). If the map, the panel or the section need a change, stop and tell the coordinator why.
+The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). If the map, the panel or the section need a change, stop and tell the coordinator why.
 
 - [ ] **Step 1: Write the failing test** in `libraryMapData.test.js`: the real file has the pieces of the report, each wing has at least one, and only `hall-entrance` belongs to the Heart. Run `npm test -- libraryMapData`. Expected: FAIL.
 - [ ] **Step 2: Run the script** on the new `map-ring-rooms.json`. Compare the `rooms` and `heart` parts with the old file: they must be the same, or the report must say why not.
