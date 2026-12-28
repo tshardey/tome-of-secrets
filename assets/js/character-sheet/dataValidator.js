@@ -656,7 +656,7 @@ export function validateRoomDecor(raw) {
  */
 
 /** Exactly what Date.prototype.toISOString() writes, and a date that exists. */
-const isIsoTimestamp = (value) => {
+export const isIsoTimestamp = (value) => {
     const time = typeof value === 'string' ? Date.parse(value) : NaN;
     return !Number.isNaN(time) && new Date(time).toISOString() === value;
 };

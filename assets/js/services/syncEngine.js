@@ -39,6 +39,7 @@ import {
   setLastSyncedUserId
 } from './syncStore.js';
 import { isInitialPullPending } from './syncBoot.js';
+import { clearSprintRecords } from './sprintStore.js';
 import { logSyncEvent } from './syncEvents.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
 import { migrateState, isRetiredFormField, stripRetiredFormFields } from '../character-sheet/dataMigrator.js';
@@ -1190,9 +1191,13 @@ export function createSyncEngine({
       setState('error');
       return 'error';
     }
+    // A sprint in progress and its setup live outside the save. They go before the write: another
+    // tab's timer could otherwise credit the previous account's sprint to this account's save.
+    const putSprintBack = clearSprintRecords();
     try {
       await writeSnapshotLocally(snapshotForWrite(merged, incomingKeys, cloud.schema_version));
     } catch (err) {
+      putSprintBack();
       console.error('Cloud sync: could not write this account\'s save locally.', err);
       setState('blocked');
       return 'blocked';
