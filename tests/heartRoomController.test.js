@@ -267,9 +267,9 @@ describe('playback', () => {
         await advance(2000);
         stateAdapter.addPassiveFamiliarSlot('s1');
         stateAdapter.setPassiveFamiliarSlotItem('s1', 'Tome-Bound Cat');
-        expect(lastView().catAwake).toBe(false);
+        expect(lastView().objects.has('cat-awake')).toBe(false);
         await runPlayback();
-        expect(lastView().catAwake).toBe(true);
+        expect(lastView().objects.has('cat-awake')).toBe(true);
     });
 
     test('a repair finished while the room is open plays there and then', async () => {
