@@ -832,6 +832,20 @@ describe('the map and the list together', () => {
             expect(getActiveTab()).toBe('heart');
         });
 
+        test('a change of screen width during the zoom does not cancel it', async () => {
+            pressMap(heart());
+            for (const query of [ZOOM, BESIDE]) {
+                media[query].matches = !media[query].matches;
+                media[query].dispatchEvent(new Event('change'));
+            }
+            await flush();
+            expect(isDark()).toBe(true);
+            expect(getActiveTab()).toBe('restoration');
+            arrive();
+            await flush();
+            expect(getActiveTab()).toBe('heart');
+        });
+
         const enter = async () => {
             pressMap(heart());
             arrive();

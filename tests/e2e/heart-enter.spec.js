@@ -257,6 +257,24 @@ test.describe('In by the map, and back', () => {
         expect(await page.evaluate(() => window.fades)).toEqual(['none', 'fadeIn', 'fadeIn']);
     });
 
+    test('a change of screen width during the zoom does not cancel it', async ({ page }) => {
+        await setUp(page);
+        await open(page, 'restoration');
+        // Time enough to change the width in, and still less than the map waits for a transition.
+        await page.addStyleTag({ content: '.library-map-frame.is-moving .library-map__stack { transition-duration: 900ms !important; }' });
+        await frame(page).evaluate((el) => {
+            window.addEventListener('resize', () => { window.wasMoving = el.classList.contains('is-moving'); }, { once: true });
+        });
+        await mapHeart(page).scrollIntoViewIfNeeded();
+        await tap(page, await middleOfHeart(page));
+        await page.setViewportSize({ width: isPhone() ? 800 : 1000, height: 800 }); // another layout of the section
+        await expect(room(page)).toBeVisible();
+        await expect(page).toHaveURL(/#heart$/);
+        expect(await page.evaluate(() => window.wasMoving)).toBe(true);
+        await backToMap(page);
+        await expectWholeMap(page);
+    });
+
     for (const pictures of ['aborted', 'held']) {
         test(`with every picture ${pictures}, the Heart still opens`, async ({ page }) => {
             const art = await setUp(page);
