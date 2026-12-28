@@ -505,7 +505,8 @@ describe('Hash routing and shared nav state', () => {
     test('Back restores the scroll position the section was left at', async () => {
         document.body.innerHTML = PANELS;
         initializeTabs();
-        Object.defineProperty(window, 'scrollY', { value: 300, configurable: true });
+        // The browser cuts the position off as soon as a shorter section is shown.
+        Object.defineProperty(window, 'scrollY', { get: () => (activeId() === 'tab1' ? 300 : 40), configurable: true });
         try {
             switchToTab('tab2');
         } finally {

@@ -9,6 +9,7 @@ import { Sheet } from './Sheet.js';
 import { switchToTab } from '../tabs.js';
 import { safeGetJSON, safeSetJSON } from '../utils/storage.js';
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { ignorePointerClicks } from './ignorePointerClicks.js';
 import { toast } from './toast.js';
 
 /** The one layout breakpoint (matches the `max-width: 768px` rules in the CSS). */
@@ -88,6 +89,21 @@ function initSidebar() {
 // --- Quick actions (＋ sheet) ----------------------------------------------
 
 const QUICK_ACTIONS = {
+    'reading-sprint': () => {
+        // Opens the setup (or the sprint in progress); it never starts one.
+        if (!switchToTab('heart', { scroll: false })) return false;
+        // The panel comes first in the room, right below the picture that the phone pins over the
+        // scrolling part, so the top of the page is where it can be seen. At once: focus() then
+        // scrolls only if a very low window still hides it.
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        const heading = document.querySelector('[data-tab-panel="heart"] [data-sprint="heading"]')
+            || document.getElementById('heart-title');
+        if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+        // A heading, not a button: a held Enter must not press anything.
+        heading?.focus();
+        ignorePointerClicks(); // nor must a double tap: Start reading may be under the finger now
+        return true;
+    },
     'finish-book': () => {
         // The Finished sheet (ui/finishedSheet.js) answers on the character sheet; elsewhere
         // nobody does and the link navigates there.

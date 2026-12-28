@@ -233,6 +233,71 @@ describe('shellNav', () => {
             .toBe(document.querySelector('.rpg-quest-card-draw-panel'));
     });
 
+    describe('reading-sprint quick action', () => {
+        const ACTION = '<a id="qa-sprint" href="/character-sheet.html#heart" data-quick-action="reading-sprint">Start a reading sprint</a>';
+        const ROOM = `<div class="tab-panel" data-tab-panel="heart">
+            <h3 data-sprint="heading" tabindex="-1">Read here</h3><button type="button" id="start">Start reading</button>
+            <h2 id="heart-title">Heart of the Library</h2></div>`;
+
+        function bootRoom(room = ROOM) {
+            document.body.innerHTML = SHELL + PANELS + room;
+            document.querySelector('#plus-sheet .sheet__panel').insertAdjacentHTML('beforeend', ACTION);
+            initializeShellNav();
+            initializeTabs();
+        }
+
+        test('reading-sprint opens the room, focuses the panel and ignores the second tap', () => {
+            jest.useFakeTimers();
+            const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+            try {
+                bootRoom();
+                const started = jest.fn();
+                const start = document.getElementById('start');
+                start.addEventListener('click', started);
+                const plus = document.getElementById('plus-btn');
+                plus.focus();
+                click(plus);
+
+                const event = click(document.getElementById('qa-sprint'), { detail: 1 });
+                expect(event.defaultPrevented).toBe(true);
+                expect(document.getElementById('plus-sheet').hidden).toBe(true);
+                expect(activePanel()).toBe('heart');
+                expect(location.hash).toBe('#heart');
+                expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+                expect(document.activeElement).toBe(document.querySelector('[data-sprint="heading"]'));
+
+                click(start, { detail: 2 });
+                expect(started).not.toHaveBeenCalled();
+                jest.advanceTimersByTime(600);
+                click(start, { detail: 1 });
+                expect(started).toHaveBeenCalledTimes(1);
+            } finally {
+                jest.runOnlyPendingTimers();
+                jest.useRealTimers();
+                scrollTo.mockRestore();
+            }
+        });
+
+        test('without the sprint panel it focuses the room title, never the ＋ button', () => {
+            bootRoom('<div class="tab-panel" data-tab-panel="heart"><h2 id="heart-title">Heart</h2></div>');
+            const plus = document.getElementById('plus-btn');
+            plus.focus();
+            click(plus);
+            click(document.getElementById('qa-sprint'));
+            expect(document.activeElement.id).toBe('heart-title');
+        });
+
+        test('on a page without sections the link navigates', () => {
+            boot(false);
+            document.body.insertAdjacentHTML('beforeend', ACTION);
+            const link = document.getElementById('qa-sprint');
+            let prevented;
+            window.addEventListener('click', (event) => { prevented = event.defaultPrevented; event.preventDefault(); }, { once: true });
+            click(link);
+            expect(prevented).toBe(false);
+        });
+    });
+
     test('log-atmosphere quick action opens Today and focuses the first +', () => {
         document.body.innerHTML = SHELL + PANELS + `
             <div class="tab-panel" data-tab-panel="today">

@@ -3,7 +3,7 @@
  */
 import { initializeCharacterSheet } from '../assets/js/character-sheet.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
-import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
+import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAdapter.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { computeAtmosphericPayout } from '../assets/js/services/atmosphericPayout.js';
 import { TodayController } from '../assets/js/controllers/TodayController.js';
@@ -402,6 +402,86 @@ describe('Today section', () => {
         window.dispatchEvent(new CustomEvent('tos:tabChanged', { detail: { tabId: 'today' } }));
         new StateAdapter(characterState).setAtmosphericBuffDaysUsed('the-cozy-hearth', 1);
         expect($('#today-reading').textContent).toContain('Late Book');
+    });
+
+    describe('the reading sprint box', () => {
+        const sprintBox = () => $('#today-sprint');
+        const status = () => sprintBox().querySelector('.today-sprint__status').textContent;
+        const link = () => sprintBox().querySelector('a');
+        const session = () => todayController.dependencies.sprintSession;
+        const begin = () => session().start({ plannedMinutes: 25, atmospheres: [], book: null });
+
+        beforeEach(() => {
+            characterState.readingSprints = [];
+            jest.useFakeTimers();
+        });
+        afterEach(() => {
+            session().destroy();
+            jest.useRealTimers();
+        });
+
+        it('comes first, links to the room as a quick action, and shows the points', () => {
+            expect($('.today__col--left > .today-box').id).toBe('today-sprint');
+            expect(link().dataset.quickAction).toBe('reading-sprint');
+            expect(link().getAttribute('href')).toMatch(/#heart$/);
+            characterState.readingSprints = [{ id: 'a', points: 30 }, { id: 'b', points: 12 }];
+            todayRender();
+            expect(status()).toBe('42 points saved');
+            expect(link().textContent).toBe('Start a reading sprint');
+            characterState.readingSprints = [{ id: 'a', points: 1 }];
+            todayRender();
+            expect(status()).toBe('1 point saved');
+        });
+
+        it('a tick updates the sprint box only', () => {
+            characterState.activeAssignments.push(quest({ book: 'Piranesi' }));
+            todayRender();
+            const card = $('#today-reading .today-card');
+            const anchor = link();
+            const render = jest.spyOn(todayController, 'render');
+            begin();
+            expect(status()).toBe('25:00 left');
+            expect(link().textContent).toBe('Back to the room');
+            jest.advanceTimersByTime(3000);
+            expect(status()).toBe('24:57 left');
+            expect(render).not.toHaveBeenCalled();
+            expect($('#today-reading .today-card')).toBe(card);
+            expect(link()).toBe(anchor);
+        });
+
+        it('finished, then closed: the way to the result, then the new balance', async () => {
+            begin();
+            jest.setSystemTime(Date.now() + 25 * 60_000);
+            await jest.advanceTimersByTimeAsync(1000);
+            expect(status()).toBe('Sprint finished');
+            expect(link().textContent).toBe('See your sprint');
+            session().dismiss();
+            expect(status()).toBe('30 points saved');
+            expect(link().textContent).toBe('Start a reading sprint');
+        });
+
+        it('new points without news from the session still show', () => {
+            const render = jest.spyOn(todayController, 'render');
+            characterState.readingSprints = [{ id: 'a', points: 30 }];
+            todayController.stateAdapter.emit(STATE_EVENTS.READING_SPRINTS_CHANGED, characterState.readingSprints);
+            expect(status()).toBe('30 points saved');
+            expect(render).not.toHaveBeenCalled();
+        });
+
+        it('says when the sprint is not saved', () => {
+            const snapshot = { phase: 'unsaved', running: null, secondsLeft: 0 };
+            todayController.renderSprint(snapshot);
+            expect(status()).toBe('Your sprint is not saved yet.');
+            todayController.renderSprint({ ...snapshot, phase: 'saving' });
+            expect(status()).toBe('Saving your sprint…');
+            expect(link().textContent).toBe('Back to the room');
+        });
+
+        it('stops after destroy', () => {
+            todayController.destroy();
+            begin();
+            expect(link().textContent).toBe('Start a reading sprint');
+        });
     });
 
     it('state strings are rendered as text', () => {

@@ -129,6 +129,8 @@ export function initializeTabs() {
 export function switchToTab(tabId, { updateHash = true, replaceHistory = false, scroll = true } = {}) {
     const targetPanel = panelFor(tabId);
     if (!targetPanel) return false;
+    // Read before the panels change: a shorter section would cut it off.
+    const scrollY = window.scrollY;
 
     document.querySelectorAll('[data-tab-panel]').forEach((panel) => {
         panel.classList.toggle('active', panel === targetPanel);
@@ -163,7 +165,7 @@ export function switchToTab(tabId, { updateHash = true, replaceHistory = false, 
             history.replaceState(history.state, '', url);
         } else {
             // Remember where the reader was, so Back returns them there.
-            history.replaceState({ ...history.state, tabScrollY: window.scrollY }, '');
+            history.replaceState({ ...history.state, tabScrollY: scrollY }, '');
             history.pushState(null, '', url);
         }
     }

@@ -324,8 +324,8 @@ test.describe('desktop frame (layout stage 6)', () => {
         expect(box.height).toBeLessThanOrEqual(1);
         // Still the page's heading for assistive tech.
         await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-        const reading = await page.locator('#today-reading').boundingBox();
-        expect(reading.y).toBeLessThan(140);
+        const first = await page.locator('#today-sprint').boundingBox();
+        expect(first.y).toBeLessThan(140);
     });
 
     test('other sheet sections keep a compact title', async ({ page }) => {

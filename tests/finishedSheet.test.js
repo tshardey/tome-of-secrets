@@ -351,11 +351,12 @@ describe('Finished sheet', () => {
     describe('routing', () => {
         const plusAction = () => document.querySelector('#plus-sheet a[data-quick-action="finish-book"]');
 
-        it('the ＋ sheet lists "I finished a book" first', () => {
-            const first = document.querySelector('#plus-sheet .quick-action');
-            expect(first.dataset.quickAction).toBe('finish-book');
-            expect(first.textContent).toContain('I finished a book');
-            expect(first.textContent).toContain('Check tags and see your rewards');
+        it('the ＋ sheet lists a reading sprint first, then "I finished a book"', () => {
+            const [sprint, finish] = document.querySelectorAll('#plus-sheet .quick-action');
+            expect(sprint.dataset.quickAction).toBe('reading-sprint');
+            expect(finish.dataset.quickAction).toBe('finish-book');
+            expect(finish.textContent).toContain('I finished a book');
+            expect(finish.textContent).toContain('Check tags and see your rewards');
         });
 
         it('Quests card Finished opens the sheet for that quest id', () => {
