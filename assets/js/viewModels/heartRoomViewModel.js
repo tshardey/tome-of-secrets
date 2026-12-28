@@ -13,7 +13,6 @@ import { findRestorationQuest } from '../restoration/startProject.js';
 /** The Heart of the Library: the one wing with a room to enter (HeartRoomController.js). */
 export const HEART_WING_ID = '6';
 const NOOK = 'create-cozy-nooks';
-const CAT_ITEM = 'Tome-Bound Cat';
 
 const HEART_PROJECTS = Object.values(restorationProjects).filter((p) => p.wingId === HEART_WING_ID);
 const HEART_IDS = new Set(HEART_PROJECTS.map((p) => p.id));
@@ -78,6 +77,26 @@ export function pendingRepairs(completed, shown) {
 }
 
 /**
+ * The objects in the room: this month's atmospheres, items with a picture, and the reader.
+ * Only the cat waits for a repair: it lies on the booth's blanket.
+ * @returns {Set<string>} Ids from heartRoom.objects
+ */
+function visibleObjects({ atmospheres, itemNames, reader, nookRepaired }) {
+    const special = {
+        reader: Boolean(reader),
+        // The repaired nook's books hide this toe of the reader's shoe.
+        'reader-toe': Boolean(reader) && !nookRepaired,
+        cat: nookRepaired && reader === 'reading',
+        'cat-awake': nookRepaired && reader !== 'reading'
+    };
+    return new Set(heartRoom.objects.filter(({ id, buff, item }) =>
+        (special[id] ?? true)
+        && (!buff || atmospheres.includes(buff))
+        && (!item || itemNames.includes(item))
+    ).map(({ id }) => id));
+}
+
+/**
  * @param {Object} save
  * @param {string[]} save.completed - Completed restoration project ids, oldest first
  * @param {string[]} save.shown - Repairs the room has already played
@@ -85,8 +104,12 @@ export function pendingRepairs(completed, shown) {
  * @param {Array<Object>} save.activeQuests
  * @param {string[]} save.itemNames - Items equipped or on display
  * @param {'dark'|'light'} save.theme
+ * @param {string[]} [save.atmospheres] - Atmospheric buff ids to show; unknown ones are ignored
+ * @param {'reading'|'finished'|null} [save.reader] - Whether a sprint has someone in the booth
  */
-export function createHeartRoomViewModel({ completed, shown, blueprints, activeQuests, itemNames, theme }) {
+export function createHeartRoomViewModel({
+    completed, shown, blueprints, activeQuests, itemNames, theme, atmospheres = [], reader = null
+}) {
     // A repair counts once it is both finished and shown, so the list never gets ahead of the picture.
     const repaired = heartOnly(completed).filter((id) => shown.includes(id));
     const pending = pendingRepairs(completed, shown);
@@ -102,8 +125,7 @@ export function createHeartRoomViewModel({ completed, shown, blueprints, activeQ
         theme,
         layers: visibleLayers(repaired),
         pending,
-        // The cat lies on the booth's blanket, so it waits for the nook.
-        catAwake: itemNames.includes(CAT_ITEM) && repaired.includes(NOOK),
+        objects: visibleObjects({ atmospheres, itemNames, reader, nookRepaired: repaired.includes(NOOK) }),
         repairedCount: repaired.length,
         projects: HEART_PROJECTS.map((project) => {
             const { id, name, description, cost, completionPrompt, reward } = project;

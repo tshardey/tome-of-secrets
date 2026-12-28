@@ -117,17 +117,12 @@
     transition: transform 1.1s cubic-bezier(.45, 0, .2, 1);
 }
 
-.heart-theme,
-.heart-cat {
+.heart-theme {
     position: absolute;
     inset: 0;
     opacity: 0;
     pointer-events: none;
     transition: opacity 1s;
-}
-
-.heart-cat {
-    transition-duration: 0.8s;
 }
 
 .heart-cam img {
@@ -145,13 +140,23 @@
     transition: opacity 1s;
 }
 
+.heart-object {
+    opacity: 0;
+    transition: opacity 0.8s;
+}
+
 .heart-theme.on,
 .heart-theme img[data-layer].on,
-.heart-cat.on {
+.heart-object.on {
     opacity: 1;
 }
 
-.sunny .heart-cat {
+/* Until the room itself is visible, its objects would float in an empty frame. */
+.heart-frame:not([data-theme]) :is(.heart-object, .heart-effect) {
+    opacity: 0;
+}
+
+.sunny .heart-object {
     filter: brightness(1.05) sepia(.14) saturate(1.1);
 }
 
@@ -208,12 +213,17 @@
     animation: heart-pin-bob 1.8s ease-in-out infinite;
 }
 
-.heart-glow circle {
+.heart-glow circle,
+.heart-ember {
     animation: heart-glow-flicker 1.6s ease-in-out infinite;
 }
 
 .heart-glow--warming {
     animation: heart-glow-warm 3.5s 1.2s both;
+}
+
+.heart-steam {
+    animation: heart-steam-rise 3s ease-in-out infinite;
 }
 
 @keyframes heart-pin-bob {
@@ -226,6 +236,12 @@
 
 @keyframes heart-glow-warm {
     from { opacity: 0; }
+}
+
+@keyframes heart-steam-rise {
+    0% { opacity: 0; transform: translateY(5px); }
+    50% { opacity: .8; }
+    100% { opacity: 0; transform: translateY(-9px); }
 }
 
 /* --------------------------------------------------------------------------

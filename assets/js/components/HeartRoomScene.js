@@ -1,6 +1,6 @@
 /**
  * HeartRoomScene - the picture of the Heart of the Library: a stack of layers that line up,
- * a camera, and an outline to select each repair.
+ * the objects in front of them, a camera, and an outline to select each repair.
  *
  * It draws what heartRoomViewModel describes and knows nothing about the save. Positions come
  * from heartRoom.json; looks and fades from heart-room.css.
@@ -17,6 +17,12 @@
  * - hasLoaded(layerNames) says whether every one of those layers has its picture, in the theme on
  *   screen. A picture still loading, being retried or failed counts as missing, and so does
  *   everything before the first theme is visible. Ask it before recording a repair as seen.
+ * - Objects (view.objects: atmospheres, items, the reader) are extras. Each is requested the first
+ *   time it is shown and appears when it has loaded. A slow or failed one never delays show(),
+ *   marks the frame or changes hasLoaded(). A failed one is tried again by the next show() that
+ *   wants it. One with `needs` in the data also waits for that object's picture.
+ * - view.selectable: false (default true) turns the outlines off: no pointer, no keyboard, and
+ *   nothing for a screen reader.
  *
  * WHAT THE STYLESHEET MUST DO
  * The scene sets positions, the camera, masks and candle delays inline, and nothing else. Every
@@ -26,7 +32,9 @@
  * The frame (the controller's element; the scene does not add a base class to it)
  *   position: relative; aspect-ratio: 1; overflow: hidden. Default background #17202b.
  *   [data-theme="dark|light"]  set when that theme becomes visible, so absent until the first
- *                              one does. Background: dark #17202b, light #342821.
+ *                              one does. Background: dark #17202b, light #342821. While it is
+ *                              absent, .heart-object and .heart-effect have opacity: 0, or they
+ *                              would float in an empty frame.
  *   .heart-frame--no-art       rundown, or a layer that should show, failed or timed out: show
  *                              the no-picture message and make the outlines visible.
  *   .heart-frame--close        the camera is on anything but `room`: hide pins and outline
@@ -34,8 +42,8 @@
  * .heart-cam
  *   position: absolute; inset: 0; transform-origin: 0 0 (the camera math needs it);
  *   transition: transform 1.1s cubic-bezier(.45,0,.2,1). Inline: transform.
- *   .sunny                     added while the light theme is visible; warms the cat:
- *                              .sunny .heart-cat { filter: brightness(1.05) sepia(.14) saturate(1.1) }
+ *   .sunny                     added while the light theme is visible; warms the objects:
+ *                              .sunny .heart-object { filter: brightness(1.05) sepia(.14) saturate(1.1) }
  * .heart-theme[data-theme]     one per theme asked for so far
  *   position: absolute; inset: 0; pointer-events: none; opacity: 0, and 1 with .on; fades in 1s.
  * .heart-theme img[data-layer]
@@ -44,10 +52,10 @@
  *   Inline: left, top, width, height; visibility (hidden while failed); mask-image (and -webkit-) on flame0 to flame14;
  *   transition-delay and transition-duration while the candles catch, so CSS must not force those
  *   with !important except for reduced motion.
- * .heart-cat                   wraps two img: the shadow, then the cat
- *   position: absolute; inset: 0; pointer-events: none; opacity: 0, and 1 with .on; fades in .8s.
- *   Its img: position: absolute, and never opacity: 0, since only the wrapper gets .on.
- *   Inline on each img: left, top, width, height; visibility (hidden while failed).
+ * img.heart-object[data-object]  one per file: every shadow, then the pictures, back to front
+ *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
+ *   in .8s. It has no src until it is first shown, and gets .on only once it has loaded.
+ *   Inline: left, top, width, height; visibility (hidden while failed).
  * .heart-cam > svg             position: absolute; inset: 0; width: 100%; height: 100%; display: block.
  * .heart-outline[data-project-id]  a focusable role="button" holding a polygon and maybe a pin
  *   cursor: pointer; outline: none. Its polygon: stroke: transparent; stroke-width: 2.5;
@@ -60,6 +68,11 @@
  *   Its circle flickers: 1.6s ease-in-out infinite, opacity .72 at 50%.
  *   .heart-glow--warming       on the chandelier's group while the candles catch: animate from
  *                              opacity 0, 3.5s long, 1.2s delay, fill mode both.
+ * .heart-effect[data-effect="fire|candle|tea|music"]  present only while that object's picture shows
+ *   .heart-ember               firelight; flickers like a glow
+ *   .heart-steam               steam or music notes. Rises: 3s ease-in-out infinite, from opacity 0
+ *                              and translateY(5px), through opacity .8 at 50%, to opacity 0 and
+ *                              translateY(-9px). Its place is on its parent, so CSS may transform it.
  */
 
 import { heartRoom } from '../character-sheet/data.js';
@@ -68,6 +81,7 @@ import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VIEW_SIZE = 640; // cameras, pins and outlines are in this unit
 const WHOLE_FRAME = [0, 0, 100, 100];
+const STEAM_COLOR = '#fff3dc';
 
 /** Bottom to top. The data's key order is not the paint order. */
 const STACK = [
@@ -106,12 +120,12 @@ function flameMask([x, y], [left, top, width, height]) {
     return `radial-gradient(ellipse ${across(rx)}% ${down(ry)}% at ${across(x - left)}% ${down(y - top)}%, #000 35%, transparent)`;
 }
 
-/** An <img> that remembers how its loading went, so a later show() can retry a failure. */
+/** An <img> that loads when asked, and remembers how that went so a later show() can retry a failure. */
 function createPicture(file, [left, top, width, height]) {
     const img = document.createElement('img');
     img.alt = '';
     Object.assign(img.style, { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` });
-    const picture = { img, status: 'loading', settled: null };
+    const picture = { img, status: 'idle', settled: null };
     picture.load = () => {
         picture.status = 'loading';
         img.src = toLocalOrCdnUrl(`${heartRoom.imageBase}${file}.webp`);
@@ -124,8 +138,8 @@ function createPicture(file, [left, top, width, height]) {
             // Hidden, or the browser draws its broken-picture icon in the room.
             img.style.visibility = loaded ? '' : 'hidden';
         });
+        return picture.settled;
     };
-    picture.load();
     return picture;
 }
 
@@ -139,6 +153,7 @@ function createTheme(name) {
         const file = flame ? 'chandelier' : layer;
         const box = heartRoom.layers[file] || WHOLE_FRAME;
         const picture = createPicture(`${name}-${file}`, box);
+        void picture.load();
         picture.img.dataset.layer = layer;
         if (flame) {
             const mask = flameMask(flame, box);
@@ -151,12 +166,17 @@ function createTheme(name) {
     return { el, pictures, stalled: false };
 }
 
-function createCat() {
-    const el = document.createElement('div');
-    el.className = 'heart-cat';
-    const pictures = ['cat-awake-shadow', 'cat-awake'].map((file) => createPicture(file, heartRoom.figures[file]));
-    el.append(...pictures.map(({ img }) => img));
-    return { el, pictures };
+/** Every object's pictures by file name, in paint order: no shadow may fall on another object. */
+function createObjectPictures() {
+    const files = heartRoom.objects.flatMap((object) => object.files);
+    const isShadow = (file) => file.endsWith('-shadow');
+    const paintOrder = [...files.filter(isShadow), ...files.filter((file) => !isShadow(file))];
+    return new Map(paintOrder.map((file) => {
+        const picture = createPicture(file, heartRoom.figures[file]);
+        picture.img.className = 'heart-object';
+        picture.img.dataset.object = file;
+        return [file, picture];
+    }));
 }
 
 function createPin([x, y]) {
@@ -180,13 +200,40 @@ function createGlow(name) {
         svgEl('circle', { cx, cy, r, fill: 'url(#heart-glow-light)' }));
 }
 
+/** What moves in front of an object: firelight, steam or music notes. */
+function createEffect(id) {
+    const { embers = [], steam, notes, scale } = heartRoom.effects[id];
+    const el = svgEl('g', { class: 'heart-effect', 'data-effect': id, 'aria-hidden': 'true', 'pointer-events': 'none' },
+        ...embers.map(([cx, cy, rx, ry]) =>
+            svgEl('ellipse', { class: 'heart-ember', cx, cy, rx, ry, fill: 'url(#heart-ember-light)' })));
+    if (steam) {
+        el.append(svgEl('g', { transform: `translate(${steam.join(' ')})` }, svgEl('path', {
+            class: 'heart-steam', d: 'M-2 -3q-3 -4 0 -7t0 -7M3 -3q3 -4 0 -7t0 -7',
+            fill: 'none', stroke: STEAM_COLOR, 'stroke-width': 1.3, 'stroke-linecap': 'round'
+        })));
+    }
+    if (notes) {
+        const stem = (d, width) => svgEl('path', { d, fill: 'none', stroke: STEAM_COLOR, 'stroke-width': width });
+        el.append(svgEl('g', { transform: `translate(${notes.join(' ')}) scale(${scale})` },
+            svgEl('g', { class: 'heart-steam', fill: STEAM_COLOR },
+                svgEl('ellipse', { rx: 5, ry: 3.8 }), stem('M4.5 0v-18l10 3', 2.4),
+                svgEl('ellipse', { cx: -15, cy: -16, rx: 4, ry: 3 }), stem('M-11.5 -16v-14', 2))));
+    }
+    return el;
+}
+
+function createLight(id, color, opacity) {
+    return svgEl('radialGradient', { id },
+        svgEl('stop', { offset: 0, 'stop-color': color, 'stop-opacity': opacity }),
+        svgEl('stop', { offset: 1, 'stop-color': color, 'stop-opacity': 0 }));
+}
+
 function createSvg() {
-    const light = svgEl('radialGradient', { id: 'heart-glow-light' },
-        svgEl('stop', { offset: 0, 'stop-color': '#ffd98a', 'stop-opacity': 0.6 }),
-        svgEl('stop', { offset: 1, 'stop-color': '#ffd98a', 'stop-opacity': 0 }));
     return svgEl('svg', {
         viewBox: `0 0 ${VIEW_SIZE} ${VIEW_SIZE}`, role: 'group', 'aria-label': 'Heart of the Library'
-    }, svgEl('defs', { 'aria-hidden': 'true' }, light));
+    }, svgEl('defs', { 'aria-hidden': 'true' },
+        createLight('heart-glow-light', '#ffd98a', 0.6),
+        createLight('heart-ember-light', '#ff9836', 0.42)));
 }
 
 /**
@@ -197,14 +244,18 @@ function createSvg() {
 export function createHeartRoomScene({ frame, onSelect }) {
     const cam = document.createElement('div');
     cam.className = 'heart-cam';
-    const cat = createCat();
+    const objectPictures = createObjectPictures();
+    const objectImgs = [...objectPictures.values()].map(({ img }) => img);
     const svg = createSvg();
-    cam.append(cat.el, svg);
+    cam.append(...objectImgs, svg);
     frame.append(cam);
 
     const themes = new Map();
     const outlines = new Map();
     const glows = new Map();
+    const effects = new Map();
+    let objects = new Set(); // the ones the latest show() wants
+    let selectable = true;
     let request = 0;     // only the latest show() may change which theme is visible
     let waiting = [];    // resolvers of show() calls, until the latest one's pictures settle
     let pictureTimer = null;
@@ -213,9 +264,10 @@ export function createHeartRoomScene({ frame, onSelect }) {
 
     svg.addEventListener('click', (event) => {
         const target = event.target.closest('.heart-outline');
-        if (target) onSelect(target.dataset.projectId);
+        if (target && selectable) onSelect(target.dataset.projectId);
     });
     svg.addEventListener('keydown', (event) => {
+        if (!selectable) return;
         const target = event.target.closest('.heart-outline');
         if (!target || (event.key !== 'Enter' && event.key !== ' ')) return;
         event.preventDefault(); // Space would scroll the page
@@ -226,7 +278,7 @@ export function createHeartRoomScene({ frame, onSelect }) {
         if (!themes.has(name)) {
             const theme = createTheme(name);
             themes.set(name, theme);
-            cam.insertBefore(theme.el, cat.el);
+            cam.insertBefore(theme.el, objectImgs[0]);
         }
         return themes.get(name);
     }
@@ -244,27 +296,59 @@ export function createHeartRoomScene({ frame, onSelect }) {
         el.classList.toggle('selected', id === selectedId);
         if (id === selectedId) el.setAttribute('aria-current', 'true');
         else el.removeAttribute('aria-current');
+        if (selectable) {
+            el.setAttribute('tabindex', 0);
+            el.removeAttribute('aria-hidden');
+            el.removeAttribute('pointer-events');
+        } else {
+            el.blur(); // not every browser drops focus with the tabindex
+            el.removeAttribute('tabindex');
+            el.setAttribute('aria-hidden', 'true');
+            el.setAttribute('pointer-events', 'none');
+        }
         const currentPin = el.querySelector('.heart-pin');
         if (state === 'repaired') currentPin?.remove();
         else if (!currentPin) el.append(createPin(pin));
     }
 
-    function drawGlow(name, visible) {
-        if (visible && !glows.has(name)) {
-            const el = createGlow(name);
-            glows.set(name, el);
+    /** Add or remove a glow or an effect; `drawn` holds the ones there now. */
+    function drawLight(drawn, name, visible, create) {
+        if (visible && !drawn.has(name)) {
+            const el = create(name);
+            drawn.set(name, el);
             svg.querySelector('defs').after(el); // under the outlines
-        } else if (!visible && glows.has(name)) {
-            glows.get(name).remove();
-            glows.delete(name);
+        } else if (!visible && drawn.has(name)) {
+            drawn.get(name).remove();
+            drawn.delete(name);
         }
     }
 
-    function draw({ layers, projects, catAwake, selectedId }) {
+    /** Ask for the pictures of the wanted objects that are not here yet. */
+    function loadObjects() {
+        heartRoom.objects.filter(({ id }) => objects.has(id)).forEach(({ files }) => files.forEach((file) => {
+            const picture = objectPictures.get(file);
+            if (picture.status === 'idle' || picture.status === 'failed') void picture.load().then(drawObjects);
+        }));
+    }
+
+    /** Show the wanted objects that have loaded. Runs again as each picture arrives. */
+    function drawObjects() {
+        if (destroyed) return;
+        const hasPicture = (id) => objectPictures.get(id).status === 'loaded';
+        heartRoom.objects.forEach(({ id, files, needs }) => {
+            // The main picture first: no shadow, skin, toe or steam without the thing it belongs to.
+            const visible = objects.has(id) && hasPicture(id) && (!needs || hasPicture(needs));
+            files.map((file) => objectPictures.get(file)).forEach(({ img, status }) =>
+                img.classList.toggle('on', visible && status === 'loaded'));
+            if (heartRoom.effects[id]) drawLight(effects, id, visible, createEffect);
+        });
+    }
+
+    function draw({ layers, projects, selectedId }) {
         themes.forEach(({ pictures }) => pictures.forEach(({ img }) =>
             img.classList.toggle('on', layers.has(img.dataset.layer))));
-        cat.el.classList.toggle('on', catAwake);
-        Object.keys(heartRoom.glows).forEach((name) => drawGlow(name, layers.has(name)));
+        drawObjects();
+        Object.keys(heartRoom.glows).forEach((name) => drawLight(glows, name, layers.has(name), createGlow));
         projects.forEach((project) => drawOutline(project, selectedId));
     }
 
@@ -324,8 +408,9 @@ export function createHeartRoomScene({ frame, onSelect }) {
         request += 1;
         const current = request;
         const theme = themeFor(view.theme);
-        const pictures = [...theme.pictures, ...cat.pictures];
-        pictures.filter(({ status }) => status === 'failed').forEach((picture) => picture.load());
+        theme.pictures.filter(({ status }) => status === 'failed').forEach((picture) => picture.load());
+        ({ objects, selectable = true } = view);
+        loadObjects();
 
         const candles = lightChandelier && !prefersReducedMotion();
         if (candles) delayCandles(theme);
