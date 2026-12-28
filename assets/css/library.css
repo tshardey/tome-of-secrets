@@ -190,6 +190,16 @@
     color: #cca352;
 }
 
+/* Not enough blueprints yet; its button says how many are missing. */
+.project-card.unaffordable {
+    border-style: dashed;
+}
+
+.project-card.unaffordable .project-cost {
+    color: #a39680;
+    font-weight: normal;
+}
+
 .project-cost .blueprint-icon {
     font-size: 1.1rem;
 }

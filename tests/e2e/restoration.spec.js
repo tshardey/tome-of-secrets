@@ -150,6 +150,23 @@ test.describe('The Heart of the Library', () => {
     });
 });
 
+test('a project that costs too much looks different, and its button says what is missing', async ({ page }, testInfo) => {
+    onlyOn(testInfo, 'chrome');
+    await seedBlueprints(page, 30);
+    await page.goto(`${SHEET}#restoration`);
+    await openWing(page, '6');
+    const look = (id) => panel(page).locator(`.project-card[data-project-id="${id}"]`).evaluate((card) => {
+        const { color } = getComputedStyle(card.querySelector('.project-cost'));
+        const { borderTopColor, borderTopStyle } = getComputedStyle(card);
+        return { color, borderTopColor, borderTopStyle };
+    });
+    const affordable = await look('create-cozy-nooks'); // 30
+    const tooMuch = await look('restore-main-catalog'); // 35
+    Object.keys(affordable).forEach((property) => expect(tooMuch[property], property).not.toBe(affordable[property]));
+    await panel(page).locator('.add-to-quest-tracker-btn[data-project-id="restore-main-catalog"]').click();
+    await expect(page.locator('.toast').filter({ hasText: 'You need 5 more Dusty Blueprints' })).toBeVisible();
+});
+
 test.describe('Restoration on the phone', () => {
     test.beforeEach(({}, testInfo) => onlyOn(testInfo, 'phone'));
 
@@ -241,6 +258,8 @@ async function openMap(page, { blueprints = 100, hash = '#restoration', extra = 
     });
     await page.goto(`${SHEET}${hash}`, { waitUntil: 'domcontentloaded' });
     await waitForAppReady(page);
+    // A section slides into place when it opens (tabs.css): nothing may be measured before that ends.
+    await panel(page).evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
     return art;
 }
 
@@ -556,6 +575,49 @@ test.describe('The map under a finger', () => {
         expect(presses).toBeGreaterThan(0); // or the test proves nothing
     });
 
+    test('a double tap on a room row is one step, with a button under the second tap', async ({ page }) => {
+        await openMap(page);
+        await openWing(page, '2');
+        // Once by keyboard, to learn where the room's button comes to lie when the heading is out of view.
+        const row = roomRow(page, '14');
+        const button = part(page, 'panel').locator('.library-panel__to-wing');
+        const putRowAt = (middle) => row.evaluate((el, y) => {
+            const { top, height } = el.getBoundingClientRect();
+            window.scrollBy({ top: top + height / 2 - y, behavior: 'instant' });
+        }, middle);
+        await putRowAt(200);
+        await row.press('Enter');
+        const { x, y, width, height } = await button.boundingBox();
+        const spot = [x + width / 2, y + height / 2];
+        await page.keyboard.press('Escape');
+        await waitUntilClicksWork(page);
+
+        await putRowAt(spot[1]);
+        await page.touchscreen.tap(...spot);
+        await expect(heading(page)).toHaveText(dungeonRooms['14'].name);
+        expect(await button.evaluate((el, [px, py]) => el.contains(document.elementFromPoint(px, py)), spot)).toBe(true); // or it proves nothing
+        await page.touchscreen.tap(...spot);
+        await waitUntilClicksWork(page);
+        await expect(heading(page)).toHaveText(dungeonRooms['14'].name);
+        // The button works, once the pause is over.
+        await page.touchscreen.tap(...spot);
+        await expect(heading(page)).toHaveText(wings['2'].name);
+    });
+
+    test('Escape in the More sheet closes only the sheet', async ({ page }) => {
+        await openMap(page);
+        await wingRow(page, '2').press('Enter');
+        await roomRow(page, '14').press('Enter');
+        await waitUntilClicksWork(page);
+        const sheet = page.getByRole('dialog', { name: 'More' });
+        await bottomBar(page).getByRole('button', { name: 'More' }).click();
+        await expect(sheet).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toBeHidden();
+        await expect(heading(page)).toHaveText(dungeonRooms['14'].name);
+        expect(await pickedRooms(page)).toEqual(['14']);
+    });
+
     test('Whole library, tapped twice, is one step and does not scroll', async ({ page }) => {
         await openMap(page);
         await wingRow(page, '2').press('Enter');
@@ -583,7 +645,7 @@ test.describe('The map under a finger', () => {
             await putMapAt(page, -20); // as far down as the rooms can still be tapped below the header
             await waitUntilClicksWork(page);
             const top = await mapTop(page);
-            expect(Math.abs(top + 20)).toBeLessThan(10); // or a short page has no need to pull it down
+            expect(Math.abs(top + 20)).toBeLessThanOrEqual(1); // or a short page has no need to pull it down
             await page.touchscreen.tap(...await middleOf(page, '9'));
             await expect(heading(page)).toHaveText(wings['4'].name);
             await mapIsStill(page);
@@ -678,14 +740,33 @@ test.describe('The map on a computer', () => {
         });
     }
 
+    for (const [width, height] of [[1280, 800], [1440, 900], [1920, 1080]]) {
+        test(`${width} x ${height}: a room clicked from the Heart's long view leaves the map where it was`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await openMap(page);
+            for (const top of [60, 0]) {
+                await wingRow(page, '6').press('Enter');
+                await waitUntilClicksWork(page);
+                await putMapAt(page, top);
+                const before = await mapTop(page);
+                expect(Math.abs(before - top)).toBeLessThanOrEqual(1);
+                await page.mouse.click(...await middleOf(page, '14'));
+                await expect(heading(page)).toHaveText(dungeonRooms['14'].name);
+                expect(Math.abs(await mapTop(page) - before)).toBeLessThanOrEqual(0.5);
+                await goToWhole(page);
+            }
+        });
+    }
+
     test('a room picked while the page gets shorter: a second click picks no other room', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 560 });
         await openMap(page);
         await wingRow(page, '6').press('Enter'); // five projects: far longer than the map
         await waitUntilClicksWork(page);
-        // As far down as shows the upper rooms no more, only the lower ones.
-        const { y, height } = await frame(page).boundingBox();
-        await page.evaluate((by) => window.scrollBy({ top: by, behavior: 'instant' }), y + height - 200);
+        // So far down that only the lowest rooms show below the site header: farther than the page
+        // can stay once the panel is short, in spite of its minimum height.
+        const { height } = await frame(page).boundingBox();
+        await putMapAt(page, 107 - height);
         const before = await mapTop(page);
         const spot = await middleOf(page, '12');
         await page.mouse.dblclick(...spot);

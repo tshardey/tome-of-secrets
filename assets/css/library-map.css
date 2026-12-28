@@ -223,7 +223,8 @@
     /* However short its text gets, the page stays long enough for the map to stay where it is. */
     min-height: 100vh;
     margin-top: 14px;
-    overflow-anchor: none; /* nor may the browser scroll to follow a text that was replaced */
+    /* A precaution, not known to be needed: the browser must not scroll to follow a text that was replaced. */
+    overflow-anchor: none;
     color: #d4c8b0;
     line-height: 1.5;
 }
@@ -476,6 +477,7 @@
         grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
         gap: 20px;
         align-items: start;
+        min-height: 100vh; /* what the panel's does below the map: the page never gets too short to stay put */
     }
 
     .library-panel {

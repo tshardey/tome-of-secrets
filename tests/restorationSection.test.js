@@ -6,7 +6,9 @@ import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { dungeonRooms, restorationProjects } from '../assets/js/character-sheet/data.js';
+import { DrawerManager } from '../assets/js/ui/DrawerManager.js';
 import { ignorePointerClicks } from '../assets/js/ui/ignorePointerClicks.js';
+import { Sheet } from '../assets/js/ui/Sheet.js';
 import { toast } from '../assets/js/ui/toast.js';
 
 jest.mock('../assets/js/ui/ignorePointerClicks.js', () => ({ ignorePointerClicks: jest.fn() }));
@@ -117,6 +119,33 @@ describe('initializeRestorationSection', () => {
         document.activeElement.dispatchEvent(unused);
         expect(unused.defaultPrevented).toBe(false);
         expect(heading().textContent).toBe('The library');
+    });
+
+    test('Escape that closes a sheet keeps the place, also with focus still in the section', () => {
+        document.body.insertAdjacentHTML('beforeend',
+            '<div id="a-sheet" class="sheet" hidden><div class="sheet__panel"><button>In the sheet</button></div></div>');
+        const sheet = Sheet.fromId('a-sheet');
+        click(wingRow('1'));
+        [() => $('#a-sheet button'), heading].forEach((focused) => {
+            sheet.open();
+            key(focused(), 'Escape');
+            expect(sheet.isOpen).toBe(false);
+            expect(heading().textContent).toBe('The Scholarly Archives');
+        });
+        key(heading(), 'Escape'); // the next one is the section's
+        expect(heading().textContent).toBe('The library');
+    });
+
+    test('Escape that closes a drawer keeps the place', () => {
+        document.body.insertAdjacentHTML('beforeend',
+            '<div id="a-backdrop"></div><div id="a-drawer"><button>In the drawer</button></div>');
+        const drawers = new DrawerManager({ one: { backdrop: 'a-backdrop', drawer: 'a-drawer' } });
+        click(wingRow('1'));
+        drawers.open('one');
+        key(document.activeElement, 'Escape');
+        expect(drawers.isOpen('one')).toBe(false);
+        expect(heading().textContent).toBe('The Scholarly Archives');
+        drawers.destroy();
     });
 
     test('starting an affordable project adds one quest to the passed adapter, saves, then reports', () => {
