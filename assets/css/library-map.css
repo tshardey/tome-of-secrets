@@ -477,8 +477,9 @@
         grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
         gap: 20px;
         align-items: start;
-        /* What the panel's does below the map: the page never gets too short to stay put. At least 170px of
-           it are above the map. */
+        /* Less than the panel's below the map: a shorter list can still make the page too short to stay put,
+           but only when it is scrolled far down. 406px of the page are above the map; from 1280 x 800 to
+           2560 x 1440 the map holds still up to 480px of scroll, and moves at 540px. */
         min-height: calc(100vh - 170px);
     }
 
