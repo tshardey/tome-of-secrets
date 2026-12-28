@@ -7,7 +7,7 @@ const STILL = { zooms: false };
 const ZOOMS = { zooms: true };
 const ROOMS = WINGS.flatMap(({ rooms }) => rooms);
 
-let frame, map, news, requests, answer, width, resize;
+let frame, map, news, requests, answer, width, resize, underFinger;
 
 const all = (selector) => [...frame.querySelectorAll(selector)];
 const stack = () => frame.querySelector('.library-map__stack');
@@ -71,6 +71,8 @@ beforeEach(() => {
         observe() {}
         disconnect() { resize = null; }
     };
+    underFinger = null;
+    document.elementFromPoint = () => underFinger; // jsdom has none
     news = [];
     requests = [];
     answer = () => Promise.resolve();
@@ -93,6 +95,7 @@ afterEach(() => {
     delete HTMLImageElement.prototype.decode;
     delete global.ResizeObserver;
     delete window.matchMedia;
+    delete document.elementFromPoint;
 });
 
 const presses = () => news.filter(([kind]) => kind !== 'point');
@@ -208,6 +211,58 @@ describe('buttons', () => {
         map.focusHeart();
         expect(document.activeElement).toBe(heart());
         expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+});
+
+describe('a tap that the browser moved to a button near the finger', () => {
+    const hit = (el) => el.querySelector('.library-map__hit');
+    const send = (el, type, detail = 0) => hit(el).dispatchEvent(new MouseEvent(type, { bubbles: true, detail }));
+    /** The finger goes down on `under`; the browser sends every event to `el`. */
+    const tap = (el, under) => {
+        underFinger = under;
+        send(el, 'pointerdown');
+        send(el, 'click', 1);
+    };
+
+    test('enters the Heart only when the finger went down on it', () => {
+        map.show(view(), ZOOMS);
+        tap(heart(), frame.querySelector('svg')); // a hallway
+        tap(heart(), null); // outside the window
+        tap(heart(), hit(wing('1')));
+        expect(presses()).toEqual([]);
+        tap(heart(), hit(heart()));
+        expect(presses()).toEqual([['heart']]);
+    });
+
+    test('still presses a wing or a room', () => {
+        map.show(view(), ZOOMS);
+        tap(wing('5'), frame.querySelector('svg'));
+        map.show(view(), STILL);
+        tap(room('1'), frame.querySelector('svg'));
+        expect(presses()).toEqual([['wing', '5'], ['room', '1']]);
+    });
+
+    test('is asked where it began at each press, and only of a finger or a mouse', () => {
+        map.show(view(), STILL);
+        const svg = frame.querySelector('svg');
+        tap(heart(), svg);
+        send(heart(), 'click', 1); // no pointerdown of its own: the one before is used up
+        expect(presses()).toHaveLength(1);
+
+        underFinger = svg;
+        send(heart(), 'pointerdown');
+        send(heart(), 'pointercancel');
+        send(heart(), 'click', 1);
+        expect(presses()).toHaveLength(2);
+
+        send(heart(), 'pointerdown');
+        send(heart(), 'click', 0); // a script or a screen reader
+        expect(presses()).toHaveLength(3);
+
+        send(heart(), 'pointerdown');
+        key(heart(), 'Enter');
+        key(heart(), ' ');
+        expect(presses()).toHaveLength(5);
     });
 });
 

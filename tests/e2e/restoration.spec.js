@@ -975,6 +975,20 @@ test.describe('The hallways change with their wings', () => {
         top: await mapTop(page)
     });
 
+    test('a finger on the hallway above the Heart stays in Restoration; on the Heart it enters', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'phone');
+        await openMap(page, save());
+        await putMapAt(page, 120);
+        await page.evaluate(() => window.addEventListener('click', ({ target }) => { window.pressedOn = target.closest('[role="button"]')?.dataset; }, true));
+        const before = await whatShows(page);
+        await page.touchscreen.tap(...await spotOn(page, middleOfHall('hall-north')));
+        await expect.poll(() => page.evaluate(() => window.pressedOn)).toHaveProperty('mapHeart'); // or it proves nothing
+        // The browser gives the Heart focus, so the bar names it. Nothing else happens.
+        expect(await whatShows(page)).toEqual({ ...before, bar: 'Heart of the Library, open to enter' });
+        await page.touchscreen.tap(...await spotOn(page, libraryMap.heart.center));
+        await expect(page).toHaveURL(/#heart$/);
+    });
+
     for (const [look, options, looks] of [
         ['locked', save(), NEW_PLAYER],
         ['ruined', save({ active: DUNGEON_WINGS.map((id) => challenge(wings[id].rooms[0])) }), Object.fromEntries(HALLS.map((hall) => [hall, 'ruined']))],
