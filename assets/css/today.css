@@ -1,9 +1,9 @@
 /* ==========================================================================
    Today: the character sheet's landing section (_includes/character-sheet/tabs/today.html,
    rendered by assets/js/controllers/TodayController.js).
-   Phone (max-width: 768px): one column, Reading now → Today's atmosphere → Recently finished;
+   Phone (max-width: 768px): one column, Reading sprint → Reading now → Today's atmosphere → Recently finished;
    the desktop-only boxes (Restoration, Loadout, Keeper) are hidden.
-   Desktop from 1024px: two columns. Left: Reading now, Restoration, Recently finished.
+   Desktop from 1024px: two columns. Left: Reading sprint, Reading now, Restoration, Recently finished.
    Right: Atmosphere, Loadout, Keeper. From 769px to 1023px: one column, the main boxes
    first, then the desktop-only ones.
    The DOM follows the desktop columns, so on the phone the visual order (Reading →
@@ -96,6 +96,44 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+}
+
+/* Reading sprint: one row, so the boxes under it keep the first screen. */
+.today-sprint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.today-sprint .today-sprint__title {
+    font-size: 1.05rem;
+}
+
+.today-sprint__status {
+    margin: 0;
+    padding-left: 1.26rem; /* under the title, past the room its anchor link has */
+    color: #b8ab92;
+    font-size: 0.9em;
+    font-variant-numeric: tabular-nums;
+}
+
+.today-sprint__link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 6px 14px;
+    box-sizing: border-box;
+    font-size: 0.85em;
+    text-align: center;
+    text-decoration: none;
+}
+
+.today-sprint__link:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
 }
 
 /* Reading now card */
@@ -411,6 +449,14 @@
         gap: 8px;
     }
 
+    .today-sprint {
+        padding-block: 6px;
+    }
+
+    .today-sprint__link {
+        min-height: 36px;
+    }
+
     /* Compact rows like the mockup: book and quest lines, no prompt (the phone keeps it). */
     .today-card {
         padding: 6px 10px;
@@ -476,6 +522,7 @@
         display: contents;
     }
 
+    .today-box--sprint { order: 0; }
     .today-box--reading { order: 1; }
     .today-box--atmosphere { order: 2; }
     .today-box--recent { order: 3; }
@@ -496,12 +543,21 @@
         display: contents;
     }
 
+    .today-box--sprint { order: 0; }
     .today-box--reading { order: 1; }
     .today-box--atmosphere { order: 2; }
     .today-box--recent { order: 3; }
 
     .today-box--desktop {
         display: none;
+    }
+
+    .today-box--sprint {
+        align-self: stretch;
+    }
+
+    .today-sprint__link {
+        width: 100%;
     }
 
     .today-box {

@@ -1,0 +1,73 @@
+/* ==========================================================================
+   The reading sprint's small clock (_includes/character-sheet/sprint-clock.html,
+   components/SprintClock.js): fixed at the lower right on every section but the room.
+   Below the bottom bar (900), the header (950), drawers (1000) and sheets (1100).
+   ========================================================================== */
+body {
+    --sprint-clock-h: 48px;
+    --sprint-clock-bottom: 16px;
+}
+
+.sprint-clock__link {
+    position: fixed;
+    right: calc(16px + env(safe-area-inset-right));
+    bottom: var(--sprint-clock-bottom);
+    z-index: 890;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--sprint-clock-h);
+    padding: 0 16px;
+    box-sizing: border-box;
+    background: #2a231d;
+    color: #e8dcc0;
+    border: 1px solid #b89f62;
+    border-radius: 24px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    font-family: 'Lora', serif;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.sprint-clock__link[hidden] {
+    display: none;
+}
+
+.sprint-clock__link:hover {
+    background: #3e352f;
+    border-bottom: 1px solid #b89f62;
+}
+
+.sprint-clock__link:focus-visible {
+    outline: 2px solid #cca352;
+    outline-offset: 2px;
+}
+
+/* Digits of one width, so the pill keeps its size while the time runs. */
+.sprint-clock__text {
+    font-variant-numeric: tabular-nums;
+}
+
+/* The end of the page scrolls clear of the clock, and so does a control reached with Tab. */
+body.has-sprint-clock .shell-main {
+    padding-bottom: calc(var(--sprint-clock-bottom) + var(--sprint-clock-h) + 16px);
+}
+
+html:has(body.has-sprint-clock) {
+    scroll-padding-bottom: 80px;
+}
+
+@media (max-width: 768px) {
+    /* Above the bottom bar and its raised ＋ button. */
+    body {
+        --sprint-clock-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
+    }
+
+    .sprint-clock__link {
+        right: calc(12px + env(safe-area-inset-right));
+    }
+
+    html:has(body.has-sprint-clock) {
+        scroll-padding-bottom: calc(138px + env(safe-area-inset-bottom));
+    }
+}

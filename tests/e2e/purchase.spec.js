@@ -39,10 +39,10 @@ test.describe('Log a purchase on the phone', () => {
         await expect(page).toHaveURL(/#today$/);
         await expect(headerFund(page)).toHaveText('$42');
 
-        // Fifth quick action, after "Add a book"
+        // Last quick action, after "Add a book"
         await page.getByRole('button', { name: 'Quick actions' }).click();
         await expect(page.locator('#plus-sheet .quick-action__title'))
-            .toHaveText(['I finished a book', "Log today's atmosphere", 'Draw a quest', 'Add a book', 'Log a purchase']);
+            .toHaveText(['Start a reading sprint', 'I finished a book', "Log today's atmosphere", 'Draw a quest', 'Add a book', 'Log a purchase']);
         await page.locator('#plus-sheet').getByRole('link', { name: /Log a purchase/ }).click();
         await expect(sheet(page)).toBeVisible();
         await expect(page.locator('#plus-sheet')).toBeHidden();

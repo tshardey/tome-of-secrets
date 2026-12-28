@@ -49,3 +49,5 @@ permalink: /character-sheet.html
     </span>
     </div>
 </form>
+
+{% include character-sheet/sprint-clock.html %}

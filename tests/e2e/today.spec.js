@@ -284,6 +284,7 @@ test.describe('Today desktop polish', () => {
         const reading = await box(page, '#today-reading');
         const atmosphere = await box(page, '#today-atmosphere');
         const recent = await box(page, '#today-recent');
+        expect((await box(page, '#today-sprint')).y).toBeLessThan(reading.y);
         expect(reading.y).toBeLessThan(atmosphere.y);
         expect(atmosphere.y).toBeLessThan(recent.y);
         expect(await noSidewaysScroll(page)).toBe(true);

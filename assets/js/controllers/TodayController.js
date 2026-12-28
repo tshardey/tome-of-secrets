@@ -5,6 +5,7 @@
  * - Finished (`.finish-quest-btn`, opens the Finished sheet) and Link book (`.edit-quest-btn`)
  *   are routed by the delegated click handler to QuestController.
  * - Atmosphere steppers are the shared atmosphere rows; BuffController handles their clicks.
+ * - The reading sprint's box only shows the session; its link is a quick action (ui/shellNav.js).
  * - The month-end line is computeAtmosphericPayout, the same function End of Month pays with.
  * It re-renders on the state events and form fields it reads.
  */
@@ -20,6 +21,7 @@ import { computeAtmosphericPayout } from '../services/atmosphericPayout.js';
 import { renderAtmosphereRows } from '../ui/atmosphereRows.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 import { questLine, renderFinishedCard } from '../ui/finishedCard.js';
+import { formatClock } from '../services/sprintRules.js';
 
 const RERENDER_EVENTS = [
     'ACTIVE_ASSIGNMENTS_CHANGED',
@@ -75,6 +77,12 @@ export class TodayController extends BaseController {
                 this.unsubscribers.push(stateAdapter.on(event, rerender));
             }
         });
+
+        // The clock ticks every second: only the sprint's own box follows it, never render().
+        this.unsubscribers.push(
+            this.dependencies.sprintSession.subscribe((snapshot) => this.renderSprint(snapshot)),
+            stateAdapter.on(STATE_EVENTS.READING_SPRINTS_CHANGED, () => this.renderSprint())
+        );
 
         this.addEventListener(this.form, 'change', (e) => {
             if (e.target && RERENDER_FIELDS.has(e.target.id)) this.render();
@@ -135,6 +143,7 @@ export class TodayController extends BaseController {
 
     render() {
         if (!this.panel) return;
+        this.renderSprint();
         const vm = this.buildViewModel();
         this.renderReading(vm);
         this.renderAtmosphere(vm);
@@ -142,6 +151,29 @@ export class TodayController extends BaseController {
         this.renderRestoration(vm);
         this.renderLoadout(vm);
         this.renderKeeper(vm);
+    }
+
+    renderSprint(snapshot = this.dependencies.sprintSession.snapshot()) {
+        const { status, link } = this.sprintText(snapshot);
+        const write = (part, text) => {
+            const node = this.panel.querySelector(`[data-today-sprint="${part}"]`);
+            if (node && node.textContent !== text) node.textContent = text;
+        };
+        write('status', status);
+        write('link', link);
+    }
+
+    sprintText({ phase, secondsLeft }) {
+        switch (phase) {
+            case 'running': return { status: `${formatClock(secondsLeft)} left`, link: 'Back to the room' };
+            case 'saving': return { status: 'Saving your sprint…', link: 'Back to the room' };
+            case 'unsaved': return { status: 'Your sprint is not saved yet.', link: 'Back to the room' };
+            case 'finished': return { status: 'Sprint finished', link: 'See your sprint' };
+            default: {
+                const points = this.stateAdapter.getPointBalance();
+                return { status: `${points} point${points === 1 ? '' : 's'} saved`, link: 'Start a reading sprint' };
+            }
+        }
     }
 
     renderReading(vm) {

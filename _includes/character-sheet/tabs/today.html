@@ -6,6 +6,16 @@
 
     <div class="today__grid">
         <div class="today__col today__col--left">
+            <section class="rpg-panel today-box today-box--sprint" id="today-sprint" aria-labelledby="today-sprint-title">
+                <div class="rpg-panel-body today-box__body today-sprint">
+                    <div class="today-sprint__text">
+                        <h2 class="rpg-panel-title today-sprint__title" id="today-sprint-title">⏳ Reading sprint</h2>
+                        <p class="today-sprint__status" data-today-sprint="status"></p>
+                    </div>
+                    <a class="rpg-btn rpg-btn-primary today-sprint__link" data-today-sprint="link" data-quick-action="reading-sprint" href="{{ site.baseurl }}/character-sheet.html#heart">Start a reading sprint</a>
+                </div>
+            </section>
+
             <section class="rpg-panel today-box today-box--reading" id="today-reading" aria-labelledby="today-reading-title">
                 <div class="rpg-panel-header today-box__header">
                     <h2 class="rpg-panel-title" id="today-reading-title" tabindex="-1">📖 Reading now</h2>
