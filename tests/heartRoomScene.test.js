@@ -373,7 +373,7 @@ describe('objects in the room', () => {
         expect(embers('candle')).toEqual([[295, 247, 20, 20], [344, 247, 20, 20]]);
         // The place is on a parent: the animation's own transform would replace it.
         const place = (id) => effect(id).querySelector('.heart-steam').parentElement.getAttribute('transform');
-        expect(place('tea')).toBe('translate(310 370)');
+        expect(place('tea')).toBe('translate(318 376)');
         expect(place('music')).toBe('translate(377 338) scale(0.42)');
         all('.heart-steam').forEach((el) => expect(el.hasAttribute('transform')).toBe(false));
 

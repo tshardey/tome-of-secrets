@@ -21,7 +21,7 @@ import { computeAtmosphericPayout } from '../services/atmosphericPayout.js';
 import { renderAtmosphereRows } from '../ui/atmosphereRows.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 import { questLine, renderFinishedCard } from '../ui/finishedCard.js';
-import { formatClock } from '../services/sprintRules.js';
+import { formatClock, outcomeText } from '../services/sprintRules.js';
 
 const RERENDER_EVENTS = [
     'ACTIVE_ASSIGNMENTS_CHANGED',
@@ -163,12 +163,12 @@ export class TodayController extends BaseController {
         write('link', link);
     }
 
-    sprintText({ phase, secondsLeft }) {
+    sprintText({ phase, running, secondsLeft }) {
         switch (phase) {
             case 'running': return { status: `${formatClock(secondsLeft)} left`, link: 'Back to the room' };
             case 'saving': return { status: 'Saving your sprint…', link: 'Back to the room' };
             case 'unsaved': return { status: 'Your sprint is not saved yet.', link: 'Back to the room' };
-            case 'finished': return { status: 'Sprint finished', link: 'See your sprint' };
+            case 'finished': return { status: outcomeText(running.result), link: 'See your sprint' };
             default: {
                 const points = this.stateAdapter.getPointBalance();
                 return { status: `${points} point${points === 1 ? '' : 's'} saved`, link: 'Start a reading sprint' };

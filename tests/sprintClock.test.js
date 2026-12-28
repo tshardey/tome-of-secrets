@@ -141,6 +141,17 @@ describe('the small clock', () => {
         expect(link().getAttribute('aria-label')).toBe('Sprint finished. Go to the room');
     });
 
+    test('a sprint under a minute has ended, not finished, as the room says', () => {
+        const { session } = open(running(1490));
+        session.say(finished(0, 0));
+        expect(link().textContent).toContain('Sprint ended');
+        expect(link().getAttribute('aria-label')).toBe('Sprint ended. Go to the room');
+        expect(document.title).toBe('Sprint ended');
+        session.say(finished(1, 1));
+        expect(link().textContent).toContain('Sprint finished');
+        expect(document.title).toBe('Sprint finished');
+    });
+
     test('the accessible name changes once a minute', async () => {
         const { session } = open(running(780));
         const names = [];

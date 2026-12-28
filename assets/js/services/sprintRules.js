@@ -44,6 +44,11 @@ export function pointBalance(sprints) {
         .reduce((sum, sprint) => sum + (Number.isFinite(sprint?.points) ? sprint.points : 0), 0);
 }
 
+/** What became of a sprint, in the same words everywhere: under a minute nothing was finished. */
+export function outcomeText({ minutes }) {
+    return minutes < 1 ? 'Sprint ended' : 'Sprint finished';
+}
+
 /** 1500 → '25:00'. Minutes are not turned into hours: a full hour is '60:00'. */
 export function formatClock(seconds) {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

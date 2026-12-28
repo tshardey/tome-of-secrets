@@ -460,6 +460,14 @@ describe('Today section', () => {
             expect(link().textContent).toBe('Start a reading sprint');
         });
 
+        it('a sprint under a minute has ended, not finished, as the room says', () => {
+            begin();
+            jest.setSystemTime(Date.now() + 20_000);
+            session().endEarly();
+            expect(status()).toBe('Sprint ended');
+            expect(link().textContent).toBe('See your sprint');
+        });
+
         it('new points without news from the session still show', () => {
             const render = jest.spyOn(todayController, 'render');
             characterState.readingSprints = [{ id: 'a', points: 30 }];
