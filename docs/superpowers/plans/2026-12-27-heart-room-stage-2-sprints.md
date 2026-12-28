@@ -12,9 +12,9 @@
 
 **Not in this stage:** spending points, wallpaper, rugs and booth leather, the skin tone picker (all stage 3); the clickable map (stage 4); pause, sound, notifications; reading time per book.
 
-## For the maintainer to confirm
+## Confirmed by the maintainer
 
-Each has a recommended answer, and the plan is written for that answer. *(planner's call)* marks these and smaller choices in the tasks.
+The maintainer answered yes to all ten on 2026-12-27, so each recommended answer below is the decision. *(planner's call)* in the tasks marks these and smaller choices; the smaller ones are still open to change in review.
 
 1. **Should the finished screen leave out "Spend points" until there is something to buy?** Recommended: yes. It shows your point total instead, and stage 3 adds the button.
 2. **May the reader stay at the default Brown until stage 3 adds the skin tone picker?** Recommended: yes. The spec puts the picker in Decorate.
@@ -27,7 +27,7 @@ Each has a recommended answer, and the plan is written for that answer. *(planne
 9. **May the small clock appear on every section of the character sheet, but not on the separate Rules pages?** Recommended: yes. Those pages do not load the game; the sprint keeps running and is credited when you return.
 10. **Is End early fine without an "Are you sure?"?** Recommended: yes. It keeps the minutes and costs only the 5 bonus points.
 
-Before the PR merges you must also approve the upload in Task 7 (14 files, about 0.3 MB).
+Still to come: before the stage 2 PR merges the maintainer must approve the upload in Task 7 (14 files, about 0.3 MB).
 
 ## Global Constraints
 
