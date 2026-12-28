@@ -16,6 +16,8 @@
 
 *(planner's call)* in the tasks marks these and smaller choices. Every one can be answered yes or no.
 
+**Confirmed by the maintainer on 2026-12-27: yes to all ten.**
+
 1. **Are the spec's prices right: wallpaper 60 points, rugs 40, booth leather 50, 410 for all eight?** Recommended: yes. A full 25-minute sprint earns 30, so the first rug takes two sprints.
 2. **Should all eight go on sale at once?** Recommended: yes. They are colors over existing art, so holding some back saves nothing.
 3. **Is it right that a purchase is final, with no refund?** Recommended: yes. You see the item in the room before buying, and the button names the price.
