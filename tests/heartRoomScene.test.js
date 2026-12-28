@@ -8,15 +8,15 @@ const [DOORS, DESK, NOOK, CATALOG, LIGHT] = ['restore-grand-entrance', 'repair-f
 const ALL = [DOORS, DESK, NOOK, CATALOG, LIGHT];
 const FLAMES = heartRoom.flames.map((_flame, i) => `flame${i}`);
 
-let frame, scene, onSelect, decodes, decodePicture;
+let frame, scene, onSelect, onTint, decodes, decodePicture;
 
 /** What the controller passes in: the view model's output for these finished and shown repairs. */
-const view = ({ repaired = [], theme = 'dark', cat = false, items = [], atmospheres, reader, active = [], ...rest } = {}) => ({
+const view = ({ repaired = [], theme = 'dark', cat = false, items = [], atmospheres, reader, look, skinTone, active = [], ...rest } = {}) => ({
     ...createHeartRoomViewModel({
         completed: repaired, shown: repaired, blueprints: 0, theme,
         activeQuests: active.map((projectId) => ({ type: RESTORATION_QUEST_TYPE, restorationData: { projectId } })),
         itemNames: cat ? ['Tome-Bound Cat', ...items] : items,
-        atmospheres, reader
+        atmospheres, reader, look, skinTone
     }),
     selectedId: null,
     ...rest
@@ -65,6 +65,7 @@ beforeEach(() => {
     document.body.innerHTML = '<div id="frame"></div>';
     frame = document.getElementById('frame');
     onSelect = jest.fn();
+    onTint = jest.fn();
     decodes = [];
     decodePicture = () => Promise.resolve();
     // jsdom loads no pictures and has no decode().
@@ -72,7 +73,7 @@ beforeEach(() => {
         decodes.push(this.src);
         return decodePicture(this);
     };
-    scene = createHeartRoomScene({ frame, onSelect });
+    scene = createHeartRoomScene({ frame, onSelect, onTint });
 });
 
 afterEach(() => {
@@ -170,9 +171,9 @@ describe('objects in the room', () => {
         const isShadow = (file) => file.endsWith('-shadow');
         expect(all('.heart-object').map((i) => i.dataset.object))
             .toEqual([...files.filter(isShadow), ...files.filter((file) => !isShadow(file))]);
-        // One flat list in the camera, over both themes and under the outlines.
+        // One flat list in the camera, over both themes and the colors, and under the outlines.
         expect([...cam().children].map((el) => el.classList[0] || el.tagName))
-            .toEqual(['heart-theme', 'heart-theme', ...files.map(() => 'heart-object'), 'svg']);
+            .toEqual(['heart-theme', 'heart-theme', 'heart-tint', 'heart-tint', 'heart-tint', ...files.map(() => 'heart-object'), 'svg']);
     });
 
     test('objects are placed from the data', async () => {
@@ -394,6 +395,213 @@ describe('objects in the room', () => {
         await flush();
         expect(img.classList.contains('on')).toBe(false);
         expect(frame.childNodes).toHaveLength(0);
+    });
+});
+
+describe('skin tones', () => {
+    const reading = (skinTone) => view({ repaired: [NOOK], reader: 'reading', skinTone });
+    const tones = () => objectsOn().filter((file) => file.startsWith('skin-'));
+
+    test('only the chosen one is requested and shown', async () => {
+        await scene.show(reading('tan'));
+        await flush();
+        expect(tones()).toEqual(['skin-tan']);
+        expect(all('.heart-object[src]').map((i) => i.dataset.object)).toEqual(['reader-shadow', 'reader', 'skin-tan']);
+        await scene.show(reading('deep'));
+        await flush();
+        expect(tones()).toEqual(['skin-deep']);
+    });
+
+    test('a skin tone that fails shows brown', async () => {
+        failing('skin-tan');
+        await scene.show(reading('tan'));
+        await flush();
+        expect([tones(), noArt()]).toEqual([['skin-brown'], false]);
+    });
+
+    test('no skin without the reader', async () => {
+        failing('reader');
+        await scene.show(reading('tan'));
+        await flush();
+        expect(objectsOn()).toEqual([]);
+    });
+});
+
+describe('tints', () => {
+    const [RED, BLUE] = ['rgb(122, 36, 48)', 'rgb(40, 60, 110)'];
+    const papered = ({ walls = RED, ...save } = {}) => view({ look: { walls, rug: null, booth: null }, ...save });
+    const tint = (group = 'walls') => frame.querySelector(`.heart-tint[data-tint="${group}"]`);
+    const isOn = (group) => tint(group).classList.contains('on');
+    const filesOf = (group = 'walls') => [...(tint(group).style.maskImage || '').matchAll(/([^/]+)\.webp/g)].map(([, file]) => file);
+    const RUINED = ['paper-walls', ...heartRoom.tints.walls.pieces.map((piece) => `paper-${piece}-ruined`)];
+    const asked = (file) => decodes.filter((src) => src.endsWith(`/${file}.webp`)).length;
+
+    test('a tint is above both themes and below the objects, also when the second theme loads later', async () => {
+        await scene.show(papered());
+        await scene.show(papered({ theme: 'light' }));
+        const children = [...cam().children];
+        const places = (selector) => all(selector).map((el) => children.indexOf(el));
+        expect(places('.heart-tint')).toHaveLength(3);
+        expect(places('.heart-theme')).toHaveLength(2);
+        expect(Math.max(...places('.heart-theme'))).toBeLessThan(Math.min(...places('.heart-tint')));
+        expect(Math.max(...places('.heart-tint'))).toBeLessThan(Math.min(...places('.heart-object')));
+    });
+
+    test('nothing is requested before it is wanted', async () => {
+        const extras = () => decodes.map((src) => src.split('/').pop()).filter((file) => /^(paper|leather|tint|skin)-/.test(file)).sort();
+        await scene.show(view());
+        expect(extras()).toEqual([]);
+        await scene.show(view({ look: { walls: null, rug: RED, booth: null } }));
+        expect(extras()).toEqual(['tint-rug.webp']);
+        await scene.show(papered());
+        await scene.show(view());
+        await scene.show(papered());
+        await flush();
+        expect(extras()).toEqual(['tint-rug.webp', ...RUINED.map((file) => `${file}.webp`)].sort()); // each once
+    });
+
+    test('a tint waits for all its masks, then says so', async () => {
+        const last = hold('/paper-nook-ruined.webp');
+        await scene.show(papered());                     // resolves without it
+        await flush();
+        expect([isOn(), noArt()]).toEqual([false, false]);
+        expect(onTint).not.toHaveBeenCalled();
+        last.release();
+        await flush();
+        expect(isOn()).toBe(true);
+        expect(filesOf()).toEqual(RUINED);
+        expect(tint().style.backgroundColor).toBe(RED);
+        expect(onTint.mock.calls).toEqual([['walls', true]]);
+        expect([isOn('rug'), isOn('booth')]).toEqual([false, false]);
+    });
+
+    test('each mask is placed from the data, a piece in the box of its layer', async () => {
+        await scene.show(papered({ repaired: [DOORS] }));
+        await flush();
+        const { style } = tint();
+        expect(filesOf()[1]).toBe('paper-doors');
+        const pairs = (value) => value.split(', ').map((pair) => pair.split(' ').map(parseFloat));
+        const boxes = [heartRoom.masks['paper-walls'], ...heartRoom.tints.walls.pieces.map((piece) => heartRoom.layers[piece])];
+        expect(pairs(style.maskSize)).toEqual(boxes.map(([, , width, height]) => [width, height]));
+        // Back from CSS: the mask covers `position` percent of the space it leaves free.
+        pairs(style.maskPosition).forEach(([x, y], i) => {
+            const [left, top, width, height] = boxes[i];
+            expect((x / 100) * (100 - width)).toBeCloseTo(left, 6);
+            expect((y / 100) * (100 - height)).toBeCloseTo(top, 6);
+        });
+        ['Image', 'Position', 'Size'].forEach((name) => expect(style[`webkitMask${name}`]).toBe(style[`mask${name}`]));
+    });
+
+    test('masks are asked for the way CSS asks, so the download is reused', async () => {
+        const origins = {};
+        decodePicture = (img) => { origins[img.src.split('/').pop()] = img.crossOrigin; return Promise.resolve(); };
+        await scene.show(view({ look: { walls: null, rug: RED, booth: null } }));
+        expect(origins['tint-rug.webp']).toBe('anonymous');
+        expect(origins['dark-rundown.webp']).toBeFalsy();
+    });
+
+    test('a failed mask keeps the original look, says so, and is tried again by the next show', async () => {
+        failing('paper-doors-ruined');
+        await scene.show(papered());
+        await flush();
+        expect([isOn(), noArt(), scene.hasLoaded(['rundown'])]).toEqual([false, false, true]);
+        expect(onTint.mock.calls).toEqual([['walls', false]]);
+
+        failing();
+        await scene.show(papered());
+        await flush();
+        expect(isOn()).toBe(true);
+        expect(onTint.mock.calls).toEqual([['walls', false], ['walls', true]]);
+        expect([asked('paper-doors-ruined'), asked('paper-walls')]).toEqual([2, 1]);
+    });
+
+    test('one group that fails leaves the others alone', async () => {
+        failing('tint-rug');
+        await scene.show(view({ look: { walls: RED, rug: RED, booth: RED } }));
+        await flush();
+        expect(['walls', 'rug', 'booth'].map(isOn)).toEqual([true, false, true]);
+        expect(onTint.mock.calls).toHaveLength(3);
+        expect(onTint).toHaveBeenCalledWith('rug', false);
+    });
+
+    test('changing masks keeps the old ones until the new have loaded', async () => {
+        await scene.show(papered());
+        await flush();
+        const doors = hold('/paper-doors.webp');
+        await scene.show(papered({ repaired: [DOORS] }));
+        await flush();
+        expect(isOn()).toBe(true);
+        expect(filesOf()).toEqual(RUINED);
+        doors.release();
+        await flush();
+        expect(isOn()).toBe(true);
+        expect(filesOf()).toEqual(RUINED.map((file) => (file === 'paper-doors-ruined' ? 'paper-doors' : file)));
+        expect(onTint.mock.calls).toEqual([['walls', true]]); // it was there all along
+    });
+
+    test('new masks that fail bring back the original look, not the old masks', async () => {
+        await scene.show(papered());
+        await flush();
+        failing('paper-doors');
+        await scene.show(papered({ repaired: [DOORS] }));
+        await flush();
+        expect([isOn(), noArt()]).toEqual([false, false]);
+        expect(onTint).toHaveBeenLastCalledWith('walls', false);
+    });
+
+    test('a new color shows at once, also while new masks load', async () => {
+        await scene.show(papered());
+        await flush();
+        void scene.show(papered({ walls: BLUE }));
+        expect([isOn(), tint().style.backgroundColor]).toEqual([true, BLUE]);
+        hold('/paper-doors.webp');
+        void scene.show(papered({ walls: RED, repaired: [DOORS] }));
+        expect([isOn(), tint().style.backgroundColor]).toEqual([true, RED]);
+    });
+
+    test('the original look returns at once, and masks that arrive later change nothing', async () => {
+        const walls = hold('/paper-walls.webp');
+        await scene.show(papered());
+        await scene.show(view());
+        walls.release();
+        await flush();
+        expect(isOn()).toBe(false);
+        expect(onTint).not.toHaveBeenCalled();
+
+        await scene.show(papered());
+        expect(isOn()).toBe(true);
+        void scene.show(view());
+        expect(isOn()).toBe(false);
+    });
+
+    test('only the latest masks count, whichever load first', async () => {
+        const doors = hold('/paper-doors.webp');
+        await scene.show(papered({ repaired: [DOORS] }));
+        await scene.show(papered());
+        await flush();
+        doors.release();
+        await flush();
+        expect(filesOf()).toEqual(RUINED);
+        expect(onTint.mock.calls).toEqual([['walls', true]]);
+    });
+
+    test('masks that arrive after destroy() are left alone', async () => {
+        const walls = hold('/paper-walls.webp');
+        await scene.show(papered());
+        const el = tint();
+        scene.destroy();
+        walls.release();
+        await flush();
+        expect(el.classList.contains('on')).toBe(false);
+        expect(onTint).not.toHaveBeenCalled();
+    });
+
+    test('a scene without onTint still shows its colors', async () => {
+        scene.destroy();
+        scene = createHeartRoomScene({ frame, onSelect });
+        await scene.show(papered());
+        await flush();
+        expect(isOn()).toBe(true);
     });
 });
 

@@ -23,6 +23,12 @@
  *   wants it. One with `needs` in the data also waits for that object's picture. One with
  *   `standIn` takes over from that object: the one it replaces stays until its picture has loaded,
  *   and for good if it fails. If it fails and the other was never shown, the other is requested.
+ * - Tints (view.tints: wallpaper, rug, leather) are extras too. A mask is requested the first time
+ *   it is wanted, and a tint appears once all its masks have loaded. When the masks change, the old
+ *   ones stay until the new ones have loaded; a new color shows at once. If a mask fails, the
+ *   original look shows and the next show() that wants it tries again.
+ * - onTint(group, isShown) is called when a wanted tint has appeared, and each time one could not.
+ *   With its masks already loaded that is during show(). A mask that never answers reports nothing.
  * - view.selectable: false (default true) turns the outlines off: no pointer, no keyboard, and
  *   nothing for a screen reader.
  *
@@ -44,6 +50,7 @@
  * .heart-cam
  *   position: absolute; inset: 0; transform-origin: 0 0 (the camera math needs it);
  *   transition: transform 1.1s cubic-bezier(.45,0,.2,1). Inline: transform.
+ *   The frame's background color: a tint is a solid block wherever nothing is behind it.
  *   .sunny                     added while the light theme is visible; warms the objects:
  *                              .sunny .heart-object { filter: brightness(1.05) sepia(.14) saturate(1.1) }
  * .heart-theme[data-theme]     one per theme asked for so far
@@ -54,6 +61,12 @@
  *   Inline: left, top, width, height; visibility (hidden while failed); mask-image (and -webkit-) on flame0 to flame14;
  *   transition-delay and transition-duration while the candles catch, so CSS must not force those
  *   with !important except for reduced motion.
+ * .heart-tint[data-tint="walls|rug|booth"]  one per group, over both themes and under every object
+ *   position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color; mask-repeat:
+ *   no-repeat (and -webkit-); opacity: 0, and 1 with .on, but only where the browser has both
+ *   blending and masks, and 0 while the frame has no [data-theme]. Fades opacity and
+ *   background-color in .5s.
+ *   Inline: background-color; mask-image, mask-position and mask-size (and -webkit-), one per mask.
  * img.heart-object[data-object]  one per file: every shadow, then the pictures, back to front
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
  *   in .8s. It has no src until it is first shown, and gets .on only once it has loaded.
@@ -143,6 +156,41 @@ function createPicture(file, [left, top, width, height]) {
         return picture.settled;
     };
     return picture;
+}
+
+/** Where a mask lies in the room. A piece's two masks share the box of its layer. */
+function maskBox(file) {
+    return heartRoom.masks[file] || heartRoom.layers[file.replace(/^paper-|-ruined$/g, '')];
+}
+
+/** Loads a mask the way CSS will ask for it, so the browser can reuse the download. */
+function createMask(file) {
+    const box = maskBox(file);
+    const picture = createPicture(file, box);
+    picture.img.crossOrigin = 'anonymous';
+    return Object.assign(picture, { box });
+}
+
+function createTint(group) {
+    const el = document.createElement('div');
+    el.className = 'heart-tint';
+    el.dataset.tint = group;
+    return el;
+}
+
+/** Cut a tint to the shape of all its masks together. */
+function setMasks(el, masks) {
+    // CSS measures a position against the space the mask leaves free.
+    const position = (start, size) => (size < 100 ? (start / (100 - size)) * 100 : 0);
+    const styles = {
+        Image: masks.map(({ img }) => `url("${img.src}")`),
+        Position: masks.map(({ box: [left, top, width, height] }) => `${position(left, width)}% ${position(top, height)}%`),
+        Size: masks.map(({ box: [, , width, height] }) => `${width}% ${height}%`)
+    };
+    Object.entries(styles).forEach(([name, values]) => {
+        el.style[`webkitMask${name}`] = values.join(', ');
+        el.style[`mask${name}`] = values.join(', ');
+    });
 }
 
 function createTheme(name) {
@@ -242,17 +290,21 @@ function createSvg() {
  * @param {Object} options
  * @param {HTMLElement} options.frame - Element the scene is drawn in
  * @param {(projectId: string) => void} options.onSelect - A project was picked in the picture
+ * @param {(group: string, isShown: boolean) => void} [options.onTint] - A wanted tint appeared, or could not
  */
-export function createHeartRoomScene({ frame, onSelect }) {
+export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
     const cam = document.createElement('div');
     cam.className = 'heart-cam';
     const objectPictures = createObjectPictures();
     const objectImgs = [...objectPictures.values()].map(({ img }) => img);
     const svg = createSvg();
-    cam.append(...objectImgs, svg);
+    const tintEls = new Map(Object.keys(heartRoom.tints).map((group) => [group, createTint(group)]));
+    const [firstTint] = tintEls.values();
+    cam.append(...tintEls.values(), ...objectImgs, svg);
     frame.append(cam);
 
     const themes = new Map();
+    const masks = new Map(); // by file name, once wanted
     const outlines = new Map();
     const glows = new Map();
     const effects = new Map();
@@ -280,7 +332,7 @@ export function createHeartRoomScene({ frame, onSelect }) {
         if (!themes.has(name)) {
             const theme = createTheme(name);
             themes.set(name, theme);
-            cam.insertBefore(theme.el, objectImgs[0]);
+            cam.insertBefore(theme.el, firstTint); // or it would cover the colors
         }
         return themes.get(name);
     }
@@ -356,9 +408,46 @@ export function createHeartRoomScene({ frame, onSelect }) {
         });
     }
 
-    function draw({ layers, projects, selectedId }) {
+    function maskFor(file) {
+        if (!masks.has(file)) masks.set(file, createMask(file));
+        return masks.get(file);
+    }
+
+    function drawTint(group, el, tint) {
+        if (!tint) {
+            el.classList.remove('on');
+            return;
+        }
+        el.style.backgroundColor = tint.color;
+        const wanted = tint.masks.map(maskFor);
+        wanted.filter(({ status }) => status === 'idle' || status === 'failed').forEach((mask) => void mask.load());
+        const hasMasks = () => wanted.every(({ status }) => status === 'loaded');
+        const appear = () => {
+            setMasks(el, wanted);
+            if (el.classList.contains('on')) return;
+            el.classList.add('on');
+            onTint(group, true);
+        };
+        if (hasMasks()) {
+            appear();
+            return;
+        }
+        const current = request;
+        void Promise.all(wanted.map(({ settled }) => settled)).then(() => {
+            if (current !== request) return;
+            if (hasMasks()) {
+                appear();
+                return;
+            }
+            el.classList.remove('on');
+            onTint(group, false);
+        });
+    }
+
+    function draw({ layers, tints, projects, selectedId }) {
         themes.forEach(({ pictures }) => pictures.forEach(({ img }) =>
             img.classList.toggle('on', layers.has(img.dataset.layer))));
+        tintEls.forEach((el, group) => drawTint(group, el, tints.find((tint) => tint.group === group)));
         drawObjects();
         Object.keys(heartRoom.glows).forEach((name) => drawLight(glows, name, layers.has(name), createGlow));
         projects.forEach((project) => drawOutline(project, selectedId));

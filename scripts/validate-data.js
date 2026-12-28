@@ -10,12 +10,14 @@
  * - Type validation
  * - Duplicate display names
  * - Dollar-economy catalog bans (no MULTIPLY, no Ink/Paper, no retired wording; see catalogBans.js)
+ * - The Heart room's references and boxes (see validateHeartRoom.js)
  */
 
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { findCatalogBanViolations } from './catalogBans.js';
+import { validateHeartRoom } from './validateHeartRoom.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -535,6 +537,7 @@ function validateAll() {
     const temporaryBuffsFromRewards = loadJSON('temporaryBuffsFromRewards.json');
     const restorationProjects = loadJSON('restorationProjects.json');
     const expansions = loadJSON('expansions.json');
+    const heartRoom = loadJSON('heartRoom.json');
 
     if (!items || !genreQuests || !sideQuests || !dungeonRooms || !wings || !expansions) {
         console.log(`${RED}Fatal: Required data files missing${RESET}\n`);
@@ -635,6 +638,12 @@ function validateAll() {
         else results.warnings.push(r.message);
     });
     results.validated.push({ category: 'Expansions', count: Object.keys(expansions.expansions || {}).length + 1 });
+
+    if (heartRoom && atmosphericBuffs && restorationProjects) {
+        console.log(`${BLUE}Validating the Heart room...${RESET}`);
+        results.errors.push(...validateHeartRoom(heartRoom, { items, atmosphericBuffs, restorationProjects }));
+        results.validated.push({ category: 'Heart room objects', count: heartRoom.objects.length });
+    }
 
     console.log(`${BLUE}Checking catalog bans (multipliers, Ink/Paper, retired wording)...${RESET}`);
     const catalogFiles = fs.readdirSync(DATA_DIR)

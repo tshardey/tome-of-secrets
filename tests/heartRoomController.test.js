@@ -1441,7 +1441,7 @@ describe('reading in the room', () => {
             await flush();
             expect(cameras).toEqual(['nook']);
             expect(lastView().selectable).toBe(false);
-            expect([...lastView().objects].sort()).toEqual(['fire', 'reader', 'reader-toe']);
+            expect([...lastView().objects].sort()).toEqual(['fire', 'reader', 'reader-toe', 'skin-brown']);
             for (const el of [part('theme'), part('look'), part('skip'), part('projects'), part('progress')]) {
                 expect(el.closest('[data-heart-rest]').hidden).toBe(true);
             }
@@ -1743,7 +1743,7 @@ describe('reading in the room', () => {
             await runPlayback();
             expect(shown()).toEqual([]);
             expect(cameras).toEqual(['desk', 'nook']);
-            expect([...lastView().objects].sort()).toEqual(['reader', 'reader-toe', 'tea']);
+            expect([...lastView().objects].sort()).toEqual(['reader', 'reader-toe', 'skin-brown', 'tea']);
         });
     });
 

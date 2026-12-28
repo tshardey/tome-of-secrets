@@ -13,10 +13,10 @@ const PIXEL = Buffer.from([
  * Answer the room's pictures (for a page, or a whole context).
  * `urls` lists what was asked for. Set `fail` to abort every request, or `failOnly` to abort those
  * whose URL contains it; `hold(part)` leaves those whose URL contains `part` unanswered until the
- * function it returns is called.
+ * function it returns is called. `picture` is what every other request gets.
  */
 async function serveArt(target) {
-    const art = { urls: [], fail: false, failOnly: null, holds: [] };
+    const art = { urls: [], fail: false, failOnly: null, holds: [], picture: PIXEL };
     art.hold = (part) => {
         let release;
         const released = new Promise((resolve) => { release = resolve; });
@@ -29,7 +29,7 @@ async function serveArt(target) {
         if (art.fail || (art.failOnly && url.includes(art.failOnly))) return route.abort();
         await Promise.all(art.holds.filter(({ part }) => url.includes(part)).map(({ released }) => released));
         // A held picture can outlive its page.
-        return route.fulfill({ contentType: 'image/png', body: PIXEL }).catch(() => {});
+        return route.fulfill({ contentType: 'image/png', body: art.picture }).catch(() => {});
     });
     return art;
 }

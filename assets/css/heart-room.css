@@ -116,6 +116,7 @@
 .heart-cam {
     position: absolute;
     inset: 0;
+    background: inherit; /* a tint is a solid block wherever nothing is behind it */
     transform-origin: 0 0;
     transition: transform 1.1s cubic-bezier(.45, 0, .2, 1);
 }
@@ -143,6 +144,25 @@
     transition: opacity 1s;
 }
 
+/* Wallpaper, rug and leather: a color over the room, cut to shape by masks the script sets. */
+.heart-tint {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    mix-blend-mode: color;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    transition: opacity 0.5s, background-color 0.5s;
+}
+
+/* Without masks it would be a solid block over the room. */
+@supports (mix-blend-mode: color) and ((mask-image: none) or (-webkit-mask-image: none)) {
+    .heart-tint.on {
+        opacity: 1;
+    }
+}
+
 .heart-object {
     opacity: 0;
     transition: opacity 0.8s;
@@ -154,9 +174,9 @@
     opacity: 1;
 }
 
-/* Until the room itself is visible, its objects and lights would float in an empty frame. (The
+/* Until the room itself is visible, its objects, colors and lights would float in an empty frame. (The
    chandelier's warming animation would win over this, but it plays only in a visible room.) */
-.heart-frame:not([data-theme]) :is(.heart-object, .heart-effect, .heart-glow) {
+.heart-frame:not([data-theme]) :is(.heart-object, .heart-tint, .heart-effect, .heart-glow) {
     opacity: 0;
 }
 
