@@ -53,6 +53,12 @@ export const STORAGE_KEYS = Object.freeze({
     BOOK_TIDY: 'bookTidy',
     /** Schema v23: the Heart room ({ theme, shownRepairs }). localStorage-backed; see createDefaultRoomDecor. */
     ROOM_DECOR: 'roomDecor',
+    /** Schema v24: finished reading sprints (ReadingSprint[], see validateReadingSprints). Written only through updateStateKeys. */
+    READING_SPRINTS: 'readingSprints',
+    /** The sprint in progress. This device only: in no state list, so never synced. */
+    RUNNING_SPRINT: 'runningSprint',
+    /** The last sprint setup chosen. This device only: in no state list, so never synced. */
+    SPRINT_SETUP: 'sprintSetup',
     /** Alias used by Phase 5 ability activations. */
     ABILITY_COOLDOWNS: 'effectCooldowns'
 });
@@ -123,7 +129,8 @@ export const CHARACTER_STATE_KEYS = Object.freeze([
     STORAGE_KEYS.QUEST_DRAW_HELPER_SETTINGS,
     STORAGE_KEYS.EFFECT_COOLDOWNS,
     STORAGE_KEYS.BOOK_TIDY,
-    STORAGE_KEYS.ROOM_DECOR
+    STORAGE_KEYS.ROOM_DECOR,
+    STORAGE_KEYS.READING_SPRINTS
 ]);
 
 /**
@@ -142,7 +149,8 @@ export const LARGE_STATE_KEYS = new Set([
     STORAGE_KEYS.BUFF_MONTH_COUNTER,
     STORAGE_KEYS.BOOKS,
     STORAGE_KEYS.EXTERNAL_CURRICULUM,
-    STORAGE_KEYS.FUND_LEDGER
+    STORAGE_KEYS.FUND_LEDGER,
+    STORAGE_KEYS.READING_SPRINTS
 ]);
 
 /** The bookTidy of a save with nothing to sort. */
@@ -189,7 +197,8 @@ export function createEmptyCharacterState() {
         [STORAGE_KEYS.QUEST_DRAW_HELPER_SETTINGS]: { autoApplyOnDraw: false },
         [STORAGE_KEYS.EFFECT_COOLDOWNS]: {},
         [STORAGE_KEYS.BOOK_TIDY]: createDefaultBookTidy(),
-        [STORAGE_KEYS.ROOM_DECOR]: createDefaultRoomDecor()
+        [STORAGE_KEYS.ROOM_DECOR]: createDefaultRoomDecor(),
+        [STORAGE_KEYS.READING_SPRINTS]: []
     };
 }
 

@@ -18,8 +18,8 @@ describe('claimed countries register', () => {
         expect(createEmptyCharacterState()[STORAGE_KEYS.CLAIMED_COUNTRIES]).toEqual([]);
     });
 
-    test('the schema version is 23', () => {
-        expect(SCHEMA_VERSION).toBe(23);
+    test('the schema version is 24', () => {
+        expect(SCHEMA_VERSION).toBe(24);
     });
 
     test('validation coerces a non-array register to an empty array', () => {

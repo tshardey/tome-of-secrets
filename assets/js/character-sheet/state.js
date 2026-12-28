@@ -8,10 +8,11 @@ import {
     rememberLoadedSchemaVersion,
     isSchemaWriteSafe,
     announceSchemaChangedElsewhere,
+    validateReadingSprints,
     SCHEMA_VERSION
 } from './dataValidator.js';
 import { migrateState, stripRetiredFormFields, purgeRetiredStateKeys, RETIREMENT_SCHEMA_VERSION } from './dataMigrator.js';
-import { LARGE_STATE_KEYS, getStateKey, setStateKey } from './persistence.js';
+import { LARGE_STATE_KEYS, getStateKey, setStateKey, updateStateKeys } from './persistence.js';
 import { buildFormBlob } from './formBlob.js';
 import { healTidyStatus } from '../services/LibraryTidyService.js';
 import { waitForInitialPull } from '../services/syncBoot.js';
@@ -119,11 +120,30 @@ export async function loadState(form = null) {
     // Persist:
     // - Always persist LARGE_STATE_KEYS (this performs the one-time migration localStorage -> IndexedDB)
     // - Persist small keys only if we had to fix/migrate/validate them
+    // - readingSprints: repair what is stored now, never write this tab's copy
     for (const key of CHARACTER_STATE_KEYS) {
+        if (key === STORAGE_KEYS.READING_SPRINTS) {
+            await loadReadingSprints();
+            continue;
+        }
         if (LARGE_STATE_KEYS.has(key) || needsSave) {
             await setStateKey(key, characterState[key]);
         }
     }
+}
+
+/**
+ * Validate the reading sprints as they are stored at this moment, and take them into memory.
+ * Another tab may have finished a sprint since this one read its copy; writing that copy back,
+ * as is done for the other large keys, would lose the sprint and its points.
+ */
+async function loadReadingSprints() {
+    const key = STORAGE_KEYS.READING_SPRINTS;
+    const { ok, values } = await updateStateKeys({ [key]: [] }, (stored) => {
+        const sprints = validateReadingSprints(stored[key]);
+        return JSON.stringify(sprints) === JSON.stringify(stored[key]) ? null : { [key]: sprints };
+    });
+    if (ok) characterState[key] = values[key];
 }
 
 export async function saveState(form) {
@@ -139,7 +159,9 @@ export async function saveState(form) {
         // removedBooks: this tab's RAM copy may predate another tab's tidy and would drop them.
         // roomDecor likewise: setRoomTheme and markRepairsShown are its only writers, so a stale
         // copy can't make repairs another tab has shown play again.
-        if (key === STORAGE_KEYS.BOOK_TIDY || key === STORAGE_KEYS.ROOM_DECOR) continue;
+        // readingSprints is written only through updateStateKeys, for the same reason: a stale
+        // copy would drop a sprint finished in another tab.
+        if (key === STORAGE_KEYS.BOOK_TIDY || key === STORAGE_KEYS.ROOM_DECOR || key === STORAGE_KEYS.READING_SPRINTS) continue;
         await setStateKey(key, characterState[key]);
     }
     // Save schema version to ensure future loads know the data format

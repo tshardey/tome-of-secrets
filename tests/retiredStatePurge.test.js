@@ -8,24 +8,30 @@
 
 function createFakeIndexedDB(initial = {}) {
     const store = new Map(Object.entries(initial));
-    const request = (fn) => {
+    // A transaction completes once its last request has, unless that request's handler made another.
+    const request = (tx, fn) => {
         const req = {};
+        tx.pending += 1;
         setTimeout(() => {
             req.result = fn();
             if (req.onsuccess) req.onsuccess();
+            tx.pending -= 1;
+            if (tx.pending === 0 && tx.oncomplete) tx.oncomplete();
         }, 0);
         return req;
     };
     const db = {
         objectStoreNames: { contains: () => true },
         createObjectStore: () => {},
-        transaction: () => ({
-            objectStore: () => ({
-                get: (key) => request(() => store.get(key)),
-                put: (value, key) => request(() => { store.set(key, value); return key; }),
-                delete: (key) => request(() => { store.delete(key); return undefined; })
-            })
-        })
+        transaction: () => {
+            const tx = { pending: 0 };
+            tx.objectStore = () => ({
+                get: (key) => request(tx, () => store.get(key)),
+                put: (value, key) => request(tx, () => { store.set(key, value); return key; }),
+                delete: (key) => request(tx, () => { store.delete(key); return undefined; })
+            });
+            return tx;
+        }
     };
     return {
         store,
