@@ -175,7 +175,7 @@ pointBalance(sprints, purchases = []): number                 // never below 0
 // stateAdapter.js
 getRoomPurchases(): RoomPurchase[]
 getPointBalance(): number                                     // unchanged name, now minus purchases
-buyDecoration(itemId): Promise<{ ok: true, bought: boolean } | { ok: false, reason: 'short'|'changed'|'storage'|'unknown' }>
+buyDecoration(itemId): Promise<{ ok: true, bought: boolean } | { ok: false, reason: 'locked'|'short'|'changed'|'storage'|'unknown' }>
 setDecorInUse(groupId, itemId | 'original'): RoomDecor | null // null: refused, as setRoomTheme
 setSkinTone(tone): RoomDecor | null
 reloadSprintData()                                            // now also re-reads roomPurchases
@@ -468,6 +468,7 @@ test.each([/* one broken copy each */])('%s is reported', () => {
 | `short` | `Burgundy needs 12 more points.`, from the balance just read |
 | `changed` | `Your save changed in another tab. Check your points and try again.` Nothing is paid. |
 | `storage` | `toast.error("The purchase couldn't be saved. No points were spent.")`; the preview stays |
+| `locked` | `Burgundy is not unlocked yet.` Nothing is paid. *(Added after Task 1's review: `buyDecoration` itself refuses an item whose group is not unlocked. A repair counts when it is finished **and** the room has shown it, so browser tests must seed `completedRestorationProjects` as well as `shownRepairs`. `changed` can also mean this tab was showing fewer points than are stored; memory is already reloaded, so pressing Buy again works.)* |
 
 - On opening Decorate, on return to the tab, and on a `storage` event for `roomDecor` from another tab, call `reloadSprintData()`, so the balance and owned items are current. Buying is safe without this; it only avoids showing old numbers.
 - Purchases are announced through the room's live region (`data-heart="live"`). Trying an item is not announced: the pressed button says it.
