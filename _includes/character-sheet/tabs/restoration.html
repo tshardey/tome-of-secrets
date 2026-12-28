@@ -1,14 +1,6 @@
-<!-- RESTORATION: the Library Restoration map (page-renderers/libraryRenderer.js initializeRestorationSection) -->
+<!-- RESTORATION: the library map and its list (page-renderers/libraryRenderer.js initializeRestorationSection) -->
 <div class="tab-panel" data-tab-panel="restoration">
 <div class="library-page">
-    <div class="library-map-banner">
-        {% if site.images_cdn_base and site.images_cdn_base != "" %}
-        <img src="{{ site.images_cdn_base }}/library-renovation-wo-room-labels.png" alt="Library Restoration Map" class="library-map-image" loading="lazy">
-        {% else %}
-        <img src="{{ site.baseurl }}/assets/images/library-renovation-wo-room-labels.png" alt="Library Restoration Map" class="library-map-image" loading="lazy">
-        {% endif %}
-    </div>
-
     <div class="library-header">
         <h2>🔨 Library Restoration</h2>
         <a class="rpg-btn rpg-btn-primary heart-room__link" data-nav-section="heart" href="{{ site.baseurl }}/character-sheet.html#heart">Enter the room</a>
@@ -26,15 +18,20 @@
         </div>
     </div>
 
-    <div class="library-map" data-restoration="map">
-        <!-- Wing cards are rendered here -->
+    <!-- Nothing in here may have an id: the sheet's form saves every element with one. -->
+    <div class="library-layout">
+        <div>
+            <div class="library-bar library-bar--whole" data-library="bar">
+                <button type="button" class="library-bar__button" data-library="whole">Whole library</button>
+                <p class="library-bar__text" data-library="bar-text"></p>
+            </div>
+            <!-- components/LibraryMap.js draws the map here. No border and no padding. -->
+            <div class="library-layout__map" data-library="map"></div>
+        </div>
+        <!-- components/LibraryPanel.js fills this. -->
+        <section class="library-panel" data-library="panel" aria-label="Wings and rooms"></section>
     </div>
 
-    <div class="wing-detail-panel" data-restoration="detail" role="dialog" aria-modal="false" aria-labelledby="wing-detail-title" tabindex="-1" hidden>
-        <button type="button" class="close-panel-btn" data-restoration="close" aria-label="Close wing details">&times;</button>
-        <div data-restoration="detail-content">
-            <!-- Wing detail content is rendered here -->
-        </div>
-    </div>
+    <p class="visually-hidden" aria-live="polite" data-library="live"></p>
 </div>
 </div>

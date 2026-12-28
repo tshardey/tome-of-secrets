@@ -5,8 +5,11 @@ import { createRestorationQuest, initializeRestorationSection, RESTORATION_QUEST
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
-import { restorationProjects } from '../assets/js/character-sheet/data.js';
+import { dungeonRooms, restorationProjects } from '../assets/js/character-sheet/data.js';
+import { ignorePointerClicks } from '../assets/js/ui/ignorePointerClicks.js';
 import { toast } from '../assets/js/ui/toast.js';
+
+jest.mock('../assets/js/ui/ignorePointerClicks.js', () => ({ ignorePointerClicks: jest.fn() }));
 
 const $ = (selector) => document.querySelector(selector);
 const click = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -18,7 +21,10 @@ const PROJECT = 'restore-grand-entrance';
 
 const restorationQuests = () => (stateAdapter.getActiveAssignments() || [])
     .filter((q) => q.type === RESTORATION_QUEST_TYPE);
-const wingCard = (id) => $(`.wing-card[data-wing-id="${id}"]`);
+const wingRow = (id) => $(`[data-go-wing="${id}"]`);
+const heading = () => $('[data-library="heading"]');
+const whole = () => $('[data-library="whole"]');
+const panel = () => $('[data-library="panel"]');
 const startButton = () => $(`.add-to-quest-tracker-btn[data-project-id="${PROJECT}"]`);
 const projectCard = () => $(`.project-card[data-project-id="${PROJECT}"]`);
 
@@ -57,15 +63,11 @@ afterEach(() => {
 });
 
 describe('initializeRestorationSection', () => {
-    test('renders the wing map and the overall progress', () => {
-        expect(document.querySelectorAll('.wing-card')).toHaveLength(6);
+    test('renders the six wings and the overall progress', () => {
+        expect(document.querySelectorAll('[data-go-wing]')).toHaveLength(6);
+        expect(heading().textContent).toBe('The library');
         expect($('[data-restoration="progress-projects"]').textContent).toMatch(/^0\/\d+$/);
         expect($('.restoration-progress .progress-text').textContent).toMatch(/0\/\d+\s+Projects Complete/);
-        // Unlocked wings are keyboard-operable; locked ones are not.
-        expect(wingCard(HEART).getAttribute('role')).toBe('button');
-        expect(wingCard(HEART).tabIndex).toBe(0);
-        expect(wingCard('1').classList.contains('locked')).toBe(true);
-        expect(wingCard('1').hasAttribute('role')).toBe(false);
     });
 
     test('shows the blueprint count from the adapter and updates it without re-initializing', () => {
@@ -82,35 +84,43 @@ describe('initializeRestorationSection', () => {
         expect(count()).toBe('📜 0 Dusty Blueprints');
     });
 
-    test('clicking a wing opens its detail panel and the close button hides it', () => {
-        const panel = $('[data-restoration="detail"]');
-        expect(panel.hidden).toBe(true);
-        click(wingCard(HEART));
-        expect(panel.hidden).toBe(false);
-        expect($('#wing-detail-title').textContent).toBe('Heart of the Library');
-        expect(document.activeElement).toBe(panel);
+    test('a row opens its wing, and Whole library leads back to the row', () => {
+        click(wingRow(HEART));
+        expect(heading().textContent).toBe('Heart of the Library');
+        expect(document.activeElement).toBe(heading());
 
-        click($('[data-restoration="close"]'));
-        expect(panel.hidden).toBe(true);
-        expect(document.activeElement).toBe(wingCard(HEART));
+        click(whole());
+        expect(heading().textContent).toBe('The library');
+        expect(document.activeElement).toBe(wingRow(HEART));
     });
 
-    test('a locked wing does not open', () => {
-        click(wingCard('1'));
-        expect($('[data-restoration="detail"]').hidden).toBe(true);
+    test('a locked wing opens and hides its projects', () => {
+        click(wingRow('1'));
+        expect(heading().textContent).toBe('The Scholarly Archives');
+        expect(document.querySelectorAll('[data-go-room]')).toHaveLength(4);
+        expect(document.querySelectorAll('.project-card, .add-to-quest-tracker-btn')).toHaveLength(0);
+        expect(panel().textContent).toContain('0 of 3 projects restored');
+        expect(panel().textContent).not.toContain(restorationProjects['restore-card-catalog'].name);
     });
 
-    test('Enter opens a wing and Escape closes it', () => {
-        const panel = $('[data-restoration="detail"]');
-        wingCard(HEART).focus();
-        key(wingCard(HEART), 'Enter');
-        expect(panel.hidden).toBe(false);
-        key(panel, 'Escape');
-        expect(panel.hidden).toBe(true);
+    test('Escape steps back once, also while it is held, and does nothing in the whole library', () => {
+        click(wingRow('1'));
+        click($('[data-go-room="5"]'));
+        key(heading(), 'Escape');
+        expect(heading().textContent).toBe('The Scholarly Archives');
+        expect(document.activeElement).toBe($('[data-go-room="5"]'));
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true }));
+        expect(heading().textContent).toBe('The Scholarly Archives');
+        key(document.activeElement, 'Escape');
+        expect(document.activeElement).toBe(wingRow('1'));
+        const unused = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        document.activeElement.dispatchEvent(unused);
+        expect(unused.defaultPrevented).toBe(false);
+        expect(heading().textContent).toBe('The library');
     });
 
     test('starting an affordable project adds one quest to the passed adapter, saves, then reports', () => {
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         click(startButton());
 
         const quests = restorationQuests();
@@ -123,7 +133,7 @@ describe('initializeRestorationSection', () => {
     });
 
     test('the wing panel shows In progress in place of the button once started', () => {
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         expect(projectCard().textContent).not.toContain('In progress');
         click(startButton());
         expect(startButton()).toBeNull();
@@ -133,7 +143,7 @@ describe('initializeRestorationSection', () => {
     });
 
     test('a started project keeps its in-progress look when blueprints drop below the cost', () => {
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         click(startButton());
         expect(projectCard().className).toBe('project-card in-progress');
         stateAdapter.spendDustyBlueprints(20); // 5 left
@@ -144,14 +154,14 @@ describe('initializeRestorationSection', () => {
     test('a completed project shows Completed, not In progress, even with a leftover quest', () => {
         characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = [PROJECT];
         characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] = [createRestorationQuest(PROJECT, HEART)];
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         expect(projectCard().textContent).toContain('Completed');
         expect(projectCard().textContent).not.toContain('In progress');
     });
 
     test('a stale button for a project started elsewhere adds no second quest', () => {
         const warning = jest.spyOn(toast, 'warning');
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         // Added without an event, so the panel still shows the button.
         characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS].push(createRestorationQuest(PROJECT, HEART));
         click(startButton());
@@ -163,7 +173,7 @@ describe('initializeRestorationSection', () => {
 
     test('a stale button for a finished project says it is restored', () => {
         const warning = jest.spyOn(toast, 'warning');
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS].push(PROJECT);
         click(startButton());
         expect(restorationQuests()).toHaveLength(0);
@@ -180,7 +190,7 @@ describe('initializeRestorationSection', () => {
             completionPrompt: `<img src=x> ${orreryPrompt}`
         });
         try {
-            click(wingCard(HEART));
+            click(wingRow(HEART));
             expect(projectCard().querySelector('img')).toBeNull();
             expect(projectCard().querySelector('h4').textContent).toBe('<img src=x> name');
             expect(projectCard().querySelector('.project-description').textContent).toBe('<img src=x> description');
@@ -194,7 +204,7 @@ describe('initializeRestorationSection', () => {
         const original = restorationProjects[PROJECT].reward;
         restorationProjects[PROJECT].reward = { type: 'special', description: '<img src=x> & more' };
         try {
-            click(wingCard(HEART));
+            click(wingRow(HEART));
             const reward = projectCard().querySelector('.project-reward');
             expect(reward.querySelector('img')).toBeNull();
             expect(reward.textContent).toContain('<img src=x> & more');
@@ -206,7 +216,7 @@ describe('initializeRestorationSection', () => {
     test('an unaffordable project adds nothing', () => {
         const error = jest.spyOn(toast, 'error');
         stateAdapter.spendDustyBlueprints(20); // 5 left
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         click(startButton());
         expect(error).toHaveBeenCalledWith(
             'You need 15 more Dusty Blueprints to start this project. (Cost: 20, You have: 5)');
@@ -217,13 +227,13 @@ describe('initializeRestorationSection', () => {
 
     test('raising blueprints re-renders the affordable state without re-initializing', () => {
         stateAdapter.spendDustyBlueprints(20); // 5 left
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         expect(projectCard().classList.contains('unaffordable')).toBe(true);
 
         stateAdapter.addDustyBlueprints(30);
         expect(projectCard().classList.contains('available')).toBe(true);
-        // The open panel stays open across the re-render.
-        expect($('[data-restoration="detail"]').hidden).toBe(false);
+        // The wing stays open across the re-render.
+        expect(heading().textContent).toBe('Heart of the Library');
     });
 
     test('a completed project shows its book, escaped', () => {
@@ -235,7 +245,7 @@ describe('initializeRestorationSection', () => {
             restorationData: { projectId: PROJECT }
         }];
         stateAdapter.emit('completedRestorationProjectsChanged', [PROJECT]);
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         const info = projectCard().querySelector('.completed-book-info');
         expect(info).not.toBeNull();
         expect(info.querySelector('img')).toBeNull();
@@ -250,14 +260,14 @@ describe('initializeRestorationSection', () => {
             { type: '⭐ Extra Credit', book: 'Other type', restorationData: { projectId: PROJECT } },
             { type: RESTORATION_QUEST_TYPE, book: 'Piranesi', restorationData: { projectId: PROJECT } }
         ];
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         expect(projectCard().querySelector('.completed-book-info em').textContent).toBe('Piranesi');
     });
 
     test('a newly completed quest re-renders room progress and the book line', () => {
         characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = [PROJECT];
         stateAdapter.emit('completedRestorationProjectsChanged', [PROJECT]);
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         expect(projectCard().querySelector('.completed-book-info')).toBeNull();
 
         // Completing the quest emits COMPLETED_QUESTS_CHANGED only.
@@ -271,7 +281,7 @@ describe('initializeRestorationSection', () => {
     test('destroy() removes the listeners: a second init does not double-handle a click', () => {
         section.destroy();
         section = mount();
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         click(startButton());
         expect(restorationQuests()).toHaveLength(1);
         expect(saveState).toHaveBeenCalledTimes(1);
@@ -282,9 +292,382 @@ describe('initializeRestorationSection', () => {
         section.destroy();
         onQuestStarted = undefined;
         section = mount();
-        click(wingCard(HEART));
+        click(wingRow(HEART));
         click(startButton());
         expect(restorationQuests()).toHaveLength(1);
         expect(saveState).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the map and the list together', () => {
+    const DUNGEON = '♠ Dungeon Crawl';
+    const HEART_PROJECTS = ['restore-grand-entrance', 'repair-front-desk', 'create-cozy-nooks',
+        'restore-main-catalog', 'polish-grand-chandelier'];
+    const GALLERY = ['3', '14', '15', '16']; // wing 2
+    const challenge = (roomNumber) => ({ type: DUNGEON, roomNumber, isEncounter: false });
+    const encounter = (roomNumber) => ({
+        type: DUNGEON, roomNumber, isEncounter: true, encounterName: dungeonRooms[roomNumber].encountersDetailed[0].name
+    });
+    const clear = (...rooms) => rooms.flatMap((n) => [challenge(n), encounter(n)]);
+
+    const ZOOM = '(max-width: 768px), (pointer: coarse)';
+    const BESIDE = '(min-width: 1200px)';
+    let media, requests, frameTops;
+
+    const frame = () => $('[data-library="map"]');
+    const mapRoom = (number) => frame().querySelector(`[data-map-room="${number}"]`);
+    const mapWing = (id) => frame().querySelector(`[data-map-wing="${id}"]`);
+    const mapButtons = () => [...frame().querySelectorAll('svg [role="button"]')]
+        .map(({ dataset }) => ('mapHeart' in dataset ? 'heart' : dataset.mapWing ? `wing ${dataset.mapWing}` : dataset.mapRoom));
+    const isLocked = (number) => mapRoom(number).querySelector('.library-map__lock') !== null;
+    const pressMap = (el) => click(el.querySelector('.library-map__hit'));
+    const live = () => $('[data-library="live"]').textContent;
+    const barText = () => $('[data-library="bar-text"]').textContent;
+    /** The place, as the page shows it: the heading, and the picked room or zoomed wing in the map. */
+    const shown = () => [heading().textContent, mapButtons().length];
+    const goTo = (tabId) => window.dispatchEvent(new CustomEvent('tos:tabChanged', { detail: { tabId } }));
+    const flush = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
+    const requested = (part) => requests.filter((src) => src.includes(part)).length;
+    const setQuests = (completed, active = []) => {
+        characterState[STORAGE_KEYS.COMPLETED_QUESTS] = completed;
+        characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] = active;
+        stateAdapter.emit('activeAssignmentsChanged', active);
+        stateAdapter.emit('completedQuestsChanged', completed);
+    };
+
+    /** Mount again as a phone (zooming map, panel below) or a computer (still map, panel beside it). */
+    const mountOn = (kind) => {
+        section.destroy();
+        media[ZOOM].matches = kind === 'phone';
+        media[BESIDE].matches = kind === 'computer';
+        section = mount();
+    };
+
+    beforeEach(() => {
+        media = {};
+        [ZOOM, BESIDE].forEach((query) => { media[query] = Object.assign(new EventTarget(), { matches: false }); });
+        // Reduced motion: a zoom has ended when go() returns, so the next press counts.
+        window.matchMedia = (query) => media[query] || { matches: query.includes('reduced-motion') };
+        requests = [];
+        HTMLImageElement.prototype.decode = function decode() {
+            requests.push(this.src);
+            return Promise.resolve();
+        };
+        frameTops = [];
+        frame().getBoundingClientRect = () => ({ width: 400, height: 300, top: frameTops.length > 1 ? frameTops.shift() : frameTops[0] ?? 0 });
+        ignorePointerClicks.mockClear();
+    });
+
+    afterEach(() => {
+        delete window.matchMedia;
+        delete HTMLImageElement.prototype.decode;
+    });
+
+    test('the map is not drawn until the section opens', async () => {
+        mountOn('phone');
+        stateAdapter.addDustyBlueprints(5);
+        setQuests(clear('14'));
+        await flush();
+        expect(requests).toEqual([]);
+        expect(mapButtons()).toEqual([]);
+        expect(wingRow('2').textContent).toContain('1 of 4 rooms cleared'); // the list is
+
+        goTo('restoration');
+        expect(requested('map-base')).toBe(1);
+        expect(mapButtons()).toEqual(['heart', 'wing 1', 'wing 2', 'wing 3', 'wing 4', 'wing 5']);
+    });
+
+    test('a page that loads on the section draws the map at once', () => {
+        $('[data-tab-panel="restoration"]').classList.add('active');
+        mountOn('phone');
+        expect(requested('map-base')).toBe(1);
+    });
+
+    test('zooming map: wing, room, wing, library, by buttons and by Escape', () => {
+        mountOn('phone');
+        goTo('restoration');
+        expect(shown()).toEqual(['The library', 6]);
+        expect(barText()).toBe('Tap a wing to zoom in, then tap a room.');
+
+        pressMap(mapWing('2'));
+        expect(shown()).toEqual(["Heart's Gallery", 4]);
+        expect(document.activeElement).toBe(heading());
+        expect(barText()).toBe("Heart's Gallery");
+        pressMap(mapRoom('14'));
+        expect(shown()).toEqual(['The Ballroom', 4]);
+        expect(mapRoom('14').getAttribute('aria-pressed')).toBe('true');
+        click($('[data-go-wing="2"]'));
+        expect(shown()).toEqual(["Heart's Gallery", 4]);
+        expect(document.activeElement).toBe(heading());
+        click($('[data-go-room="16"]'));
+        expect(shown()).toEqual(['The Stage', 4]);
+        expect(document.activeElement).toBe(heading());
+        expect(barText()).toBe("The Stage, Heart's Gallery");
+        click(whole());
+        expect(shown()).toEqual(['The library', 6]);
+        expect(document.activeElement).toBe(wingRow('2'));
+
+        click(wingRow('5'));
+        expect(shown()).toEqual(['The Shadow Quarter', 5]);
+        pressMap(mapRoom('4'));
+        key(mapRoom('4'), 'Escape');
+        expect(shown()).toEqual(['The Shadow Quarter', 5]);
+        expect(document.activeElement).toBe($('[data-go-room="4"]'));
+        key(document.activeElement, 'Escape');
+        expect(shown()).toEqual(['The library', 6]);
+        expect(document.activeElement).toBe(wingRow('5'));
+    });
+
+    test('still map: a room is picked at once, and everything stays a button', () => {
+        mountOn('computer');
+        goTo('restoration');
+        expect(barText()).toBe('Click a room, or choose a wing in the list.');
+        expect(mapButtons()).toHaveLength(22);
+        const before = frame().querySelector('.library-map__stack').style.transform;
+        pressMap(mapRoom('14'));
+        expect(shown()).toEqual(['The Ballroom', 22]);
+        expect(panel().querySelector('img').src).toContain('room-14-ruined');
+        expect(frame().querySelector('.library-map__stack').style.transform).toBe(before);
+        key(mapRoom('14'), 'Escape');
+        expect(shown()).toEqual(["Heart's Gallery", 22]);
+        expect(mapWing('2').classList.contains('is-picked')).toBe(true);
+    });
+
+    test('a room picked in the map is read out, and nothing else is', () => {
+        mountOn('phone');
+        setQuests(clear('14', '3'));
+        goTo('restoration');
+        pressMap(mapWing('2'));
+        expect(live()).toBe('');
+        pressMap(mapRoom('15'));
+        expect(live()).toBe("The Tearoom, Heart's Gallery, locked. 2 of 4 rooms cleared.");
+        pressMap(mapRoom('14'));
+        expect(live()).toBe("The Ballroom, Heart's Gallery, restored. 2 of 4 rooms cleared.");
+        click($('[data-go-wing="2"]'));
+        expect(live()).toBe('');
+        click($('[data-go-room="15"]'));
+        expect(live()).toBe('');
+    });
+
+    test('the bar names what has the mouse or focus, and hides its button only in the whole library', () => {
+        mountOn('computer');
+        goTo('restoration');
+        const bar = $('[data-library="bar"]');
+        expect(bar.classList.contains('library-bar--whole')).toBe(true);
+        mapRoom('5').querySelector('.library-map__hit').dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+        expect(barText()).toBe("The Archivist's Riddle, The Scholarly Archives, locked");
+        frame().querySelector('svg').dispatchEvent(new MouseEvent('pointerleave'));
+        expect(barText()).toBe('Click a room, or choose a wing in the list.');
+        click(wingRow('1'));
+        expect(bar.classList.contains('library-bar--whole')).toBe(false);
+    });
+
+    test('a wing that locks while open drops its projects and keeps focus in the panel', () => {
+        const PROJECTS = ['restore-stained-glass', 'refinish-dance-floor', 'repair-tea-service'];
+        mountOn('computer');
+        stateAdapter.addDustyBlueprints(100);
+        setQuests(clear(...GALLERY));
+        goTo('restoration');
+        click(wingRow('2'));
+        const add = $(`button[data-project-id="${PROJECTS[0]}"]`);
+        add.focus();
+        expect(isLocked('14')).toBe(false);
+
+        setQuests(clear('3', '15', '16'));
+        expect(document.querySelectorAll('[data-project-id], .project-card')).toHaveLength(0);
+        PROJECTS.forEach((id) => expect($('[data-tab-panel="restoration"]').innerHTML).not.toContain(restorationProjects[id].name));
+        expect(document.activeElement).toBe(heading());
+        expect(heading().textContent).toBe("Heart's Gallery");
+        expect(isLocked('14')).toBe(true);
+        expect(panel().textContent).toContain('3 of 4 rooms cleared');
+    });
+
+    test('a stale button of a wing that has locked starts nothing', () => {
+        mountOn('computer');
+        stateAdapter.addDustyBlueprints(100);
+        setQuests(clear(...GALLERY));
+        goTo('restoration');
+        click(wingRow('2'));
+        const add = $('button[data-project-id="repair-tea-service"]');
+        // Changed without an event, so the button is still there.
+        characterState[STORAGE_KEYS.COMPLETED_QUESTS] = clear('3', '15', '16');
+        click(add);
+        expect(restorationQuests()).toEqual([]);
+        expect(saveState).not.toHaveBeenCalled();
+        expect(onQuestStarted).not.toHaveBeenCalled();
+        expect(document.querySelectorAll('.project-card')).toHaveLength(0);
+    });
+
+    test('a room cleared by a quest updates the map, the row and the counts without losing the place', async () => {
+        mountOn('phone');
+        setQuests([challenge('14')]);
+        goTo('restoration');
+        click(wingRow('2'));
+        const row = $('[data-go-room="14"]');
+        expect(row.textContent).toContain('In ruins');
+        expect(requested('room-14-restored')).toBe(0);
+        setQuests(clear('14'));
+        await flush();
+        expect(requested('room-14-restored')).toBe(1);
+        expect(mapRoom('14').classList.contains('has-art')).toBe(true);
+        expect($('[data-go-room="14"]').textContent).toContain('Restored');
+        expect(panel().textContent).toContain('1 of 4 rooms cleared');
+        expect(shown()).toEqual(["Heart's Gallery", 4]);
+    });
+
+    test('adding a room’s quest takes its lock off; the fifth shown repair restores the Heart', async () => {
+        mountOn('computer');
+        goTo('restoration');
+        expect(isLocked('14')).toBe(true);
+        stateAdapter.addActiveQuests([{ ...challenge('14'), prompt: 'x' }]);
+        expect(isLocked('14')).toBe(false);
+        expect(isLocked('15')).toBe(true);
+
+        HEART_PROJECTS.forEach((id) => stateAdapter.completeRestorationProject(id));
+        stateAdapter.markRepairsShown(HEART_PROJECTS.slice(0, 4));
+        await flush();
+        expect(requested('room-heart-restored')).toBe(0);
+        click(wingRow(HEART));
+        expect(panel().textContent).toContain('Every repair is done. Enter the room to see it finished.');
+        stateAdapter.markRepairsShown(HEART_PROJECTS);
+        await flush();
+        expect(requested('room-heart-restored')).toBe(1);
+        expect(panel().textContent).not.toContain('Every repair is done.');
+    });
+
+    test('leaving and returning keeps the place', () => {
+        mountOn('phone');
+        goTo('restoration');
+        pressMap(mapWing('4'));
+        pressMap(mapRoom('21'));
+        goTo('today');
+        setQuests(clear('21')); // meanwhile
+        expect(requested('room-21-restored')).toBe(0);
+        goTo('restoration');
+        expect(shown()).toEqual(['The Throne Room', 4]);
+        expect(requested('room-21-restored')).toBe(1);
+    });
+
+    test('opening the section again asks once more for a picture that failed', async () => {
+        mountOn('phone');
+        const load = HTMLImageElement.prototype.decode;
+        HTMLImageElement.prototype.decode = function decode() {
+            load.call(this);
+            return Promise.reject(new Error('offline'));
+        };
+        goTo('restoration');
+        await flush();
+        setQuests(clear('14')); // a redraw does not ask
+        await flush();
+        expect(requested('map-base')).toBe(1);
+
+        goTo('today');
+        goTo('restoration');
+        await flush();
+        expect(requested('map-base')).toBe(2);
+    });
+
+    test('a room’s picture is not requested while another section is open', () => {
+        mountOn('computer');
+        goTo('restoration');
+        pressMap(mapRoom('14'));
+        expect(panel().querySelector('img')).not.toBeNull();
+        goTo('today');
+        setQuests(clear('14'));
+        expect(panel().querySelector('img')).toBeNull();
+        goTo('restoration');
+        expect(panel().querySelector('img').src).toContain('room-14-restored');
+    });
+
+    test('a window that crosses a limit keeps the place', () => {
+        mountOn('phone');
+        goTo('restoration');
+        pressMap(mapWing('2'));
+        pressMap(mapRoom('14'));
+        media[ZOOM].matches = false;
+        media[ZOOM].dispatchEvent(new Event('change'));
+        expect(shown()).toEqual(['The Ballroom', 22]);
+        expect(panel().querySelector('img')).toBeNull();
+        media[BESIDE].matches = true;
+        media[BESIDE].dispatchEvent(new Event('change'));
+        expect(panel().querySelector('img')).not.toBeNull();
+        media[ZOOM].matches = true;
+        media[ZOOM].dispatchEvent(new Event('change'));
+        expect(shown()).toEqual(['The Ballroom', 4]);
+    });
+
+    test('a pick guards clicks only when the map moved on the screen', () => {
+        mountOn('phone');
+        goTo('restoration');
+        pressMap(mapWing('2')); // it zooms
+        expect(ignorePointerClicks).toHaveBeenCalledTimes(1);
+        ignorePointerClicks.mockClear();
+
+        pressMap(mapRoom('14'));
+        frameTops = [100, 100.4];
+        pressMap(mapRoom('15'));
+        expect(ignorePointerClicks).not.toHaveBeenCalled();
+        frameTops = [100, 101];
+        pressMap(mapRoom('14'));
+        expect(ignorePointerClicks).toHaveBeenCalledTimes(1);
+        frameTops = [100, 99];
+        pressMap(mapRoom('15'));
+        expect(ignorePointerClicks).toHaveBeenCalledTimes(2);
+    });
+
+    test('every press in the list and the bar guards clicks, and so does a wing in a zooming map', () => {
+        mountOn('phone');
+        goTo('restoration');
+        const guards = (press) => {
+            ignorePointerClicks.mockClear();
+            press();
+            return ignorePointerClicks.mock.calls.length > 0;
+        };
+        expect(guards(() => pressMap(mapWing('2')))).toBe(true);
+        expect(guards(() => click($('[data-go-room="14"]')))).toBe(true);
+        expect(guards(() => click($('[data-go-wing="2"]')))).toBe(true);
+        expect(guards(() => key(heading(), 'Escape'))).toBe(true);
+        expect(guards(() => click(wingRow('6')))).toBe(true);
+        expect(guards(() => click($('.library-panel a[data-nav-section="heart"]')))).toBe(true);
+        expect(guards(() => click(whole()))).toBe(true);
+        mountOn('computer');
+        goTo('restoration');
+        expect(guards(() => pressMap(mapRoom('14')))).toBe(false);
+        expect(guards(() => pressMap(mapRoom('5')))).toBe(false); // another wing, but no zoom
+    });
+
+    test('the page scrolls for a press in the list or a key, never for one in the map', () => {
+        const scrolled = [];
+        Element.prototype.scrollIntoView = function scrollIntoView(options) { scrolled.push([this, options]); };
+        try {
+            mountOn('phone');
+            goTo('restoration');
+            pressMap(mapWing('2'));
+            pressMap(mapRoom('14'));
+            expect(scrolled).toEqual([]);
+            click($('[data-go-wing="2"]'));
+            expect(scrolled).toEqual([[heading(), { block: 'nearest', behavior: 'instant' }]]);
+            whole().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); // a tap: the map is what matters
+            expect(scrolled).toHaveLength(1);
+            click(wingRow('2'));
+            key(heading(), 'Escape');
+            expect(scrolled.at(-1)[0]).toBe(wingRow('2'));
+        } finally {
+            delete Element.prototype.scrollIntoView;
+        }
+    });
+
+    test('destroy() stops everything', () => {
+        mountOn('phone');
+        goTo('restoration');
+        section.destroy();
+        const row = wingRow('2');
+        click(row);
+        click(whole());
+        stateAdapter.addDustyBlueprints(5);
+        media[ZOOM].dispatchEvent(new Event('change'));
+        expect(heading().textContent).toBe('The library');
+        expect(frame().querySelector('svg')).toBeNull();
+        expect($('[data-restoration="blueprints"]').textContent).toBe('📜 25 Dusty Blueprints');
     });
 });

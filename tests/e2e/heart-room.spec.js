@@ -732,8 +732,9 @@ test.describe('Repairs are quests', () => {
         await row(page, DESK).click();
         await expect(panel(page).locator(`[data-heart-start="${DESK}"]`)).toBeVisible();
         await panel(page).getByRole('link', { name: 'Back to Restoration' }).click();
-        await page.locator('.wing-card[data-wing-id="6"]').click();
-        await page.locator(`.wing-detail-panel .add-to-quest-tracker-btn[data-project-id="${DESK}"]`).click();
+        await page.locator('[data-go-wing="6"]').click();
+        await waitUntilClicksWork(page);
+        await page.locator(`[data-library="panel"] .add-to-quest-tracker-btn[data-project-id="${DESK}"]`).click();
         await expect(page).toHaveURL(/#quests$/);
         await waitUntilClicksWork(page);
 
