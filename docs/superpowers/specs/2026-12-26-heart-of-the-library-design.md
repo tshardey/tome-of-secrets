@@ -132,8 +132,8 @@ A sprint can log a day for the atmospheric buffs you used. This is the bridge be
 | *Items:* Garden Gnome, Mystical Moth, Gilded Painting | On the window sill, on the desk lamp, above the mirror | Ready |
 
 - **Every atmosphere shows as soon as it is chosen, whatever has been repaired.** None waits for the reading nook or any other repair: having to repair the room before seeing your own atmospheres was confusing (maintainer, 2026-12-27; this replaces the first draft, where the fire and the tea needed the nook). So each atmosphere's picture must also look right over the rundown room, including the fire in the ruined fireplace and the tea on the bare table.
-- The four without art can be chosen and logged, and are marked "No picture yet" *(my call)*.
-- The older room picture on Environment stays until all eight buffs and the item stickers (gnome, moth, painting) have art in the new room. Then it is removed *(my call)*.
+- All eight have art, so nothing is marked "No picture yet" (2026-12-27).
+- The older room picture on Environment stays for now. All eight buffs and the item stickers (gnome, moth, painting) have art in the new room, so it can be removed in its own small PR once the new room has been used.
 
 ### 6. The reader and the cat
 
@@ -222,7 +222,7 @@ The save version is 22 today. Each stage adds its own version for the fields it 
 
 ## Later ideas, not designed
 
-Reading time per book; more to buy; art for the other four atmospheres; more familiars; reader hair and outfits, including equipped wearables; the personal sanctum as a second room; interiors for restored wings; a sound at the end of a sprint; redrawing the atmospheric buff cards, which the maintainer finds plain.
+Reading time per book; more to buy; more familiars; reader hair and outfits, including equipped wearables; the personal sanctum as a second room; interiors for restored wings; a sound at the end of a sprint; redrawing the atmospheric buff cards, which the maintainer finds plain.
 
 ## Decided by the maintainer after the first draft
 
@@ -237,7 +237,7 @@ Reading time per book; more to buy; art for the other four atmospheres; more fam
 3. Only this month's Active buffs can be chosen for a sprint.
 4. Tapping ＋ by hand counts as logging today, so a sprint will not add a second day.
 5. No pause, no sound and no notification in this version.
-6. Four atmospheres can be logged but have no picture yet, and the old Environment room stays until they do.
+6. The old Environment room stays for now, and is removed in its own small PR. (Four atmospheres had no picture in the first draft; all eight have one now.)
 7. A project already in progress shows "In progress" instead of a second Start button.
 8. Sprints can also start from Today and the ＋ sheet, and a small clock follows you to other sections.
 9. A sprint across midnight counts for the day it started.

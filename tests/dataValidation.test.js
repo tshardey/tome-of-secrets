@@ -540,8 +540,8 @@ describe('Data Validation', () => {
             expect(version).toBeNull();
         });
 
-        test('schema version should be 23', () => {
-            expect(SCHEMA_VERSION).toBe(23);
+        test('schema version should be 24', () => {
+            expect(SCHEMA_VERSION).toBe(24);
         });
     });
 });
@@ -624,7 +624,8 @@ describe('Data Migration', () => {
             const migrated = migrateState(state);
             expect(migrated[STORAGE_KEYS.ATMOSPHERIC_BUFFS]['the-candlight-study']).toEqual({
                 daysUsed: 3,
-                isActive: true
+                isActive: true,
+                loggedOn: [] // added by v24
             });
             expect(migrated[STORAGE_KEYS.ATMOSPHERIC_BUFFS]['The Candlight Study']).toBeUndefined();
         });

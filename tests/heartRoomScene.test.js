@@ -11,11 +11,12 @@ const FLAMES = heartRoom.flames.map((_flame, i) => `flame${i}`);
 let frame, scene, onSelect, decodes, decodePicture;
 
 /** What the controller passes in: the view model's output for these finished and shown repairs. */
-const view = ({ repaired = [], theme = 'dark', cat = false, active = [], ...rest } = {}) => ({
+const view = ({ repaired = [], theme = 'dark', cat = false, items = [], atmospheres, reader, active = [], ...rest } = {}) => ({
     ...createHeartRoomViewModel({
         completed: repaired, shown: repaired, blueprints: 0, theme,
         activeQuests: active.map((projectId) => ({ type: RESTORATION_QUEST_TYPE, restorationData: { projectId } })),
-        itemNames: cat ? ['Tome-Bound Cat'] : []
+        itemNames: cat ? ['Tome-Bound Cat', ...items] : items,
+        atmospheres, reader
     }),
     selectedId: null,
     ...rest
@@ -28,6 +29,9 @@ const themeEl = (name) => frame.querySelector(`.heart-theme[data-theme="${name}"
 const layer = (name, theme = 'dark') => themeEl(theme).querySelector(`[data-layer="${name}"]`);
 const layersOn = (theme = 'dark') => [...themeEl(theme).querySelectorAll('img.on')].map((i) => i.dataset.layer).sort();
 const outline = (id) => frame.querySelector(`[role="button"][data-project-id="${id}"]`);
+const object = (file) => frame.querySelector(`.heart-object[data-object="${file}"]`);
+const objectsOn = () => all('.heart-object.on').map((i) => i.dataset.object);
+const effects = () => all('.heart-effect').map((el) => el.dataset.effect).sort();
 const press = (el, key) => {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
     el.dispatchEvent(event);
@@ -48,7 +52,7 @@ const track = (promise) => {
 const hold = (theme) => {
     const waiting = [];
     const before = decodePicture;
-    decodePicture = (img) => (img.src.includes(theme.includes('-') ? theme : `${theme}-`)
+    decodePicture = (img) => (img.src.includes(/[-.]/.test(theme) ? theme : `${theme}-`)
         ? new Promise((resolve, reject) => waiting.push({ resolve, reject }))
         : before(img));
     return {
@@ -128,7 +132,9 @@ describe('pictures', () => {
         await scene.show(view({ cat: true }));
         expect(all('img').every((i) => i.getAttribute('alt') === '')).toBe(true);
         expect(layer('desk').src).toBe('https://cdn.example/images/heart/v1/dark-desk.webp');
-        expect(all('.heart-cat img').map((i) => i.src)).toEqual([
+        expect(object('cat-awake').src).toBe('');          // no nook, no cat
+        await scene.show(view({ repaired: [NOOK], cat: true }));
+        expect(all('.heart-object[src]').map((i) => i.src)).toEqual([
             'https://cdn.example/images/heart/v1/cat-awake-shadow.webp',
             'https://cdn.example/images/heart/v1/cat-awake.webp'
         ]);
@@ -149,16 +155,245 @@ describe('pictures', () => {
         await scene.show(view());
         expect(layersOn()).toEqual(['rundown']);
     });
+});
 
-    test('the cat shows only when it is awake here', async () => {
-        const cat = () => frame.querySelector('.heart-cat');
-        await scene.show(view({ repaired: [NOOK] }));
-        expect(cat().classList.contains('on')).toBe(false);
-        await scene.show(view({ repaired: [NOOK], cat: true }));
-        expect(cat().classList.contains('on')).toBe(true);
-        expect([...cat().children].map((i) => i.style.left)).toEqual(['52.612%', '53.135%']);
-        await scene.show(view({ repaired: [NOOK] }));
-        expect(cat().classList.contains('on')).toBe(false);
+describe('objects in the room', () => {
+    const HEARTH = 'the-cozy-hearth';
+    const TEA = 'the-herbalists-nook';
+    const CANDLE = 'the-candlight-study';
+    const MUSIC = 'the-soundscape-spire';
+
+    test('shadows are painted before every picture, and pictures in data order', async () => {
+        await scene.show(view());
+        await scene.show(view({ theme: 'light' }));
+        const files = heartRoom.objects.flatMap((o) => o.files);
+        const isShadow = (file) => file.endsWith('-shadow');
+        expect(all('.heart-object').map((i) => i.dataset.object))
+            .toEqual([...files.filter(isShadow), ...files.filter((file) => !isShadow(file))]);
+        // One flat list in the camera, over both themes and under the outlines.
+        expect([...cam().children].map((el) => el.classList[0] || el.tagName))
+            .toEqual(['heart-theme', 'heart-theme', ...files.map(() => 'heart-object'), 'svg']);
+    });
+
+    test('objects are placed from the data', async () => {
+        await scene.show(view());
+        all('.heart-object').forEach(({ dataset, style }) =>
+            expect([style.left, style.top, style.width, style.height]).toEqual(heartRoom.figures[dataset.object].map((n) => `${n}%`)));
+    });
+
+    test('an object is requested only once it is shown', async () => {
+        await scene.show(view());
+        expect(all('.heart-object[src]')).toEqual([]);
+        await scene.show(view({ atmospheres: [HEARTH] }));
+        expect(all('.heart-object[src]').map((i) => i.dataset.object)).toEqual(['fire']);
+        expect(objectsOn()).toEqual(['fire']);
+        await scene.show(view());
+        expect(objectsOn()).toEqual([]);
+        await scene.show(view({ atmospheres: [HEARTH] }));
+        expect(decodes.filter((src) => src.endsWith('/fire.webp'))).toHaveLength(1);
+        expect(objectsOn()).toEqual(['fire']);
+    });
+
+    test('three atmospheres, the reader and the sleeping cat show together', async () => {
+        await scene.show(view({ repaired: [NOOK], cat: true, reader: 'reading', atmospheres: [HEARTH, TEA, CANDLE] }));
+        expect(objectsOn()).toEqual(['candle-shadow', 'reader-shadow', 'cat-shadow', 'tea-shadow',
+            'fire', 'candle', 'reader', 'skin-brown', 'cat', 'tea']);
+        expect(effects()).toEqual(['candle', 'fire', 'tea']);
+        await scene.show(view({ repaired: [NOOK], cat: true, reader: 'finished', atmospheres: [TEA] }));
+        expect(objectsOn()).toEqual(['reader-shadow', 'cat-awake-shadow', 'tea-shadow',
+            'reader', 'skin-brown', 'cat-awake', 'tea']);
+        expect(effects()).toEqual(['tea']);
+    });
+
+    describe('one cat takes over from the other', () => {
+        const save = (reader) => view({ repaired: [NOOK], cat: true, reader });
+        const cats = () => objectsOn().filter((file) => file.startsWith('cat'));
+        const AWAKE = ['cat-awake-shadow', 'cat-awake'];
+        const ASLEEP = ['cat-shadow', 'cat'];
+
+        test('the awake one stays until the sleeping one has loaded', async () => {
+            await scene.show(save(null));
+            const sleeping = hold('/cat.webp');
+            await scene.show(save('reading'));
+            await flush();
+            expect(cats()).toEqual(AWAKE);
+            sleeping.release();
+            await flush();
+            expect(cats()).toEqual(ASLEEP);
+        });
+
+        test('and for good if that picture fails', async () => {
+            await scene.show(save(null));
+            failing('cat');
+            await scene.show(save('reading'));
+            await flush();
+            expect(cats()).toEqual(AWAKE);
+            await scene.show(save('finished'));
+            expect(cats()).toEqual(AWAKE);
+        });
+
+        test('the same the other way, after a page that opened mid-sprint', async () => {
+            await scene.show(save('reading'));
+            const awake = hold('/cat-awake.webp');
+            await scene.show(save('finished'));
+            await flush();
+            expect(cats()).toEqual(ASLEEP);
+            awake.release();
+            await flush();
+            expect(cats()).toEqual(AWAKE);
+        });
+
+        test('a page opened mid-sprint asks for the awake one only if the sleeping one fails', async () => {
+            await scene.show(save('reading'));
+            await flush();
+            expect(cats()).toEqual(ASLEEP);
+            expect(decodes.some((src) => src.includes('cat-awake'))).toBe(false);
+
+            scene.destroy();
+            scene = createHeartRoomScene({ frame, onSelect });
+            failing('cat');
+            await scene.show(save('reading'));
+            await flush();
+            expect(cats()).toEqual(AWAKE);
+        });
+
+        test('with both failed there is no cat, and the asking stops', async () => {
+            failing('cat', 'cat-awake');
+            await scene.show(save('reading'));
+            await flush();
+            expect(cats()).toEqual([]);
+            const asked = decodes.length;
+            await flush();
+            expect(decodes).toHaveLength(asked);
+        });
+
+        test('a sleeping cat that fails after it is no longer wanted asks for nothing', async () => {
+            const sleeping = hold('/cat.webp');
+            await scene.show(save('reading'));
+            await scene.show(view({ repaired: [NOOK], reader: 'reading' }));
+            sleeping.fail();
+            await flush();
+            expect(decodes.some((src) => src.includes('cat-awake'))).toBe(false);
+        });
+
+        test('no cat stays once neither is wanted', async () => {
+            await scene.show(save(null));
+            hold('/cat.webp');
+            await scene.show(save('reading'));
+            await scene.show(view({ repaired: [NOOK], reader: 'reading' }));
+            expect(cats()).toEqual([]);
+        });
+    });
+
+    test('a slow object does not hold up show(), and appears once it has loaded', async () => {
+        const fire = hold('fire.webp');
+        await scene.show(view({ atmospheres: [HEARTH] }));
+        expect([objectsOn(), effects(), noArt()]).toEqual([[], [], false]);
+        fire.release();
+        await flush();
+        expect([objectsOn(), effects()]).toEqual([['fire'], ['fire']]);
+    });
+
+    test('an object taken away while it loads stays away', async () => {
+        const fire = hold('fire.webp');
+        await scene.show(view({ atmospheres: [HEARTH] }));
+        await scene.show(view());
+        fire.release();
+        await flush();
+        expect([objectsOn(), effects()]).toEqual([[], []]);
+    });
+
+    test('a missing prop marks nothing, blocks nothing and is tried again', async () => {
+        failing('tea');
+        const withTea = () => view({ repaired: [DESK], atmospheres: [TEA] });
+        await scene.show(withTea());
+        await flush();
+        expect(noArt()).toBe(false);
+        expect(scene.hasLoaded(['desk'])).toBe(true);
+        expect(object('tea').style.visibility).toBe('hidden');
+        expect([objectsOn(), effects()]).toEqual([[], []]);  // nor a shadow without its teapot
+
+        decodes = [];
+        await scene.show(view({ repaired: [DESK] }));
+        expect(decodes).toEqual([]);                         // nobody asked for it this time
+        failing();
+        await scene.show(withTea());
+        await flush();
+        expect(decodes.map((src) => src.split('/').pop())).toEqual(['tea.webp']);
+        expect(object('tea').style.visibility).toBe('');
+        expect([objectsOn(), effects()]).toEqual([['tea-shadow', 'tea'], ['tea']]);
+    });
+
+    test('a missing shadow does not hide its object', async () => {
+        failing('tea-shadow');
+        await scene.show(view({ atmospheres: [TEA] }));
+        await flush();
+        expect([objectsOn(), effects(), noArt()]).toEqual([['tea'], ['tea'], false]);
+    });
+
+    test('no toe without the reader', async () => {
+        failing('reader');
+        await scene.show(view({ reader: 'reading' }));
+        await flush();
+        expect(objectsOn()).toEqual([]);
+        failing();
+        await scene.show(view({ reader: 'reading' }));
+        await flush();
+        expect(objectsOn()).toEqual(['reader-shadow', 'reader', 'skin-brown', 'reader-toe']);
+    });
+
+    test('the toe waits for a reader that arrives late', async () => {
+        const reader = hold('/reader.webp');
+        await scene.show(view({ reader: 'reading' }));
+        await flush();
+        expect(objectsOn()).toEqual([]);
+        reader.release();
+        await flush();
+        expect(objectsOn()).toEqual(['reader-shadow', 'reader', 'skin-brown', 'reader-toe']);
+    });
+
+    test('steam waits for the teapot', async () => {
+        const teapot = hold('tea.webp');
+        await scene.show(view({ atmospheres: [TEA] }));
+        await flush();
+        expect(effects()).toEqual([]);
+        teapot.release();
+        await flush();
+        expect(effects()).toEqual(['tea']);
+        await scene.show(view());
+        expect(effects()).toEqual([]);
+    });
+
+    test('effects are placed from the data, under the outlines and hidden from screen readers', async () => {
+        await scene.show(view({ repaired: [DESK], atmospheres: [HEARTH, CANDLE, TEA, MUSIC] }));
+        const effect = (id) => frame.querySelector(`.heart-effect[data-effect="${id}"]`);
+        const embers = (id) => [...effect(id).querySelectorAll('.heart-ember')]
+            .map((el) => ['cx', 'cy', 'rx', 'ry'].map((key) => Number(el.getAttribute(key))));
+        expect(embers('fire')).toEqual([[196, 368, 24, 24], [212, 392, 52, 24]]);
+        expect(embers('candle')).toEqual([[295, 247, 20, 20], [344, 247, 20, 20]]);
+        // The place is on a parent: the animation's own transform would replace it.
+        const place = (id) => effect(id).querySelector('.heart-steam').parentElement.getAttribute('transform');
+        expect(place('tea')).toBe('translate(318 376)');
+        expect(place('music')).toBe('translate(377 338) scale(0.42)');
+        all('.heart-steam').forEach((el) => expect(el.hasAttribute('transform')).toBe(false));
+
+        all('.heart-effect').forEach((el) => {
+            expect(el.getAttribute('aria-hidden')).toBe('true');
+            expect(el.getAttribute('pointer-events')).toBe('none');
+            ALL.forEach((id) => expect(el.compareDocumentPosition(outline(id))).toBe(Node.DOCUMENT_POSITION_FOLLOWING));
+        });
+        expect(frame.querySelector('defs #heart-ember-light')).not.toBeNull();
+    });
+
+    test('an object arriving after destroy() is left alone', async () => {
+        const fire = hold('fire.webp');
+        await scene.show(view({ atmospheres: [HEARTH] }));
+        const img = object('fire');
+        scene.destroy();
+        fire.release();
+        await flush();
+        expect(img.classList.contains('on')).toBe(false);
+        expect(frame.childNodes).toHaveLength(0);
     });
 });
 
@@ -466,6 +701,38 @@ describe('outlines and pins', () => {
         await scene.show(view());
         expect(all('.heart-outline.selected')).toEqual([]);
         expect(all('[aria-current]')).toEqual([]);
+    });
+
+    test('selectable: false takes the outlines out of the tab order, and back', async () => {
+        const state = () => ALL.map((id) => ['tabindex', 'aria-hidden', 'pointer-events'].map((name) => outline(id).getAttribute(name)));
+        const inUse = ALL.map(() => ['0', null, null]);
+        await scene.show(view());
+        expect(state()).toEqual(inUse);
+        await scene.show(view({ selectable: false }));
+        expect(state()).toEqual(ALL.map(() => [null, 'true', 'none']));
+        // An outline that still has focus, or a click sent by a script.
+        press(outline(DESK), 'Enter');
+        outline(DESK).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(onSelect).not.toHaveBeenCalled();
+        await scene.show(view());
+        expect(state()).toEqual(inUse);
+        press(outline(DESK), 'Enter');
+        expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('focus when outlines are turned off', () => {
+    test('an outline with focus lets go of it; focus elsewhere stays', async () => {
+        await scene.show(view());
+        outline(DESK).focus();
+        expect(document.activeElement).toBe(outline(DESK));
+        await scene.show(view({ selectable: false }));
+        expect(document.activeElement).toBe(document.body);
+
+        document.body.insertAdjacentHTML('beforeend', '<button id="other"></button>');
+        document.getElementById('other').focus();
+        await scene.show(view({ selectable: false }));
+        expect(document.activeElement.id).toBe('other');
     });
 });
 

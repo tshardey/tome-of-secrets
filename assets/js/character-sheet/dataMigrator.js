@@ -690,6 +690,29 @@ export function migrateToVersion23(state) {
 }
 
 /**
+ * Migration from schema version 23 to version 24: reading sprints. Adds an empty readingSprints
+ * when absent, and an empty loggedOn to every atmosphere: days counted before v24 have no known
+ * date. Values already there are kept. Atmospheres are copied, never mutated, and an absent
+ * atmosphericBuffs stays absent (sync migrates incoming parts on their own). Idempotent.
+ * @param {Object} state
+ * @returns {Object}
+ */
+export function migrateToVersion24(state) {
+    const migrated = { ...state };
+    if (!Array.isArray(migrated[STORAGE_KEYS.READING_SPRINTS])) {
+        migrated[STORAGE_KEYS.READING_SPRINTS] = [];
+    }
+    const buffs = migrated[STORAGE_KEYS.ATMOSPHERIC_BUFFS];
+    if (buffs && typeof buffs === 'object' && !Array.isArray(buffs)) {
+        migrated[STORAGE_KEYS.ATMOSPHERIC_BUFFS] = Object.fromEntries(Object.entries(buffs).map(([id, buff]) => [
+            id,
+            buff && typeof buff === 'object' && !Array.isArray(buff.loggedOn) ? { ...buff, loggedOn: [] } : buff
+        ]));
+    }
+    return migrated;
+}
+
+/**
  * Delete the retired state keys from every store (IndexedDB and localStorage).
  * activeCurses/completedCurses used to be IndexedDB-backed, so old copies may be
  * orphaned there as well as in localStorage.
@@ -1025,6 +1048,9 @@ export function migrateState(state, { fromVersion } = {}) {
             case 23:
                 migratedState = migrateToVersion23(migratedState);
                 break;
+            case 24:
+                migratedState = migrateToVersion24(migratedState);
+                break;
             default:
                 console.warn(`No migration defined for version ${nextVersion}`);
                 break;
@@ -1079,7 +1105,9 @@ export function loadAndMigrateState() {
         // Schema v20. Absent until migrated: the v20 migration decides its starting status.
         STORAGE_KEYS.BOOK_TIDY,
         // Schema v23
-        STORAGE_KEYS.ROOM_DECOR
+        STORAGE_KEYS.ROOM_DECOR,
+        // Schema v24
+        STORAGE_KEYS.READING_SPRINTS
     ];
 
     stateKeys.forEach(key => {

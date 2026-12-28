@@ -1,4 +1,5 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
+const { seed, serveArt } = require('./helpers/heartRoom');
 
 /**
  * The Heart of the Library room (#heart) in a real browser: playback of finished repairs, missing
@@ -27,48 +28,8 @@ const NAMES = {
 };
 const repaired = (...ids) => `Repaired: ${ids.map((id) => NAMES[id]).join(', ')}.`;
 
-/** A 1x1 PNG. */
-const PIXEL = Buffer.from([
-    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196,
-    137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 104, 72, 112, 248, 15, 0, 4, 164, 2, 32, 247, 69, 76, 118,
-    0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
-]);
-
 function onlyOn(testInfo, project) {
     test.skip(testInfo.project.name !== project, `${project} layout only`);
-}
-
-/**
- * Answer the room's pictures (for a page, or a whole context).
- * `urls` lists what was asked for. Set `fail` to abort every request, or `failOnly` to abort those
- * whose URL contains it; `hold(part)` leaves those whose URL contains `part` unanswered until the
- * function it returns is called.
- */
-async function serveArt(target) {
-    const art = { urls: [], fail: false, failOnly: null, holds: [] };
-    art.hold = (part) => {
-        let release;
-        const released = new Promise((resolve) => { release = resolve; });
-        art.holds.push({ part, released });
-        return release;
-    };
-    await target.route('**/assets/images/heart/v1/**', async (route) => {
-        const url = route.request().url();
-        art.urls.push(url);
-        if (art.fail || (art.failOnly && url.includes(art.failOnly))) return route.abort();
-        await Promise.all(art.holds.filter(({ part }) => url.includes(part)).map(({ released }) => released));
-        // A held picture can outlive its page.
-        return route.fulfill({ contentType: 'image/png', body: PIXEL }).catch(() => {});
-    });
-    return art;
-}
-
-function book(id, title) {
-    return {
-        id, title, author: 'A. Writer', cover: null, pageCount: 320, status: 'reading', type: 'physical',
-        tags: [], dateAdded: '2026-12-01T00:00:00.000Z', dateCompleted: null,
-        links: { questIds: [], curriculumPromptIds: [] }
-    };
 }
 
 /** The front desk's active quest, with the book already linked. */
@@ -82,37 +43,11 @@ const DESK_QUEST = {
     }
 };
 
-/**
- * Seed the save once per context (the flag is in localStorage, so neither a reload nor a second
- * tab seeds again), and keep every message the live region is given in `window.heartSaid`.
- */
-async function seed(page, { completed = [], shown = [], theme = 'dark', blueprints = 0, quests = [] } = {}) {
-    await page.context().addInitScript((data) => {
-        window.heartSaid = [];
-        new MutationObserver((changes) => {
-            for (const { target, addedNodes } of changes) {
-                if (target.dataset?.heart === 'live' && addedNodes.length) window.heartSaid.push(addedNodes[0].textContent);
-            }
-        }).observe(document, { childList: true, subtree: true });
-
-        if (localStorage.getItem('heart-spec-seeded')) return;
-        localStorage.setItem('heart-spec-seeded', '1');
-        localStorage.setItem('tomeOfSecrets_schemaVersion', '23');
-        for (const [key, value] of Object.entries(data)) localStorage.setItem(key, JSON.stringify(value));
-    }, {
-        completedRestorationProjects: completed,
-        roomDecor: { theme, shownRepairs: shown },
-        dustyBlueprints: blueprints,
-        activeAssignments: quests,
-        books: { b1: book('b1', 'The Star Garden') },
-        bookTidy: { status: 'done', postponedAt: null, completedAt: '2026-12-01T00:00:00.000Z', removedBooks: {} },
-    });
-}
-
 const panel = (page) => page.locator('[data-tab-panel="heart"]');
 const part = (page, name) => panel(page).locator(`[data-heart="${name}"]`);
 const frame = (page, theme = 'dark') => panel(page).locator(`.heart-frame[data-theme="${theme}"]`);
 const layer = (page, name, theme = 'dark') => panel(page).locator(`.heart-theme[data-theme="${theme}"] img[data-layer="${name}"]`);
+const object = (page, file) => panel(page).locator(`.heart-object[data-object="${file}"]`);
 const project = (page, id) => panel(page).locator(`.heart-project[data-project-id="${id}"]`);
 const row = (page, id) => panel(page).locator(`[data-heart-row="${id}"]`);
 const outline = (page, id) => panel(page).locator(`.heart-outline[data-project-id="${id}"]`);
@@ -155,7 +90,7 @@ async function waitUntilSaid(page, text) {
 }
 
 /**
- * Starting a repair makes the page ignore pointer clicks for a moment (ui/ignorePointerClicks.js),
+ * Starting a repair, or entering the room, makes the page ignore pointer clicks for a moment (ui/ignorePointerClicks.js),
  * and a script clicks sooner than a player can. Resolves once a pointer click gets through.
  */
 async function waitUntilClicksWork(page) {
@@ -238,9 +173,13 @@ test.describe('Playback', () => {
         await waitUntilSaid(page, repaired(CHANDELIER));
         const opacity = () => layer(page, 'full').evaluate((img) => getComputedStyle(img).opacity);
         expect(await opacity()).toBe('0'); // it waits 4.3 s for the candles
+        const glow = panel(page).locator('.heart-glow[data-glow="chandelier"]');
+        await expect(glow).toHaveCSS('animation-name', 'heart-glow-warm');
         await part(page, 'skip').click();
         expect(await opacity()).toBe('1'); // read once: no fade, no delay
         await expectPlaybackOver(page);
+        await expect(glow).toHaveCSS('animation-name', 'none');
+        await expect(glow).toHaveCSS('opacity', '1');
     });
 
     test('a reload in the middle of a repair keeps only the ones not yet played', async ({ page }) => {
@@ -395,6 +334,176 @@ test.describe('Without pictures', () => {
     });
 });
 
+test.describe('Objects in the room', () => {
+    const PROPS = {
+        passiveItemSlots: [{ slotId: 's1', itemName: 'Garden Gnome' }],
+        equippedItems: [{ name: 'Gilded Painting' }],
+    };
+
+    test('a displayed gnome and an equipped painting are in the ruined room', async ({ page }) => {
+        const art = await serveArt(page);
+        await seed(page, { extra: PROPS });
+        await openRoom(page);
+        await expectNothingPlays(page);
+        for (const file of ['gnome', 'gnome-shadow', 'painting', 'painting-shadow']) {
+            await expect(object(page, file)).toHaveCSS('opacity', '1');
+        }
+        await expect(object(page, 'moth')).toHaveCSS('opacity', '0');
+        await expect(message(page)).toBeHidden();
+        const props = art.urls.map((url) => url.split('/').pop()).filter((file) => !/^(dark|light)-/.test(file));
+        expect(props.sort()).toEqual(['gnome-shadow.webp', 'gnome.webp', 'painting-shadow.webp', 'painting.webp']);
+    });
+
+    test('a missing gnome holds up nothing', async ({ page }) => {
+        const art = await serveArt(page);
+        art.failOnly = '/gnome.webp';
+        await seed(page, { completed: [DESK], extra: PROPS });
+        await openRoom(page);
+        await expect(part(page, 'progress')).toHaveText('1 of 5 projects repaired', { timeout: 10_000 });
+        await expectPlaybackOver(page, { timeout: 10_000 });
+        await expect(message(page)).toBeHidden();
+        await expect(object(page, 'painting')).toHaveCSS('opacity', '1');
+        expect(art.urls.filter((url) => url.endsWith('/gnome.webp'))).not.toEqual([]);
+        await expect(object(page, 'gnome')).toBeHidden();
+        await expect(object(page, 'gnome-shadow')).toHaveCSS('opacity', '0');
+        expect(await said(page)).toEqual([repaired(DESK)]);
+        expect(await shownRepairs(page)).toEqual([DESK]);
+    });
+
+    /**
+     * Nothing in the room chooses atmospheres yet, so these draw the real scene in a frame of
+     * their own, over the page, with the site's modules and styles.
+     */
+    async function openScene(page) {
+        await page.goto(SHEET);
+        await waitForAppReady(page);
+        await page.evaluate(async () => {
+            const load = (path) => import(new URL(`assets/js/${path}`, document.baseURI).href);
+            const [{ createHeartRoomScene }, { createHeartRoomViewModel }] = await Promise.all([
+                load('components/HeartRoomScene.js'), load('viewModels/heartRoomViewModel.js')
+            ]);
+            const el = document.createElement('div');
+            el.id = 'test-frame';
+            el.className = 'heart-frame';
+            el.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 380px; z-index: 9999;';
+            document.body.append(el);
+            window.picked = [];
+            const scene = createHeartRoomScene({ frame: el, onSelect: (id) => window.picked.push(id) });
+            window.showRoom = ({ selectable, ...save }) => scene.show({
+                ...createHeartRoomViewModel({
+                    completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...save
+                }),
+                selectable
+            });
+        });
+        const root = page.locator('#test-frame');
+        return {
+            root,
+            show: (save) => page.evaluate((s) => window.showRoom(s), save),
+            startShowing: (save) => page.evaluate((s) => { void window.showRoom(s); }, save),
+            object: (file) => root.locator(`.heart-object[data-object="${file}"]`),
+            effect: (id) => root.locator(`.heart-effect[data-effect="${id}"]`),
+        };
+    }
+    const animation = (locator) => locator.evaluate((el) => getComputedStyle(el).animationName);
+
+    test('three atmospheres at once around the reader, in the ruined room', async ({ page }) => {
+        await serveArt(page);
+        const { root, show, object: prop, effect } = await openScene(page);
+        await show({ reader: 'reading', atmospheres: ['the-cozy-hearth', 'the-herbalists-nook', 'the-candlight-study'] });
+        for (const file of ['fire', 'tea', 'tea-shadow', 'candle', 'candle-shadow', 'reader', 'reader-shadow', 'reader-toe', 'skin-brown']) {
+            await expect(prop(file)).toHaveCSS('opacity', '1');
+        }
+        await expect(root.locator('.heart-object.on')).toHaveCount(9);
+        await expect(root.locator('.heart-effect')).toHaveCount(3);
+        expect(await animation(effect('tea').locator('.heart-steam'))).toBe('heart-steam-rise');
+        expect(await animation(effect('fire').locator('.heart-ember').first())).toBe('heart-glow-flicker');
+        await expect(prop('fire')).toHaveCSS('filter', 'none');
+        await expect(root).not.toHaveClass(/heart-frame--no-art/);
+
+        // Two others take their place, by day: every object is warmed, not only the cat.
+        await show({ theme: 'light', atmospheres: ['the-soundscape-spire', 'head-in-the-clouds'] });
+        for (const file of ['music', 'music-shadow', 'clouds', 'clouds-shadow']) await expect(prop(file)).toHaveCSS('opacity', '1');
+        for (const file of ['fire', 'tea', 'candle', 'reader']) await expect(prop(file)).toHaveCSS('opacity', '0');
+        await expect(prop('clouds')).toHaveCSS('filter', /sepia/);
+        await expect(root.locator('.heart-effect')).toHaveCount(1);
+        expect(await animation(effect('music').locator('.heart-steam'))).toBe('heart-steam-rise');
+    });
+
+    test('objects that load before the room stay hidden until it is visible', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' }); // no fade that starts at 0 to be fooled by
+        const art = await serveArt(page);
+        const release = art.hold('/dark-rundown');
+        const { root, startShowing, object: prop, effect } = await openScene(page);
+        const repairs = [DESK, CHANDELIER];
+        await startShowing({ completed: repairs, shown: repairs, itemNames: ['Garden Gnome'], atmospheres: ['the-herbalists-nook'] });
+        const glow = (name) => root.locator(`.heart-glow[data-glow="${name}"]`);
+        const early = [prop('gnome'), prop('gnome-shadow'), prop('tea'), effect('tea'), glow('desk'), glow('chandelier')];
+        for (const file of ['gnome', 'gnome-shadow', 'tea']) await expect(prop(file)).toHaveClass(/\bon\b/); // loaded
+        await expect(effect('tea')).toHaveCount(1);
+        await expect(root).not.toHaveAttribute('data-theme');
+        for (const locator of early) await expect(locator).toHaveCSS('opacity', '0');
+
+        release();
+        await expect(root).toHaveAttribute('data-theme', 'dark');
+        for (const locator of early) await expect(locator).toHaveCSS('opacity', '1');
+    });
+
+    test('objects still show when every picture of the room itself fails', async ({ page }) => {
+        const art = await serveArt(page);
+        art.failOnly = '/dark-';
+        await seed(page, { extra: PROPS });
+        await openRoom(page);
+        await expect(message(page)).toBeVisible();
+        await expect(object(page, 'gnome')).toHaveCSS('opacity', '1');
+        await expect(outline(page, DESK)).toBeVisible();
+    });
+
+    test('with reduced motion objects appear at once and nothing moves', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await serveArt(page);
+        const { show, object: prop, effect } = await openScene(page);
+        await show({ atmospheres: ['the-cozy-hearth', 'the-herbalists-nook'] });
+        await expect(prop('fire')).toHaveCSS('opacity', '1');
+        await expect(prop('fire')).toHaveCSS('transition-duration', '0s');
+        await expect(effect('tea')).toHaveCount(1);
+        expect(await animation(effect('tea').locator('.heart-steam'))).toBe('none');
+        expect(await animation(effect('fire').locator('.heart-ember').first())).toBe('none');
+    });
+
+    test('outlines that cannot be selected take no click, focus or name', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' }); // still pins
+        await serveArt(page);
+        const { root, show } = await openScene(page);
+        const desk = root.locator(`.heart-outline[data-project-id="${DESK}"]`);
+        const picked = () => page.evaluate(() => window.picked);
+        const clickDesk = async () => {
+            const { x, y, width, height } = await desk.locator('polygon').boundingBox();
+            await page.mouse.click(x + width / 2, y + height / 2);
+        };
+        const buttons = root.getByRole('button');
+
+        await show({ selectable: true });
+        await expect(buttons).toHaveCount(5);
+        await clickDesk();
+        expect(await picked()).toEqual([DESK]);
+        await desk.focus();
+        await expect(desk).toBeFocused();
+
+        await show({ selectable: false });
+        await expect(buttons).toHaveCount(0);
+        await expect(desk).not.toBeFocused();
+        await clickDesk();
+        expect(await picked()).toEqual([DESK]);
+        expect(await desk.evaluate((el) => { el.focus(); return document.activeElement === el; })).toBe(false);
+
+        await show({});
+        await expect(buttons).toHaveCount(5);
+        await clickDesk();
+        expect(await picked()).toEqual([DESK, DESK]);
+    });
+});
+
 test.describe('Repairs are quests', () => {
     test('a repair started here, finished with a book on Quests, plays once', async ({ page }) => {
         test.setTimeout(60_000);
@@ -501,6 +610,7 @@ test.describe('Repairs are quests', () => {
         await openRoom(page);
         await expect(project(page, DESK)).toHaveAttribute('data-state', 'in-progress');
         await expect(panel(page).locator(`[data-heart-start="${DESK}"]`)).toHaveCount(0);
+        await waitUntilClicksWork(page); // entering the room from another section pauses clicks too
         await project(page, DESK).getByRole('link', { name: 'See it in Quests' }).click();
         await expect(page).toHaveURL(/#quests$/);
         await expect(questCards(page, DESK)).toHaveCount(1);

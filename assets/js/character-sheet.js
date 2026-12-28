@@ -50,8 +50,10 @@ import { FundController } from './controllers/FundController.js';
 import { LibraryTidyController } from './controllers/LibraryTidyController.js';
 import { TodayController } from './controllers/TodayController.js';
 import { HeartRoomController } from './controllers/HeartRoomController.js';
+import { createSprintClock } from './components/SprintClock.js';
 import { FinishedListController } from './controllers/FinishedListController.js';
 import { getSupabaseClient } from './services/supabaseClient.js';
+import { createSprintSession } from './services/sprintSession.js';
 import { startLibrarySync } from './services/ShelfBookService.js';
 import { startReadStatusSync } from './services/ReadStatusSync.js';
 import { createFinishedSheet } from './ui/finishedSheet.js';
@@ -112,12 +114,22 @@ export async function initializeCharacterSheet() {
         stateAdapter, updateCurrency, dataModule, form
     });
 
+    // The reading sprint. Created before the controllers; one that ended while the page was closed
+    // is credited here.
+    const sprintSession = createSprintSession({
+        stateAdapter,
+        getForcedBuffIds: () => ui.buildAtmosphereRows().filter((row) => row.isGroveBuff).map((row) => row.key)
+    });
+    // At once, before a credit under way can finish: what this page has seen of a sprint it announces.
+    createSprintClock({ root: document.querySelector('[data-sprint-clock]'), session: sprintSession });
+
     // Shared dependencies for all controllers
     const dependencies = {
         ui,
         data: dataModule,
         saveState,
-        updateCurrency
+        updateCurrency,
+        sprintSession
     };
 
     // --- CONTROLLERS ---

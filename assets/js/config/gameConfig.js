@@ -105,6 +105,17 @@ export const GAME_CONFIG = Object.freeze({
         },
         // Blueprint rewards by quest type
         extraCreditBlueprintReward: 10
+    },
+
+    /**
+     * Reading sprints (the timer in the Heart of the Library). Points are their own thing: they
+     * never become dollars, XP or blueprints.
+     */
+    sprints: {
+        lengths: [15, 25, 45, 60], // minutes
+        defaultLength: 25,
+        pointsPerMinute: 1,
+        finishBonus: 5 // for reading the whole length
     }
 });
 

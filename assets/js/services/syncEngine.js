@@ -39,11 +39,12 @@ import {
   setLastSyncedUserId
 } from './syncStore.js';
 import { isInitialPullPending } from './syncBoot.js';
+import { clearSprintRecords } from './sprintStore.js';
 import { logSyncEvent } from './syncEvents.js';
 import { SCHEMA_VERSION, isSchemaWriteSafe, getStoredSchemaVersion } from '../character-sheet/dataValidator.js';
 import { migrateState, isRetiredFormField, stripRetiredFormFields } from '../character-sheet/dataMigrator.js';
 import { healTidyStatus } from './LibraryTidyService.js';
-import { STORAGE_KEYS, createEmptyCharacterState } from '../character-sheet/storageKeys.js';
+import { STORAGE_KEYS, SPRINT_CREDIT_KEYS, createEmptyCharacterState } from '../character-sheet/storageKeys.js';
 import { safeGetJSON } from '../utils/storage.js';
 
 const MAX_REBASES = 3;
@@ -143,6 +144,20 @@ function emptySaveParts() {
   return snapshotToParts({
     data: { formData: {}, characterState: createEmptyCharacterState(), monthlyCompletedBooks: [] }
   });
+}
+
+/**
+ * Take the sprint-credit parts the cloud did not change out of a merge over the local save, so
+ * writeSnapshotLocally leaves them as stored: a sprint credited since `local` was read stays.
+ * Only for merges that start from the local save. An account switch or a restore replaces the
+ * whole save and must write every part, or the old save's sprints would stay in the new one.
+ * @param {Map<string, *>} merged changed in place
+ * @param {Map<string, *>} local the parts the merge started from
+ */
+function leaveUnchangedCredits(merged, local) {
+  for (const key of SPRINT_CREDIT_KEYS.map(k => `state.${k}`)) {
+    if (partsEqual(merged.get(key), local.get(key))) merged.delete(key);
+  }
 }
 
 /** Quiet time before a deferred reload: longer than the form autosave's 500 ms debounce. */
@@ -610,6 +625,7 @@ export function createSyncEngine({
     }
 
     if (differs) {
+      leaveUnchangedCredits(merged, local);
       try {
         await writeSnapshotLocally(snapshotForWrite(merged, incomingKeys, changes.schema_version));
       } catch (err) {
@@ -1062,6 +1078,7 @@ export function createSyncEngine({
       if (!isSendablePartKey(key)) { warnUnsendable(key); continue; }
       uploads[key] = { base_revision: cloudRevision.get(key) ?? 0, value };
     }
+    leaveUnchangedCredits(merged, local);
     return await finish({ uploads, wrote: wrote ? { merged } : null });
   }
 
@@ -1174,9 +1191,13 @@ export function createSyncEngine({
       setState('error');
       return 'error';
     }
+    // A sprint in progress and its setup live outside the save. They go before the write: another
+    // tab's timer could otherwise credit the previous account's sprint to this account's save.
+    const putSprintBack = clearSprintRecords();
     try {
       await writeSnapshotLocally(snapshotForWrite(merged, incomingKeys, cloud.schema_version));
     } catch (err) {
+      putSprintBack();
       console.error('Cloud sync: could not write this account\'s save locally.', err);
       setState('blocked');
       return 'blocked';

@@ -131,6 +131,20 @@ describe('restoreBackup', () => {
         expect(record.knownRevision).toBe(3);
     });
 
+    test('a restore brings back the backup\'s sprints and atmosphere days', async () => {
+        const days = { 'the-cozy-hearth': { daysUsed: 3, isActive: true, loggedOn: ['2026-12-27'] } };
+        safeSetJSON(STORAGE_KEYS.READING_SPRINTS, [{ id: 's1' }], true);
+        safeSetJSON(STORAGE_KEYS.ATMOSPHERIC_BUFFS, days, true);
+        await syncedWithBackup();
+        server.otherDevice({ 'state.readingSprints': [], 'state.atmosphericBuffs': {} });
+        await pullAndReload();
+        expect(safeGetJSON(STORAGE_KEYS.READING_SPRINTS, null)).toEqual([]);
+
+        expect(await page.engine.restoreBackup(1)).toEqual({ status: 'restored' });
+        expect(safeGetJSON(STORAGE_KEYS.READING_SPRINTS, null)).toEqual([{ id: 's1' }]);
+        expect(safeGetJSON(STORAGE_KEYS.ATMOSPHERIC_BUFFS, null)).toEqual(days);
+    });
+
     test('a restore that changes nothing still succeeds without a change set', async () => {
         await syncedWithBackup();
         expect(await page.engine.restoreBackup(1)).toEqual({ status: 'restored' });

@@ -242,7 +242,7 @@ export async function updateStateKeys(defaults, update, suppressEvents = false) 
   - Without `repeat` (a sprint): when `loggedOn` has the date, `'already'` and no day.
   - With `repeat` (the ＋ button): always adds a day, and the date if missing.
   - At 31 days (`STEPPER_MAX` in `ui/Stepper.js`): `'full'`, no day, but the date is recorded.
-  - Never changes `isActive`. Drops dates more than 62 days older than the newest one.
+  - Never changes `isActive`. Keeps the 62 most recent dates, plus the date being logged if it is older than those (a count, not a distance: a wrong future date from a bad device clock then takes one place and cannot drop real dates). Throws a `TypeError` if `date` is not in `YYYY-MM-DD` form, so callers check it first.
 - `BuffController`: ＋ uses `repeat: true` with `todayIsoDate()` (`services/FundLedgerService.js`, the local date). − keeps today's arithmetic and leaves `loggedOn` alone.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -259,7 +259,7 @@ test('＋ then a sprint is one day', () => { /* repeat, then not: 'already', day
 test('a sprint credited late is still checked against its own date', () => { /* loggedOn has 26 and 27;
     logging the 26th gives 'already' */ });
 test('31 days is the most', () => { /* 'full', daysUsed 31, date recorded */ });
-test('dates older than 62 days before the newest are dropped', () => { /* */ });
+test('only the 62 most recent dates are kept, plus the one being logged', () => { /* */ });
 test('a buff with no entry starts from zero and stays inactive', () => { /* undefined → 1 day, isActive false */ });
 // controllers.test.js
 it('+ records today; − leaves the dates alone', () => { /* fake time 23:30 local: the local date, not the UTC one */ });
@@ -657,4 +657,8 @@ test('reading-sprint opens the room, focuses the panel and ignores the second ta
 ## Known limits, accepted
 
 - `atmosphericBuffs` is still part of the bulk save. A tab that missed the credit, for example one the phone had frozen, can put back an older day count; the sprint and its points survive. The spec calls this separate work.
-- Two devices that each finish a sprint before syncing: the cloud's copy wins and the other is kept as a backup.
+- Two devices that change sprints or atmosphere days before syncing: the cloud's copy wins and the other save is kept as a collision backup. The sprint is then credited again, onto the cloud's copy, but only while its finished screen is still open on this device.
+- A sprint whose finished screen was already closed before the clash, for example the earlier ones of several sprints read offline, is still lost to it. It survives only in the collision backup.
+- Restoring an older backup, on any device, while a finished screen is open here credits that sprint again, with its points and its day, though the backup did not have it.
+- When the cloud itself brings a newer `readingSprints` or `atmosphericBuffs`, or replaces the whole save (a sync clash, a restored backup, an account switch), a sprint credited on this device in that same instant can be lost from the save. It is credited again after the reload if its finished screen is still open, except after an account switch. If the cloud brings only one of the two keys, only that one can be lost; a pull that brings neither leaves both alone.
+- If IndexedDB exists but fails to open, the credit goes to localStorage. The next normal load prefers IndexedDB, so it does not see that sprint when IndexedDB already holds an older list, unless its finished screen is still open: then that load credits the sprint again, into IndexedDB.

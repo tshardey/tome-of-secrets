@@ -197,6 +197,16 @@ Persisted state is **split across two stores**, which is not obvious from `stora
 seeding the wrong store in a test or a debugging session produces confidently wrong results —
 it looks like the data was wiped when in fact it was never there.
 
+**Crediting a reading sprint** changes two of these keys at once: `readingSprints` (the finished
+sprint and its points) and `atmosphericBuffs` (its atmosphere days). `StateAdapter.creditSprint()`
+does it through `updateStateKeys()`, which reads, changes and writes them in one IndexedDB
+transaction. The sprint and its days are therefore saved together or not at all, and since the
+update looks for the sprint's id in what is stored at that moment, a reload or a second tab cannot
+credit it twice. Write `readingSprints` only this way: `saveState()` skips it, because a tab's older
+copy would erase a sprint finished in another tab. Use `updateStateKeys()` for any other change that
+must not lose what another tab wrote; it takes only `LARGE_STATE_KEYS`, and its update must be
+synchronous.
+
 ### Persistent State (localStorage)
 
 **Required Steps:**

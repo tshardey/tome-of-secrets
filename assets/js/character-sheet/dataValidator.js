@@ -14,6 +14,7 @@ import { validateHelperState } from './helperDiscoveryShared.js';
 import { deriveBookType, normalizeBookStatus, normalizeLibraryFields } from '../utils/bookTypes.js';
 import { withoutTypeDerivedTags } from '../utils/bookTagRules.js';
 import { isMultiMonthCooldown, normalizeCooldown } from '../services/effectCooldowns.js';
+import { isIsoDate } from '../services/FundLedgerService.js';
 
 /**
  * Current schema version - increment when data structure changes
@@ -39,8 +40,9 @@ import { isMultiMonthCooldown, normalizeCooldown } from '../services/effectCoold
  * Version 21: Every-2-months effect cooldowns (effectCooldowns entries may carry cadence: 'every-2-months')
  * Version 22: A quest's status matches its list ('active' | 'completed' | 'discarded', QUEST_LIST_STATUS)
  * Version 23: The Heart room (roomDecor: { theme, shownRepairs })
+ * Version 24: Reading sprints (readingSprints; atmosphericBuffs entries gain loggedOn: 'YYYY-MM-DD'[])
  */
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 
 /**
  * Schema version key in localStorage
@@ -358,7 +360,7 @@ function validateTemporaryBuff(buff, context = 'temporaryBuff') {
  * @param {*} atmosphericBuffs - Atmospheric buffs object to validate
  * @returns {Object} - Validated atmospheric buffs object
  */
-function validateAtmosphericBuffs(atmosphericBuffs) {
+export function validateAtmosphericBuffs(atmosphericBuffs) {
     if (!atmosphericBuffs || typeof atmosphericBuffs !== 'object') {
         return {};
     }
@@ -371,7 +373,9 @@ function validateAtmosphericBuffs(atmosphericBuffs) {
                 daysUsed: typeof buff.daysUsed === 'number' && !isNaN(buff.daysUsed) 
                     ? Math.max(0, Math.floor(buff.daysUsed)) 
                     : 0,
-                isActive: typeof buff.isActive === 'boolean' ? buff.isActive : false
+                isActive: typeof buff.isActive === 'boolean' ? buff.isActive : false,
+                // Schema v24: the dates a day was logged on, each once, oldest first
+                loggedOn: Array.isArray(buff.loggedOn) ? [...new Set(buff.loggedOn.filter(isIsoDate))].sort() : []
             };
         }
     }
@@ -635,6 +639,61 @@ export function validateRoomDecor(raw) {
         theme: ROOM_THEMES.includes(raw.theme) ? raw.theme : fallback.theme,
         shownRepairs: [...new Set(validateStringArray(raw.shownRepairs, 'roomDecor.shownRepairs'))]
     };
+}
+
+/**
+ * A finished reading sprint (schema v24).
+ * @typedef {Object} ReadingSprint
+ * @property {string} id
+ * @property {string} startedAt - as toISOString() writes it, e.g. '2026-12-27T18:00:00.000Z'
+ * @property {number} plannedMinutes - positive integer
+ * @property {number} minutes - integer from 1 to plannedMinutes
+ * @property {boolean} finished - false when it was ended early
+ * @property {number} points - integer >= 0
+ * @property {string[]} atmospheres - unique buff ids the player chose
+ * @property {string|null} bookId
+ * @property {string|null} bookTitle
+ */
+
+/** Exactly what Date.prototype.toISOString() writes, and a date that exists. */
+export const isIsoTimestamp = (value) => {
+    const time = typeof value === 'string' ? Date.parse(value) : NaN;
+    return !Number.isNaN(time) && new Date(time).toISOString() === value;
+};
+const isPositiveInteger = (value) => Number.isInteger(value) && value > 0;
+const nonEmptyStringOrNull = (value) => (typeof value === 'string' && value.trim() ? value : null);
+
+/**
+ * Validate the finished reading sprints (schema v24). An entry without an id, a real start or
+ * whole minutes in range is dropped; so is a second one with the same id. Book and buff ids are
+ * kept even when nothing has them any more.
+ * @param {*} raw
+ * @returns {ReadingSprint[]}
+ */
+export function validateReadingSprints(raw) {
+    if (!Array.isArray(raw)) return [];
+    const byId = new Map();
+    for (const sprint of raw) {
+        if (!sprint || typeof sprint !== 'object') continue;
+        const { id, startedAt, plannedMinutes, minutes } = sprint;
+        if (nonEmptyStringOrNull(id) === null || byId.has(id)) continue;
+        if (!isIsoTimestamp(startedAt)) continue;
+        if (!isPositiveInteger(plannedMinutes) || !isPositiveInteger(minutes) || minutes > plannedMinutes) continue;
+        byId.set(id, {
+            id,
+            startedAt,
+            plannedMinutes,
+            minutes,
+            finished: sprint.finished === true,
+            points: isPositiveInteger(sprint.points) ? sprint.points : 0,
+            atmospheres: Array.isArray(sprint.atmospheres)
+                ? [...new Set(sprint.atmospheres.filter((buffId) => nonEmptyStringOrNull(buffId) !== null))]
+                : [],
+            bookId: nonEmptyStringOrNull(sprint.bookId),
+            bookTitle: nonEmptyStringOrNull(sprint.bookTitle)
+        });
+    }
+    return [...byId.values()];
 }
 
 /**
@@ -1118,6 +1177,7 @@ export function validateCharacterState(state) {
     validated[STORAGE_KEYS.EFFECT_COOLDOWNS] = validateEffectCooldownState(state[STORAGE_KEYS.EFFECT_COOLDOWNS]);
     validated[STORAGE_KEYS.BOOK_TIDY] = validateBookTidy(state[STORAGE_KEYS.BOOK_TIDY]);
     validated[STORAGE_KEYS.ROOM_DECOR] = validateRoomDecor(state[STORAGE_KEYS.ROOM_DECOR]);
+    validated[STORAGE_KEYS.READING_SPRINTS] = validateReadingSprints(state[STORAGE_KEYS.READING_SPRINTS]);
 
     return validated;
 }
