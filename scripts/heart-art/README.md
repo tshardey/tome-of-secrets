@@ -93,7 +93,7 @@ That leaves 64 files, 4.8 MB. Check that `clouds.webp` equals `hall/clouds-angle
 
 - **The room (32, online):** 15 layers for each theme (`dark-*`, `light-*`), `cat-awake` and `cat-awake-shadow`.
 - **Reading sprints (13, online):** `reader`, `reader-shadow`, `reader-toe`, `skin-brown`, `cat`, `cat-shadow`, `fire`, and `candle`, `tea` and `music`, each with its `-shadow`.
-- **Reading sprints and items (14, 0.3 MB, not uploaded yet):** `excavation`, `nature`, `wanderer`, `clouds`, `gnome`, `moth` and `painting`, each with its `-shadow`. **They must be online before the reading sprints are merged.**
+- **Reading sprints and items (14, 0.3 MB, online since 2026-12-27):** `excavation`, `nature`, `wanderer`, `clouds`, `gnome`, `moth` and `painting`, each with its `-shadow`.
 - **Not loaded yet (5, online):** the other skin tones, `skin-deep`, `skin-fair`, `skin-honey`, `skin-tan` and `skin-umber`.
 
 Leave out the color masks (`tint-*`), which have a known flaw (below), `hearth.webp` and `hearth-shadow.webp`, which nothing uses (the fire is `fire.webp`), and the armchairs and gnome that were not chosen. Adding a new file to `v1` later is fine. Changing one is not (step 3).
@@ -143,7 +143,7 @@ Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY, Env:SUPABASE_URL, Env:LOCAL_IMAGES_DI
 
 The dry run should print `Object prefix: heart/v1` and `Cache-Control: max-age=31536000`, then one line per file, each ending in `heart/v1/<name>.webp (image/webp, … bytes)`. Stop if any line shows a `.png` or a path outside `heart/v1/`: that is a source picture or the wrong folder.
 
-**The first 50 files of `v1` were uploaded on 2026-12-27** (all but the 14 above), with the Supabase CLI instead of the script, because the CLI was already logged in and needs no storage key. From a `docker compose run --rm dev` shell, in `/workspace`, once per file:
+**All 64 files of `v1` were uploaded on 2026-12-27** (the first 50 with the hall, the 14 above with the reading sprints), with the Supabase CLI instead of the script, because the CLI was already logged in and needs no storage key. From a `docker compose run --rm dev` shell, in `/workspace`, once per file:
 
 ```bash
 supabase storage cp assets/images/heart/v1/<name>.webp ss:///tome-of-secrets-images/heart/v1/<name>.webp \
