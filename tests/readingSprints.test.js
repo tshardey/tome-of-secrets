@@ -427,12 +427,12 @@ describe('a cloud sync while a sprint is credited', () => {
         return { server, change: () => server.otherDevice(changes) };
     }
 
-    /** Credit SPRINT and its day the moment the sync starts writing the state keys back. */
-    function creditDuringWrite() {
+    /** Credit SPRINT and its day the moment the sync writes `key` (by default the first state key). */
+    function creditDuringWrite(key = 'learnedAbilities') {
         const setItem = Storage.prototype.setItem;
         let credit = null;
         jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (name, text) {
-            if (name === 'learnedAbilities' && credit === null) {
+            if (name === key && credit === null) {
                 credit = updateStateKeys({ atmosphericBuffs: {}, readingSprints: [] }, ({ readingSprints }) => ({
                     atmosphericBuffs: BUFFS, readingSprints: [...readingSprints, SPRINT]
                 }), true);
@@ -451,11 +451,12 @@ describe('a cloud sync while a sprint is credited', () => {
         expect(stored('dustyBlueprints')).toBe(9); // the cloud's change did arrive
     }
 
-    test('a pull of an unrelated part keeps the sprint and its day', async () => {
+    // learnedAbilities is written before atmosphericBuffs has its turn, books after it.
+    test.each(['learnedAbilities', 'books'])('a pull of an unrelated part keeps a sprint and day credited while %s is written', async (key) => {
         const { change } = await cloudWith({ 'state.dustyBlueprints': 9 });
         await engine.pull();
         change();
-        const credited = creditDuringWrite();
+        const credited = creditDuringWrite(key);
         expect(await engine.pull()).toEqual({ status: 'ok', changedLocal: true });
         expect(await credited()).toBe(true);
         expectCredited();
