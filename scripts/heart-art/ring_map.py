@@ -75,7 +75,8 @@ def read(name):
 def write(name, im):
     if (MAP / name).exists() and "--again" not in sys.argv:
         sys.exit(f"{name} exists; add --again to replace it")
-    cv2.imwrite(str(MAP / name), im)
+    if not cv2.imwrite(str(MAP / name), im):
+        sys.exit(f"could not write {name}")
     print("wrote", name)
 
 

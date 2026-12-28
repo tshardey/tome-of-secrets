@@ -3,7 +3,8 @@
 Every room is its own closed shape with wall around it, so a finished map can be cut into one piece per room.
 Units: the map is 100 wide and 75 high (4:3). Names and wings come from assets/data, only the shapes are here.
 Run from the main checkout's root (it writes to .superpowers/heart-of-the-library/map/):
-  python <checkout>/scripts/heart-art/sketch_map.py
+  python <checkout>/scripts/heart-art/sketch_map.py           # stops at the first file that is already there
+  python <checkout>/scripts/heart-art/sketch_map.py --again   # replaces them; map-ring-rooms.json is what ring_map.py starts from
 Writes map-plan.png (what the model sees, no text), the same plan as thin lines (map-plan-lines.png) and with empty rooms
 (map-plan-empty.png) for styles that the colored blocks would push toward painting, map-plan-labels.png (for people), map-walls.png (white where wall
 should be, for measuring) and map-rooms.json (each room's outline, in percent of the picture's width and height).
@@ -13,6 +14,7 @@ map-<layout>-labels.png and map-<layout>-rooms.json, which also holds the hallwa
 door does not join two spaces, or if a room cannot be reached from the Heart.
 """
 import json
+import sys
 from math import cos, pi, sin
 from pathlib import Path
 
@@ -25,6 +27,13 @@ W, H = 2400, 1800
 SS = 2                       # drawn at twice the size, then shrunk
 K = W * SS / 100             # pixels per unit
 WALL = 0.95                  # wall thickness around a room, in units
+
+
+def target(name):
+    """Where a file goes. Stops rather than replace one, unless called with --again."""
+    if (OUT / name).exists() and "--again" not in sys.argv:
+        sys.exit(f"{name} exists; add --again to replace it")
+    return OUT / name
 
 
 def rect(x0, y0, x1, y1, cut=0):
@@ -90,7 +99,7 @@ class Plan:
 
     def save(self, name):
         small = self.img.resize((W, self.high), Image.LANCZOS)
-        small.save(OUT / name)
+        small.save(target(name))
         return small
 
     def room(self, number):
@@ -465,14 +474,14 @@ def draw_layout(name, wings, about):
             cx, cy = (x, y + a) if way == "h" else (x + a, y)
             Plan.poly(p, rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), PALE)
     furnish(p)
-    label(p.save(f"map-{name}-plan.png"), [(floors[n], about[n][1]) for n in floors]).save(OUT / f"map-{name}-labels.png")
+    label(p.save(f"map-{name}-plan.png"), [(floors[n], about[n][1]) for n in floors]).save(target(f"map-{name}-labels.png"))
 
     def percent(shape):
         return [[round(x, 2), round(y / tall * 100, 2)] for x, y in shape]
     rooms = [{"id": n, "name": about[n][1], "wing": wings[about[n][0]]["id"], "polygon": percent(shape)} for n, shape in floors.items()]
     out = {"aspect": layout["aspect"], "rooms": rooms, "halls": [percent(h) for h in halls],
            "doors": [{"at": percent([(x, y)])[0], "way": way} for x, y, way in layout["doors"]]}
-    (OUT / f"map-{name}-rooms.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    target(f"map-{name}-rooms.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
     print(f"\n{name}, {layout['aspect']}")
     report(rooms, tall)
 
@@ -526,7 +535,7 @@ def main():
         walls.poly(shape, "black", None)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    walls.img.resize((W, H), Image.LANCZOS).convert("L").save(OUT / "map-walls.png")
+    walls.img.resize((W, H), Image.LANCZOS).convert("L").save(target("map-walls.png"))
     rooms_only().save("map-plan-empty.png")
     lines = rooms_only("#f3ead6", INK, "#f3ead6", lambda c: "#" + "".join(f"{(int(c[i:i + 2], 16) + 3 * int(q, 16)) // 4:02x}" for i, q in ((1, "f3"), (3, "ea"), (5, "d6"))))
     lines.lines = True
@@ -537,11 +546,11 @@ def main():
     small = plan.save("map-plan.png")
 
     label(small, [(shape, name) for _, shape, _, name in shapes])
-    small.save(OUT / "map-plan-labels.png")
+    small.save(target("map-plan-labels.png"))
 
     rooms = [{"id": number, "name": name, "wing": wings[wing]["id"],
               "polygon": [[round(x, 2), round(y / 0.75, 2)] for x, y in shape]} for number, shape, wing, name in shapes]
-    (OUT / "map-rooms.json").write_text(json.dumps({"aspect": "4:3", "rooms": rooms}, indent=1), encoding="utf-8")
+    target("map-rooms.json").write_text(json.dumps({"aspect": "4:3", "rooms": rooms}, indent=1), encoding="utf-8")
     report(rooms, 75)
     for name in LAYOUTS:
         draw_layout(name, wings, about)

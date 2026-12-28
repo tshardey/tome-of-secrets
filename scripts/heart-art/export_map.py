@@ -27,7 +27,8 @@ OUT = ring.MAP / "export"
 W, H = 2048, 1536
 QUALITY = 88
 STATES = ("ruined", "restored")
-BAND = 3          # px on each side of a room's edge where a piece fades, left out of the check
+BAND = 3          # px on each side of a room's edge where a piece fades, counted apart from the floors
+EDGE_ALLOWED = 20 # px of all those bands together that may differ: a seam along one side of the smallest room is longer
 TOLERANCE = 32    # a pixel differs when a color channel is off by more than this; WebP alone stays below it nearly everywhere
 ALLOWED = 0.002   # share of a room's or hallway piece's floor that may differ
 
@@ -121,7 +122,8 @@ def build(data, base, pieces, state):
 
 
 def check(full, mask, data, base, pieces, quiet=False):
-    """Compare rebuilt maps with the source pictures. Returns the worst share of a room or hallway piece that differs."""
+    """Compare rebuilt maps with the source pictures. Returns the worst share of a room or hallway piece that differs,
+    and the most px that differ in the bands at the edges, where a seam would lie."""
     rng = random.Random(4)
     halls = [h["id"] for h in data["halls"]]
     ids = [r["id"] for r in data["rooms"]] + halls
@@ -156,17 +158,17 @@ def check(full, mask, data, base, pieces, quiet=False):
         shares = {i: counted[inner[i]].mean() for i in ids}
         shares["walls and steps"] = bad[outside].mean()
         top = max(shares, key=shares.get)
-        return shares[top], (f"{int(bad[sure].sum()):6} of {int(sure.sum())} px differ; most in {top}: {shares[top]:.3%}; "
-                             f"in the band at the edges {int(bad[edge].sum())}; {int(fade.sum())} px of fading joints left out")
+        return shares[top], int(bad[edge].sum()), (f"{int(bad[sure].sum()):6} of {int(sure.sum())} px differ; most in {top}: {shares[top]:.3%}; "
+                                                   f"in the band at the edges {int(bad[edge].sum())}; {int(fade.sum())} px of fading joints left out")
 
     if quiet:
         cases = cases[:2]     # a wrong piece shows in these two already
     with ThreadPoolExecutor(4) as pool:
         results = list(pool.map(differs, [state for _, state in cases]))
     if not quiet:
-        for (name, _), (_, line) in zip(cases, results):
+        for (name, _), (_, _, line) in zip(cases, results):
             print(f"  {name:13} {line}")
-    return max(share for share, _ in results)
+    return max(share for share, _, _ in results), max(band for _, band, _ in results)
 
 
 def inside(polygon):
@@ -191,6 +193,30 @@ def check_outlines(data, halls):
     return twice + on_room, missed
 
 
+def check_pieces(data, pieces):
+    """Every outline against what its two pieces really show. A piece may only go past its outline in a doorway and in a hallway's fade."""
+    doors = np.zeros((H, W), bool)
+    for door in data["doors"]:
+        for x0, y0, x1, y1 in ring.doorways(door):
+            x0, x1, y0, y1 = [v * n / m for v, n, m in ((x0, W, ring.SIZE[0]), (x1, W, ring.SIZE[0]), (y0, H, ring.SIZE[1]), (y1, H, ring.SIZE[1]))]
+            doors[int(y0) - 1:int(y1) + 2, int(x0) - 1:int(x1) + 2] = True
+    wrong, px = [], np.ones((3, 3), np.uint8)     # one px of play at the edge, for rounding
+    for r in data["rooms"] + data["halls"]:
+        outline = inside(r["polygon"]).astype(np.uint8)
+        x, y = round(r["box"]["left"] * W / 100), round(r["box"]["top"] * H / 100)
+        for state in STATES:
+            piece = pieces[r["id"], state][..., 3] / 255
+            shown = np.zeros((H, W), np.float32)
+            shown[y:y + piece.shape[0], x:x + piece.shape[1]] = piece
+            bare = int(((cv2.erode(outline, px) > 0) & (shown < .5)).sum())
+            beyond = int(((shown > .97) & (cv2.dilate(outline, px) == 0) & ~doors).sum())
+            if bare or beyond:
+                wrong.append(r["images"][state])
+                print(f"  {r['images'][state]}: {bare} px of its outline not in the picture, {beyond} px of the picture outside its outline")
+    print(f"Outlines against the pictures: {len(wrong)} of {2 * len(data['rooms'] + data['halls'])} pieces do not fit")
+    return wrong
+
+
 def main():
     full = sources()
     data = json.loads((ring.MAP / "map-ring-rooms-2.json").read_text(encoding="utf-8"))
@@ -202,20 +228,30 @@ def main():
             print(f"  {f.stat().st_size:8} {f.name}  {'x'.join(map(str, Image.open(f).size))}")
         print(f"  {sum(f.stat().st_size for f in files):8} bytes in {len(files)} pictures")
     out, base, pieces = load()
-    print(f"Rebuilt from the pieces, against the source pictures (at most {ALLOWED:.1%} of a room or hallway piece may differ):")
-    worst = check(full, mask, out, base, pieces)
+    print(f"Rebuilt from the pieces, against the source pictures (at most {ALLOWED:.1%} of a room or hallway piece, and {EDGE_ALLOWED} px at the edges, may differ):")
+    worst, band = check(full, mask, out, base, pieces)
     twice, missed = check_outlines(out, data["halls"])
-    # The check has to notice a mistake: a room's or a hallway's piece 4 px too far right, and its two pictures swapped.
+    wrong = check_pieces(out, pieces)
+    # The check has to notice a mistake: a room's or a hallway's piece 4 px too far right, its two pictures swapped, and a seam.
     caught = []
     for i in ("8", "hall-south-west"):
         shifted = {**pieces, (i, "restored"): np.roll(pieces[i, "restored"], 4, axis=1)}
         swapped = {**pieces, (i, "restored"): pieces[i, "ruined"], (i, "ruined"): pieces[i, "restored"]}
-        caught += [check(full, mask, out, base, p, quiet=True) for p in (shifted, swapped)]
+        caught += [check(full, mask, out, base, p, quiet=True)[0] for p in (shifted, swapped)]
         print(f"On purpose wrong, {piece_name(i, 'restored')}: shifted by 4 px, {caught[-2]:.1%} of it differs; pictures swapped, {caught[-1]:.1%}")
-    if min(caught) <= ALLOWED:
-        sys.exit("FAILED: the check did not notice a wrong piece")
+    room = (mask["8"] > .5).astype(np.uint8)
+    seam = base.copy()
+    seam[(cv2.dilate(room, np.ones((3, 3), np.uint8)) > 0) & (room == 0)] = 255
+    lined = check(full, mask, out, seam, pieces, quiet=True)[1]
+    print(f"On purpose wrong, a white line 1 px wide around room 8: {lined} px at the edges differ")
+    if min(caught) <= ALLOWED or lined <= EDGE_ALLOWED:
+        sys.exit("FAILED: the check did not notice a mistake made on purpose")
     if worst > ALLOWED:
         sys.exit(f"FAILED: {worst:.3%} of a room or hallway piece differs")
+    if band > EDGE_ALLOWED:
+        sys.exit(f"FAILED: {band} px differ at the edges of the pieces: a seam")
+    if wrong:
+        sys.exit("FAILED: an outline does not fit its picture")
     if twice or missed:
         sys.exit("FAILED: the hallway outlines overlap or leave a gap")
     print("PASSED")

@@ -78,7 +78,7 @@ The map that was chosen is the Ring layout in candidate B's style, [finished in 
 
 Round 14 made candidates for a new top-down map of the whole library: 11 pictures, about $0.55. **The maintainer liked B best.** The page shows each room as locked (the ruined art in grey, with a lock), ruined or restored, so every candidate keeps the same closed room shapes.
 
-`sketch_map.py` draws the layout: the Heart in the middle, the 21 dungeon rooms around it by wing, 4:3 like the old map. The narrowest room is 6.5% of the map's width. It stops if its rooms are not those in `dungeonRooms.json` and `wings.json`. `map-rooms.json` holds each room's outline in percent.
+`sketch_map.py` draws the layout: the Heart in the middle, the 21 dungeon rooms around it by wing, 4:3 like the old map. The narrowest room is 6.5% of the map's width. It stops if its rooms are not those in `dungeonRooms.json` and `wings.json`. `map-rooms.json` holds each room's outline in percent. Like `ring_map.py`, it stops rather than replace a file unless it is given `--again`.
 
 | Candidate | File in `map/` | Drawn over |
 |---|---|---|
@@ -147,7 +147,7 @@ They also need `opencv-python-headless`. The pieces were exported with Pillow 13
 - A locked room is its ruined piece in grey; the page draws the lock.
 - **The JSON is the one to use,** not `map-ring-rooms.json` in `map/`, which is the block plan's. In this one the Heart, the Lost Garden and the Glimmering Pools are traced by hand, and the doors are where they are drawn. Three of the Heart's doors stayed off center, because at the plan's places they would open behind bookcases.
 
-**The check** rebuilds the map from the base and the pieces: all restored, all ruined, and 20 random mixes. It compares them with the two maps, and at most 0.2% of any room or hallway piece may differ. It also moves a room's piece and a hallway's piece by 4 px, swaps the two pictures of each, and fails if it does not notice. And it fails if the hallway outlines overlap each other or a room, or leave a gap.
+**The check** rebuilds the map from the base and the pieces: all restored, all ruined, and 20 random mixes. It compares them with the two maps: at most 0.2% of any room or hallway piece may differ, and at most 20 px in all the 3 px bands at the edges, where a seam would show. It also moves a room's piece and a hallway's piece by 4 px, swaps the two pictures of each, draws a white line around a room, and fails if it does not notice. And it fails if the hallway outlines overlap each other or a room, or leave a gap, or if any outline does not fit its pieces.
 
 **What the scripts cannot make again** without the generator, so back them up: `map-ring-2.png`, `map-ring-heart-gold.png`, `map-ring-shadow-tidy.png`, the seven `map-ring-*-ruined*.png` pictures of single wings, and `map-ring-halls-ruined.png`.
 
@@ -166,7 +166,7 @@ They also need `opencv-python-headless`. The pieces were exported with Pillow 13
 
 `HALLS` in `ring_map.py` holds the outlines. The outdoor steps belong to no piece and never change.
 
-- **All hallways in one picture:** `ring_map.py hallcut` cuts them out, `map-ring-halls-ruined` ruins them, and `ring_map.py halls` pastes only the floor back. The walls had not moved (0.1 px or less).
+- **All hallways in one picture:** `ring_map.py hallcut` cuts them out, `map-ring-halls-ruined` ruins them, and `ring_map.py halls` pastes only the floor back. The walls had not moved (0.12 px or less).
 - **Fixed in code, not with another picture:** the dusty floor came out paler than the ruined rooms, warm patches were left where lamps had glowed, and one lamp too many was drawn. `quiet` in `ring_map.py` does this.
 - **Stacking:** the rooms in any order, then the hallway pieces in the JSON's order. A hallway piece is solid up to its cut and fades out over the next 7 px, on its neighbor's side. So two pieces in the same state show no line, and two in different states fade into each other.
 - **Doorways:** the hallway piece holds the floor on its side of a door, the room holds the other side, and the door leaf between them is the base's.
