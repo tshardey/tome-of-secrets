@@ -28,7 +28,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
-| `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (round 14). No AI. |
+| `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 
 The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`, `sketch_map.py` to `map/`. **Do not run `export_hall.py` or `export_figures.py` just to try them:** their pictures are already online.
 
@@ -96,6 +96,22 @@ Round 14 made candidates for a new top-down map of the whole library: 11 picture
 - Clocks get Roman numerals unless the prompt forbids numerals on the clock itself.
 
 **How well ruined and restored line up:** every room's walls are within 0.7 px at 2336 px wide, and the measure itself can be 0.5 px off. In the wing ruined on its own, 99.6% or more of each room's wall edges stayed within 2 px. When pasting, let the mask include the floor in the doorways, or a strip of the restored floor shows there.
+
+### Round 15: one building, with hallways
+
+The maintainer liked B's painting best, but its separate rooms read strangely without hallways. Round 15 puts the same rooms in one building, in three layouts: 6 pictures, about $0.30, restored only. **None is chosen yet and none is online.**
+
+| Layout | Shape | File in `map/` | How it came out |
+|---|---|---|---|
+| `spine`, one long hallway through the Heart | 16:9 | `map-spine-2` (an edit of `map-spine-1`) | Closest to its plan: one extra door, two moved, three invented windows |
+| `ring`, a hallway all round the Heart | 4:3 | `map-ring-2` | Every room right, five extra doors, the Heart too dim |
+| `compact`, rooms wall to wall, three short halls | 4:3 | `map-compact-2` | Five extra doors, two missing, one that opens onto a gap in the building |
+
+`LAYOUTS` in `sketch_map.py` holds the layouts. Each room is a cell between the middle lines of its walls, so two neighbors always share one wall. The script stops if rooms overlap, a door does not join two spaces, or a room cannot be reached from the Heart. Hallways belong to no room. `map-<layout>-rooms.json` holds rooms, hallways and doors in percent; **the doors are the plan's**, and the picture moved some.
+
+- **A style reference brings its layout along.** With the whole of `map-b1.png` as the second picture, `map-compact-1` got half of round 14's rooms back and `map-ring-1` got extra doors. A crop of one room (`map-style-heart.png`, the box 803, 528, 1560, 1190 of `map-b1.png`, enlarged 2 times) gave the style without the layout.
+- **Doors are the weak point.** The model adds some, even when the prompt counts them. Compare every picture with the plan's doors.
+- **"The brightest room" in the prompt is not enough.** The Heart only became the brightest in a separate edit (`map-spine-2`), which left the other rooms as they were.
 
 ## Light must not carry its background
 

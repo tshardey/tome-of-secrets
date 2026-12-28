@@ -619,3 +619,126 @@ heart_round_14["map-b1-spire-ruined"] = {
     "reference_image": [_MAP_DIR + "map-b1-spire.png"],
     "model": "gemini-nano-banana-3", "aspect_ratio": "1:1", "image_size": "2K",
 }
+
+
+# Round 15: candidate B again (map-b1.png gives the style), as one building with hallways, in the three layouts of sketch_map.py.
+# Each room is described once here; a layout only says where the rooms are.
+_ROOM = {
+    "heart": "the grand entrance hall, by far the largest and brightest room: a ring-shaped librarian's desk on a round burgundy rug, a grand staircase at the upper left, bookcases along the walls, armchairs, warm honey-colored oak herringbone",
+    "5": "a stone labyrinth of low walls with a lectern in its middle",
+    "8": "a writer's study with a desk, manuscript pages, quill, candle and bookcase",
+    "10": "a picture gallery with gilt-framed paintings along its walls, statues on plinths and a long dark red carpet",
+    "13": "a round-ended alcove with pale busts along the curved wall and a round table of scrolls",
+    "3": "a walled garden with lawn, trees, flowers, a path and a round fountain",
+    "14": "a ballroom with a polished parquet dance floor and an inlaid star under a great chandelier",
+    "16": "a small theater with a wooden stage, red velvet curtains and rows of seats",
+    "15": "a tearoom with six small round tables with white cloths, teapots and chairs",
+    "6": "a round observatory with one huge brass telescope on a dark blue floor of stars",
+    "17": "a laboratory with benches of colored flasks and copper tubes",
+    "18": "a clockwork chamber with big meshed brass gears around a plain clock face that has two hands, short tick marks and no numerals at all",
+    "19": "an eight-sided star archive with a glowing violet star chart in the floor",
+    "2": "a cave-like room of three glowing turquoise pools with mossy stones",
+    "9": "a very long corridor room with many differently colored doors along both sides and a violet runner",
+    "20": "an eight-sided apothecary with a counter, bottles, a mortar and bunches of herbs",
+    "21": "a throne room with a golden throne on a round dais at its bottom end, a violet carpet and four crystals",
+    "1": "a long hall with two rows of pale pillars, candles and faint wisps of mist",
+    "7": "an archive of long dark shelves and heaps of scrolls",
+    "4": "a cell with one huge closed red book chained to a stone plinth",
+    "11": "a dark chamber with a black, many-armed shadow spreading over the floor around a red ember",
+    "12": "a lair with one treasure chest that has teeth and a red tongue, among ordinary furniture",
+}
+_WING_LOOK = {
+    "A": "The scholarly wing: dark forest green carpets and dark grey-green slate or walnut floors; its stone is dark and muted, never white",
+    "G": "The romantic wing: rose, blush and gold floors and rugs",
+    "I": "The wing of invention: slate blue floors with brass inlay",
+    "E": "The enchanted wing: violet and teal floors",
+    "S": "The shadowy wing: charcoal black stone with dark red accents",
+}
+_LAYOUT_ROOMS = {
+    "spine": {
+        "halls": "One main hallway runs from the round room at the far left into the left side of the large central room, and goes on from its right side to a small stair at the far right outer wall. "
+                 "A short side hallway turns up from it on each side of the central room. A short entrance hallway leads from the bottom of the central room down to a stair in the outer wall.",
+        "I": ("at the far left and upper left", {"19": "eight-sided room at the far left, above the round room", "6": "round room at the far left, at the end of the main hallway", "17": "top left corner", "18": "below that"}),
+        "A": ("in a row at the top middle, from left to right", {"5": "first", "8": "second", "10": "third, the widest", "13": "last"}),
+        "G": ("at the upper right", {"16": "upper left of the four", "3": "top right corner", "14": "lower left of the four", "15": "lower right of the four"}),
+        "E": ("at the lower left", {"2": "bottom left corner", "20": "eight-sided room under the main hallway", "21": "next to it on the right", "9": "along the bottom"}),
+        "S": ("at the lower right", {"4": "first under the main hallway", "11": "second", "12": "third, at the right", "1": "along the bottom", "7": "bottom right corner"}),
+    },
+    "ring": {
+        "halls": "A hallway runs all the way round the large central room, like a square ring. A side hallway leads from it to the left, between the round room and the eight-sided room. "
+                 "An entrance hallway leads from the bottom of the ring straight down to a stair in the outer wall.",
+        "A": ("in a row at the top, from left to right", {"5": "first", "8": "second", "10": "third, the widest", "13": "last"}),
+        "G": ("at the right", {"14": "upper left of the four", "16": "upper right", "15": "lower left, a tall room", "3": "lower right"}),
+        "I": ("at the left", {"6": "round room at the far left", "17": "tall room to its right", "19": "eight-sided room below the side hallway", "18": "to its right"}),
+        "E": ("at the bottom left", {"2": "bottom left corner", "9": "long room under the ring", "20": "eight-sided room below that", "21": "to its right"}),
+        "S": ("at the bottom right", {"1": "long room under the ring", "7": "to its right", "4": "first in the bottom row", "11": "second", "12": "bottom right corner"}),
+    },
+    "compact": {
+        "halls": "Only three short hallways, each closed off by walls and doors: one at the lower left of the large central room, running left; one at its lower right, running up and down; and a small square one under the middle of its bottom wall.",
+        "I": ("at the left", {"6": "large round room at the top left corner", "17": "below it on the left", "18": "to its right, a tall room", "19": "eight-sided room at the left edge"}),
+        "A": ("in a row at the top, from left to right", {"5": "beside the round room", "8": "second", "10": "third, the widest", "13": "last"}),
+        "G": ("at the right", {"3": "top right corner", "14": "beside the central room", "16": "to its right", "15": "wide room below them"}),
+        "E": ("at the bottom left", {"2": "tall room at the bottom left corner", "9": "long room along the middle", "20": "eight-sided room below it", "21": "to its right"}),
+        "S": ("at the bottom right", {"1": "long room with pillars", "7": "to its right", "4": "first in the bottom row", "11": "second", "12": "bottom right corner"}),
+    },
+}
+
+
+def _building_prompt(name, extra=""):
+    layout = _LAYOUT_ROOMS[name]
+    rooms = "; ".join(
+        f"{_WING_LOOK[wing]}, {where}: " + ", ".join(f"{place}: {_ROOM[n]}" for n, place in parts.items())
+        for wing, (where, parts) in ((w, layout[w]) for w in "AGIES"))
+    return (
+        "The FIRST image is a block plan of one large building, a magical library, seen from straight above. Redraw it as a finished map. "
+        "Follow the first image exactly for the layout: the outline of the building, the position, size and shape of every room and every hallway, every wall and every door stay where they are. "
+        "The SECOND image shows ONLY the painting style: its ink outlines, materials, candlelight and way of drawing furniture. It has a different, older layout: do not copy its layout, its gaps between rooms, or the place of anything in it. "
+        "Strictly top-down orthographic view, like a tabletop dungeon map: the camera looks straight down, no perspective, no isometric angle; every wall shows only its top, as a band of even thickness. "
+        "It is ONE solid building inside one thick outer wall. Neighboring rooms share a single wall, one wall thick, of dark walnut with a thin brass edge; there are no gaps, moats or empty strips between rooms. "
+        "The solid brown areas of the plan are solid wall. Each small orange block in the plan is a closed wooden door set in the wall, seen from above; draw a door at every one, and no other openings. Nothing but doors crosses a wall. "
+        "HALLWAYS, grey in the plan, are narrow, plain and empty: worn dark stone flags with one narrow, plain, dark runner, a few small wall lamps and no furniture, clearly darker and quieter than the rooms. They are continuous and open from end to end. " + layout["halls"] + " "
+        "ROOMS, all restored, tidy and lived in; the flat blocks are placeholders, so redraw each as a finished object in the same place, large and simple enough to be known when the map is very small. "
+        "In the center: " + _ROOM["heart"] + ". " + rooms + ". "
+        "The center room is the brightest place on the map; no other floor is white or as bright. The wings can be told apart at a glance by the color of their floors and rugs. "
+        + extra +
+        "Outside the building everything is plain dark navy. The whole building is inside the picture with a margin on every side. "
+        "No text, no letters, no numbers, no numerals, no labels, no compass, no signature. No people, no animals."
+    )
+
+
+heart_round_15 = {
+    f"map-{name}-1": {
+        "prompt": _building_prompt(name),
+        "reference_image": [_MAP_DIR + f"map-{name}-plan.png", _MAP_DIR + "map-b1.png"],
+        "model": "gemini-nano-banana-3", "aspect_ratio": shape, "image_size": "2K",
+    }
+    for name, shape in (("spine", "16:9"), ("ring", "4:3"), ("compact", "4:3"))
+}
+
+# The whole of map-b1.png pulled the other two back toward its own layout: compact got half of the old rooms, ring got extra doors.
+# So the second try shows only a piece of it: map-style-heart.png is the box (803, 528, 1560, 1190) of map-b1.png.
+_ONLY_THESE_DOORS = (
+    "Count the doors: a wall without an orange block in the plan has no door, no window and no opening of any kind. The Lost Garden, the pools and every other room are inside the same outer wall as the rest of the building. {} "
+)
+for _name, _doors in (
+    ("ring", "The central room has exactly four doors, one in the middle of each side. The round observatory is a full circle with a closed wall, with one door at its right and one at its bottom, onto the side hallway. "
+             "The clockwork chamber has a door at its top and one at its left, none toward the ring. The garden's only door is at its left. The corridor with colored doors has no door to the entrance hallway."),
+    ("compact", "The long corridor room with colored doors exists only ONCE. The octagonal rooms and the throne room stand directly under the long rooms and share their walls. "
+                "The hall of pillars and the archive are the same height, in one row, directly under the central room and the tearoom."),
+):
+    heart_round_15[f"map-{_name}-2"] = {
+        **heart_round_15[f"map-{_name}-1"],
+        "prompt": _building_prompt(_name, _ONLY_THESE_DOORS.format(_doors)).replace("It has a different, older layout: do not copy its layout, its gaps between rooms, or the place of anything in it. ", "It is one room of another map: use its hand, not its room. "),
+        "reference_image": [_MAP_DIR + f"map-{_name}-plan.png", _MAP_DIR + "map-style-heart.png"],
+    }
+heart_round_15["map-spine-2"] = {
+    "prompt": (
+        "Edit the reference image, a map of one building seen from straight above. The framing and the position, size and outline of every room, hallway, wall, door and piece of furniture stay exactly as they are. Same art style. Change only these three things. "
+        "1. The clock face in the middle of the big brass gear, at the upper left: replace it with a plain cream clock face with two dark hands and twelve short tick marks. No numerals and no letters. "
+        "2. The walled garden in the top right corner has two openings in its bottom wall, close together. Close the left one, where the stepping stones meet the wall, with the same solid walnut and brass wall. Keep the right one, the door to the tearoom below, and lead the stepping stones to it. "
+        "3. The large eight-sided room in the center: make its oak floor lighter and warmer, a glowing honey gold, as if lit by a great chandelier, so it is clearly the brightest room of the map. The light stays inside its walls. "
+        "Nothing else changes. No text, no people."
+    ),
+    "reference_image": [_MAP_DIR + "map-spine-1.png"],
+    "model": "gemini-nano-banana-3", "aspect_ratio": "16:9", "image_size": "2K",
+}
