@@ -1,7 +1,7 @@
 /**
  * The pure rules of a reading sprint: time left, minutes, points, the balance and the clock text.
  */
-import { formatClock, pointBalance, sprintPoints, sprintProgress } from '../assets/js/services/sprintRules.js';
+import { count, formatClock, outcomeText, pointBalance, sprintPoints, sprintProgress } from '../assets/js/services/sprintRules.js';
 import { GAME_CONFIG } from '../assets/js/config/gameConfig.js';
 
 const START = Date.parse('2026-12-27T18:00:00.000Z');
@@ -65,5 +65,15 @@ describe('sprintProgress', () => {
     test('ended after the time was up: finished', () => {
         expect(sprintProgress(endedAfter(26 * MINUTE), START + 26 * MINUTE))
             .toMatchObject({ ended: true, finished: true, minutes: 25 });
+    });
+});
+
+describe('the words', () => {
+    test('one of a thing, or any other number', () => {
+        expect([0, 1, 2].map((n) => count(n, 'point'))).toEqual(['0 points', '1 point', '2 points']);
+    });
+
+    test('under a minute a sprint ended; from one minute it finished', () => {
+        expect([0, 1, 25].map((minutes) => outcomeText({ minutes }))).toEqual(['Sprint ended', 'Sprint finished', 'Sprint finished']);
     });
 });

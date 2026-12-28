@@ -1,4 +1,5 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
+const { inDatabase } = require('./helpers/database');
 
 /**
  * Schema v24 (reading sprints) against a real IndexedDB, which jsdom does not have: the upgrade
@@ -33,18 +34,6 @@ async function open(page) {
     await page.goto(`${SHEET}#today`);
     await waitForAppReady(page);
 }
-
-/** What IndexedDB itself holds for a key (undefined when nothing), not what the app has in memory. */
-const inDatabase = (page, key) => page.evaluate((name) => new Promise((resolve, reject) => {
-    const request = indexedDB.open('tomeOfSecrets', 1);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-        const db = request.result;
-        const get = db.transaction('state').objectStore('state').get(name);
-        get.onsuccess = () => { db.close(); resolve(get.result); };
-        get.onerror = () => reject(get.error);
-    };
-}), key);
 
 /** Store the sprints given, through the site's own updateStateKeys. */
 const storeSprints = (page, sprints) => page.evaluate(async (list) => {

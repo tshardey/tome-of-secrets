@@ -49,6 +49,11 @@ export function outcomeText({ minutes }) {
     return minutes < 1 ? 'Sprint ended' : 'Sprint finished';
 }
 
+/** 1, 'minute' → '1 minute'; 25, 'minute' → '25 minutes' */
+export function count(n, noun) {
+    return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
 /** 1500 → '25:00'. Minutes are not turned into hours: a full hour is '60:00'. */
 export function formatClock(seconds) {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

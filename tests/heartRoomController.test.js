@@ -1402,6 +1402,25 @@ describe('reading in the room', () => {
             expect(buff(TEA).textContent).not.toContain('Already logged today');
         });
 
+        test.each([
+            ['the window gets focus', () => window.dispatchEvent(new Event('focus'))],
+            ['the page is shown', () => { setPageHidden(true); setPageHidden(false); }]
+        ])('after midnight "Already logged today" goes when %s', async (_name, comeBack) => {
+            stateAdapter.updateAtmosphericBuff(HEARTH, { loggedOn: ['2026-12-26'] });
+            open();
+            await flush();
+            const refresh = jest.spyOn(controller, 'refresh');
+            comeBack();
+            expect(refresh).not.toHaveBeenCalled(); // the same day: nothing to redraw
+            expect(buff(HEARTH).textContent).toContain('Already logged today');
+
+            jest.setSystemTime(new Date(2026, 11, 27, 0, 1));
+            comeBack();
+            expect(buff(HEARTH).textContent).not.toContain('Already logged today');
+            comeBack();
+            expect(refresh).toHaveBeenCalledTimes(1);
+        });
+
         test('lists the unfinished books, those on a quest first', async () => {
             stateAdapter.addBook({ id: 'b1', title: 'Free Book', status: 'reading' });
             stateAdapter.addBook({ id: 'b2', title: 'Quest Book', status: 'reading' });

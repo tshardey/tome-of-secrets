@@ -1,4 +1,5 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
+const { inDatabase } = require('./helpers/database');
 const { seedDesktopState } = require('./helpers/desktopState');
 
 /**
@@ -297,17 +298,7 @@ test.describe('Atmosphere days', () => {
 
     const KEY = 'the-cozy-hearth';
 
-    /** The buff as saved in IndexedDB (persistence.js), or null. */
-    const storedBuff = (page) => page.evaluate((key) => new Promise((resolve, reject) => {
-        const open = indexedDB.open('tomeOfSecrets');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-            const db = open.result;
-            const get = db.transaction('state', 'readonly').objectStore('state').get('atmosphericBuffs');
-            get.onerror = () => { db.close(); reject(get.error); };
-            get.onsuccess = () => { db.close(); resolve(get.result?.[key] ?? null); };
-        };
-    }), KEY);
+    const storedBuff = async (page) => (await inDatabase(page, 'atmosphericBuffs'))?.[KEY] ?? null;
 
     test('+ twice then − once shows 1 day and saves today once; Environment agrees', async ({ page }) => {
         // 23:30 on December 27 in Denver, already December 28 in UTC.

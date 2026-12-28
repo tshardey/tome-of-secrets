@@ -383,6 +383,11 @@
     margin-top: 14px;
 }
 
+/* No lift: with the pointer on its edge the button would rise away from it and fall back, for ever. */
+.heart-sprint__action:hover {
+    transform: none;
+}
+
 .heart-sprint .heart-sprint__balance {
     margin: 10px 0 0;
     color: #b8ab92;

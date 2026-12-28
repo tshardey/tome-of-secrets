@@ -6,15 +6,13 @@
  * needs nothing special here.
  */
 
-import { formatClock, outcomeText } from '../services/sprintRules.js';
+import { count, formatClock, outcomeText } from '../services/sprintRules.js';
 import { getActiveTab } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
 
 const ROOM = 'heart';
 /** On <body> while the clock shows: sprint-clock.css then keeps the page's end clear of it. */
 const BODY_CLASS = 'has-sprint-clock';
-
-const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 /** What the clock shows, or null when there is no sprint. */
 function clockText({ phase, running, secondsLeft }) {

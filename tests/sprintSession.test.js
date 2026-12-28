@@ -86,6 +86,20 @@ afterEach(() => {
 });
 
 describe('start', () => {
+    test("the day is the player's own, whatever zone the tests run in", async () => {
+        // A player seven hours behind UTC, at 20:00 on December 26.
+        const local = (date) => new Date(date.getTime() - 7 * 60 * MINUTE);
+        jest.spyOn(Date.prototype, 'getFullYear').mockImplementation(function () { return local(this).getUTCFullYear(); });
+        jest.spyOn(Date.prototype, 'getMonth').mockImplementation(function () { return local(this).getUTCMonth(); });
+        jest.spyOn(Date.prototype, 'getDate').mockImplementation(function () { return local(this).getUTCDate(); });
+        jest.setSystemTime(new Date('2026-12-27T03:00:00Z'));
+        const tab = openTab();
+        begin(tab);
+        expect(readRunningSprint()).toMatchObject({ startedAt: '2026-12-27T03:00:00.000Z', date: '2026-12-26' });
+        await advance(25 * MINUTE);
+        expect(stored('atmosphericBuffs')[HEARTH].loggedOn).toEqual(['2026-12-26']);
+    });
+
     test('stores the whole record and shows it running', () => {
         const tab = openTab();
         expect(tab.session.snapshot()).toEqual({
