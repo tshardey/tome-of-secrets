@@ -19,7 +19,12 @@
         "reader": [44.242, 43.283, 7.507, 13.785],
         "reader-shadow": [43.692, 42.916, 8.397, 14.544],
         "reader-toe": [49.526, 56.545, 0.785, 0.419],
+        "skin-deep": [46.465, 44.721, 4.185, 5.807],
+        "skin-umber": [46.465, 44.721, 4.185, 5.807],
         "skin-brown": [46.465, 44.721, 4.185, 5.807],
+        "skin-tan": [46.465, 44.721, 4.185, 5.807],
+        "skin-honey": [46.465, 44.721, 4.185, 5.807],
+        "skin-fair": [46.465, 44.721, 4.185, 5.807],
         "cat": [52.952, 49.979, 3.819, 2.302],
         "cat-shadow": [52.455, 49.456, 4.735, 3.27],
         "cat-awake": [53.135, 49.534, 3.636, 2.668],
@@ -52,7 +57,13 @@
         { "id": "excavation", "files": ["excavation-shadow", "excavation"], "buff": "the-excavation" },
         { "id": "fire", "files": ["fire"], "buff": "the-cozy-hearth" },
         { "id": "candle", "files": ["candle-shadow", "candle"], "buff": "the-candlight-study" },
-        { "id": "reader", "files": ["reader-shadow", "reader", "skin-brown"] },
+        { "id": "reader", "files": ["reader-shadow", "reader"] },
+        { "id": "skin-deep", "files": ["skin-deep"], "needs": "reader", "skin": "deep", "standIn": "skin-brown" },
+        { "id": "skin-umber", "files": ["skin-umber"], "needs": "reader", "skin": "umber", "standIn": "skin-brown" },
+        { "id": "skin-brown", "files": ["skin-brown"], "needs": "reader", "skin": "brown" },
+        { "id": "skin-tan", "files": ["skin-tan"], "needs": "reader", "skin": "tan", "standIn": "skin-brown" },
+        { "id": "skin-honey", "files": ["skin-honey"], "needs": "reader", "skin": "honey", "standIn": "skin-brown" },
+        { "id": "skin-fair", "files": ["skin-fair"], "needs": "reader", "skin": "fair", "standIn": "skin-brown" },
         { "id": "reader-toe", "files": ["reader-toe"], "needs": "reader" },
         { "id": "cat", "files": ["cat-shadow", "cat"], "item": "Tome-Bound Cat", "standIn": "cat-awake" },
         { "id": "cat-awake", "files": ["cat-awake-shadow", "cat-awake"], "item": "Tome-Bound Cat", "standIn": "cat" },
@@ -63,6 +74,16 @@
         { "id": "wanderer", "files": ["wanderer-shadow", "wanderer"], "buff": "the-wanderers-path" },
         { "id": "moth", "files": ["moth-shadow", "moth"], "item": "Mystical Moth" }
     ],
+    "tints": {
+        "walls": { "always": "paper-walls", "pieces": ["doors", "catalog", "bookcase", "chandelier", "hearth", "nook"] },
+        "rug": { "always": "tint-rug" },
+        "booth": { "always": "leather-booth" }
+    },
+    "masks": {
+        "paper-walls": [6.25, 7.1, 87.6, 65.6],
+        "tint-rug": [28.906, 70.166, 38.721, 22.754],
+        "leather-booth": [36.621, 42.822, 26.855, 24.17]
+    },
     "effects": {
         "fire": { "embers": [[196, 368, 24, 24], [212, 392, 52, 24]] },
         "candle": { "embers": [[295, 247, 20, 20], [344, 247, 20, 20]] },

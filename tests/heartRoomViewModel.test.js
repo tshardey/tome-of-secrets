@@ -175,17 +175,80 @@ describe('createHeartRoomViewModel', () => {
         expect(cats('finished')).toEqual(['cat-awake']);
         expect(cats(null)).toEqual(['cat-awake']);
         for (const reader of ['reading', 'finished', null]) expect(cats(reader, [])).toEqual([]);
-        expect(objects({ completed: [NOOK], shown: [NOOK], reader: 'reading' })).toEqual(['reader']); // no item, no cat
+        expect(objects({ completed: [NOOK], shown: [NOOK], reader: 'reading' })).toEqual(['reader', 'skin-brown']); // no item, no cat
+    });
+
+    test('someone choosing leaves the cat awake', () => {
+        expect(objects({ completed: [NOOK], shown: [NOOK], itemNames: ['Tome-Bound Cat'], reader: 'choosing' }))
+            .toEqual(['cat-awake', 'reader', 'skin-brown']);
+        expect(objects({ reader: 'choosing' })).toEqual(['reader', 'reader-toe', 'skin-brown']);
+    });
+
+    test('one skin tone at a time, only with the reader; an unknown one shows brown', () => {
+        const tones = (save) => objects(save).filter((id) => id.startsWith('skin-'));
+        for (const skinTone of ['deep', 'umber', 'brown', 'tan', 'honey', 'fair']) {
+            for (const reader of ['reading', 'finished', 'choosing']) {
+                expect(tones({ reader, skinTone })).toEqual([`skin-${skinTone}`]);
+            }
+            expect(tones({ skinTone })).toEqual([]);
+        }
+        for (const skinTone of ['green', null, undefined]) {
+            expect(tones({ reader: 'reading', skinTone })).toEqual(['skin-brown']);
+        }
+    });
+
+    describe('tints', () => {
+        const RED = '#7a2430';
+        const tints = (look, ...repairs) => model({ completed: repairs, shown: repairs, look }).tints;
+        const walls = (...repairs) => {
+            const [{ masks }] = tints({ walls: RED, rug: null, booth: null }, ...repairs);
+            return [...masks].sort();
+        };
+
+        test('with the original look there are no tints', () => {
+            expect(model({ completed: ALL, shown: ALL }).tints).toEqual([]);
+            expect(tints({ walls: null, rug: null, booth: null }, ...ALL)).toEqual([]);
+        });
+
+        test('each group has its own color; the rug and the leather have one mask, whatever is repaired', () => {
+            const look = { walls: null, rug: '#123456', booth: '#654321' };
+            const expected = [
+                { group: 'rug', color: '#123456', masks: ['tint-rug'] },
+                { group: 'booth', color: '#654321', masks: ['leather-booth'] }
+            ];
+            expect(tints(look)).toEqual(expected);
+            expect(tints(look, ...ALL)).toEqual(expected);
+            expect(tints({ ...look, walls: RED }, ...ALL).map(({ group, color }) => [group, color]))
+                .toEqual([['walls', RED], ['rug', '#123456'], ['booth', '#654321']]);
+        });
+
+        test('wallpaper uses the ruined mask beside each piece not yet repaired', () => {
+            expect(walls(DESK, NOOK, CATALOG)).toEqual(['paper-bookcase-ruined', 'paper-catalog', 'paper-chandelier-ruined',
+                'paper-doors-ruined', 'paper-hearth', 'paper-nook', 'paper-walls']);
+        });
+
+        test('a finished repair not played yet keeps its ruined mask', () => {
+            const [{ masks }] = model({ completed: [DOORS], shown: [], look: { walls: RED } }).tints;
+            expect(masks).toContain('paper-doors-ruined');
+            expect(masks).not.toContain('paper-doors');
+        });
+
+        test('at four repairs the bookcase mask changes, at five every mask is the repaired one', () => {
+            expect(walls(DOORS, DESK, NOOK, CATALOG)).toEqual(['paper-bookcase', 'paper-catalog', 'paper-chandelier-ruined',
+                'paper-doors', 'paper-hearth', 'paper-nook', 'paper-walls']);
+            expect(walls(...ALL)).toEqual(['paper-bookcase', 'paper-catalog', 'paper-chandelier',
+                'paper-doors', 'paper-hearth', 'paper-nook', 'paper-walls']);
+        });
     });
 
     test('the reader comes with a sprint; the toe only before the nook is repaired', () => {
         expect(objects()).toEqual([]);
         for (const reader of ['reading', 'finished']) {
-            expect(objects({ reader })).toEqual(['reader', 'reader-toe']);
-            expect(objects({ reader, completed: [DESK], shown: [DESK] })).toEqual(['reader', 'reader-toe']);
+            expect(objects({ reader })).toEqual(['reader', 'reader-toe', 'skin-brown']);
+            expect(objects({ reader, completed: [DESK], shown: [DESK] })).toEqual(['reader', 'reader-toe', 'skin-brown']);
             // Finished but not played yet: the picture still has the broken booth.
-            expect(objects({ reader, completed: [NOOK], shown: [] })).toEqual(['reader', 'reader-toe']);
-            expect(objects({ reader, completed: [NOOK], shown: [NOOK] })).toEqual(['reader']);
+            expect(objects({ reader, completed: [NOOK], shown: [] })).toEqual(['reader', 'reader-toe', 'skin-brown']);
+            expect(objects({ reader, completed: [NOOK], shown: [NOOK] })).toEqual(['reader', 'skin-brown']);
         }
     });
 
@@ -286,13 +349,31 @@ describe('heartRoom.json', () => {
         heartRoom.objects.forEach(({ id, files }) => expect(files).toContain(id));
     });
 
-    test('the toe needs the reader, and nothing else needs another object', () => {
-        expect(heartRoom.objects.filter(({ needs }) => needs).map(({ id, needs }) => [id, needs])).toEqual([['reader-toe', 'reader']]);
+    const TONES = ['deep', 'umber', 'brown', 'tan', 'honey', 'fair'];
+
+    test('the skin tones and the toe need the reader, and nothing else needs another object', () => {
+        expect(heartRoom.objects.filter(({ needs }) => needs).map(({ id, needs }) => [id, needs]))
+            .toEqual([...TONES.map((tone) => `skin-${tone}`), 'reader-toe'].map((id) => [id, 'reader']));
     });
 
-    test('only the two cats stand in for each other', () => {
+    test('every skin tone covers the same place', () => {
+        expect(heartRoom.objects.filter(({ skin }) => skin).map(({ id, skin }) => [id, skin]))
+            .toEqual(TONES.map((tone) => [`skin-${tone}`, tone]));
+        TONES.forEach((tone) => expect(heartRoom.figures[`skin-${tone}`]).toEqual(heartRoom.figures['skin-brown']));
+    });
+
+    test('each mask has the box it was cut to; the leather has the nook', () => {
+        expect(heartRoom.masks).toEqual({
+            'paper-walls': [6.25, 7.1, 87.6, 65.6],
+            'tint-rug': [28.906, 70.166, 38.721, 22.754],
+            'leather-booth': heartRoom.layers.nook
+        });
+    });
+
+    test('the two cats stand in for each other, and brown for every other skin tone', () => {
         expect(heartRoom.objects.filter(({ standIn }) => standIn).map(({ id, standIn }) => [id, standIn]))
-            .toEqual([['cat', 'cat-awake'], ['cat-awake', 'cat']]);
+            .toEqual([...TONES.filter((tone) => tone !== 'brown').map((tone) => [`skin-${tone}`, 'skin-brown']),
+                ['cat', 'cat-awake'], ['cat-awake', 'cat']]);
     });
 
     test('the armchair is the turned one, away from the table', () => {
@@ -303,7 +384,7 @@ describe('heartRoom.json', () => {
 
     test('objects are listed back to front', () => {
         expect(heartRoom.objects.map(({ id }) => id)).toEqual(['painting', 'gnome', 'excavation', 'fire', 'candle',
-            'reader', 'reader-toe', 'cat', 'cat-awake', 'tea', 'music', 'clouds', 'nature', 'wanderer', 'moth']);
+            'reader', ...TONES.map((tone) => `skin-${tone}`), 'reader-toe', 'cat', 'cat-awake', 'tea', 'music', 'clouds', 'nature', 'wanderer', 'moth']);
     });
 
     test('every effect belongs to an object and lies in the 640-unit view', () => {
