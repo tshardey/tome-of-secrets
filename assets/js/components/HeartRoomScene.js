@@ -22,7 +22,7 @@
  *   marks the frame or changes hasLoaded(). A failed one is tried again by the next show() that
  *   wants it. One with `needs` in the data also waits for that object's picture. One with
  *   `standIn` takes over from that object: the one it replaces stays until its picture has loaded,
- *   and for good if it fails.
+ *   and for good if it fails. If it fails and the other was never shown, the other is requested.
  * - view.selectable: false (default true) turns the outlines off: no pointer, no keyboard, and
  *   nothing for a screen reader.
  *
@@ -325,11 +325,19 @@ export function createHeartRoomScene({ frame, onSelect }) {
         }
     }
 
-    /** Ask for the pictures of the wanted objects that are not here yet. */
+    /** Ask for an object's pictures that are not here yet; `onSettled` runs as each arrives or fails. */
+    function loadObject({ files }, onSettled) {
+        files.map((file) => objectPictures.get(file))
+            .filter(({ status }) => status === 'idle' || status === 'failed')
+            .forEach((picture) => void picture.load().then(onSettled));
+    }
+
     function loadObjects() {
-        heartRoom.objects.filter(({ id }) => objects.has(id)).forEach(({ files }) => files.forEach((file) => {
-            const picture = objectPictures.get(file);
-            if (picture.status === 'idle' || picture.status === 'failed') void picture.load().then(drawObjects);
+        heartRoom.objects.filter(({ id }) => objects.has(id)).forEach((object) => loadObject(object, () => {
+            drawObjects();
+            const { id, standIn } = object;
+            if (!standIn || !objects.has(id) || objectPictures.get(id).status !== 'failed') return;
+            loadObject(heartRoom.objects.find((other) => other.id === standIn), drawObjects);
         }));
     }
 

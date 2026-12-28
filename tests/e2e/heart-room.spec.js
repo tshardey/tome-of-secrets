@@ -90,7 +90,7 @@ async function waitUntilSaid(page, text) {
 }
 
 /**
- * Starting a repair makes the page ignore pointer clicks for a moment (ui/ignorePointerClicks.js),
+ * Starting a repair, or entering the room, makes the page ignore pointer clicks for a moment (ui/ignorePointerClicks.js),
  * and a script clicks sooner than a player can. Resolves once a pointer click gets through.
  */
 async function waitUntilClicksWork(page) {
@@ -610,6 +610,7 @@ test.describe('Repairs are quests', () => {
         await openRoom(page);
         await expect(project(page, DESK)).toHaveAttribute('data-state', 'in-progress');
         await expect(panel(page).locator(`[data-heart-start="${DESK}"]`)).toHaveCount(0);
+        await waitUntilClicksWork(page); // entering the room from another section pauses clicks too
         await project(page, DESK).getByRole('link', { name: 'See it in Quests' }).click();
         await expect(page).toHaveURL(/#quests$/);
         await expect(questCards(page, DESK)).toHaveCount(1);

@@ -1847,9 +1847,42 @@ describe('reading in the room', () => {
         /** A tap as the browser reports it: `detail` is 1 or more, unlike a key press. */
         const tap = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
 
-        test('on Start does not end the sprint, and a later tap does', async () => {
+        test('on a link to the room presses nothing in it, and a later tap does', async () => {
             open();
             await flush();
+            tap(part('sprint').querySelector('[data-sprint-length="45"]'));
+            expect(session.snapshot().setup.plannedMinutes).toBe(25);
+            await advance(600);
+            tap(part('sprint').querySelector('[data-sprint-length="45"]'));
+            expect(session.snapshot().setup.plannedMinutes).toBe(45);
+        });
+
+        test('leaving the room, or choosing it again, blocks no tap', async () => {
+            open();
+            await advance(600);
+            open();
+            tap(part('sprint').querySelector('[data-sprint-length="45"]'));
+            expect(session.snapshot().setup.plannedMinutes).toBe(45);
+            leave();
+            const reached = jest.fn();
+            const restoration = document.querySelector('[data-tab-panel="restoration"]');
+            restoration.addEventListener('click', reached);
+            tap(restoration);
+            expect(reached).toHaveBeenCalledTimes(1);
+        });
+
+        test('a page that loads on the room takes the first tap', async () => {
+            open();
+            await advance(600);
+            controller.destroy();
+            mount();
+            tap(sprintPart('start'));
+            expect(phase()).toBe('running');
+        });
+
+        test('on Start does not end the sprint, and a later tap does', async () => {
+            open();
+            await advance(600);
             tap(sprintPart('start'));
             tap(sprintPart('end'));
             await flush();

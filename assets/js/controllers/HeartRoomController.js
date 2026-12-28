@@ -136,7 +136,13 @@ export class HeartRoomController extends BaseController {
         this.unsubscribers = RERENDER_EVENTS.map((event) => stateAdapter.on(event, () => this.onStateChange()));
         // After the panel's own subscription, so its screen is already drawn here.
         this.unsubscribers.push(sprintSession.subscribe((sprint) => this.onSprint(sprint)));
-        this.addEventListener(window, 'tos:tabChanged', (event) => this.onSection(event.detail?.tabId));
+        this.addEventListener(window, 'tos:tabChanged', (event) => {
+            const wasVisible = this.visible;
+            this.onSection(event.detail?.tabId);
+            // The second tap of a double tap on a link to the room would land on what is now under
+            // it, such as End early. (A page that loads on the room has had no first tap.)
+            if (this.visible && !wasVisible) ignorePointerClicks();
+        });
         this.addEventListener(this.panel, 'click', (event) => this.onClick(event));
         this.onSection(getActiveTab());
     }

@@ -294,6 +294,35 @@ test.describe('Reloads, closed pages and other tabs', () => {
 });
 
 test.describe('A double tap', () => {
+    for (const isRunning of [false, true]) {
+        test(`on Enter the room ${isRunning ? 'leaves a running sprint alone' : 'chooses nothing'}`, async ({ page }) => {
+            await page.emulateMedia({ reducedMotion: 'reduce' }); // the page scrolls to the top at once
+            await setUp(page);
+            if (isRunning) {
+                await openRoom(page);
+                await sprint(page, 'start').click();
+                await page.clock.fastForward('02:00');
+                await panel(page).getByRole('link', { name: 'Back to Restoration' }).click();
+            } else {
+                await page.goto(`${SHEET}#restoration`, { waitUntil: 'domcontentloaded' });
+                await waitForAppReady(page);
+            }
+            await page.clock.pauseAt(new Date(2026, 11, 26, 20, 5)); // the second tap comes at once
+            await tapAt(page, await centerOf(page.locator('.library-header a[data-nav-section="heart"]')));
+            const under = isRunning ? sprint(page, 'end') : lengthButton(page, 45);
+            await expect(under).toBeVisible();
+            await tapAt(page, await centerOf(under));
+            if (isRunning) expect((await record(page)).endedAt).toBeNull();
+            else await expect(lengthButton(page, 25)).toHaveAttribute('aria-pressed', 'true');
+            expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sprintSetup'))?.plannedMinutes ?? 25)).toBe(25);
+
+            await passClickGuard(page);
+            await tapAt(page, await centerOf(under)); // on purpose
+            if (isRunning) await expect(heading(page)).toHaveText(/^You read for \d minutes$/);
+            else await expect(under).toHaveAttribute('aria-pressed', 'true');
+        });
+    }
+
     test('on Start reading, wherever End early appears, leaves the sprint running', async ({ page }) => {
         await setUp(page);
         await openRoom(page);
@@ -449,6 +478,18 @@ test.describe('Pictures', () => {
         await expect(lists(page)).toHaveText(["Logged for today: The Cozy Hearth, The Herbalist's Nook"]);
     });
 
+    test('a page opened mid-sprint without the sleeping cat shows the awake one', async ({ page }) => {
+        const art = await setUp(page, { completed: [NOOKS], shown: [NOOKS], extra: CAT });
+        art.failOnly = '/cat.webp';
+        await openRoom(page);
+        await sprint(page, 'start').click();
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await waitForAppReady(page);
+        await expect(sprint(page, 'clock')).toBeVisible();
+        await expect(object(page, 'cat-awake')).toHaveCSS('opacity', '1');
+        await expect(object(page, 'cat-shadow')).toHaveCSS('opacity', '0');
+    });
+
     test('the awake cat stays until the sleeping one has loaded', async ({ page }) => {
         const art = await setUp(page, { completed: [NOOKS], shown: [NOOKS], extra: CAT });
         const release = art.hold('/cat.webp');
@@ -552,61 +593,78 @@ test('saving the sheet with the panel open stores nothing of it', async ({ page 
     expect(await part(page, 'sprint').locator('[id], [name]').count()).toBe(0);
 });
 
+test('eight atmospheres fit without scrolling sideways, and every control is at least 44px', async ({ page }) => {
+    await setUp(page, { extra: { atmosphericBuffs: buffs(...ALL_BUFFS) } });
+    await openRoom(page);
+    const tall = async (locator) => {
+        await expect(locator).toBeVisible();
+        const { width, height } = await locator.boundingBox();
+        expect(Math.min(width, height), String(locator)).toBeGreaterThanOrEqual(44);
+    };
+    const fits = async () => expect(await page.evaluate(() => {
+        const right = document.documentElement.clientWidth;
+        return document.documentElement.scrollWidth <= right
+            && [...document.querySelectorAll('[data-heart="sprint"] *')].every((el) => el.getBoundingClientRect().right <= right);
+    })).toBe(true);
+
+    await expect(part(page, 'sprint').locator('[data-sprint-atmosphere]')).toHaveCount(8);
+    for (const button of await part(page, 'sprint').locator('button, select').all()) await tall(button);
+    await fits();
+    for (const id of ALL_BUFFS) await buff(page, id).click();
+    await sprint(page, 'start').click();
+    await tall(sprint(page, 'end'));
+    await page.clock.fastForward('25:01');
+    await expect(sprint(page, 'again')).toBeVisible();
+    await tall(sprint(page, 'again'));
+    await tall(sprint(page, 'book'));
+    await fits();
+});
+
 test.describe('On the phone', () => {
     test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== 'phone', 'phone layout only'));
 
-    test('eight atmospheres fit without scrolling sideways, and every control is at least 44px', async ({ page }) => {
-        await setUp(page, { extra: { atmosphericBuffs: buffs(...ALL_BUFFS) } });
-        await openRoom(page);
-        const tall = async (locator) => {
-            await expect(locator).toBeVisible();
-            const { width, height } = await locator.boundingBox();
-            expect(Math.min(width, height), String(locator)).toBeGreaterThanOrEqual(44);
-        };
-        const fits = async () => expect(await page.evaluate(() => {
-            const right = document.documentElement.clientWidth;
-            return document.documentElement.scrollWidth <= right
-                && [...document.querySelectorAll('[data-heart="sprint"] *')].every((el) => el.getBoundingClientRect().right <= right);
-        })).toBe(true);
-
-        await expect(part(page, 'sprint').locator('[data-sprint-atmosphere]')).toHaveCount(8);
-        for (const button of await part(page, 'sprint').locator('button, select').all()) await tall(button);
-        await fits();
-        for (const id of ALL_BUFFS) await buff(page, id).click();
-        await sprint(page, 'start').click();
-        await tall(sprint(page, 'end'));
-        await page.clock.fastForward('25:01');
-        await expect(sprint(page, 'again')).toBeVisible();
-        await tall(sprint(page, 'again'));
-        await tall(sprint(page, 'book'));
-        await fits();
-    });
+    /** Between the pinned picture and the bottom bar. */
+    const inSight = async (page, locator) => {
+        const { y, height } = await locator.boundingBox();
+        const [top, bottom] = await page.evaluate(() => [
+            document.querySelector('.heart-room__picture').getBoundingClientRect().bottom,
+            document.querySelector('.bottom-bar').getBoundingClientRect().top
+        ]);
+        expect(y).toBeGreaterThanOrEqual(top);
+        expect(y + height).toBeLessThanOrEqual(bottom);
+    };
 
     test('each new screen starts below the pinned picture, with End early in sight', async ({ page }) => {
         await setUp(page, { extra: { atmosphericBuffs: buffs(...ALL_BUFFS) } });
         await openRoom(page);
-        const inSight = async (locator) => {
-            const { y, height } = await locator.boundingBox();
-            const [top, bottom] = await page.evaluate(() => [
-                document.querySelector('.heart-room__picture').getBoundingClientRect().bottom,
-                document.querySelector('.bottom-bar').getBoundingClientRect().top
-            ]);
-            expect(y).toBeGreaterThanOrEqual(top);
-            expect(y + height).toBeLessThanOrEqual(bottom);
-        };
         await sprint(page, 'start').click(); // far down the list
         await expect(sprint(page, 'end')).toBeVisible();
-        await inSight(heading(page));
-        await inSight(sprint(page, 'end'));
+        await inSight(page, heading(page));
+        await inSight(page, sprint(page, 'end'));
 
         // Also when the page opens mid-sprint, at the top.
         await page.reload({ waitUntil: 'domcontentloaded' });
         await waitForAppReady(page);
         await page.evaluate(() => window.scrollTo(0, 0));
-        await inSight(sprint(page, 'end'));
+        await inSight(page, sprint(page, 'end'));
 
+        // The finished screen is longer: the page scrolls until the picture is pinned.
         await page.clock.fastForward('25:01');
         await expect(sprint(page, 'again')).toBeVisible();
-        await inSight(heading(page));
+        await inSight(page, heading(page));
+        const gap = await page.evaluate(() => document.querySelector('.heart-room__picture').getBoundingClientRect().top
+            - document.querySelector('.site-header').getBoundingClientRect().bottom);
+        expect(gap).toBeLessThan(12); // it rests some 60px down when nothing has scrolled
+        await inSight(page, sprint(page, 'again'));
+    });
+
+    test('on a 320 by 568 phone End early clears the bottom bar', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await setUp(page);
+        await openRoom(page);
+        await sprint(page, 'start').click();
+        await expect(sprint(page, 'end')).toBeVisible();
+        await inSight(page, heading(page));
+        await inSight(page, sprint(page, 'end'));
     });
 });
