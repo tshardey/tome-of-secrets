@@ -742,3 +742,107 @@ heart_round_15["map-spine-2"] = {
     "reference_image": [_MAP_DIR + "map-spine-1.png"],
     "model": "gemini-nano-banana-3", "aspect_ratio": "16:9", "image_size": "2K",
 }
+
+
+# Round 16: the Ring layout, finished. ring_map.py closes the extra doors and cuts out the pictures these start from.
+_CUT_STILL = (
+    "Edit the reference image, a part of a library map seen from straight above. This is one frame of a before-and-after game, so the framing, the position, size and outline of every room, every wall, every door and every hallway "
+    "must match the reference exactly, to the pixel. The walls keep their dark wood color, brass edges and full thickness, with no gaps and no new openings; the doors in them stay as they are. Same art style, same ink line weight. "
+    "Whatever is cut off at the edges of the picture stays as it is. No people, no text, no letters, no numbers. "
+)
+_RING = _MAP_DIR + "map-ring-"
+heart_round_16 = {
+    "map-ring-heart-gold": {
+        "prompt": (
+            _CUT_STILL + "Change only the large eight-sided room in the center, in these three ways. "
+            "1. Its light: a great chandelier above now fills the whole room with warm golden candlelight. The oak herringbone floor becomes a bright, glowing honey gold from wall to wall, the round rug a rich warm red, the wood a warm amber. It is bright all over, not only in the middle, with no dark corners. "
+            "2. At the middle of its bottom wall, in front of the door, remove the desk with the open book and the bench behind it, so the floor there is empty and the way through the door is free. "
+            "3. Remove everything else along the bottom wall between the two slanted corners, except one potted plant on each side of the door, standing well apart from it. "
+            "The stairs, the ring desk, the rug, the armchairs, the small tables and the bookcases stay exactly where they are. The light stays inside this room: the grey stone hallway around it, the walls and everything else keep their colors."
+        ),
+        "reference_image": [_RING + "3-heart.png"],
+        "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+    },
+}
+# Restored, the Mimic's Lair and the archive beside it still looked half ruined, which would hide the change when a room is cleared.
+heart_round_16["map-ring-shadow-tidy"] = {
+    "prompt": (
+        _CUT_STILL + "These five dark rooms are restored: swept, whole, tidy and lit by candles, still dark and a little eerie. Change only these things. "
+        "Room with the toothed chest, at the lower right: remove every loose slab, scrap, paper and stone from the floor and all cracks; put a clean dark red rug with a thin gold border under the chest; "
+        "stand the desk, chairs, armchairs and cabinets upright and neatly along the walls, with a lit candle on the desk. The chest stays exactly as it is. "
+        "Archive, at the upper right: the floor is clean and bare, with no loose scrolls or papers; the scrolls are stacked neatly on the shelves and along the walls; a lit candle stands at each end. "
+        "Cell with the chained book, at the lower left: the floor slabs are whole, with no cracks; a lit candle stands in each corner. "
+        "Chamber of the black shadow: the floor slabs are whole, with no cracks and no red splashes on the walls. "
+        "The hall of pillars stays exactly as it is."
+    ),
+    "reference_image": [_RING + "3-shadow.png"],
+    "model": "gemini-nano-banana-3", "aspect_ratio": "21:9", "image_size": "2K",
+}
+_CUT_RUIN = (
+    _CUT_STILL + "Show {rooms} abandoned for a hundred years, before anyone restored them. The damage is heavy and LARGE, so that each room looks wrecked at a glance even when the picture is very small, and is still known for what it was. "
+    "All light is out: no candle burns, no lamp, crystal, pool or chart glows. Floors are dull, grey with dust, cracked and stained, with big patches of missing floor showing dark earth; thick grey cobwebs fill the corners. Colors are faded, but each room keeps a trace of its own hue. "
+    "Rubble stays inside its own room and never lies on a wall or in a hallway. The grey stone hallways, their runner and their small lit lamps stay exactly as they are, clean and whole{others}. "
+)
+_NO_OTHERS = ", and so does every room that is only partly in the picture"
+_RUINS = {
+    "archives": ("21:9", "the four rooms in the top row", _NO_OTHERS,
+        "First room, the stone maze: the low walls inside it are broken through in many places, with heaps of fallen blocks in the paths; the lectern lies toppled and split, its book torn to loose pages; roots push up through the floor. "
+        "Second room, the writer's study: the desk is broken in half and collapsed, the red chair lies on its side, both bookcases have fallen forward with their books spilled across the floor, papers lie everywhere, the plant is a dead brown stalk. The green carpet is torn with large holes. "
+        "Third room, the gallery: every statue is broken off its plinth and lies in pieces, picture frames hang crooked, empty or lie smashed on the floor, the long red carpet is in shreds with wide gaps, the benches are snapped, the green carpet is moth-eaten, with bare boards showing. "
+        "Fourth room, the round-ended alcove: the busts are knocked down and cracked, heads lying on the floor; the round table is split in two and collapsed, scrolls torn and scattered; the green carpet is grey and ripped."),
+    "gallery": ("4:5", "the four large rooms", "",
+        "Upper left, the ballroom: the chandelier has crashed onto the middle of the floor, a bent, broken wheel of dull metal in a wide star of shattered crystal; a third of the parquet is missing or buckled, the inlaid star is cracked, the red curtains hang in rags, one pillar has fallen. Nothing shines. "
+        "Upper right, the theater: the stage has a huge jagged black hole and broken boards, the red curtains are torn down in dirty rags, most seats are tipped over or smashed, the spotlights are off. "
+        "Lower left, the tearoom: four of the six tables are overturned and lie on their sides, cloths dirty and trailing on the floor, china smashed in white splinters, chairs broken and scattered, cabinets fallen over; the rose floor is faded to grey pink, stained brown, with large holes. "
+        "Lower right, the garden: everything is dead: bare grey trees and brown brambles sprawling across half of the floor, yellow-brown dead grass, the fountain dry, cracked and choked with weeds, no water, the stone path broken up."),
+    "spire": ("4:5", "the four rooms of the workshop wing: the round observatory, the laboratory beside it, the eight-sided star room and the clock room", _NO_OTHERS,
+        "Round observatory: the brass telescope is snapped into two dull, tarnished pieces lying well apart on the floor, its lens in splinters; the star floor is faded to grey-blue, with a wide jagged crack across it and a third of its tiles missing, showing dark earth. "
+        "Laboratory: all benches are toppled or broken in half, every flask is smashed, glass lies all over the floor, with a large black scorch mark and dried green and purple stains. "
+        "Clock room: every gear is flaking orange-brown rust, two of the outer gears have fallen and lie flat and bent on the floor, teeth are missing; the clock face is split, with a third of it gone, no hands and no numerals; oil stains on buckled floor plates. "
+        "Eight-sided star room: the violet star chart is dead and unlit, dark grey-violet, shattered like broken glass, with large pieces missing; the star in its middle is black. Nothing there glows."),
+    "enchanted": ("21:9", "the four rooms of the violet wing at the left: the cave of pools, the long violet corridor with colored doors, the eight-sided apothecary and the throne room", _NO_OTHERS,
+        "Cave of pools: all three pools are drained, dry basins of cracked brown mud with a little black sludge, no turquoise and no glow anywhere; the moss is dead and brown, fallen rocks lie across the floor. The outline of the rock stays the same. "
+        "Long corridor: the small colored doors along both walls are broken, faded, hanging crooked or boarded over with planks; the violet runner is ripped into three ragged pieces; broken floorboards and dark holes, planks and fallen plaster lie along its whole length. "
+        "Apothecary: the counter is broken in several places, its bottles smashed into dark stains, the oval table is overturned, herbs are withered to brown, jars lie in shards. "
+        "Throne room: the golden throne is toppled on its side, tarnished and broken, the round steps are cracked apart, all four crystals are shattered into dull grey splinters, the violet carpet is torn and dirty, the lamps are out."),
+    "shadow": ("21:9", "the five dark rooms: the long hall of pale pillars, the archive beside it, the cell with the chained book, the chamber of the black shadow and the room with the toothed chest", _NO_OTHERS,
+        "They are dark rooms, so the damage must stand out in lighter greys: pale rubble, dust, splintered pale wood, white cobwebs. "
+        "Hall of pillars: half of the pillars have fallen and lie broken in long pale pieces right across the floor, the dark red runner is torn to rags, the candles are burnt out, big cracks in the floor. "
+        "Archive: the tall shelves have collapsed onto each other like dominoes, lying slanted over heaps of pale scrolls and torn paper that cover most of the floor. "
+        "Cell: the stone plinth is cracked in two, the red book lies torn open and faded with loose pages all around, the chains are rusted orange and two of them have snapped. "
+        "Shadow chamber: the black many-armed shadow is larger, its arms reaching to every wall over broken, heaved-up pale floor slabs; the ember in its middle is only a dull dark red, with no glow. "
+        "Chest room: the toothed chest stays in its place, but dusty, among splintered furniture: tables and chairs smashed to pale boards, armchairs ripped open with stuffing coming out."),
+}
+heart_round_16.update({
+    f"map-ring-{wing}-ruined": {
+        "prompt": _CUT_RUIN.format(rooms=rooms, others=others) + broken,
+        "reference_image": [_RING + f"4-{wing}.png"],
+        "model": "gemini-nano-banana-3", "aspect_ratio": shape, "image_size": "2K",
+    }
+    for wing, (shape, rooms, others, broken) in _RUINS.items()
+})
+# The Heart must look like the ruined Heart room the player already knows, so that picture goes along (for its look only).
+heart_round_16["map-ring-heart-ruined"] = {
+    "prompt": (
+        _CUT_RUIN.format(rooms="the large eight-sided room in the center", others="") +
+        "The SECOND image is the same hall as the player knows it from inside, before the repairs: take from it only the look of decay, the dull grey-brown dusty herringbone, the cold blue-grey light, the frayed dark red rug and the rough planks nailed over the door. Do not copy its view or its layout. "
+        "The room: the golden light is gone, the oak floor is dull grey-brown with dust, with many missing boards and two big dark holes. A great iron chandelier has crashed onto the ring-shaped desk: a bent, broken wheel hung with cobwebs and dead candles, and the desk is split and collapsed on one side beneath it. "
+        "The round rug is torn, moth-eaten and faded. Several stair treads are broken through. The bookcases have fallen or stand empty with books spilled on the floor. The armchairs are overturned, with stuffing coming out. "
+        "In front of each of the four doors, on the floor just inside the room, lie rough planks crossed over each other, as if the door had been boarded up. Plaster, papers and rubble are strewn about. No candle burns."
+    ),
+    "reference_image": [_RING + "4-heart.png", ".superpowers/heart-of-the-library/hall/dark-rundown.webp"],
+    "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+}
+# First try: at phone size the ballroom and the tearoom still looked whole. This one starts from it, not from the restored wing.
+heart_round_16["map-ring-gallery-ruined-2"] = {
+    "prompt": (
+        _CUT_STILL + "Two of these four ruined rooms must look far more wrecked, so that it is plain even when the picture is very small. Change only these two rooms. "
+        "Upper left, the ballroom: the floor loses all its golden color and becomes dull grey-brown, thick with grey dust; the inlaid star is almost worn away, with a very large jagged hole through its middle and the crashed, bent chandelier lying half in the hole; "
+        "half of the parquet is gone, showing dark earth and broken joists, with heaps of splintered boards. "
+        "Lower left, the tearoom: the pink floor becomes a dull, dirty grey-brown with only a few faded pink scraps of carpet left, and three very large dark holes. Of the six round tables only one still stands; "
+        "the other five have been thrown over: their tabletops are split and lie on edge or upside down with legs in the air, no longer round and white, their dirty grey cloths dragged across the floor. The red chairs are smashed or lie on their sides, scattered all over the room. The plants in the corners are dead brown stalks. "
+        "The theater and the garden stay exactly as they are."
+    ),
+    "reference_image": [_RING + "gallery-ruined.png"],
+    "model": "gemini-nano-banana-3", "aspect_ratio": "4:5", "image_size": "2K",
+}

@@ -29,6 +29,8 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
+| `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings back, measures the walls (round 16). No AI. |
+| `export_map.py` | The map's pieces for the page, in `map/export/`, with a check. No AI. See [The chosen map](#round-16-the-chosen-map-restored-and-ruined). |
 
 The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`, `sketch_map.py` to `map/`. **Do not run `export_hall.py` or `export_figures.py` just to try them:** their pictures are already online.
 
@@ -72,7 +74,9 @@ The sill, the desk lamp and the floor are there in both the ruined and finished 
 
 ## The library map
 
-Round 14 made candidates for a new top-down map of the whole library: 11 pictures, about $0.55. **None is chosen yet and none is online.** Later the page shows each room as locked (the ruined art in grey, with a lock), ruined or restored, so every candidate keeps the same closed room shapes.
+The map that was chosen is the Ring layout in candidate B's style, [finished in round 16](#round-16-the-chosen-map-restored-and-ruined). It is not online yet.
+
+Round 14 made candidates for a new top-down map of the whole library: 11 pictures, about $0.55. **The maintainer liked B best.** The page shows each room as locked (the ruined art in grey, with a lock), ruined or restored, so every candidate keeps the same closed room shapes.
 
 `sketch_map.py` draws the layout: the Heart in the middle, the 21 dungeon rooms around it by wing, 4:3 like the old map. The narrowest room is 6.5% of the map's width. It stops if its rooms are not those in `dungeonRooms.json` and `wings.json`. `map-rooms.json` holds each room's outline in percent.
 
@@ -99,7 +103,7 @@ Round 14 made candidates for a new top-down map of the whole library: 11 picture
 
 ### Round 15: one building, with hallways
 
-The maintainer liked B's painting best, but its separate rooms read strangely without hallways. Round 15 puts the same rooms in one building, in three layouts: 6 pictures, about $0.30, restored only. **None is chosen yet and none is online.**
+The maintainer liked B's painting best, but its separate rooms read strangely without hallways. Round 15 puts the same rooms in one building, in three layouts: 6 pictures, about $0.30, restored only. **The maintainer chose Ring.**
 
 | Layout | Shape | File in `map/` | How it came out |
 |---|---|---|---|
@@ -112,6 +116,40 @@ The maintainer liked B's painting best, but its separate rooms read strangely wi
 - **A style reference brings its layout along.** With the whole of `map-b1.png` as the second picture, `map-compact-1` got half of round 14's rooms back and `map-ring-1` got extra doors. A crop of one room (`map-style-heart.png`, the box 803, 528, 1560, 1190 of `map-b1.png`, enlarged 2 times) gave the style without the layout.
 - **Doors are the weak point.** The model adds some, even when the prompt counts them. Compare every picture with the plan's doors.
 - **"The brightest room" in the prompt is not enough.** The Heart only became the brightest in a separate edit (`map-spine-2`), which left the other rooms as they were.
+
+### Round 16: the chosen map, restored and ruined
+
+9 pictures, about $0.45. The two finished maps, in `map/`, both 2336 x 1752:
+
+- **`map-ring-4.png`, restored.** `ring_map.py` closed the five extra doors and two windows of `map-ring-2` by copying the wall beside them, so nothing else moved. The generator only relit the Heart (`map-ring-heart-gold`) and tidied the Shadow Quarter, which looked half ruined even when restored (`map-ring-shadow-tidy`).
+- **`map-ring-ruined.png`, ruined.** Each wing was cut out enlarged, ruined on its own, and pasted back inside its rooms' outlines. Walls, doors and hallways are therefore the same pixels in both maps. Heart's Gallery took a second try (`map-ring-gallery-ruined-2`), because its ballroom and tearoom still looked whole at phone size.
+
+**The hallways have one look** for every state: the restored map's, clean stone with a few lit lamps.
+
+**What worked:** large damage reads on a phone (holes in the floor, a grey floor instead of a colored one, furniture on its side); cracks and cobwebs do not. Say "no light glows" and name each thing that must be out. The ruined Heart got `hall/dark-rundown.webp` as a second picture, for its decay only.
+
+**To make the pieces again** (from the main checkout's root):
+
+```bash
+python <checkout>/scripts/heart-art/ring_map.py walls --again   # 1. from map-ring-2.png
+python <checkout>/scripts/heart-art/ring_map.py gold --again    # 2. map-ring-4.png
+python <checkout>/scripts/heart-art/ring_map.py ruin --again    # 3. map-ring-ruined.png, with each room's wall shift
+python <checkout>/scripts/heart-art/export_map.py               # 4. map/export/, then the check
+python <checkout>/scripts/heart-art/export_map.py --check       # only the check; writes nothing
+```
+
+They also need `opencv-python-headless`. `ring_map.py` stops rather than replace a picture unless it is given `--again`.
+
+**The pieces** are 45 WebP files made for a map 2048 px wide, and `map-ring-rooms.json`:
+
+- `map-base.webp` is the whole map with every room ruined. It lies at the bottom, and is all a player sees if a piece fails to load.
+- `room-<number>-restored.webp` and `room-<number>-ruined.webp`, with the numbers of `dungeonRooms.json`, and `room-heart-...`. Lay a piece over the base at its `box`. Its edge is soft, and it holds its own half of every doorway, up to the door leaf.
+- A locked room is its ruined piece in grey; the page draws the lock.
+- **The JSON is the one to use,** not `map-ring-rooms.json` in `map/`, which is the block plan's. In this one the Heart, the Lost Garden and the Glimmering Pools are traced by hand, and the doors are where they are drawn. Three of the Heart's doors stayed off center, because at the plan's places they would open behind bookcases.
+
+**The check** rebuilds the map from the base and the pieces: all restored, all ruined, and 20 random mixes. It compares them with the two maps, and at most 0.2% of any room may differ. It also moves one piece by 4 px and swaps a room's two pictures, and fails if it does not notice.
+
+**What the scripts cannot make again** without the generator, so back them up: `map-ring-2.png`, `map-ring-heart-gold.png`, `map-ring-shadow-tidy.png`, and the seven `map-ring-*-ruined*.png` pictures of single wings.
 
 ## Light must not carry its background
 
