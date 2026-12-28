@@ -68,6 +68,25 @@ class MakeLibraryMapJson(unittest.TestCase):
             "hall-west": {"wing": "innovation-spire", "outline": [[620, 110], [780, 110], [782.5, 190]], "box": [600, 100, 200, 100]},
         })
 
+    def test_the_six_hallways_keep_their_order_and_their_wings(self):
+        """Neither the script nor the validator can tell when two hallways have each other's wing."""
+        expected = [
+            ("hall-north", "scholarly-archives"),
+            ("hall-east", "hearts-gallery"),
+            ("hall-west", "innovation-spire"),
+            ("hall-south-west", "enchanted-realm"),
+            ("hall-south-east", "shadow-quarter"),
+            ("hall-entrance", "heart-of-library"),
+        ]
+        halls = []
+        for i, (name, wing) in enumerate(expected):
+            halls.append({"id": name, "wing": wing, **piece(i * 10), "images": {s: f"{name}-{s}.webp" for s in ("ruined", "restored")}})
+            for state in ("ruined", "restored"):
+                self.picture(f"{name}-{state}", [200, 100])
+        made = self.run_on({**art(), "halls": halls})["halls"]
+        self.assertEqual([(name, hall["wing"]) for name, hall in made.items()], expected)
+        self.assertEqual([hall["box"][0] for hall in made.values()], [0, 200, 400, 600, 800, 1000])
+
     def test_the_bare_outlines_of_round_3_are_no_pieces(self):
         self.assertEqual(self.run_on({**art(), "halls": [[[1, 1], [2, 1], [2, 2]]]})["halls"], {})
 
