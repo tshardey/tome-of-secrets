@@ -242,7 +242,7 @@ export async function updateStateKeys(defaults, update, suppressEvents = false) 
   - Without `repeat` (a sprint): when `loggedOn` has the date, `'already'` and no day.
   - With `repeat` (the ＋ button): always adds a day, and the date if missing.
   - At 31 days (`STEPPER_MAX` in `ui/Stepper.js`): `'full'`, no day, but the date is recorded.
-  - Never changes `isActive`. Drops dates more than 62 days older than the newest one.
+  - Never changes `isActive`. Keeps the 62 most recent dates, plus the date being logged if it is older than those (a count, not a distance: a wrong future date from a bad device clock then takes one place and cannot drop real dates). Throws a `TypeError` if `date` is not in `YYYY-MM-DD` form, so callers check it first.
 - `BuffController`: ＋ uses `repeat: true` with `todayIsoDate()` (`services/FundLedgerService.js`, the local date). − keeps today's arithmetic and leaves `loggedOn` alone.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -259,7 +259,7 @@ test('＋ then a sprint is one day', () => { /* repeat, then not: 'already', day
 test('a sprint credited late is still checked against its own date', () => { /* loggedOn has 26 and 27;
     logging the 26th gives 'already' */ });
 test('31 days is the most', () => { /* 'full', daysUsed 31, date recorded */ });
-test('dates older than 62 days before the newest are dropped', () => { /* */ });
+test('only the 62 most recent dates are kept, plus the one being logged', () => { /* */ });
 test('a buff with no entry starts from zero and stays inactive', () => { /* undefined → 1 day, isActive false */ });
 // controllers.test.js
 it('+ records today; − leaves the dates alone', () => { /* fake time 23:30 local: the local date, not the UTC one */ });
