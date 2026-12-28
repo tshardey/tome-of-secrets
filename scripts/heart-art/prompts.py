@@ -437,3 +437,185 @@ heart_round_13 = {
     }
     for turn, (angle, arm) in _CHAIR_ANGLES.items()
 }
+
+
+# Round 14: the whole library as a top-down map, four styles over one layout. sketch_map.py draws the layout first (map-plan.png).
+# The rooms are described by place, because the picture may hold no names. Only the style changes between candidates.
+_MAP_DIR = ".superpowers/heart-of-the-library/map/"
+_MAP_PLAN = (
+    "The first image is a rough block plan of a magical library, seen from straight above. Redraw it as a finished map. "
+    "Strictly top-down orthographic view, like a tabletop dungeon map: the camera looks straight down, no perspective, no isometric angle, no tilted rooms. "
+    "Every wall shows only its top, as a band of even thickness; no wall faces are visible. All furniture is seen from directly above. "
+    "Follow the plan exactly: the position, size and outline of all 22 rooms, the wall between each pair of rooms, and every doorway stay where they are. "
+    "Every room is a closed shape with its own complete wall. No room overlaps another, nothing crosses a wall, nothing is added between the rooms. "
+    "The flat blocks are only placeholders: redraw each one as a finished object in the same place, large and simple enough to be known at a glance when the map is very small. "
+)
+_MAP_ROOMS = (
+    "The rooms, all restored, tidy and lived in: "
+    "CENTER, the largest room, an eight-sided grand entrance hall: a ring-shaped librarian's desk on a round burgundy rug, a grand staircase at the upper left, bookcases along the slanted walls, armchairs. "
+    "TOP ROW, a scholarly wing with stone and walnut floors, from left to right: a square room filled by a stone labyrinth with a lectern in its middle; "
+    "a writer's study with a big desk, manuscript pages, quill, candle and bookcase; "
+    "a tall picture gallery with gilt-framed paintings along its walls, marble statues on plinths and a long red carpet; "
+    "a round-ended alcove with marble busts along the curved wall and a round table of scrolls. "
+    "RIGHT, a romantic wing in rose and gold: at the top right corner a walled garden with lawn, trees, flowers, a path and a round fountain; "
+    "below it on the left a ballroom with a polished parquet dance floor and a star inlaid under a great chandelier; "
+    "on its right a small theater with a wooden stage, red velvet curtains and rows of seats; "
+    "under them a tearoom with six small round tables with white cloths, teapots and chairs. "
+    "LEFT, a wing of invention in slate blue and brass: a large round observatory with one huge brass telescope on a floor of stars; "
+    "a laboratory with benches of colored flasks and copper tubes; "
+    "a clockwork chamber with big meshed brass gears around a clock face; "
+    "a small eight-sided star archive with a glowing violet star chart in the floor. "
+    "BOTTOM LEFT, an enchanted wing in violet and teal: a cave-like room of three glowing turquoise pools with mossy stones; "
+    "a very long corridor with many differently colored doors along both sides and a violet runner; "
+    "a round apothecary with a counter, bottles, a mortar and bunches of herbs; "
+    "a throne room with a golden throne on a round dais, a violet carpet and four crystals. "
+    "BOTTOM RIGHT, a shadowy wing in charcoal and dark red: a long hall with two rows of pale pillars, candles and faint wisps of mist; "
+    "an archive of long dark shelves and heaps of scrolls; "
+    "an eight-sided cell with one huge closed red book chained to a stone plinth; "
+    "a dark chamber with a black, many-armed shadow spreading over the floor around a red ember; "
+    "a lair with one treasure chest that has teeth and a red tongue, among ordinary furniture. "
+)
+_MAP_RULES = (
+    "No text, no letters, no numbers, no labels, no title, no legend, no compass, no scale bar, no signature. No people, no animals. "
+    "The space outside the walls is plain and empty. The whole map is inside the picture with a small margin on every side."
+)
+_MAP_STYLES = {
+    "map-a1": (
+        "Style: a hand-inked tabletop battle map on warm, aged parchment. Confident dark brown ink outlines of varied thickness, solid ink walls with fine cross-hatching along their outer side, "
+        "muted watercolor floors in each room's own color, small neat ink details, and a faint square grid drawn over the floors only. ", ()),
+    "map-b1": (
+        "Style: a richly painted top-down map by candlelight. The second image shows ONLY the hand, colors and materials to use: dark ink outlines, dark walnut, brass, burgundy, forest green, crisp two-tone shadows; do not copy its room or its angle. "
+        "Real floors (herringbone oak, flagstone, parquet, marble), patterned rugs, solid furniture with small soft shadows, thick walls of carved dark walnut with a thin brass edge. "
+        "Warm pools of candlelight inside each room, and every room bright enough to read clearly; no light spills through a wall. Plain dark navy outside the walls. ",
+        (".superpowers/heart-of-the-library/hall/dark-full.webp",)),
+    "map-c1": (
+        "Style: an old architect's presentation plan, ink and wash on cream laid paper. Walls filled solid with dark sepia ink (poche), hair-thin ruled lines for furniture, floor patterns drawn as fine line work, "
+        "and one flat, transparent wash of color for each wing: ochre, rose, slate blue, violet, charcoal, and warm gold for the center. Precise, calm, much more diagram than painting, with generous empty floor. "
+        "No dimensions and no notes. ", ()),
+    "map-d1": (
+        "Style: the map is the jeweled front cover of an old magical book. The ground is dark burgundy tooled leather; every wall is a raised band of aged brass, like the metal lines of cloisonne enamel; "
+        "every room is a panel of enamel and inlaid wood set inside the brass, in a few deep, clear colors, with its objects simplified to bold, elegant emblems seen from above with thin gold outlines. "
+        "Even, soft light and high contrast between floor and objects. Only faint tooling in the leather outside the walls. ", ()),
+}
+heart_round_14 = {
+    name: {
+        "prompt": _MAP_PLAN + style + _MAP_ROOMS + _MAP_RULES,
+        "reference_image": [_MAP_DIR + "map-plan.png", *extra],
+        "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+    }
+    for name, (style, extra) in _MAP_STYLES.items()
+}
+
+# The colored blocks pulled c1 and d1 toward painting, so c2 gets the plan as thin lines and d2 gets it with empty rooms.
+heart_round_14["map-c2"] = {
+    "prompt": (
+        "The reference is a line plan of a magical library, seen from straight above. Redraw it as a real architect's measured floor plan from about 1890, drafted with a ruling pen: a technical drawing, not a painting and not an illustration. "
+        "Follow it exactly: position, size and outline of all 22 rooms, every wall and every doorway. "
+        "Walls are filled solid black-brown ink. Everything inside the rooms is thin, even, sepia line work on almost empty floor: furniture appears only as plain outline symbols in plan, the way architects draw it, "
+        "with no shading, no shadows, no texture, no wood grain, no light, no glow and no color of its own. "
+        "Each wing has one single pale, flat, transparent watercolor wash over its floors, slightly uneven at the edges, and nothing else is colored: ochre for the top row, rose for the rooms at the right, slate blue at the left, "
+        "violet at the bottom left, grey at the bottom right, warm gold for the large center room. Fine ruled floor patterns: tiles, parquet, flagstones. The paper is cream laid paper with slight foxing. "
+        + _MAP_ROOMS.replace("The rooms, all restored, tidy and lived in: ", "What the outline symbols stand for (ignore color words, everything is line work): ")
+        + _MAP_RULES
+    ),
+    "reference_image": [_MAP_DIR + "map-plan-lines.png"],
+    "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+}
+heart_round_14["map-d2"] = {
+    "prompt": (
+        "The reference is a floor plan of a magical library with 22 empty rooms, seen from straight above. Turn it into the jeweled cover of an old magical book, made in cloisonne enamel. "
+        "Follow the plan exactly: position, size and outline of all 22 rooms, every wall and every doorway. "
+        "The walls are raised bands of polished aged brass. The ground outside them is plain dark burgundy leather with very faint tooling. "
+        "Each room is one flat panel of deep, glossy, jewel-like enamel in a single color with a subtle engraved pattern, and holds ONE large, bold emblem that fills most of the room, made of flat enamel shapes separated by thin gold wire. "
+        "No realistic furniture, no wood grain, no small clutter, no shadows cast by objects, no scene: these are heraldic, stylized emblems like those on a tarot card or a stained glass window, flat and strictly front-on. "
+        "The emblems, one per room: "
+        "large center room, amber: a radiant open book inside a sunburst. "
+        "Top row, bronze and brown enamel, from left to right: a square labyrinth; a crossed quill and inkwell; a gilded picture frame holding a small landscape; a marble bust in profile. "
+        "Right, rose and crimson enamel: the many-sided room at the top right corner, in green: a flowering tree over a fountain; the rectangle below it on the left: a crystal chandelier; the small room on its right: parted red stage curtains; the wide room under them: a teapot with two cups. "
+        "Left, sapphire enamel: the big round room: a brass telescope among stars; the small rectangle: a round flask with bubbling liquid; the room below it: three meshed gears; the small eight-sided room at the far left, in deep violet: a constellation inside a ring. "
+        "Bottom left, violet and teal enamel: the irregular room at the far left, in teal: three pools with ripples; the long narrow room: a row of seven arched doors, each a different color; the round room: a mortar and pestle with herbs; the last room: a golden throne between two crystals. "
+        "Bottom right, black and dark red enamel: the long narrow room: a row of pale pillars with curling mist; the wide room beside it: a row of shelves with scrolls; the eight-sided room: a red book bound in chains; the next dark room: a black star of tentacles around a red ember; the last room: a treasure chest with teeth and a tongue. "
+        + _MAP_RULES
+    ),
+    "reference_image": [_MAP_DIR + "map-plan-empty.png"],
+    "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+}
+
+_MAP_STILL = (
+    "Edit the reference image, a map seen from straight above. This is one frame of a before-and-after game, so the framing, the position, size and outline of every room, every wall and every doorway, "
+    "and the place of every piece of furniture must match the reference exactly. Same art style, same line weight, same plain background outside the walls. No people, no text, no letters. "
+)
+# a1 put the throne in its own doorway, drew two books for one, and left rubble in rooms that should be finished.
+heart_round_14["map-a2"] = {
+    "prompt": (
+        _MAP_STILL + "Change only these four things. "
+        "1. Bottom left, the violet throne room with four crystals: remove the throne and the round steps from the top, where they block the doorway, so the carpet runs clear from the doorway down the room; "
+        "and replace the small violet cushion on the oval at the bottom with that golden throne with a red seat, on round steps. "
+        "2. Bottom, the eight-sided stone cell with four chains: replace the two small books by ONE large, closed, dark red book with brass corners, with the chains crossing over it. "
+        "3. The long violet corridor: remove the loose stones and broken slabs from the floor. "
+        "4. Bottom right, the room with the toothed treasure chest: replace the broken crates, rubble and scraps along the walls with whole, tidy furniture: a small table, two chairs, a cabinet, a bookcase. Keep the chest as it is. "
+        "Everything else stays exactly the same."
+    ),
+    "reference_image": [_MAP_DIR + "map-a1.png"],
+    "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+}
+_MAP_RUIN = (
+    _MAP_STILL + "Show the same library abandoned for a hundred years, before anyone restored it. Every room must look clearly ruined at a glance, even when the map is very small, and still be known for what it was. "
+    "The walls keep their exact outline and thickness and stay closed: only their surface is worn, cracked and dusty. Doorways stay open and empty. Rubble stays inside its own room. "
+    "All candles, lamps and glows are out. Floors are faded, stained and dusty, with cracks, missing boards or tiles, dead leaves and cobwebs in the corners. The colors are duller but every room keeps its own hue. Room by room: "
+    "Center: the ring desk is split and collapsed on one side, the round rug torn and moth-eaten, stair treads broken, bookcases fallen or empty, armchairs overturned. "
+    "Top row: the maze walls broken through in several places with fallen blocks and the lectern toppled; the writer's desk cracked, papers all over the floor, the chair on its side, shelves empty; "
+    "the gallery's paintings slashed, crooked or fallen, statues broken in pieces, the red carpet in shreds; the busts knocked off and cracked, the round table split, scrolls torn. "
+    "Right: the garden dead and overgrown, bare grey branches and brambles, the fountain dry and cracked; the ballroom's chandelier crashed and shattered on a floor with missing parquet; "
+    "the theater's curtains in rags, a hole in the stage, seats tipped over; the tearoom's tables overturned, cloths dirty, china smashed. "
+    "Left: the telescope broken in two with its lens shattered, the star floor cracked; the laboratory's flasks smashed with stains and scorch marks; the gears rusted, some fallen out, the clock face cracked with no hands; the star chart dark and cracked, books scattered. "
+    "Bottom left: the three pools drained to murky black mud; the corridor's doors broken, hanging or boarded with planks, the runner torn; the apothecary's bottles smashed, herbs withered; the throne toppled and broken, crystals shattered and dark. "
+    "Bottom right: half the pillars fallen across the long hall; the archive's shelves collapsed like dominoes over heaps of scrolls; the chained book with its chains rusted and torn pages around it, the plinth cracked; "
+    "the black shadow larger, its arms reaching over the whole floor of its own room; the toothed chest among splintered furniture. "
+)
+heart_round_14["map-b1-ruined"] = {
+    "prompt": _MAP_RUIN,
+    "reference_image": [_MAP_DIR + "map-b1.png"],
+    "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+}
+
+# The first ruin broke the maze's outer wall, opened a passage between two wings, and left five rooms looking nearly whole.
+_MAP_RUIN_2 = (
+    _MAP_RUIN
+    .replace("Doorways stay open and empty.", "There are no new openings: a wall that is closed in the reference is closed here too, above all the wall between the long violet corridor and the long hall of pillars. "
+             "No wall around a room is broken through, and nothing lies outside the walls. Doorways stay open and empty.")
+    .replace("the maze walls broken through in several places with fallen blocks and the lectern toppled",
+             "only the low walls inside the maze are broken, with gaps and fallen blocks, while the thick wall around that room stays whole; the lectern is toppled")
+    .replace("the gallery's paintings", "every pale marble floor is now grey-brown with dirt, cracked and missing slabs; the gallery's paintings")
+    .replace("the telescope broken in two with its lens shattered, the star floor cracked", "the telescope snapped into two separate pieces lying apart on the floor, its lens shattered, the star floor faded to grey-blue with a wide jagged crack and missing tiles")
+    .replace("the laboratory's flasks smashed", "the laboratory's tables tipped over, nearly all flasks smashed")
+    .replace("the gears rusted, some fallen out, the clock face cracked with no hands", "every gear dull orange-brown with rust, two small gears fallen out onto the floor, the clock face split by a black crack, with a piece missing and no hands")
+    .replace("the tearoom's tables overturned", "half of the tearoom's tables lying on their sides, chairs scattered, the rug or floor stained brown")
+    .replace("the apothecary's bottles smashed", "the apothecary's counter broken in the middle, its bottles smashed into colored stains")
+    .replace("the black shadow larger,", "the red ember still glows dimly in the middle of the black shadow, which is larger,")
+)
+heart_round_14.update({
+    name: {
+        "prompt": _MAP_RUIN_2,
+        "reference_image": [_MAP_DIR + base],
+        "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+    }
+    for name, base in (("map-b1-ruined-2", "map-b1.png"), ("map-a2-ruined", "map-a2.png"))
+})
+
+# One wing at a time ruins far better than the whole map at once. map-b1-spire.png is the 818 px square at (23, 409) of map-b1.png, enlarged to 2048.
+heart_round_14["map-b1-spire-ruined"] = {
+    "prompt": (
+        "Edit the reference image, four rooms of a library map seen from straight above. This is one frame of a before-and-after game, so the framing, the position, size and outline of every room, every wall and every doorway "
+        "must match the reference exactly. The walls keep their dark wood color, brass edges and full thickness, with no gaps and no new openings. Same art style, same line weight, same plain navy outside the walls. "
+        "Whatever is cut off at the edges of the picture stays as it is. No people, no text, no letters, no numbers. "
+        "Show these four rooms abandoned for a hundred years, before anyone restored them. The damage is heavy and large, so that each room looks wrecked at a glance even when the picture is very small, and is still known for what it was. "
+        "All light is out; everything is grey with dust, faded and dirty, with thick cobwebs in the corners and rubble that stays inside its own room. "
+        "Round observatory: the brass telescope is snapped into two dull, tarnished pieces lying well apart on the floor, its lens in splinters; the star floor is faded to grey-blue, with a wide jagged crack across it and a third of its tiles missing, showing dark earth. "
+        "Laboratory: all three benches are toppled or broken in half, every flask is smashed, glass lies all over the floor, with a large black scorch mark and spilled green and purple stains. "
+        "Clockwork chamber: every gear is flaking orange-brown rust, two of the outer gears have fallen and lie flat and bent on the floor, teeth are missing; the clock face is broken, with a third of it gone, no hands and no numerals; oil stains on buckled floor plates. "
+        "Eight-sided star archive: the violet star chart is dark, lifeless and shattered like broken glass, with pieces missing; the books around it are torn, with loose pages everywhere."
+    ),
+    "reference_image": [_MAP_DIR + "map-b1-spire.png"],
+    "model": "gemini-nano-banana-3", "aspect_ratio": "1:1", "image_size": "2K",
+}

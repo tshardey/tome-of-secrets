@@ -4,6 +4,7 @@ How the room's pictures were made, so more can be made the same way. **No art is
 
 - `source/`: generated pictures (PNG, about 150 MB). **This is the only copy inside this project, so back it up.**
 - `hall/`: exported layers (WebP, about 5 MB)
+- `map/`: the library map, plans and candidates (PNG). Also the only copy. See [The library map](#the-library-map).
 - `index.html`: a copy of the mockup, next to its art
 
 ## See the mockup
@@ -27,8 +28,9 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
+| `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (round 14). No AI. |
 
-The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`. **Do not run `export_hall.py` or `export_figures.py` just to try them:** their pictures are already online.
+The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`, `sketch_map.py` to `map/`. **Do not run `export_hall.py` or `export_figures.py` just to try them:** their pictures are already online.
 
 `prompts.py` only holds data: `prompt`, `reference_image`, `model` (`gemini-nano-banana-3`), size and shape. The maintainer's own image script reads it. Images cost about $0.05 each at 2K, so ask first.
 
@@ -67,6 +69,33 @@ The straight chair was first chosen at 130% of its drawn size, over 100% and 115
 Round 13 turned the chair toward the round table, as four candidates (`clouds-angled-a` to `-d`). **The maintainer chose D**: turned about 52 degrees and standing further from the table, which reads as placed on purpose. It is position `[37.408, 57.924, 11.122, 16.051]`, shadow `[36.088, 56.254, 13.573, 19.148]` (left, top, width, height, in percent of the room). `hall/clouds.webp` and `clouds-shadow.webp` are copies of `clouds-angled-d`; `export_nook_props.py clouds` would write the straight chair back over them, so copy D again after running it. The straight chair at 130% is kept as `clouds-chair-130.webp`, which `sketch_chair.py` reads for its swatch. D overlaps the cleaning props only when both of those buffs are active, which the maintainer accepted. **To set an angle, sketch it as solid blocks on the picture** and give the materials as a close crop. Shown the whole finished chair as well, the model copied its old angle. The drawn turn still comes out about 10 degrees short of the sketch.
 
 The sill, the desk lamp and the floor are there in both the ruined and finished rooms, so nothing waits for a repair. The script also lays every prop over the ruined room (`contact-*-rundown-*.png`).
+
+## The library map
+
+Round 14 made candidates for a new top-down map of the whole library: 11 pictures, about $0.55. **None is chosen yet and none is online.** Later the page shows each room as locked (the ruined art in grey, with a lock), ruined or restored, so every candidate keeps the same closed room shapes.
+
+`sketch_map.py` draws the layout: the Heart in the middle, the 21 dungeon rooms around it by wing, 4:3 like the old map. The narrowest room is 6.5% of the map's width. It stops if its rooms are not those in `dungeonRooms.json` and `wings.json`. `map-rooms.json` holds each room's outline in percent.
+
+| Candidate | File in `map/` | Drawn over |
+|---|---|---|
+| A, inked battle map on parchment | `map-a2` (an edit of `map-a1`) | `map-plan.png` |
+| B, painted by candlelight, like the Heart room | `map-b1` | `map-plan.png`, with `hall/dark-full.webp` for the style |
+| C, architect's plan | `map-c2` | `map-plan-lines.png` |
+| D, enamel emblems on a book cover (not top-down) | `map-d2` | `map-plan-empty.png` |
+
+**What worked**
+
+- **The block plan.** All 22 rooms came out in their places at the first try, in every style. The plan's outlines fit the drawn walls of B, except at the Glimmering Pools, whose rocky edge must be traced.
+- **Describing rooms by place and content**, since the picture may hold no names.
+- **Ruining one wing at a time**, from an enlarged crop (`map-b1-spire.png`), then pasting it back inside the rooms' outlines. The damage is plain even at phone size, and the walls stay whole.
+
+**What did not**
+
+- **The plan's look sets the style too.** Over colored furniture blocks, the architect's plan and the enamel cover both came out as paintings (`map-c1`, `map-d1`). Thin lines, or empty rooms, fixed that.
+- **Ruining the whole map in one edit** (`map-b1-ruined`, `map-b1-ruined-2`, `map-a2-ruined`). Rooms and walls stay in place, but several rooms hardly change, and all three opened the wall between the Endless Corridor and the Hall of Whispers, even when told not to.
+- Clocks get Roman numerals unless the prompt forbids numerals on the clock itself.
+
+**How well ruined and restored line up:** every room's walls are within 0.7 px at 2336 px wide, and the measure itself can be 0.5 px off. In the wing ruined on its own, 99.6% or more of each room's wall edges stayed within 2 px. When pasting, let the mask include the floor in the doorways, or a strip of the restored floor shows there.
 
 ## Light must not carry its background
 
