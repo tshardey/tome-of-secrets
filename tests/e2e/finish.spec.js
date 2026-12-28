@@ -104,11 +104,11 @@ test.describe('Finished sheet on the phone', () => {
         await expect(complete).toBeVisible();
         const box = await complete.boundingBox();
         expect(box.y + box.height).toBeLessThanOrEqual(844);
-        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(43.5); // 44, less Chrome's rounding
         const chips = sheet(page).locator('.tag-chip');
         expect(await chips.count()).toBeGreaterThan(0);
         for (const chip of await chips.all()) {
-            expect((await chip.boundingBox()).height).toBeGreaterThanOrEqual(44);
+            expect((await chip.boundingBox()).height).toBeGreaterThanOrEqual(43.5); // 44, less Chrome's rounding
         }
         const { scrollWidth, clientWidth } = await page.evaluate(() => ({
             scrollWidth: document.documentElement.scrollWidth,
