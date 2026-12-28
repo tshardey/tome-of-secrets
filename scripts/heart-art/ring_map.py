@@ -8,6 +8,9 @@ and no step overwrites a picture unless it is called with --again.
   python <checkout>/scripts/heart-art/ring_map.py gold    -> map-ring-4.png, THE restored map; and map-ring-4-<wing>.png, each wing enlarged
   (generate map-ring-<wing>-ruined from those)
   python <checkout>/scripts/heart-art/ring_map.py ruin    -> map-ring-ruined.png, THE ruined map; prints how far each room's walls had moved
+  python <checkout>/scripts/heart-art/ring_map.py hallcut -> map-ring-4-halls.png and map-ring-ruined-halls-look.png, the hallways enlarged
+  (generate map-ring-halls-ruined from them, heart_round_17)
+  python <checkout>/scripts/heart-art/ring_map.py halls   -> map-ring-ruined-2.png, the ruined map with ruined hallways, THE one the export uses
 Also writes map-ring-rooms-2.json: the plan's rooms, with the doors where they are drawn and three rooms traced by hand.
 """
 import json
@@ -28,6 +31,7 @@ CROPS = {
     "spire": (42, 444, 714, 1284),              # 4:5
     "enchanted": (36, 1243, 1128, 1711),        # 21:9
     "shadow": (1212, 1243, 2304, 1711),         # 21:9
+    "halls": (140, 440, 1690, 1680),            # 5:4
 }
 WINGS = {
     "heart": ["heart"], "archives": ["5", "8", "10", "13"], "gallery": ["3", "14", "15", "16"], "spire": ["6", "17", "18", "19"],
@@ -46,6 +50,19 @@ TRACED = {
          (150, 1680), (184, 1678), (208, 1690), (228, 1699), (262, 1700), (292, 1685), (312, 1671), (346, 1660), (372, 1655), (390, 1639), (395, 1626), (401, 1613),
          (397, 1601)],
 }
+# The hallway in six pieces, each with the wing it follows, in px. Pieces that touch share the line of the cut:
+# y 592 is the first stone joint below the light of the two corner lamps; y 1157 and x 1099 and 1237 run on from the walls beside them.
+# The entrance ends around the outdoor steps, which look the same in every state.
+HALLS = {
+    "hall-north": ("scholarly-archives", [(713.6, 480), (1622.4, 480), (1622.4, 592), (1531.2, 592), (1531.2, 571), (804.8, 571), (804.8, 592), (713.6, 592)]),
+    "hall-east": ("hearts-gallery", [(1531.2, 592), (1622.4, 592), (1622.4, 1157.5), (1531.2, 1157.5)]),
+    "hall-west": ("innovation-spire", [(713.6, 592), (804.8, 592), (804.8, 1157.5), (713.6, 1157.5), (713.6, 933.3), (176.4, 933.3), (176.4, 853.7), (713.6, 853.7)]),
+    "hall-south-west": ("enchanted-realm", [(713.6, 1157.5), (1099, 1157.5), (1099, 1248.6), (713.6, 1248.6)]),
+    "hall-south-east": ("shadow-quarter", [(1237, 1157.5), (1622.4, 1157.5), (1622.4, 1248.6), (1237, 1248.6)]),
+    "hall-entrance": ("heart-of-library", [(1099, 1157.5), (1237, 1157.5), (1237, 1669), (1224.5, 1669), (1224.5, 1655), (1111.5, 1655), (1111.5, 1669), (1099, 1669)]),
+}
+LAMPS = [(863, 492), (1341, 556), (725, 559), (725, 820), (725, 1081), (1610, 559), (1610, 929), (1015, 1167), (1319, 1167), (1110, 1412), (1225, 1412)]
+FADE = 8     # px a hallway piece reaches past a cut, fading out over its neighbor
 
 
 def read(name):
@@ -113,6 +130,34 @@ def floor(room, soft=1.0):
     return cv2.GaussianBlur(m, (0, 0), soft).astype(np.float32) / 255
 
 
+def halls(soft=1.0):
+    """The hallway pieces as masks from 0 to 1, with the hallway's side of every doorway, and the whole hallway's mask.
+
+    A piece is solid up to its cuts and fades out past them, on the neighbor's side. Two pieces in one state therefore leave no line
+    between them, and in two states the piece that lies on top fades into the other."""
+    data = rooms()
+    own = {}
+    for name, (_, polygon) in HALLS.items():
+        own[name] = m = np.zeros((SIZE[1], SIZE[0]), np.uint8)
+        cv2.fillPoly(m, [np.round(np.array(polygon) * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+        for door in data["doors"]:
+            for space, step, (x0, y0, x1, y1) in zip(joins(door, data), (-20, 20), doorways(door)):
+                x, y = door["at"][0] * SIZE[0] / 100, door["at"][1] * SIZE[1] / 100
+                x, y = (x, y + step) if door["way"] == "h" else (x + step, y)
+                if space == "hall" and cv2.pointPolygonTest(np.array(polygon, np.float32), (x, y), False) > 0:
+                    box = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+                    cv2.fillPoly(m, [np.round(box * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+    whole = cv2.GaussianBlur(np.max(list(own.values()), axis=0), (0, 0), soft).astype(np.float32) / 255
+    # Every px belongs to the nearest piece; how far a px lies from a piece's own ones sets the fade.
+    away = np.array([cv2.distanceTransform((m < 128).astype(np.uint8), cv2.DIST_L2, 5) for m in own.values()])
+    nearest = away.argmin(axis=0)
+    pieces = {}
+    for n, name in enumerate(own):
+        past = cv2.distanceTransform((nearest != n).astype(np.uint8), cv2.DIST_L2, 5)
+        pieces[name] = whole * np.clip(1 - past / FADE, 0, 1)
+    return pieces, whole
+
+
 def blend(under, over, mask):
     return np.round(under * (1 - mask[..., None]) + over * mask[..., None]).astype(np.uint8)
 
@@ -160,22 +205,23 @@ def walls():
     (MAP / "map-ring-rooms-2.json").write_text(text, encoding="utf-8")
 
 
-def cut(im, wing, name):
+def cut(im, wing, name, by=2.4):
     x0, y0, x1, y1 = CROPS[wing]
-    write(name, cv2.resize(im[y0:y1, x0:x1], None, fx=2.4, fy=2.4, interpolation=cv2.INTER_LANCZOS4))
+    write(name, cv2.resize(im[y0:y1, x0:x1], None, fx=by, fy=by, interpolation=cv2.INTER_LANCZOS4))
 
 
 def grey(im):
     return cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
 
 
-def fit(new, im, wing):
-    """A generated wing, shrunk to its crop and moved so that its walls lie on the map's walls."""
+def fit(new, im, wing, floors=None):
+    """A generated wing (or the hallway, with its floor as `floors`), shrunk to its crop and moved so that its walls lie on the map's walls."""
     x0, y0, x1, y1 = CROPS[wing]
     here = im[y0:y1, x0:x1]
     new = cv2.resize(new, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)
-    walls = 1 - np.max([floor(r) for r in WINGS[wing]], axis=0)[y0:y1, x0:x1]
-    near = np.max([cv2.dilate(floor(r), np.ones((53, 53))) for r in WINGS[wing]], axis=0)[y0:y1, x0:x1]
+    floors = [floor(r) for r in WINGS[wing]] if floors is None else floors
+    walls = 1 - np.max(floors, axis=0)[y0:y1, x0:x1]
+    near = np.max([cv2.dilate(f, np.ones((53, 53))) for f in floors], axis=0)[y0:y1, x0:x1]
     mask = ((walls > .99) & (near > .5)).astype(np.uint8)
     warp = np.eye(2, 3, dtype=np.float32)
     _, warp = cv2.findTransformECC(grey(here), grey(new), warp, cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 200, 1e-6), mask, 5)
@@ -183,10 +229,10 @@ def fit(new, im, wing):
     return new, moved
 
 
-def shift(a, b, room, wing):
+def shift(a, b, room, wing, m=None):
     """How far a room's walls lie apart in two crops (px), and the share of wall edges of a that b has within 2 px."""
     x0, y0, x1, y1 = CROPS[wing]
-    m = floor(room)[y0:y1, x0:x1]
+    m = (floor(room) if m is None else m)[y0:y1, x0:x1]
     band = (cv2.dilate(m, np.ones((57, 57))) > .5) & (cv2.erode(m, np.ones((5, 5))) < .5)
     x, y, w, h = cv2.boundingRect(band.astype(np.uint8))
     ea, eb = cv2.Canny(grey(a), 60, 160), cv2.Canny(grey(b), 60, 160)
@@ -213,7 +259,7 @@ def gold():
     im = blend(im, im * .92, floor("14"))
     write("map-ring-4.png", im)
     print("lightness:", ", ".join(f"{names[r]} {v:.0f}" for v, r in sorted(((light(im, r), r) for r in names), reverse=True)))
-    for wing in CROPS:
+    for wing in WINGS:
         cut(im, wing, f"map-ring-4-{wing}.png")
 
 
@@ -245,5 +291,41 @@ def ruin():
     write("map-ring-ruined.png", out)
 
 
+def hallcut():
+    cut(read("map-ring-4.png"), "halls", "map-ring-4-halls.png", 1.6)
+    cut(read("map-ring-ruined.png"), "halls", "map-ring-ruined-halls-look.png", 1.6)
+
+
+def quiet(new, whole):
+    """The generated hallway, finished: an invented lamp removed, the last warm light by the lamps gone, darker than the ruined rooms."""
+    # A twelfth lamp, in the side hall, where the restored map has none: the stones 170 px to its left over it.
+    mask = np.zeros(new.shape[:2], np.float32)
+    mask[856:877, 604:628] = 1
+    new = blend(new, np.roll(new, 170, axis=1), cv2.GaussianBlur(mask, (0, 0), 1))
+    f = new.astype(np.float32)
+    yy, xx = np.mgrid[:SIZE[1], :SIZE[0]]
+    near = np.max([np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 48 ** 2)) for x, y in LAMPS], axis=0).astype(np.float32)
+    stone = (whole > .99) & (f[..., 0] < f[..., 2])     # not the blue runner
+    gain = f[stone & (near < .05)].mean(axis=0) / f[stone & (near > .6)].mean(axis=0)
+    f *= 1 - near[..., None] * (1 - np.minimum(gain, 1.05))
+    return np.clip(f * .78, 0, 255).astype(np.uint8)
+
+
+def ruinhalls():
+    im, out = read("map-ring-4.png"), read("map-ring-ruined.png")
+    x0, y0, x1, y1 = CROPS["halls"]
+    here = im[y0:y1, x0:x1]
+    pieces, whole = halls()
+    raw, moved = fit(read(newest("map-ring-halls-ruined")), im, "halls", [whole])
+    new = im.copy()
+    new[y0:y1, x0:x1] = moved
+    out = blend(out, quiet(new, whole), whole)
+    for name, m in [("the whole hallway", whole), *pieces.items()]:
+        (s0, _), (s1, kept) = shift(here, raw, None, "halls", m), shift(here, moved, None, "halls", m)
+        a, b = (float(grey(i)[m > .99].mean()) for i in (im, out))
+        print(f"{name:18} walls off {s0:5.2f} px, fitted {s1:5.2f} px, edges kept {kept:6.1%}, lightness {a:4.0f} -> {b:.0f}")
+    write("map-ring-ruined-2.png", out)
+
+
 if __name__ == "__main__":
-    {"walls": walls, "gold": gold, "ruin": ruin}[sys.argv[1]]()
+    {"walls": walls, "gold": gold, "ruin": ruin, "hallcut": hallcut, "halls": ruinhalls}[sys.argv[1]]()
