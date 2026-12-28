@@ -714,7 +714,7 @@ describe('the map and the list together', () => {
             window.matchMedia = (query) => (query.includes('reduced-motion') ? { matches: !moves } : media(query));
             window.history.replaceState(null, '', '#today');
             log = [];
-            ignorePointerClicks.mockImplementation(() => log.push(`guard in ${getActiveTab()}`));
+            ignorePointerClicks.mockImplementation(({ untilPause } = {}) => log.push(`guard in ${getActiveTab()}${untilPause ? ' until a pause' : ''}`));
             jest.spyOn(window, 'scrollTo').mockImplementation((options) => log.push(options));
             mountInPage();
             switchToTab('today');
@@ -736,7 +736,7 @@ describe('the map and the list together', () => {
             expect(getActiveTab()).toBe('heart');
             expect(window.location.hash).toBe('#heart');
             // Guarded again before the room is there, and the page is at its top at once.
-            expect(log).toEqual(['guard in restoration', 'guard in restoration', { top: 0, behavior: 'instant' }]);
+            expect(log).toEqual(['guard in restoration', 'guard in restoration until a pause', { top: 0, behavior: 'instant' }]);
             expect(document.activeElement.id).toBe('main');
             expect(isDark()).toBe(false); // whole again, for the return
         });
@@ -746,7 +746,7 @@ describe('the map and the list together', () => {
             pressMap(heart());
             await flush();
             expect(getActiveTab()).toBe('heart');
-            expect(log).toEqual(['guard in restoration', 'guard in restoration', { top: 0, behavior: 'instant' }]);
+            expect(log).toEqual(['guard in restoration', 'guard in restoration until a pause', { top: 0, behavior: 'instant' }]);
         });
 
         test('leaving during the zoom cancels it: the player stays where they went', async () => {

@@ -427,6 +427,89 @@ test.describe('A double tap on the Heart', () => {
     });
 });
 
+/** Where the page itself puts the Heart, for a player who keeps tapping it. */
+test.describe('Tapping on for 3 seconds', () => {
+    const AFTERWARDS = {
+        'nothing going on': { button: 'start', screen: 'Reading' },
+        'a sprint running': { button: 'end', screen: /^You read for/ },
+        'a finished sprint waiting': { button: 'again', screen: 'Read here' }
+    };
+
+    for (const [name, afterwards] of Object.entries(AFTERWARDS)) {
+        const { screen, camera = 'Look closer', prepare, isSeenOnce } = SAVES[name];
+        for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
+            test(`${name}, ${width} x ${height}: only enters`, async ({ page }, testInfo) => {
+                onlyOn(testInfo, 'phone');
+                test.setTimeout(120_000);
+                await page.setViewportSize({ width, height });
+                await setUp(page);
+                await open(page, prepare ? 'heart' : 'restoration');
+                await prepare?.(page);
+                await page.evaluate(() => {
+                    window.taps = [];
+                    window.addEventListener('click', ({ detail }) => { if (detail) window.taps.push(performance.now()); }, true);
+                });
+
+                let isFirst = true;
+                for (const place of ['middle', 'lower edge']) for (const every of [100, 250, 400]) {
+                    const round = `${place}, every ${every} ms`;
+                    if (!isFirst) {
+                        await passClickGuard(page);
+                        await page.evaluate(() => { window.location.hash = 'restoration'; });
+                        await expect(section(page)).toBeVisible();
+                        if (isSeenOnce) {
+                            await page.evaluate(() => { window.location.hash = 'heart'; });
+                            await expect(sprint(page, 'heading')).toHaveText('Read here');
+                            await prepare(page);
+                        }
+                    }
+                    isFirst = false;
+                    await sectionIsStill(page, 'restoration');
+                    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+                    await expectWholeMap(page);
+                    await passClickGuard(page);
+                    const box = await mapHeart(page).locator('.library-map__hit').boundingBox();
+                    const spot = [box.x + box.width / 2, box.y + (place === 'middle' ? box.height / 2 : box.height - 6)];
+                    expect(await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[data-map-heart]')), spot), round).toBe(true);
+                    await page.evaluate(() => { window.heartSaid = []; window.taps = []; });
+                    const before = {
+                        sprint: await stored(page, 'runningSprint'),
+                        setup: await stored(page, 'sprintSetup'),
+                        decor: await stored(page, 'roomDecor'),
+                        sprints: ((await inDatabase(page, 'readingSprints')) ?? []).length
+                    };
+                    const blueprints = await stored(page, 'dustyBlueprints');
+
+                    const start = Date.now();
+                    for (let at = 0; at < 3000; at += every) {
+                        await page.waitForTimeout(Math.max(0, start + at - Date.now()));
+                        await page.touchscreen.tap(...spot);
+                    }
+                    const longestGap = await page.evaluate(() => Math.max(...window.taps.slice(1).map((time, i) => time - window.taps[i])));
+                    expect(longestGap, `${round}: this computer was too slow to tap without a pause`).toBeLessThan(500);
+
+                    // The same sprint, so the same time left; and nothing started, ended, chosen, opened or spent.
+                    expect(await roomNow(page), round).toEqual({
+                        ...before, screen, isDecorating: false, openProjects: 0, said: [], look: camera, hash: '#heart'
+                    });
+                    expect(await stored(page, 'dustyBlueprints'), round).toBe(blueprints);
+                    expect(((await inDatabase(page, 'roomPurchases')) ?? []).length, round).toBe(0);
+                    await expect(page.locator('#main'), round).toBeFocused();
+                    expect(await page.evaluate(() => window.scrollY), round).toBe(0);
+                }
+
+                // One tap a second later works.
+                const button = sprint(page, afterwards.button);
+                await button.scrollIntoViewIfNeeded();
+                const spot = await middleOf(button);
+                await page.waitForTimeout(1000);
+                await page.touchscreen.tap(...spot);
+                await expect(sprint(page, 'heading')).toHaveText(afterwards.screen);
+            });
+        }
+    }
+});
+
 /* ---- What is going on in the room meanwhile ---- */
 
 test.describe('To the map and back by the Heart', () => {
@@ -540,11 +623,12 @@ test('tapping on for 2 seconds: still only entered', async ({ page }, testInfo) 
     await mapHeart(page).scrollIntoViewIfNeeded();
     const spot = await middleOfHeart(page);
     const entries = await page.evaluate(() => window.history.length);
+    const setup = await stored(page, 'sprintSetup');
     for (let i = 0; i < 20; i += 1) {
         await page.touchscreen.tap(...spot);
         await page.waitForTimeout(100);
     }
     await expect(page).toHaveURL(/#heart$/);
     expect(await page.evaluate(() => window.history.length)).toBe(entries + 1);
-    expect(await roomNow(page)).toMatchObject({ screen: 'Read here', sprint: null, isDecorating: false, openProjects: 0, said: [], hash: '#heart' });
+    expect(await roomNow(page)).toMatchObject({ screen: 'Read here', sprint: null, setup, isDecorating: false, openProjects: 0, said: [], hash: '#heart' });
 });

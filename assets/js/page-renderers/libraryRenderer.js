@@ -207,7 +207,8 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         ignorePointerClicks();
         if (!await map.enterHeart()) return; // the player went somewhere else meanwhile
         cameFromHeart = true;
-        ignorePointerClicks(); // before the room is under the finger
+        // Before the room is under the finger. Whoever is still tapping would end a sprint there.
+        ignorePointerClicks({ untilPause: true });
         switchToTab('heart', { scroll: false });
         window.scrollTo({ top: 0, behavior: 'instant' }); // nothing may still move when the guard ends
         document.getElementById('main')?.focus({ preventScroll: true });
