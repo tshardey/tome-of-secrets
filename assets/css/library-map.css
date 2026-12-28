@@ -214,3 +214,296 @@
         transition: none;
     }
 }
+
+/* ==========================================================================
+   The Restoration section around the map (page-renderers/libraryRenderer.js): the bar above it, and
+   the list (components/LibraryPanel.js) below it or, from 1200px, beside it.
+   ========================================================================== */
+.library-panel {
+    /* However short its text gets, the page stays long enough for the map to stay where it is. */
+    min-height: 100vh;
+    margin-top: 14px;
+    /* A precaution, not known to be needed: the browser must not scroll to follow a text that was replaced. */
+    overflow-anchor: none;
+    color: #d4c8b0;
+    line-height: 1.5;
+}
+
+.library-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 44px;
+    margin-bottom: 8px;
+}
+
+.library-bar__button {
+    flex: 0 0 auto;
+    height: 44px;
+    padding: 0 14px;
+    box-sizing: border-box;
+    background: rgba(42, 35, 29, 0.88);
+    border: 1px solid #b89f62;
+    border-radius: 6px;
+    color: #e8dcc0;
+    font-family: 'Lora', serif;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+/* Nothing to go back to. Out of the row, so that the text has all of it. */
+.library-bar--whole .library-bar__button {
+    position: absolute;
+    visibility: hidden;
+}
+
+.library-bar__text {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: #e8dcc0;
+    font-size: 0.9rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.library-panel :is(p, ul) {
+    margin: 0 0 12px;
+}
+
+.library-panel ul {
+    padding: 0;
+    list-style: none;
+}
+
+.library-panel .library-panel__heading,
+.library-panel .library-panel__subheading {
+    margin: 0 0 8px;
+    padding: 0; /* no room for anchor links */
+    line-height: 1.3;
+}
+
+.library-panel .library-panel__heading {
+    font-size: 1.35rem;
+}
+
+.library-panel .library-panel__subheading {
+    margin-top: 20px;
+    font-size: 1.1rem;
+}
+
+/* Focused by the script after a tap: no ring unless the keyboard is in use. */
+.library-panel__heading:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.library-bar__button:focus-visible,
+.library-panel :is(.library-panel__heading, .library-row, .library-link, .rpg-btn, .add-to-quest-tracker-btn):focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
+/* Brought into view, they land clear of the site header. */
+.library-panel :is(.library-panel__heading, .library-row) {
+    scroll-margin: calc(var(--shell-header-h) + 12px) 0 12px;
+}
+
+.library-panel__state {
+    color: #e8dcc0;
+}
+
+.library-panel__theme {
+    font-style: italic;
+}
+
+.library-panel__genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.library-panel__projects-state {
+    color: #cca352;
+}
+
+/* A room's own piece of the map. */
+.library-panel__picture {
+    height: 200px;
+    margin-bottom: 12px;
+    padding: 8px;
+    box-sizing: border-box;
+    background: #131824;
+    border: 1px solid #54483b;
+    border-radius: 8px;
+}
+
+.library-panel__picture img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    margin: 0;
+    border: 0;
+    box-shadow: none;
+    object-fit: scale-down; /* contain, and never larger than the file */
+}
+
+.library-panel__picture img[hidden] {
+    display: none;
+}
+
+.library-panel__to-wing {
+    min-height: 44px;
+    font-size: 0.85em;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.library-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    border-bottom: none;
+    color: #cca352;
+    text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   Rows, and the signs for what the map shows
+   -------------------------------------------------------------------------- */
+.library-panel .library-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.library-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    align-items: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 12px;
+    box-sizing: border-box;
+    background: rgba(42, 35, 29, 0.6);
+    border: 1px solid #54483b;
+    border-left: 4px solid var(--wing-accent, #54483b);
+    border-radius: 8px;
+    color: #d4c8b0;
+    font-family: 'Lora', serif;
+    font-size: 0.95rem;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .library-row:hover {
+        background: rgba(184, 159, 98, 0.14);
+    }
+}
+
+.library-row__name {
+    color: #e8dcc0;
+    font-weight: 700;
+}
+
+.library-row__state {
+    color: #cca352;
+    font-size: 0.9em;
+    white-space: nowrap;
+}
+
+.library-row__note {
+    grid-column: 1 / -1;
+    font-size: 0.88em;
+}
+
+.library-done {
+    margin-right: 8px;
+    color: #a9c98f;
+}
+
+.library-panel .library-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: 0.9rem;
+}
+
+.library-sign {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    margin-right: 2px;
+    box-sizing: border-box;
+    border: 1px solid #8a7a61;
+    border-radius: 4px;
+    vertical-align: -4px;
+}
+
+.library-sign--locked {
+    background: #14100d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-9 -9 18 18'%3E%3Cpath d='M-3.6 -1v-2.6a3.6 3.6 0 0 1 7.2 0v2.6' fill='none' stroke='%23e0ad4f' stroke-width='2'/%3E%3Crect x='-5.6' y='-1.4' width='11.2' height='8.6' rx='1.4' fill='%23e0ad4f'/%3E%3C/svg%3E");
+}
+
+/* A crack across the floor */
+.library-sign--ruined {
+    background: linear-gradient(115deg, #6b5a48 46%, #14100d 46% 56%, #6b5a48 56%);
+}
+
+.library-sign--restored {
+    background: #3f6246 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.5 9.5l3 3 6-7' fill='none' stroke='%23e8dcc0' stroke-width='2'/%3E%3C/svg%3E");
+    border-color: #a9c98f;
+}
+
+/* A wing with projects to start: nothing of it is on the map, so it is like none of the others. */
+.library-sign--open {
+    background: radial-gradient(circle, #e0ad4f 0 3px, transparent 3.5px);
+    border-radius: 50%;
+}
+
+/* The Heart's gold outline */
+.library-sign--enter {
+    background: #7a4a1e;
+    border: 2px solid #e0ad4f;
+}
+
+@media (min-width: 1200px) {
+    .library-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+        gap: 20px;
+        align-items: start;
+        min-height: 100vh; /* what the panel's does below the map: the page never gets too short to stay put */
+    }
+
+    .library-panel {
+        min-height: 0;
+        margin-top: 0;
+    }
+}
+
+@media (max-width: 768px) {
+    /* From edge to edge, or a zoomed wing's rooms would be under 44px: 29px of page margin and 16px
+       of .library-page. Not 100vw, which counts a scroll bar. */
+    .library-layout__map {
+        margin-inline: -45px;
+    }
+
+    .library-bar {
+        margin-inline: -25px;
+    }
+
+    .library-panel :is(.library-panel__heading, .library-row) {
+        scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
+    }
+}
+
+@media (max-width: 360px) {
+    .library-bar__text {
+        font-size: 0.82rem;
+    }
+}

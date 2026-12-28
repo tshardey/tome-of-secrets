@@ -505,7 +505,7 @@ test('what only the stylesheet decides', async ({ page }) => {
             (rule.selectorText?.includes(':hover') ? [media] : collect(rule.cssRules || [], rule.conditionText || media)));
         return collect(sheet.cssRules, null);
     });
-    expect(hoverRules).toEqual(['(hover: hover)']);
+    expect([...new Set(hoverRules)]).toEqual(['(hover: hover)']);
 });
 
 test('one piece aborted: only that piece is missing', async ({ page }) => {
@@ -527,7 +527,7 @@ test('a zoom moves and ends by itself; with reduced motion it is there in the sa
     await serveArt(page, 'library-map/v1');
     const map = await openMap(page);
     const zoomTo = (wingId) => page.evaluate(async (view) => {
-        const stack = document.querySelector('.library-map__stack');
+        const stack = document.querySelector('#test-map .library-map__stack');
         const scale = () => new DOMMatrix(getComputedStyle(stack).transform).a;
         const began = performance.now();
         window.showMap(view);
@@ -558,13 +558,13 @@ test('entering goes dark late and stays dark; reset() brings the whole map back'
     await serveArt(page, 'library-map/v1');
     const map = await openMap(page);
     const entered = await page.evaluate(async () => {
-        const veil = document.querySelector('.library-map__veil');
+        const veil = document.querySelector('#test-map .library-map__veil');
         const darkness = () => Number(getComputedStyle(veil).opacity);
         const began = performance.now();
         const seen = [];
         let isOver = false;
         const watch = () => {
-            const move = document.querySelector('.library-map__stack').getAnimations()[0];
+            const move = document.querySelector('#test-map .library-map__stack').getAnimations()[0];
             if (move) seen.push([Number(move.currentTime), darkness()]);
             if (!isOver) requestAnimationFrame(watch);
         };
@@ -585,8 +585,8 @@ test('entering goes dark late and stays dark; reset() brings the whole map back'
 
     const after = await page.evaluate(() => {
         window.map.reset();
-        const { a, e, f } = new DOMMatrix(getComputedStyle(document.querySelector('.library-map__stack')).transform);
-        return { place: [a * 2048, e, f], dark: getComputedStyle(document.querySelector('.library-map__veil')).opacity };
+        const { a, e, f } = new DOMMatrix(getComputedStyle(document.querySelector('#test-map .library-map__stack')).transform);
+        return { place: [a * 2048, e, f], dark: getComputedStyle(document.querySelector('#test-map .library-map__veil')).opacity };
     });
     expect(after.dark).toBe('0');
     expect(after.place[0]).toBeCloseTo(380, 2);

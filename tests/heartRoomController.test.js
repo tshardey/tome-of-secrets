@@ -7,7 +7,7 @@ import { displayCalculationReceipt } from '../assets/js/character-sheet/ui.js';
 import { HeartRoomController } from '../assets/js/controllers/HeartRoomController.js';
 import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
-import { dungeonRooms, heartRoom, restorationProjects } from '../assets/js/character-sheet/data.js';
+import { dungeonRooms, heartRoom, restorationProjects, wings } from '../assets/js/character-sheet/data.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
 import { initializeRestorationSection } from '../assets/js/page-renderers/libraryRenderer.js';
 import { RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
@@ -1300,10 +1300,12 @@ describe('ways in and out', () => {
             expect(header.textContent).toBe('Enter the room');
             expect(header.getAttribute('href')).toMatch(/\/character-sheet\.html#heart$/);
             const wingsWithLink = ['1', '2', '3', '4', '5', '6'].filter((id) => {
-                click(root.querySelector(`.wing-card[data-wing-id="${id}"]`));
-                expect(root.querySelector(`.wing-card[data-wing-id="${id}"]`).getAttribute('role')).toBe('button');
-                const link = root.querySelector('.wing-detail-panel a[data-nav-section="heart"]');
+                click(root.querySelector(`[data-go-wing="${id}"]`));
+                expect(root.querySelector('[data-library="heading"]').textContent).toBe(wings[id].name);
+                expect(root.querySelector('.project-card')).not.toBeNull();
+                const link = root.querySelector('[data-library="panel"] a[data-nav-section="heart"]');
                 if (link) expect([link.textContent, link.getAttribute('href')]).toEqual(['Enter the room', '#heart']);
+                click(root.querySelector('[data-library="whole"]'));
                 return link;
             });
             expect(wingsWithLink).toEqual(['6']);
