@@ -207,6 +207,28 @@ copy would erase a sprint finished in another tab. Use `updateStateKeys()` for a
 must not lose what another tab wrote; it takes only `LARGE_STATE_KEYS`, and its update must be
 synchronous.
 
+**Buying a decoration for the Heart room** works the same way. A purchase is one record in
+`roomPurchases`, `{ id, price, boughtAt }`, and that record is both the payment and the proof of
+ownership. There is no stored total: `pointBalance()` in `sprintRules.js` works the balance out from the
+sprints' points minus the prices paid, and never returns less than 0. `price` is what was paid, so
+changing a price later changes nobody's balance.
+
+`StateAdapter.buyDecoration(itemId)` reads `readingSprints` and `roomPurchases`, checks them and adds the
+record in one `updateStateKeys()` transaction. That is why purchases have their own key beside the
+sprints: `roomDecor` is in localStorage, where checking the points and paying would be two steps, and
+two tabs could spend the same points. It writes nothing when
+
+- the item is already owned (`{ ok: true, bought: false }`);
+- its group is locked (`locked`), or there are too few points (`short`);
+- the stored save is not the one this tab was showing, for example after another account signed in
+  (`changed`);
+- the item is not in the shop (`unknown`), or the write failed (`storage`).
+
+What is on show is a separate matter: `setDecorInUse()` and `setSkinTone()` write `roomDecor`, and
+`lookOf()` in `decorRules.js` shows the original for anything not owned. Write `roomPurchases` only
+through `buyDecoration()`. `saveState()` skips it, and it is in `TRANSACTION_KEYS`, so a cloud pull that
+does not change purchases leaves the stored ones alone.
+
 ### Persistent State (localStorage)
 
 **Required Steps:**
@@ -466,6 +488,7 @@ The character sheet now uses a **controller-based architecture** for better main
 - `QuestController` - Quest management (adding, editing, completing, discarding)
 - `FundController` - Fund balance, deduct form, and deduction receipt log
 - `BuffController` - Temporary and atmospheric buffs
+- `HeartRoomController` - The Heart of the Library room (see [below](#the-heart-of-the-library-room))
 - `EndOfMonthController` - End of month processing
 - `DungeonDeckController` - Dungeon room/encounter card draw
 - `AtmosphericBuffDeckController` - Atmospheric buff card draw
@@ -583,6 +606,47 @@ if (simpleFeatureButton) {
 - **Always call `this.saveState()`** or `saveState(form)` after mutations
 - **Populate dynamic dropdowns/tables** from JSON data (avoid hardcoding options)
 - **Add delegated click handlers** to the main form click handler if you need to handle clicks on dynamically generated elements
+
+### The Heart of the Library room
+
+The `heart` section draws a room that improves with each repair. Its parts:
+
+| File | What it does |
+|---|---|
+| `assets/data/heartRoom.json` | Where everything lies: boxes of the picture layers, figures and masks in percent of the room (`[left, top, width, height]`), which atmosphere or item brings which object, cameras, pins and outlines. `imageBase` is the folder of the pictures, which are not in the repository. |
+| `scripts/validateHeartRoom.js` | Part of `npm run validate-data`. Checks that every name in that file leads somewhere, no mask is left over, and every box lies inside the room. It does not look at the pictures. |
+| `assets/js/viewModels/heartRoomViewModel.js` | Pure: from saved values to a description of the room, with its layers, objects, colors and projects. |
+| `assets/js/components/HeartRoomScene.js` | Draws that description, loads the pictures and moves the camera. Knows nothing about the save. Its header lists what `heart-room.css` must provide. |
+| `assets/js/controllers/HeartRoomController.js` | Reads the save, plays finished repairs, and decides whether the sprint, Decorate or playback has the room, in that order. `SprintPanel.js` and `DecoratePanel.js` draw the two screens beside the picture. |
+
+The room must work with no pictures at all: a layer that fails shows a message, and an object or a color
+that fails is left out. The panels are inside the character sheet's form, which saves every element that
+has an `id`, so nothing in them may have one, and every button needs `type="button"`. How the pictures
+and masks are made and uploaded is in `scripts/heart-art/README.md`.
+
+#### Adding something to buy in Decorate
+
+Names, prices, colors and unlock rules live only in `assets/js/config/decorConfig.js`. **A new color for
+the wallpaper, rug or leather needs no art,** because the masks are the same for every color:
+
+1. Add `{ id, name, price, swatch, tint }` to its group's `items` in `DECOR_GROUPS`. `swatch` is the
+   color of the button. `tint` is the color laid over the room. Only its hue and saturation show, since the
+   picture keeps its own light and shade, so choose it by eye in the room. Both are full hex colors. The `id` starts with the group's
+   (`walls-`, `rug-` or `booth-`) and is stored in saves: **never rename or reuse one.**
+2. Update the item count, prices and total in `tests/decorRules.test.js`, and the count in
+   `tests/e2e/heart-decorate.spec.js`.
+3. Look at it in the room in both themes, and in the row of buttons at 320 px wide.
+
+The panel, the purchase and the save's validation all read the config, so nothing else changes and no
+migration is needed. Points buy only decorations: they never become dollars, XP or blueprints, so these
+prices stay out of the ADR-003 pipeline.
+
+If an item is removed, players keep their purchase record and its points stay spent, but the room shows
+the original look.
+
+A new *group* is more work: its mask and an entry in `tints` and `masks` in `heartRoom.json`, its text in
+`LOCKED_TEXTS` in `HeartRoomController.js`, and a new schema version, since `roomDecor.inUse` gains a
+field.
 
 ### UI Rendering
 
