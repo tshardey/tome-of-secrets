@@ -39,6 +39,10 @@ function button(name, label, style = 'primary') {
     return `<button type="button" class="rpg-btn rpg-btn-${style} heart-sprint__action" data-sprint="${name}">${label}</button>`;
 }
 
+/** The finished screen's ways on. */
+const NEXT = `${button('again', 'Read again')}
+        ${button('spend', 'Spend points', 'secondary')}`;
+
 const BALANCE = '<p class="heart-sprint__balance" data-sprint="balance"></p>';
 
 /** @param {{ id: string, title: string }|null} current - The book already chosen, which may have left the list */
@@ -92,7 +96,7 @@ function finishedHtml({ date, bookId, bookTitle, result }, books) {
     const { minutes, finished, points, logged, already, full, inactive } = result;
     if (minutes < 1) {
         return `<p>Less than a minute, so nothing was logged.</p>
-            ${button('again', 'Read again')}
+            ${NEXT}
             ${BALANCE}`;
     }
     const { pointsPerMinute, finishBonus } = GAME_CONFIG.sprints;
@@ -108,7 +112,7 @@ function finishedHtml({ date, bookId, bookTitle, result }, books) {
         ${list(`Already at ${STEPPER_MAX} days`, full)}
         ${list('No longer active', inactive)}
         ${bookHtml(books, bookId ? { id: bookId, title: bookTitle } : null)}
-        ${button('again', 'Read again')}
+        ${NEXT}
         ${BALANCE}`;
 }
 
@@ -120,10 +124,11 @@ function finishedHtml({ date, bookId, bookTitle, result }, books) {
  *   - This month's active buffs
  * @param {() => Array<{ id: string, title: string, onQuest: boolean }>} options.getBooks - Unfinished books
  * @param {() => number} options.getBalance
+ * @param {() => void} [options.onSpend] - Spend points was pressed: close the sprint and open Decorate
  * @returns {{ render: () => void, focusHeading: () => void, destroy: () => void }} The panel follows
  *   the session by itself; call render() when the atmospheres, books or points change.
  */
-export function createSprintPanel({ root, session, getAtmospheres, getBooks, getBalance }) {
+export function createSprintPanel({ root, session, getAtmospheres, getBooks, getBalance, onSpend = () => {} }) {
     root.innerHTML = '<h3 class="heart-sprint__heading" data-sprint="heading" tabindex="-1"></h3><div></div>';
     const [heading, body] = root.children;
     const part = (name) => body.querySelector(`[data-sprint="${name}"]`);
@@ -206,6 +211,7 @@ export function createSprintPanel({ root, session, getAtmospheres, getBooks, get
         start,
         end: () => void session.endEarly(),
         again: () => session.dismiss(),
+        spend: onSpend,
         retry: () => void session.retry()
     };
 
@@ -220,7 +226,8 @@ export function createSprintPanel({ root, session, getAtmospheres, getBooks, get
             PRESSES[sprint]();
             // The session has already announced the change, so the new screen is up. Not every
             // browser focuses a clicked button, so this does not depend on where focus was.
-            if (drawnPhase !== before) focusHeading();
+            // After Spend points this panel is hidden, and Decorate has the focus.
+            if (drawnPhase !== before && !root.hidden) focusHeading();
         }
     }
 

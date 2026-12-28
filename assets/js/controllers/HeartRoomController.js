@@ -18,20 +18,30 @@
  * this follows it for everything around them. From the start until the finished screen is closed
  * the sprint has the room: play() shows the reading nook instead of playing, so every repair not
  * yet played waits, unrecorded, and plays after Read again or on a later visit.
+ *
+ * Decorating: components/DecoratePanel.js draws the screen; what is tried, bought and put in use is
+ * decided here. The order is sprint, then Decorate, then playback: a sprint closes Decorate, and
+ * while it is open play() only draws the room. Trying an item writes nothing. A listener for
+ * ROOM_DECOR_CHANGED must not call a roomDecor setter, since the event also comes when nothing changed.
  */
 
 import { BaseController } from './BaseController.js';
 import { atmosphericBuffsById, restorationProjects } from '../character-sheet/data.js';
 import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
+import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
 import { isCalculationReceiptOpen, RECEIPT_CLOSED_EVENT } from '../character-sheet/ui.js';
+import { createDecoratePanel, shortText } from '../components/DecoratePanel.js';
 import { createHeartRoomScene } from '../components/HeartRoomScene.js';
 import { chosenAtmospheres, createSprintPanel } from '../components/SprintPanel.js';
+import { DECOR_GROUPS, ORIGINAL } from '../config/decorConfig.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
+import { findItem, isGroupUnlocked, lookOf } from '../services/decorRules.js';
 import { todayIsoDate } from '../services/FundLedgerService.js';
 import { getEquippedOrDisplayedItemNames } from '../services/RoomVisualizationService.js';
+import { count } from '../services/sprintRules.js';
 import { getActiveTab } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
-import { PHONE_QUERY } from '../ui/shellNav.js';
+import { PHONE_QUERY, READING_SPRINT_EVENT } from '../ui/shellNav.js';
 import { toast } from '../ui/toast.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { createHeartRoomViewModel, layersAddedBy } from '../viewModels/heartRoomViewModel.js';
@@ -59,6 +69,7 @@ const RERENDER_EVENTS = [
     // What the sprint panel offers and counts
     STATE_EVENTS.ATMOSPHERIC_BUFFS_CHANGED,
     STATE_EVENTS.READING_SPRINTS_CHANGED,
+    STATE_EVENTS.ROOM_PURCHASES_CHANGED,
     STATE_EVENTS.BOOKS_CHANGED
 ];
 
@@ -70,6 +81,14 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function matchesMedia(query) {
     return typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
 }
+
+/** What a locked group needs, from its `needs` in decorConfig.js. */
+const LOCKED_TEXTS = {
+    walls: ({ repairs }, have) => `Finish ${count(repairs, 'repair')} to clean the walls first. You have ${have}.`,
+    rug: ({ repairs }, have) => `Finish ${count(repairs, 'repair')} to clean the floor first. You have ${have}.`,
+    booth: () => 'Restore the Cozy Reading Nooks to choose the leather.'
+};
+const LOOK_NOT_SAVED = "The change couldn't be saved.";
 
 const prefersReducedMotion = () => matchesMedia('(prefers-reduced-motion: reduce)');
 
@@ -121,6 +140,9 @@ export class HeartRoomController extends BaseController {
         this.camera = 'room';
         this.openId = null;
         this.rows = new Map();
+        this.buying = null;      // id of the item whose purchase is on its way
+        this.failedTints = new Set(); // groups whose color could not be shown
+        this.stopDecorating();
         this.forgetVisit();
 
         const { stateAdapter, dependencies: { sprintSession } } = this;
@@ -130,7 +152,17 @@ export class HeartRoomController extends BaseController {
             getAtmospheres: () => this.activeAtmospheres(),
             getBooks: () => stateAdapter.getBooksByStatus('reading')
                 .map((book) => ({ id: book.id, title: book.title, onQuest: stateAdapter.isBookOnActiveQuest(book) })),
-            getBalance: () => stateAdapter.getPointBalance()
+            getBalance: () => stateAdapter.getPointBalance(),
+            onSpend: () => this.spendPoints()
+        });
+        this.decoratePanel = createDecoratePanel({
+            root: this.part('decorate'),
+            getView: () => this.decorateView(),
+            onTone: (tone) => this.chooseTone(tone),
+            onPick: (groupId, itemId) => this.pickDecor(groupId, itemId),
+            onBuy: () => void this.buyTried(),
+            onPutBack: () => this.putBack(),
+            onClose: () => this.closeDecorate()
         });
         this.screen = screenOf(sprintSession.snapshot());
         this.unsubscribers = RERENDER_EVENTS.map((event) => stateAdapter.on(event, () => this.onStateChange()));
@@ -146,6 +178,14 @@ export class HeartRoomController extends BaseController {
         this.addEventListener(this.panel, 'click', (event) => this.onClick(event));
         this.addEventListener(document, 'visibilitychange', () => this.onReturn());
         this.addEventListener(window, 'focus', () => this.onReturn());
+        this.addEventListener(this.panel, 'keydown', (event) => this.onKeyDown(event));
+        this.addEventListener(window, 'storage', ({ key }) => {
+            if (key === STORAGE_KEYS.ROOM_DECOR) this.reloadIfOutdated();
+        });
+        // Its heading must be there to focus when the event has been dispatched.
+        this.addEventListener(window, READING_SPRINT_EVENT, () => {
+            if (this.decorating) this.closeDecorate({ focus: false });
+        });
         this.onSection(getActiveTab());
     }
 
@@ -154,6 +194,7 @@ export class HeartRoomController extends BaseController {
         (this.unsubscribers || []).forEach((off) => off());
         this.unsubscribers = [];
         this.sprintPanel?.destroy();
+        this.decoratePanel?.destroy();
         this.scene?.destroy();
         super.destroy();
     }
@@ -175,15 +216,34 @@ export class HeartRoomController extends BaseController {
     enter() {
         this.refresh();
         void this.play({ arriving: true });
+        this.reloadIfOutdated();
     }
 
-    /** Back at a page left open overnight: "today" on the sprint's screens is another day now. */
     onReturn() {
-        if (this.visible && !document.hidden && this.drawnDate !== todayIsoDate()) this.refresh();
+        if (!this.visible || document.hidden) return;
+        // A page left open overnight: "today" on the sprint's screens is another day now.
+        if (this.drawnDate !== todayIsoDate()) this.refresh();
+        this.reloadIfOutdated();
+    }
+
+    /**
+     * Read the points and purchases again when another tab may have changed them: while Decorate
+     * shows them, or when the item in use is not among the purchases this tab knows.
+     */
+    reloadIfOutdated() {
+        const { stateAdapter } = this;
+        const lacksItemInUse = () => {
+            const owned = this.ownedIds();
+            return Object.values(stateAdapter.getRoomDecor().inUse).some((id) => id !== ORIGINAL && !owned.includes(id));
+        };
+        if (!this.visible || !(this.decorating || lacksItemInUse())) return;
+        // Its events redraw the room.
+        stateAdapter.reloadSprintData().catch((error) => console.error('The points could not be read again.', error));
     }
 
     leave() {
         this.stopPlayback();
+        this.stopDecorating();
         this.playing = false;
         this.lookAt('room');
         this.setSkippable(false);
@@ -208,6 +268,7 @@ export class HeartRoomController extends BaseController {
         const decor = stateAdapter.getRoomDecor();
         const { phase, running, setup } = this.dependencies.sprintSession.snapshot();
         const isSetup = phase === 'setup';
+        this.decor = decor;
         const view = createHeartRoomViewModel({
             completed: stateAdapter.getCompletedRestorationProjects(),
             shown: [...decor.shownRepairs, ...this.unsavedShown],
@@ -216,11 +277,18 @@ export class HeartRoomController extends BaseController {
             itemNames: getEquippedOrDisplayedItemNames(stateAdapter.state),
             theme: this.unsavedTheme || decor.theme,
             atmospheres: isSetup ? chosenAtmospheres(setup, this.activeAtmospheres()) : running.atmospheres,
-            reader: isSetup ? null : phase === 'running' ? 'reading' : 'finished'
+            reader: isSetup ? (this.decorating ? 'choosing' : null) : phase === 'running' ? 'reading' : 'finished',
+            look: this.chooseLook(),
+            skinTone: decor.skinTone
         });
-        this.view = { ...view, selectable: isSetup };
+        this.view = { ...view, selectable: isSetup && !this.decorating };
         this.sprintPanel.render();
-        this.panel.querySelectorAll('[data-heart-rest]').forEach((el) => { el.hidden = !isSetup; });
+        this.panel.querySelectorAll('[data-heart-rest]').forEach((el) => {
+            el.hidden = !isSetup || (this.decorating && el.dataset.heartRest === 'undecorated');
+        });
+        this.part('sprint').hidden = this.decorating;
+        this.part('decorate').hidden = !this.decorating;
+        if (this.decorating) this.decoratePanel.render();
         this.renderList();
         this.part('theme').textContent = this.view.theme === 'dark' ? 'Light theme' : 'Dark theme';
     }
@@ -229,7 +297,8 @@ export class HeartRoomController extends BaseController {
         this.stale = false;
         this.scene ||= (this.dependencies.createScene || createHeartRoomScene)({
             frame: this.part('frame'),
-            onSelect: (projectId) => this.selectFromPicture(projectId)
+            onSelect: (projectId) => this.selectFromPicture(projectId),
+            onTint: (groupId, isShown) => this.onTint(groupId, isShown)
         });
         return this.scene.show({ ...this.view, selectedId: this.openId }, options);
     }
@@ -289,6 +358,10 @@ export class HeartRoomController extends BaseController {
 
     /** A sprint started, ended or was closed: by the player, the clock or another tab. */
     onSprintScreen(phase) {
+        if (this.decorating) {
+            if (phase === 'setup') return; // spendPoints() closed the sprint, and draws what follows
+            this.stopDecorating();
+        }
         const hadFocus = this.panel.contains(document.activeElement);
         // Another button is now where the last one was. A double tap, or a tap meant for End early
         // just as the time ran out, must not press it.
@@ -303,6 +376,217 @@ export class HeartRoomController extends BaseController {
         // On the phone the picture is pinned over the top of the page: the screen starts below it.
         this.part('sprint').querySelector('[data-sprint="heading"]')
             .scrollIntoView({ block: matchesMedia(PHONE_QUERY) ? 'start' : 'nearest' });
+    }
+
+    // --- Decorating ----------------------------------------------------------
+
+    ownedIds() {
+        return this.stateAdapter.getRoomPurchases().map(({ id }) => id);
+    }
+
+    /** Finished, and shown in the room: what the unlock rules count. Read from the save each time. */
+    repairsInRoom() {
+        const shown = [...this.stateAdapter.getRoomDecor().shownRepairs, ...this.unsavedShown];
+        return this.stateAdapter.getCompletedRestorationProjects().filter((id) => shown.includes(id));
+    }
+
+    /** The colors to show, after dropping a preview that no longer makes sense. */
+    chooseLook() {
+        const ownedIds = this.ownedIds();
+        const repairedIds = this.repairsInRoom();
+        const tried = findItem(this.trying);
+        if (tried && !isGroupUnlocked(tried.group, repairedIds)) this.trying = null;
+        else if (tried && ownedIds.includes(tried.id) && this.buying !== tried.id) {
+            // Bought in another tab meanwhile.
+            this.trying = null;
+            this.message = { group: tried.group, text: `You already own ${tried.name}.` };
+        }
+        const preview = this.trying ? { group: tried.group, itemId: tried.id } : null;
+        const look = lookOf({ inUse: this.decor.inUse, ownedIds, preview, repairedIds });
+        // The scene says again whether a color can be shown the next time one is wanted.
+        Object.keys(look).filter((group) => !look[group]).forEach((group) => this.failedTints.delete(group));
+        return look;
+    }
+
+    /** Can be called while the scene is drawing, so it only updates the panel. */
+    onTint(groupId, isShown) {
+        if (isShown) this.failedTints.delete(groupId);
+        else this.failedTints.add(groupId);
+        if (this.decorating) this.decoratePanel.render();
+    }
+
+    /** @returns {import('../components/DecoratePanel.js').DecorateView} */
+    decorateView() {
+        const balance = this.stateAdapter.getPointBalance();
+        const owned = this.ownedIds();
+        const repaired = this.repairsInRoom();
+        const tried = findItem(this.trying);
+        return {
+            balance,
+            skinTone: this.decor.skinTone,
+            buying: this.buying !== null,
+            groups: DECOR_GROUPS.map(({ id, name, needs, original, items }) => {
+                const saved = this.decor.inUse[id];
+                const inUse = owned.includes(saved) ? saved : ORIGINAL;
+                const isTrying = tried?.group === id;
+                const shown = isTrying ? tried.id : inUse;
+                const stateOf = (itemId) => {
+                    if (itemId === inUse) return 'in-use';
+                    return itemId === ORIGINAL || owned.includes(itemId) ? 'owned' : 'for-sale';
+                };
+                let lockedText = null;
+                if (!isGroupUnlocked(id, repaired)) {
+                    lockedText = isGroupUnlocked(id, [...repaired, ...this.view.pending])
+                        ? 'Press Done to see your finished repair first.'
+                        : LOCKED_TEXTS[id](needs, this.view.repairedCount);
+                }
+                return {
+                    id, name, lockedText,
+                    tintFailed: this.failedTints.has(id),
+                    items: [{ id: ORIGINAL, price: 0, ...original }, ...items].map((item) => ({
+                        id: item.id, name: item.name, swatch: item.swatch, price: item.price,
+                        state: stateOf(item.id), isShown: item.id === shown
+                    })),
+                    trying: isTrying ? {
+                        itemId: tried.id, name: tried.name, price: tried.price,
+                        // The points are gone a moment before the purchase answers.
+                        missingPoints: this.buying === tried.id ? 0 : Math.max(0, tried.price - balance)
+                    } : null,
+                    message: this.message?.group === id ? this.message.text : null
+                };
+            })
+        };
+    }
+
+    /** Forget the mode, what is being tried and the last message. Draws nothing. */
+    stopDecorating() {
+        this.decorating = false;
+        this.trying = null;       // id of the item for sale that the room shows
+        this.message = null;      // { group, text }
+    }
+
+    openDecorate() {
+        this.stopDecorating();
+        if (this.isReading()) return; // the sprint has the room
+        this.decorating = true;
+        ignorePointerClicks();
+        this.refresh();
+        void this.play(); // stops playback and draws the room
+        this.lookAt('room');
+        this.decoratePanel.focusHeading();
+        this.part('decorate').querySelector('[data-decor="heading"]')
+            .scrollIntoView({ block: matchesMedia(PHONE_QUERY) ? 'start' : 'nearest' });
+        this.reloadIfOutdated();
+    }
+
+    /** Decorate first, so that the return to setup starts no playback. */
+    spendPoints() {
+        this.decorating = true;
+        this.dependencies.sprintSession.dismiss();
+        this.openDecorate();
+    }
+
+    /** `focus`: false when something else is about to take it. */
+    closeDecorate({ focus = true } = {}) {
+        this.stopDecorating();
+        ignorePointerClicks();
+        this.lookAt('room');
+        this.refresh();
+        if (focus) this.part('decorate-open').focus();
+        void this.play({ arriving: true });
+    }
+
+    /** The panel and the picture, after a change that is not in the save. */
+    redrawDecor() {
+        if (!this.visible) return;
+        this.refresh();
+        this.drawSceneWhenIdle();
+    }
+
+    chooseTone(tone) {
+        this.lookAt('nook');
+        // When it saves, its event redraws the room.
+        if (!this.stateAdapter.setSkinTone(tone)) toast.error(LOOK_NOT_SAVED);
+    }
+
+    pickDecor(groupId, itemId) {
+        this.lookAt(groupId === 'booth' ? 'nook' : 'room');
+        const isOwned = itemId === ORIGINAL || this.ownedIds().includes(itemId);
+        if (!isOwned) {
+            this.trying = itemId;
+            this.message = null;
+            this.redrawDecor();
+            return;
+        }
+        // Pressing the one already up says nothing new, so what it last said stays.
+        if (this.trying || this.stateAdapter.getRoomDecor().inUse[groupId] !== itemId) this.message = null;
+        this.trying = null;
+        if (this.stateAdapter.setDecorInUse(groupId, itemId)) return; // its event redraws the room
+        toast.error(LOOK_NOT_SAVED);
+        this.redrawDecor();
+    }
+
+    putBack() {
+        this.trying = null;
+        this.message = null;
+        this.redrawDecor();
+    }
+
+    /** Buy the item being tried. More presses do nothing until the first has its answer. */
+    async buyTried() {
+        const item = findItem(this.trying);
+        if (!item || this.buying) return;
+        if (!isGroupUnlocked(item.group, this.repairsInRoom())) {
+            this.refusePurchase(item, 'locked');
+            return;
+        }
+        this.buying = item.id;
+        this.message = null;
+        this.decoratePanel.render();
+        const answer = await this.stateAdapter.buyDecoration(item.id).catch((error) => {
+            console.error('The purchase failed.', error);
+            return { ok: false, reason: 'storage' };
+        });
+        this.buying = null;
+        if (answer.ok) this.useBought(item, answer.bought);
+        else this.refusePurchase(item, answer.reason);
+    }
+
+    /** Also when Decorate, or the room, was closed meanwhile: it is paid for. */
+    useBought(item, isNew) {
+        const { stateAdapter } = this;
+        const wasTrying = this.trying === item.id; // not when another color was tapped meanwhile
+        if (wasTrying) this.trying = null;
+        const say = (text) => { this.message = this.decorating ? { group: item.group, text } : null; };
+        say(isNew ? `${item.name} is yours.` : `You already own ${item.name}.`);
+        if (!stateAdapter.setDecorInUse(item.group, item.id)) {
+            say("It's yours. Tap it to put it up.");
+            this.redrawDecor();
+        }
+        if (!this.visible) return;
+        this.announce(isNew
+            ? `Bought ${item.name}. ${count(stateAdapter.getPointBalance(), 'point')} left.`
+            : `You already own ${item.name}.`);
+        if (!this.decorating || !wasTrying) return;
+        this.decoratePanel.focusItem(item.group, item.id);
+        ignorePointerClicks();
+    }
+
+    /** Nothing was paid. What is being tried stays, so the player can press Buy again. */
+    refusePurchase(item, reason) {
+        const missing = item.price - this.stateAdapter.getPointBalance();
+        const text = {
+            changed: 'Your save changed in another tab. Check your points and try again.',
+            locked: `${item.name} is not unlocked yet.`,
+            short: shortText(item.name, missing)
+        }[reason];
+        if (!text) toast.error("The purchase couldn't be saved. No points were spent.");
+        if (!this.decorating) return;
+        // The row works out by itself how many points are missing.
+        this.message = text && reason !== 'short' ? { group: item.group, text } : null;
+        this.redrawDecor();
+        if (text) this.announce(text);
+        ignorePointerClicks(); // Buy is still there: a second tap must not try again unread
     }
 
     /** Rows are updated in place, so a change never takes keyboard focus away. */
@@ -393,9 +677,9 @@ export class HeartRoomController extends BaseController {
 
     /**
      * Show the room as last seen, then play each repair finished since, oldest first. During a
-     * sprint, show the reading nook instead: every repair waits.
+     * sprint, show the reading nook instead, and in Decorate just the room: every repair waits.
      * `arriving`: the visit starts here (the room is still fading in), or the camera has just come
-     * back from a sprint.
+     * back from a sprint or from Decorate.
      */
     async play({ arriving = false } = {}) {
         this.stopPlayback();
@@ -413,6 +697,11 @@ export class HeartRoomController extends BaseController {
             this.stale = true;
             this.endPlayback();
             this.lookAt('nook');
+            return;
+        }
+        if (this.decorating) {
+            this.stale = true;
+            this.endPlayback();
             return;
         }
         await this.drawScene();
@@ -549,6 +838,16 @@ export class HeartRoomController extends BaseController {
         else if (heart === 'theme') this.switchTheme();
         else if (heart === 'look') this.lookAt(this.camera === 'room' ? 'nook' : 'room');
         else if (heart === 'skip') this.showAllPending();
+        else if (heart === 'decorate-open') this.openDecorate();
+    }
+
+    /**
+     * A held Enter presses once. Done hands focus to the Decorate button and Buy to the item, so
+     * the key's repeats would press those next, or buy again after a refusal.
+     */
+    onKeyDown(event) {
+        if (event.key !== 'Enter' || !event.repeat || !(event.target instanceof Element)) return;
+        if (event.target.closest('[data-heart="decorate"], [data-heart="decorate-open"]')) event.preventDefault();
     }
 
     openRow(projectId) {

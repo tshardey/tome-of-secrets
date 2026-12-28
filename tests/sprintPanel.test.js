@@ -22,7 +22,7 @@ const result = (more = {}) => ({
     minutes: 25, finished: true, points: 30, logged: [], already: [], full: [], inactive: [], ...more
 });
 
-let root, panel, session, state, listeners, atmospheres, books, balance, getAtmospheres;
+let root, panel, session, state, listeners, atmospheres, books, balance, getAtmospheres, onSpend;
 
 const $ = (name) => root.querySelector(`[data-sprint="${name}"]`);
 const lengthButton = (minutes) => root.querySelector(`[data-sprint-length="${minutes}"]`);
@@ -43,7 +43,7 @@ const finish = (resultChange, runningChange) =>
 function mount(change = {}) {
     state = { ...state, ...change };
     panel = createSprintPanel({
-        root, session, getAtmospheres, getBooks: () => books, getBalance: () => balance
+        root, session, getAtmospheres, getBooks: () => books, getBalance: () => balance, onSpend
     });
     panel.render();
 }
@@ -57,6 +57,7 @@ beforeEach(() => {
     getAtmospheres = jest.fn(() => atmospheres);
     books = [MOTH, GARDEN];
     balance = 120;
+    onSpend = jest.fn();
     state = {
         phase: 'setup', running: null, secondsLeft: 0,
         setup: { plannedMinutes: 25, atmospheres: [], bookId: null }
@@ -278,7 +279,6 @@ describe('finished', () => {
         expect($('book').value).toBe('b1');
         expect($('balance').textContent).toBe('150 points saved');
         expect($('again').textContent).toBe('Read again');
-        expect(text()).not.toMatch(/spend/i);
     });
 
     test('empty lists are left out', () => {
@@ -378,6 +378,30 @@ describe('finished', () => {
         $('again').click();
         expect(session.dismiss).toHaveBeenCalledTimes(1);
         expect($('heading').textContent).toBe('Read here');
+    });
+});
+
+describe('Spend points', () => {
+    test.each([['a sprint', 25], ['one under a minute', 0]])('the finished screen of %s offers it after Read again', (_name, minutes) => {
+        mount();
+        finish({ minutes, points: minutes });
+        expect([...root.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Read again', 'Spend points']);
+        $('spend').click();
+        expect(onSpend).toHaveBeenCalledTimes(1);
+        expect(session.dismiss).not.toHaveBeenCalled(); // the controller does, once Decorate has the room
+    });
+
+    test('once Decorate has taken the panel\u2019s place, the heading leaves focus where it is', () => {
+        mount();
+        finish();
+        const elsewhere = document.getElementById('elsewhere');
+        onSpend.mockImplementation(() => {
+            session.dismiss();
+            root.hidden = true;
+            elsewhere.focus();
+        });
+        $('spend').click();
+        expect(document.activeElement).toBe(elsewhere);
     });
 });
 
