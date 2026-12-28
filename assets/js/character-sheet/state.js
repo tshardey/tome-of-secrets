@@ -8,10 +8,12 @@ import {
     rememberLoadedSchemaVersion,
     isSchemaWriteSafe,
     announceSchemaChangedElsewhere,
+    validateAtmosphericBuffs,
+    validateReadingSprints,
     SCHEMA_VERSION
 } from './dataValidator.js';
 import { migrateState, stripRetiredFormFields, purgeRetiredStateKeys, RETIREMENT_SCHEMA_VERSION } from './dataMigrator.js';
-import { LARGE_STATE_KEYS, getStateKey, setStateKey } from './persistence.js';
+import { LARGE_STATE_KEYS, getStateKey, setStateKey, updateStateKeys } from './persistence.js';
 import { buildFormBlob } from './formBlob.js';
 import { healTidyStatus } from '../services/LibraryTidyService.js';
 import { waitForInitialPull } from '../services/syncBoot.js';
@@ -119,11 +121,34 @@ export async function loadState(form = null) {
     // Persist:
     // - Always persist LARGE_STATE_KEYS (this performs the one-time migration localStorage -> IndexedDB)
     // - Persist small keys only if we had to fix/migrate/validate them
+    // - readingSprints and atmosphericBuffs: repair what is stored now, never write this tab's
+    //   copy (except migrated atmospheres, which only this tab's copy has)
     for (const key of CHARACTER_STATE_KEYS) {
+        if (key === STORAGE_KEYS.READING_SPRINTS) {
+            await loadAsStored(key, [], validateReadingSprints);
+            continue;
+        }
+        if (key === STORAGE_KEYS.ATMOSPHERIC_BUFFS && !didMigrate) {
+            await loadAsStored(key, {}, validateAtmosphericBuffs);
+            continue;
+        }
         if (LARGE_STATE_KEYS.has(key) || needsSave) {
             await setStateKey(key, characterState[key]);
         }
     }
+}
+
+/**
+ * Validate a key as it is stored at this moment, and take it into memory. Another tab may have
+ * finished a sprint since this one read its copy; writing that copy back, as is done for the
+ * other large keys, would lose the sprint, its points or its atmosphere day.
+ */
+async function loadAsStored(key, defaultValue, validate) {
+    const { ok, values } = await updateStateKeys({ [key]: defaultValue }, (stored) => {
+        const valid = validate(stored[key]);
+        return JSON.stringify(valid) === JSON.stringify(stored[key]) ? null : { [key]: valid };
+    });
+    if (ok) characterState[key] = values[key];
 }
 
 export async function saveState(form) {
@@ -139,7 +164,9 @@ export async function saveState(form) {
         // removedBooks: this tab's RAM copy may predate another tab's tidy and would drop them.
         // roomDecor likewise: setRoomTheme and markRepairsShown are its only writers, so a stale
         // copy can't make repairs another tab has shown play again.
-        if (key === STORAGE_KEYS.BOOK_TIDY || key === STORAGE_KEYS.ROOM_DECOR) continue;
+        // readingSprints is written only through updateStateKeys, for the same reason: a stale
+        // copy would drop a sprint finished in another tab.
+        if (key === STORAGE_KEYS.BOOK_TIDY || key === STORAGE_KEYS.ROOM_DECOR || key === STORAGE_KEYS.READING_SPRINTS) continue;
         await setStateKey(key, characterState[key]);
     }
     // Save schema version to ensure future loads know the data format

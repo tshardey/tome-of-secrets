@@ -83,7 +83,7 @@ describe('state persistence compatibility', () => {
             [STORAGE_KEYS.QUEST_DRAW_HELPER_SETTINGS]: { autoApplyOnDraw: false },
             [STORAGE_KEYS.EFFECT_COOLDOWNS]: {}
         };
-        // bookTidy and roomDecor are not saveState's to write (their StateAdapter setters are).
+        // bookTidy, roomDecor and readingSprints are not saveState's to write (see saveState).
         characterState[STORAGE_KEYS.BOOK_TIDY] = { status: 'pending', postponedAt: null, completedAt: null, removedBooks: {} };
 
         Object.entries(expectedState).forEach(([key, value]) => {
@@ -107,7 +107,9 @@ describe('state persistence compatibility', () => {
 
         expect(localStorage.getItem(STORAGE_KEYS.BOOK_TIDY)).toBeNull();
         expect(localStorage.getItem(STORAGE_KEYS.ROOM_DECOR)).toBeNull();
-        CHARACTER_STATE_KEYS.filter(key => key !== STORAGE_KEYS.BOOK_TIDY && key !== STORAGE_KEYS.ROOM_DECOR).forEach(key => {
+        expect(localStorage.getItem(STORAGE_KEYS.READING_SPRINTS)).toBeNull();
+        const notBulkSaved = [STORAGE_KEYS.BOOK_TIDY, STORAGE_KEYS.ROOM_DECOR, STORAGE_KEYS.READING_SPRINTS];
+        CHARACTER_STATE_KEYS.filter(key => !notBulkSaved.includes(key)).forEach(key => {
             const raw = localStorage.getItem(key);
             // Large keys may have been migrated out of localStorage (IndexedDB-backed).
             if (raw === null && LARGE_STATE_KEYS.has(key)) {

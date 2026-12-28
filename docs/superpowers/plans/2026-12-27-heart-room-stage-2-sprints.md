@@ -658,3 +658,5 @@ test('reading-sprint opens the room, focuses the panel and ignores the second ta
 
 - `atmosphericBuffs` is still part of the bulk save. A tab that missed the credit, for example one the phone had frozen, can put back an older day count; the sprint and its points survive. The spec calls this separate work.
 - Two devices that each finish a sprint before syncing: the cloud's copy wins and the other is kept as a backup.
+- When the cloud itself brings a newer `readingSprints` or `atmosphericBuffs`, or replaces the whole save (a sync clash, a restored backup, an account switch), a sprint credited on this device in that same instant can be lost. A pull that brings neither key leaves both alone.
+- If IndexedDB exists but fails to open, the credit goes to localStorage. The next normal load prefers IndexedDB, so it does not see that sprint when IndexedDB already holds an older list.

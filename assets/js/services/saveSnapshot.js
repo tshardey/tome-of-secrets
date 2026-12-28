@@ -6,7 +6,7 @@
  *   { version: int|null, updatedAt: iso, data: { formData: {}, characterState: {}, monthlyCompletedBooks: [] } }
  */
 import { safeGetJSON, safeSetJSON } from '../utils/storage.js';
-import { STORAGE_KEYS, CHARACTER_STATE_KEYS, createEmptyCharacterState } from '../character-sheet/storageKeys.js';
+import { STORAGE_KEYS, CHARACTER_STATE_KEYS, SPRINT_CREDIT_KEYS, createEmptyCharacterState } from '../character-sheet/storageKeys.js';
 import { getStateKey, setStateKey } from '../character-sheet/persistence.js';
 import { characterState } from '../character-sheet/state.js';
 import { migrateState, stripRetiredFormFields, purgeRetiredStateKeys } from '../character-sheet/dataMigrator.js';
@@ -218,6 +218,9 @@ export async function writeSnapshotLocally(snapshot) {
       // saveState() (or any full persist) can overwrite IndexedDB / localStorage
       // with stale RAM — e.g. book box subscription definitions after a cloud pull.
       characterState[key] = cloneStateValue(state[key]);
+    } else if (SPRINT_CREDIT_KEYS.includes(key)) {
+      // Left as stored (see the sync engine's leaveUnchangedCredits), but memory still has to match.
+      characterState[key] = await getStateKey(key, characterState[key]);
     }
   }
 }

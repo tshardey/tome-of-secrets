@@ -162,6 +162,102 @@ function announceStateKey(source, key) {
     window.dispatchEvent(new CustomEvent('tos:localStateChanged', { detail: { source, key } }));
 }
 
+/**
+ * Read, change and write one or more LARGE_STATE_KEYS as one step, so a change another tab makes
+ * at the same moment is never lost. With IndexedDB it is a single readwrite transaction: the
+ * browser runs those one after another across tabs, and either every key is stored or none is.
+ * Without it the keys go to localStorage in the order `update` lists them, stopping at the first
+ * failure, so its caller decides what a half-finished write leaves.
+ *
+ * `update` must be synchronous: a transaction closes as soon as anything is awaited inside it.
+ * @param {Object<string, *>} defaults - Each key to read, with its value when none is stored
+ * @param {(values: Object<string, *>) => (Object<string, *>|null)} update - Given the stored
+ *   values; returns only the keys to change, or null for no change. If it throws, nothing is written.
+ * @param {boolean} suppressEvents - If true, do not emit sync events (default: false)
+ * @returns {Promise<{ ok: boolean, values: Object<string, *>|null }>} `values` holds every key as
+ *   now stored. When `ok` is false it is null.
+ */
+export async function updateStateKeys(defaults, update, suppressEvents = false) {
+    const keys = Object.keys(defaults);
+    let db = null;
+    if (isIndexedDBAvailable()) {
+        try {
+            db = await openDB();
+        } catch (error) {
+            console.warn('IndexedDB is not available, falling back to localStorage.', error);
+        }
+    }
+
+    let values = null;
+    let changed = null;
+    /** Run `update`, refusing any key it was not given or that does not belong in IndexedDB. */
+    const applyUpdate = (found) => {
+        // Checked here, just before the write: another tab may have changed the save's version
+        // while the database opened or while this waited for that tab's transaction.
+        if (!canWriteSave()) throw new Error('The save was changed by another version of the site.');
+        values = found;
+        changed = update(found) || {};
+        if (typeof changed.then === 'function') throw new Error('updateStateKeys needs a synchronous update.');
+        const refused = [...keys, ...Object.keys(changed)].find((key) => !LARGE_STATE_KEYS.has(key) || !keys.includes(key));
+        if (refused !== undefined) throw new Error(`updateStateKeys cannot write "${refused}".`);
+    };
+    const announce = (source, key) => {
+        if (!suppressEvents) announceStateKey(source, key);
+    };
+
+    try {
+        if (db) {
+            await updateInTransaction(db, defaults, applyUpdate, () => changed);
+            Object.keys(changed).forEach((key) => {
+                safeRemoveJSON(key); // a leftover copy from before IndexedDB
+                announce('indexedDB', key);
+            });
+        } else {
+            applyUpdate(Object.fromEntries(keys.map((key) => [key, safeGetJSON(key, defaults[key])])));
+            for (const key of Object.keys(changed)) {
+                if (!safeSetJSON(key, changed[key], true)) return { ok: false, values: null };
+                announce('localStorage', key);
+            }
+        }
+    } catch (error) {
+        console.error('Failed to update the save.', error);
+        return { ok: false, values: null };
+    }
+    return { ok: true, values: { ...values, ...changed } };
+}
+
+/**
+ * The IndexedDB half of updateStateKeys. Everything between the reads and the writes happens in
+ * the last read's callback, which keeps the transaction open. Resolves once it has committed.
+ */
+function updateInTransaction(db, defaults, applyUpdate, getChanged) {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const keys = Object.keys(defaults);
+        const found = {};
+        let left = keys.length;
+        let failure = null;
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(failure || tx.error || new Error('IndexedDB update failed.'));
+        keys.forEach((key) => {
+            const request = store.get(key);
+            request.onsuccess = () => {
+                found[key] = request.result === undefined ? safeGetJSON(key, defaults[key]) : request.result;
+                left -= 1;
+                if (left > 0) return;
+                try {
+                    applyUpdate(found);
+                    Object.entries(getChanged()).forEach(([name, value]) => store.put(value, name));
+                } catch (error) {
+                    failure = error;
+                    tx.abort(); // also undoes a put already made
+                }
+            };
+        });
+    });
+}
+
 export async function removeStateKey(key) {
     if (!canWriteSave()) return false;
     if (LARGE_STATE_KEYS.has(key) && isIndexedDBAvailable()) {
