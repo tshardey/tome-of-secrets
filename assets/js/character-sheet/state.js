@@ -10,6 +10,7 @@ import {
     announceSchemaChangedElsewhere,
     validateAtmosphericBuffs,
     validateReadingSprints,
+    validateRoomPurchases,
     SCHEMA_VERSION
 } from './dataValidator.js';
 import { migrateState, stripRetiredFormFields, purgeRetiredStateKeys, RETIREMENT_SCHEMA_VERSION } from './dataMigrator.js';
@@ -121,11 +122,15 @@ export async function loadState(form = null) {
     // Persist:
     // - Always persist LARGE_STATE_KEYS (this performs the one-time migration localStorage -> IndexedDB)
     // - Persist small keys only if we had to fix/migrate/validate them
-    // - readingSprints and atmosphericBuffs: repair what is stored now, never write this tab's
-    //   copy (except migrated atmospheres, which only this tab's copy has)
+    // - readingSprints, roomPurchases and atmosphericBuffs: repair what is stored now, never write
+    //   this tab's copy (except migrated atmospheres, which only this tab's copy has)
     for (const key of CHARACTER_STATE_KEYS) {
         if (key === STORAGE_KEYS.READING_SPRINTS) {
             await loadAsStored(key, [], validateReadingSprints);
+            continue;
+        }
+        if (key === STORAGE_KEYS.ROOM_PURCHASES) {
+            await loadAsStored(key, [], validateRoomPurchases);
             continue;
         }
         if (key === STORAGE_KEYS.ATMOSPHERIC_BUFFS && !didMigrate) {
@@ -140,8 +145,9 @@ export async function loadState(form = null) {
 
 /**
  * Validate a key as it is stored at this moment, and take it into memory. Another tab may have
- * finished a sprint since this one read its copy; writing that copy back, as is done for the
- * other large keys, would lose the sprint, its points or its atmosphere day.
+ * finished a sprint or bought a decoration since this one read its copy; writing that copy back,
+ * as is done for the other large keys, would lose the sprint, its points, its atmosphere day or
+ * the purchase.
  */
 async function loadAsStored(key, defaultValue, validate) {
     const { ok, values } = await updateStateKeys({ [key]: defaultValue }, (stored) => {
@@ -150,6 +156,20 @@ async function loadAsStored(key, defaultValue, validate) {
     });
     if (ok) characterState[key] = values[key];
 }
+
+/** Keys saveState never writes: each has writers of its own, which start from what is stored. */
+const NOT_BULK_SAVED = new Set([
+    // Only stateAdapter.setBookTidy, which merges the stored removedBooks: this tab's RAM copy may
+    // predate another tab's tidy and would drop them.
+    STORAGE_KEYS.BOOK_TIDY,
+    // Only StateAdapter's roomDecor setters, so a stale copy can't make repairs another tab has
+    // shown play again, or undo its choice of decorations.
+    STORAGE_KEYS.ROOM_DECOR,
+    // Only through updateStateKeys: a stale copy would drop a sprint finished in another tab,
+    STORAGE_KEYS.READING_SPRINTS,
+    // or a decoration bought there.
+    STORAGE_KEYS.ROOM_PURCHASES
+]);
 
 export async function saveState(form) {
     // Never overwrite or relabel a save written by a newer build or changed by another tab.
@@ -160,13 +180,7 @@ export async function saveState(form) {
     // Element values, plus the stored values no element backs (previousLevel): see formBlob.js
     safeSetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, buildFormBlob(form, safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {})));
     for (const key of CHARACTER_STATE_KEYS) {
-        // bookTidy is written only by stateAdapter.setBookTidy, which merges the stored
-        // removedBooks: this tab's RAM copy may predate another tab's tidy and would drop them.
-        // roomDecor likewise: setRoomTheme and markRepairsShown are its only writers, so a stale
-        // copy can't make repairs another tab has shown play again.
-        // readingSprints is written only through updateStateKeys, for the same reason: a stale
-        // copy would drop a sprint finished in another tab.
-        if (key === STORAGE_KEYS.BOOK_TIDY || key === STORAGE_KEYS.ROOM_DECOR || key === STORAGE_KEYS.READING_SPRINTS) continue;
+        if (NOT_BULK_SAVED.has(key)) continue;
         await setStateKey(key, characterState[key]);
     }
     // Save schema version to ensure future loads know the data format

@@ -1,3 +1,5 @@
+import { DECOR_GROUPS, DEFAULT_SKIN_TONE, ORIGINAL } from '../config/decorConfig.js';
+
 export const STORAGE_KEYS = Object.freeze({
     CHARACTER_SHEET_FORM: 'characterSheet',
     ACTIVE_ASSIGNMENTS: 'activeAssignments',
@@ -51,10 +53,12 @@ export const STORAGE_KEYS = Object.freeze({
     EFFECT_COOLDOWNS: 'effectCooldowns',
     /** Schema v20: the review that sorts Unsorted books ({ status, postponedAt, completedAt, removedBooks }). localStorage-backed. */
     BOOK_TIDY: 'bookTidy',
-    /** Schema v23: the Heart room ({ theme, shownRepairs }). localStorage-backed; see createDefaultRoomDecor. */
+    /** Schema v23: the Heart room ({ theme, shownRepairs }, and since v25 { inUse, skinTone }). localStorage-backed; see createDefaultRoomDecor. */
     ROOM_DECOR: 'roomDecor',
     /** Schema v24: finished reading sprints (ReadingSprint[], see validateReadingSprints). Written only through updateStateKeys. */
     READING_SPRINTS: 'readingSprints',
+    /** Schema v25: decorations bought for the Heart room (RoomPurchase[], see validateRoomPurchases). Written only through updateStateKeys. */
+    ROOM_PURCHASES: 'roomPurchases',
     /** The sprint in progress. This device only: in no state list, so never synced. */
     RUNNING_SPRINT: 'runningSprint',
     /** The last sprint setup chosen. This device only: in no state list, so never synced. */
@@ -130,7 +134,8 @@ export const CHARACTER_STATE_KEYS = Object.freeze([
     STORAGE_KEYS.EFFECT_COOLDOWNS,
     STORAGE_KEYS.BOOK_TIDY,
     STORAGE_KEYS.ROOM_DECOR,
-    STORAGE_KEYS.READING_SPRINTS
+    STORAGE_KEYS.READING_SPRINTS,
+    STORAGE_KEYS.ROOM_PURCHASES
 ]);
 
 /**
@@ -150,24 +155,36 @@ export const LARGE_STATE_KEYS = new Set([
     STORAGE_KEYS.BOOKS,
     STORAGE_KEYS.EXTERNAL_CURRICULUM,
     STORAGE_KEYS.FUND_LEDGER,
-    STORAGE_KEYS.READING_SPRINTS
+    STORAGE_KEYS.READING_SPRINTS,
+    // Beside the sprints, so one transaction can check the points and spend them
+    STORAGE_KEYS.ROOM_PURCHASES
 ]);
 
 /**
- * The keys a finished reading sprint is credited to, in one updateStateKeys transaction. Code that
- * writes the save back from a copy read earlier must leave these alone unless it changes them, or
- * it undoes a sprint credited in between.
+ * The keys changed inside an updateStateKeys transaction: a finished sprint is credited to the
+ * first two, and a decoration is paid for by its record in the third. Code that writes the save
+ * back from a copy read earlier must leave these alone unless it changes them, or it undoes a
+ * sprint credited, or a purchase made, in between.
  */
-export const SPRINT_CREDIT_KEYS = Object.freeze([STORAGE_KEYS.READING_SPRINTS, STORAGE_KEYS.ATMOSPHERIC_BUFFS]);
+export const TRANSACTION_KEYS = Object.freeze([
+    STORAGE_KEYS.READING_SPRINTS,
+    STORAGE_KEYS.ATMOSPHERIC_BUFFS,
+    STORAGE_KEYS.ROOM_PURCHASES
+]);
 
 /** The bookTidy of a save with nothing to sort. */
 export function createDefaultBookTidy() {
     return { status: 'done', postponedAt: null, completedAt: null, removedBooks: {} };
 }
 
-/** The roomDecor of a new save: the dark theme, and no repair played back yet. */
+/** The roomDecor of a new save: the dark theme, no repair played back yet, and every original look. */
 export function createDefaultRoomDecor() {
-    return { theme: 'dark', shownRepairs: [] };
+    return {
+        theme: 'dark',
+        shownRepairs: [],
+        inUse: Object.fromEntries(DECOR_GROUPS.map(({ id }) => [id, ORIGINAL])),
+        skinTone: DEFAULT_SKIN_TONE
+    };
 }
 
 export function createEmptyCharacterState() {
@@ -205,7 +222,8 @@ export function createEmptyCharacterState() {
         [STORAGE_KEYS.EFFECT_COOLDOWNS]: {},
         [STORAGE_KEYS.BOOK_TIDY]: createDefaultBookTidy(),
         [STORAGE_KEYS.ROOM_DECOR]: createDefaultRoomDecor(),
-        [STORAGE_KEYS.READING_SPRINTS]: []
+        [STORAGE_KEYS.READING_SPRINTS]: [],
+        [STORAGE_KEYS.ROOM_PURCHASES]: []
     };
 }
 

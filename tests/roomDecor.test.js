@@ -1,8 +1,8 @@
 /**
  * @jest-environment jsdom
  *
- * roomDecor (schema v23): the Heart room's theme and the repairs it has already played back.
- * Covers the validator, StateAdapter, two tabs over one save, saveState / loadState, the v23
+ * roomDecor (schema v23): the Heart room's theme and the repairs it has already played back, and
+ * since v25 the decorations in use and the reader's skin tone. Covers the validator, StateAdapter, two tabs over one save, saveState / loadState, the v23
  * migration, and the cloud save round trip.
  */
 import {
@@ -27,8 +27,10 @@ import { buildLocalSnapshot, writeSnapshotLocally } from '../assets/js/services/
 const VERSION_KEY = 'tomeOfSecrets_schemaVersion';
 const DESK = 'repair-front-desk';
 const LAMPS = 'repair-lamps';
-const DEFAULT = { theme: 'dark', shownRepairs: [] };
-const LIGHT_WITH_DESK = { theme: 'light', shownRepairs: [DESK] };
+/** The v25 fields of a room nothing was chosen for. */
+const PLAIN = { inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown' };
+const DEFAULT = { theme: 'dark', shownRepairs: [], ...PLAIN };
+const LIGHT_WITH_DESK = { theme: 'light', shownRepairs: [DESK], ...PLAIN };
 
 const stored = () => JSON.parse(localStorage.getItem('roomDecor'));
 const store = (value) => localStorage.setItem('roomDecor', JSON.stringify(value));
@@ -58,7 +60,9 @@ describe('key and defaults', () => {
     });
 
     test('each default is its own object', () => {
-        createDefaultRoomDecor().shownRepairs.push(DESK);
+        const one = createDefaultRoomDecor();
+        one.shownRepairs.push(DESK);
+        one.inUse.rug = 'rug-emerald';
         expect(createDefaultRoomDecor()).toEqual(DEFAULT);
     });
 });
@@ -66,9 +70,27 @@ describe('key and defaults', () => {
 describe('validateRoomDecor', () => {
     test('bad values fall back without losing good ones', () => {
         expect(validateRoomDecor({ theme: 'pink', shownRepairs: ['a', 'a', 7, 'b'] }))
-            .toEqual({ theme: 'dark', shownRepairs: ['a', 'b'] });
+            .toEqual({ theme: 'dark', shownRepairs: ['a', 'b'], ...PLAIN });
         expect(validateRoomDecor({ theme: 'light', shownRepairs: 'a' }))
-            .toEqual({ theme: 'light', shownRepairs: [] });
+            .toEqual({ theme: 'light', shownRepairs: [], ...PLAIN });
+    });
+
+    test('a chosen look and skin tone are kept', () => {
+        const chosen = { ...LIGHT_WITH_DESK, inUse: { walls: 'walls-plum', rug: 'rug-emerald', booth: 'booth-navy' }, skinTone: 'deep' };
+        expect(validateRoomDecor(chosen)).toEqual(chosen);
+    });
+
+    test.each([
+        ['unknown', { walls: 'walls-gold', rug: 7, booth: null }],
+        ['from another group', { walls: 'rug-emerald', rug: 'booth-navy', booth: 'walls-plum' }],
+        ['not an object', 'walls-plum'],
+        ['null', null]
+    ])('an item in use that is %s becomes the original', (_name, inUse) => {
+        expect(validateRoomDecor({ ...LIGHT_WITH_DESK, inUse })).toEqual(LIGHT_WITH_DESK);
+    });
+
+    test.each([['green'], [undefined], [3]])('skin tone %p becomes brown', (skinTone) => {
+        expect(validateRoomDecor({ ...LIGHT_WITH_DESK, skinTone }).skinTone).toBe('brown');
     });
 
     test.each([[undefined], [null], ['light'], [[]]])('%p gives the default', (raw) => {
@@ -87,10 +109,10 @@ describe('StateAdapter', () => {
         expect(STATE_EVENTS.ROOM_DECOR_CHANGED).toBe('roomDecorChanged');
         tabA.on(STATE_EVENTS.ROOM_DECOR_CHANGED, onChange);
 
-        expect(tabA.setRoomTheme('light')).toEqual({ theme: 'light', shownRepairs: [] });
-        expect(stored()).toEqual({ theme: 'light', shownRepairs: [] });
+        expect(tabA.setRoomTheme('light')).toEqual({ theme: 'light', shownRepairs: [], ...PLAIN });
+        expect(stored()).toEqual({ theme: 'light', shownRepairs: [], ...PLAIN });
         expect(onChange).toHaveBeenCalledTimes(1);
-        expect(onChange).toHaveBeenCalledWith({ theme: 'light', shownRepairs: [] });
+        expect(onChange).toHaveBeenCalledWith({ theme: 'light', shownRepairs: [], ...PLAIN });
     });
 
     test('markRepairsShown adds to the list, once per id, and emits', () => {
@@ -99,7 +121,7 @@ describe('StateAdapter', () => {
         const onChange = jest.fn();
         tabA.on(STATE_EVENTS.ROOM_DECOR_CHANGED, onChange);
 
-        const expected = { theme: 'light', shownRepairs: [DESK, LAMPS] };
+        const expected = { theme: 'light', shownRepairs: [DESK, LAMPS], ...PLAIN };
         expect(tabA.markRepairsShown([DESK, LAMPS, LAMPS])).toEqual(expected);
         expect(stored()).toEqual(expected);
         expect(onChange).toHaveBeenCalledWith(expected);
@@ -124,9 +146,52 @@ describe('StateAdapter', () => {
 
         expect(tabA.setRoomTheme('dark')).toBeNull();
         expect(tabA.markRepairsShown([LAMPS])).toBeNull();
+        expect(tabA.setDecorInUse('rug', 'rug-emerald')).toBeNull();
+        expect(tabA.setSkinTone('deep')).toBeNull();
         expect(stored()).toEqual(LIGHT_WITH_DESK);
         expect(tabA.state.roomDecor).toEqual(LIGHT_WITH_DESK);
         expect(onChange).not.toHaveBeenCalled();
+    });
+
+    test('setDecorInUse changes one group, stores it and emits it; original takes it off', () => {
+        store({ ...LIGHT_WITH_DESK, inUse: { ...PLAIN.inUse, booth: 'booth-navy' } });
+        const onChange = jest.fn();
+        tabA.on(STATE_EVENTS.ROOM_DECOR_CHANGED, onChange);
+
+        const expected = { ...LIGHT_WITH_DESK, inUse: { walls: 'original', rug: 'rug-emerald', booth: 'booth-navy' } };
+        expect(tabA.setDecorInUse('rug', 'rug-emerald')).toEqual(expected);
+        expect(stored()).toEqual(expected);
+        expect(onChange).toHaveBeenCalledWith(expected);
+        expect(tabA.setDecorInUse('rug', 'original').inUse.rug).toBe('original');
+    });
+
+    test('an unknown item or group changes no other group', () => {
+        store({ ...DEFAULT, inUse: { ...PLAIN.inUse, booth: 'booth-navy' } });
+        expect(tabA.setDecorInUse('walls', 'booth-navy').inUse).toEqual({ ...PLAIN.inUse, booth: 'booth-navy' });
+        expect(tabA.setDecorInUse('ceiling', 'booth-navy').inUse).toEqual({ ...PLAIN.inUse, booth: 'booth-navy' });
+    });
+
+    test('setSkinTone stores the tone', () => {
+        expect(tabA.setSkinTone('honey')).toEqual({ ...DEFAULT, skinTone: 'honey' });
+        expect(stored().skinTone).toBe('honey');
+    });
+
+    test.each([
+        ['setRoomTheme', ['light']],
+        ['markRepairsShown', [[DESK]]],
+        ['setDecorInUse', ['rug', 'rug-emerald']],
+        ['setSkinTone', ['deep']]
+    ])('%s writes nothing, so nothing goes to the cloud, when the value is already stored', (method, args) => {
+        store({ ...LIGHT_WITH_DESK, inUse: { ...PLAIN.inUse, rug: 'rug-emerald' }, skinTone: 'deep' });
+        const onWrite = jest.fn();
+        const onChange = jest.fn();
+        window.addEventListener('tos:localStateChanged', onWrite);
+        tabA.on(STATE_EVENTS.ROOM_DECOR_CHANGED, onChange);
+        expect(tabA[method](...args)).toEqual(stored());
+        window.removeEventListener('tos:localStateChanged', onWrite);
+        expect(onWrite).not.toHaveBeenCalled();
+        // Another tab may have stored it: this tab still has to draw it.
+        expect(onChange).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -151,7 +216,20 @@ describe('two tabs over one save', () => {
 
         tabB.markRepairsShown([LAMPS]);
 
-        expect(stored()).toEqual({ theme: 'light', shownRepairs: [DESK, LAMPS] });
+        expect(stored()).toEqual({ theme: 'light', shownRepairs: [DESK, LAMPS], ...PLAIN });
+    });
+
+    test('all four setters keep each other\'s fields', () => {
+        tabB.getRoomDecor();
+        tabA.setDecorInUse('walls', 'walls-plum');
+        tabB.setSkinTone('fair');
+        tabA.setRoomTheme('light');
+        tabB.markRepairsShown([DESK]);
+        tabA.setDecorInUse('rug', 'rug-sapphire');
+        expect(stored()).toEqual({
+            theme: 'light', shownRepairs: [DESK], skinTone: 'fair',
+            inUse: { walls: 'walls-plum', rug: 'rug-sapphire', booth: 'original' }
+        });
     });
 });
 
@@ -189,7 +267,7 @@ describe('save and load', () => {
 describe('version 23 migration', () => {
     test('a version 22 save gains the default and keeps its repairs', () => {
         const out = migrateToVersion23({ completedRestorationProjects: [DESK] });
-        expect(out.roomDecor).toEqual(DEFAULT);
+        expect(out.roomDecor).toMatchObject({ theme: 'dark', shownRepairs: [] });
         expect(out.completedRestorationProjects).toEqual([DESK]);
     });
 

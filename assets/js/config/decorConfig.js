@@ -1,0 +1,50 @@
+/**
+ * What the Heart room can be decorated with: names, prices in points, colors and unlock rules.
+ * This is their only home. `swatch` is the color on the button, `tint` the one laid over the room.
+ *
+ * An item's id is stored in saves, as a purchase and as what is in use: never rename one.
+ */
+
+/**
+ * `needs.repairs`: how many Heart repairs the room must have shown. `needs.project`: the one
+ * repair it must have shown. See isGroupUnlocked in decorRules.js.
+ */
+export const DECOR_GROUPS = Object.freeze([
+    {
+        id: 'walls', name: 'Wallpaper', needs: { repairs: 3 }, original: { name: 'Original green', swatch: '#2f5a45' },
+        items: [
+            { id: 'walls-midnight-blue', name: 'Midnight blue', price: 60, swatch: '#25365f', tint: '#47597f' },
+            { id: 'walls-burgundy', name: 'Burgundy', price: 60, swatch: '#5b222b', tint: '#7d4a50' },
+            { id: 'walls-plum', name: 'Plum', price: 60, swatch: '#4a2d57', tint: '#67506f' }
+        ]
+    },
+    {
+        id: 'rug', name: 'Rug', needs: { repairs: 2 }, original: { name: 'Persian red', swatch: '#8a2f33' },
+        items: [
+            { id: 'rug-emerald', name: 'Emerald', price: 40, swatch: '#1f5a40', tint: '#40705a' },
+            { id: 'rug-sapphire', name: 'Sapphire', price: 40, swatch: '#27457f', tint: '#465f91' }
+        ]
+    },
+    {
+        id: 'booth', name: 'Booth leather', needs: { project: 'create-cozy-nooks' }, original: { name: 'Original', swatch: '#8a2f35' },
+        items: [
+            { id: 'booth-forest-green', name: 'Forest green', price: 50, swatch: '#28543c', tint: '#41684f' },
+            { id: 'booth-navy', name: 'Navy', price: 50, swatch: '#2a3f6b', tint: '#465a80' },
+            { id: 'booth-aubergine', name: 'Aubergine', price: 50, swatch: '#55305f', tint: '#694c72' }
+        ]
+    }
+]);
+
+/** The free look of every group. */
+export const ORIGINAL = 'original';
+
+/** [id, name, swatch], darkest first. Free. */
+export const SKIN_TONES = Object.freeze([
+    ['deep', 'Deep', '#4f3024'],
+    ['umber', 'Umber', '#6f4530'],
+    ['brown', 'Brown', '#8f5c3e'],
+    ['tan', 'Tan', '#ad774f'],
+    ['honey', 'Honey', '#c9946a'],
+    ['fair', 'Fair', '#e6b996']
+]);
+export const DEFAULT_SKIN_TONE = 'brown';
