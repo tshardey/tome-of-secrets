@@ -8,6 +8,7 @@ import { AbilityController } from '../assets/js/controllers/AbilityController.js
 import { InventoryController } from '../assets/js/controllers/InventoryController.js';
 import { QuestController } from '../assets/js/controllers/QuestController.js';
 import { BuffController } from '../assets/js/controllers/BuffController.js';
+import { AtmosphericBuffDeckController } from '../assets/js/controllers/AtmosphericBuffDeckController.js';
 import { EndOfMonthController } from '../assets/js/controllers/EndOfMonthController.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
@@ -2177,14 +2178,16 @@ describe('Controllers', () => {
             expect(document.activeElement.dataset.atmoKey).toBe(key);
         });
 
-        it('Active toggle flips isActive', () => {
+        it('Active toggle flips isActive and keeps the days and dates', () => {
+            const saved = { daysUsed: 3, isActive: false, loggedOn: ['2026-12-26', '2026-12-27'] };
+            adapter.updateAtmosphericBuff(key, { ...saved, loggedOn: [...saved.loggedOn] });
             const toggle = () => rows().querySelector(`[data-atmo-toggle="${key}"]`);
             expect(toggle().getAttribute('aria-pressed')).toBe('false');
             toggle().click();
-            expect(characterState.atmosphericBuffs[key].isActive).toBe(true);
+            expect(characterState.atmosphericBuffs[key]).toEqual({ ...saved, isActive: true });
             expect(toggle().getAttribute('aria-pressed')).toBe('true');
             toggle().click();
-            expect(characterState.atmosphericBuffs[key].isActive).toBe(false);
+            expect(characterState.atmosphericBuffs[key]).toEqual(saved);
         });
 
         it("a forced buff's toggle does nothing", () => {
@@ -2262,6 +2265,36 @@ describe('Controllers', () => {
                 stepButton(-1).click();
                 expect(entry()).toEqual({ daysUsed: 2, isActive: false });
             });
+        });
+    });
+
+    describe('AtmosphericBuffDeckController', () => {
+        it('activating a drawn buff keeps the days and dates it already has', () => {
+            document.body.innerHTML = `
+                <form id="character-sheet">
+                    <div id="atmospheric-buff-deck-container"></div>
+                    <div id="atmospheric-buff-drawn-card-display"></div>
+                </form>`;
+            const key = 'the-cozy-hearth';
+            const saved = { daysUsed: 3, isActive: false, loggedOn: ['2026-12-26', '2026-12-27'] };
+            // Every other buff is active already, so the deck can only draw this one.
+            characterState.atmosphericBuffs = Object.fromEntries(
+                Object.values(data.atmosphericBuffs).map(({ id }) => [id, { daysUsed: 0, isActive: true }])
+            );
+            characterState.atmosphericBuffs[key] = { ...saved, loggedOn: [...saved.loggedOn] };
+
+            const controller = new AtmosphericBuffDeckController(
+                new StateAdapter(characterState),
+                document.getElementById('character-sheet'),
+                { ui: { renderAtmosphericBuffs: jest.fn() }, saveState: jest.fn() }
+            );
+            controller.initialize();
+            document.getElementById('atmospheric-buff-deck-container').click();
+            controller.handleActivateBuff();
+
+            expect(characterState.atmosphericBuffs[key]).toEqual({ ...saved, isActive: true });
+            controller.destroy();
+            characterState.atmosphericBuffs = {};
         });
     });
 

@@ -9,17 +9,7 @@
 import { isIsoDate } from './FundLedgerService.js';
 import { STEPPER_MIN, STEPPER_MAX } from '../ui/Stepper.js';
 
-const KEEP_DAYS = 62;
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-/**
- * Day number of a 'YYYY-MM-DD' calendar date. Built from the date's parts, so neither the
- * device's time zone nor a clock change can alter the distance between two dates.
- */
-function dayNumber(isoDate) {
-    const [year, month, day] = isoDate.split('-').map(Number);
-    return Date.UTC(year, month - 1, day) / MS_PER_DAY;
-}
+const KEEP_DATES = 62;
 
 /** Unique, valid dates, oldest first. */
 function cleanDates(dates) {
@@ -27,14 +17,14 @@ function cleanDates(dates) {
 }
 
 /**
- * `dates` plus `date`, without those more than KEEP_DAYS older than the newest. `date` itself
- * always stays: after a device clock ran ahead it can be far older than the newest, and dropping
- * it would let the same day count again.
+ * `dates` plus `date`, limited to the most recent KEEP_DATES. The limit is a count, not an age, so
+ * a wrong future date (a device clock that ran ahead) takes one place and drops no real date.
+ * `date` itself always stays: without it the same day could count again.
  */
 function withDate(dates, date) {
     const all = cleanDates([...dates, date]);
-    const newest = dayNumber(all[all.length - 1]);
-    return all.filter((d) => d === date || newest - dayNumber(d) <= KEEP_DAYS);
+    const recent = all.slice(-KEEP_DATES);
+    return recent.includes(date) ? recent : [date, ...recent];
 }
 
 /**
@@ -48,7 +38,10 @@ function withDate(dates, date) {
  *   was recorded
  */
 export function logAtmosphereDay(entry, date, { repeat = false } = {}) {
-    const daysUsed = Number.isFinite(entry?.daysUsed) ? Math.max(STEPPER_MIN, entry.daysUsed) : STEPPER_MIN;
+    if (!isIsoDate(date)) throw new TypeError(`Not a YYYY-MM-DD date: ${date}`);
+
+    const stored = Number.isFinite(entry?.daysUsed) ? entry.daysUsed : STEPPER_MIN;
+    const daysUsed = Math.min(STEPPER_MAX, Math.max(STEPPER_MIN, stored));
     const loggedOn = cleanDates(entry?.loggedOn);
     const current = { ...entry, daysUsed, isActive: entry?.isActive === true, loggedOn };
 
@@ -58,7 +51,7 @@ export function logAtmosphereDay(entry, date, { repeat = false } = {}) {
     return {
         entry: {
             ...current,
-            daysUsed: isFull ? STEPPER_MAX : daysUsed + 1,
+            daysUsed: Math.min(STEPPER_MAX, daysUsed + 1),
             loggedOn: withDate(loggedOn, date)
         },
         outcome: isFull ? 'full' : 'logged'

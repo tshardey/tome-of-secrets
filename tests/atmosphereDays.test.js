@@ -61,35 +61,59 @@ describe('logAtmosphereDay', () => {
         expect(logAtmosphereDay(input, DAY, { repeat: true })).toEqual({ outcome: 'full', entry: input });
     });
 
-    test('a stored count above 31 comes back to 31, as the stepper always did', () => {
-        const { outcome, entry } = logAtmosphereDay(frozen({ daysUsed: 40, isActive: true, loggedOn: [] }), DAY, { repeat: true });
-        expect([outcome, entry.daysUsed]).toEqual(['full', 31]);
+    test('a stored count above 31 comes back to 31, whatever the outcome', () => {
+        const over = (loggedOn) => frozen({ daysUsed: 40, isActive: true, loggedOn });
+        const full = logAtmosphereDay(over([]), DAY, { repeat: true });
+        expect([full.outcome, full.entry.daysUsed]).toEqual(['full', 31]);
+        const already = logAtmosphereDay(over([DAY]), DAY);
+        expect([already.outcome, already.entry.daysUsed]).toEqual(['already', 31]);
     });
 
-    test('dates older than 62 days before the newest are dropped', () => {
-        // October 26 is exactly 62 days before December 27; October 25 is 63.
-        const { entry } = logAtmosphereDay(
-            frozen({ daysUsed: 3, isActive: true, loggedOn: ['2025-12-27', '2026-10-25', '2026-10-26', '2026-12-01'] }), DAY
-        );
-        expect(entry.loggedOn).toEqual(['2026-10-26', '2026-12-01', DAY]);
-        expect(entry.daysUsed).toBe(4);
+    test('a stored part of a day never takes the count past 31', () => {
+        const { outcome, entry } = logAtmosphereDay(frozen({ daysUsed: 30.5, isActive: true, loggedOn: [] }), DAY);
+        expect([outcome, entry.daysUsed]).toEqual(['logged', 31]);
     });
 
-    test.each([
-        // Exactly 62 days: January 1 to March 3 over a leap day; February 1 to April 4 without one.
-        ['a leap day', '2027-12-31', '2028-01-01', '2028-03-03'],
-        ['a short February', '2026-01-31', '2026-02-01', '2026-04-04']
-    ])('the 62 days are calendar days, over %s', (_, tooOld, oldest, date) => {
-        const { entry } = logAtmosphereDay(frozen({ daysUsed: 0, isActive: true, loggedOn: [tooOld, oldest] }), date);
-        expect(entry.loggedOn).toEqual([oldest, date]);
+    describe('the 62 dates it keeps', () => {
+        /** `count` dates in a row, the first on `start`. */
+        const datesFrom = (start, count) => Array.from({ length: count }, (_, i) =>
+            new Date(Date.parse(`${start}T00:00:00Z`) + i * 86400000).toISOString().slice(0, 10));
+
+        test('the 62nd date drops nothing; the 63rd drops the oldest', () => {
+            const dates = datesFrom('2026-10-01', 63);
+            const log = (stored, date) =>
+                logAtmosphereDay(frozen({ daysUsed: 0, isActive: true, loggedOn: stored }), date).entry.loggedOn;
+            expect(log(dates.slice(0, 61), dates[61])).toEqual(dates.slice(0, 62));
+            expect(log(dates.slice(0, 62), dates[62])).toEqual(dates.slice(1));
+        });
+
+        test('old dates stay while there is room', () => {
+            const { entry } = logAtmosphereDay(frozen({ daysUsed: 0, isActive: true, loggedOn: ['2024-01-01'] }), DAY);
+            expect(entry.loggedOn).toEqual(['2024-01-01', DAY]);
+        });
+
+        test('the date being logged is kept even when 62 later ones are stored', () => {
+            const later = datesFrom('2027-01-01', 62);
+            const first = logAtmosphereDay(frozen({ daysUsed: 1, isActive: true, loggedOn: later }), DAY);
+            expect(first.entry.loggedOn).toEqual([DAY, ...later]);
+            expect(logAtmosphereDay(frozen(first.entry), DAY).outcome).toBe('already');
+        });
+
+        test('one future date, from a clock that ran ahead, does not make real dates count twice', () => {
+            let entry = { daysUsed: 1, isActive: true, loggedOn: ['2027-12-27'] };
+            for (const date of ['2026-12-26', DAY]) {
+                entry = logAtmosphereDay(frozen(entry), date, { repeat: true }).entry;
+            }
+            expect(entry.loggedOn).toEqual(['2026-12-26', DAY, '2027-12-27']);
+            // A late sprint for either day.
+            expect(logAtmosphereDay(frozen(entry), '2026-12-26').outcome).toBe('already');
+            expect(logAtmosphereDay(frozen(entry), DAY).outcome).toBe('already');
+        });
     });
 
-    test('the date being logged is kept even beside a far later one, so it cannot count twice', () => {
-        // The device clock was once a year ahead when ＋ was tapped.
-        const ahead = { daysUsed: 1, isActive: true, loggedOn: ['2027-12-27'] };
-        const first = logAtmosphereDay(frozen(ahead), DAY);
-        expect(first.entry.loggedOn).toEqual([DAY, '2027-12-27']);
-        expect(logAtmosphereDay(frozen(first.entry), DAY).outcome).toBe('already');
+    test.each([undefined, null, '', '12/27/2026'])('refuses %p as a date: it could not be remembered', (bad) => {
+        expect(() => logAtmosphereDay({ daysUsed: 1, isActive: true, loggedOn: [DAY] }, bad)).toThrow(TypeError);
+        expect(() => logAtmosphereDay(undefined, bad, { repeat: true })).toThrow(TypeError);
     });
 
     test('a buff with no entry starts from zero and stays inactive', () => {
@@ -112,7 +136,17 @@ describe('logAtmosphereDay', () => {
         expect(logAtmosphereDay(frozen({ daysUsed: 1, isActive, loggedOn: [DAY] }), DAY).entry.isActive).toBe(isActive);
     });
 
-    test('damaged values are cleaned rather than spread', () => {
+    test('damaged values are cleaned; fields it does not know survive every outcome', () => {
+        const log = (fields) => logAtmosphereDay(frozen({ isActive: true, note: 'keep me', ...fields }), DAY);
+        expect(log({ daysUsed: NaN, loggedOn: ['x'] })).toEqual({
+            outcome: 'logged', entry: { daysUsed: 1, isActive: true, loggedOn: [DAY], note: 'keep me' }
+        });
+        expect(log({ daysUsed: NaN, loggedOn: ['x', DAY] })).toEqual({
+            outcome: 'already', entry: { daysUsed: 0, isActive: true, loggedOn: [DAY], note: 'keep me' }
+        });
+        expect(log({ daysUsed: 31, loggedOn: ['x'] })).toEqual({
+            outcome: 'full', entry: { daysUsed: 31, isActive: true, loggedOn: [DAY], note: 'keep me' }
+        });
         expect(logAtmosphereDay(frozen({ daysUsed: NaN, isActive: true, loggedOn: ['x', null, '2026-12-26', '2026-12-26'] }), DAY))
             .toEqual({ outcome: 'logged', entry: { daysUsed: 1, isActive: true, loggedOn: ['2026-12-26', DAY] } });
         expect(logAtmosphereDay(frozen({ daysUsed: 2, isActive: true, loggedOn: DAY }), DAY).entry)
