@@ -2,8 +2,8 @@
  * @jest-environment jsdom
  *
  * roomDecor (schema v23): the Heart room's theme and the repairs it has already played back, and
- * since v25 the decorations in use and the reader's skin tone. Covers the validator, StateAdapter, two tabs over one save, saveState / loadState, the v23
- * migration, and the cloud save round trip.
+ * since v25 the decorations in use and the reader's skin tone. Covers the validator, StateAdapter,
+ * two tabs over one save, saveState / loadState, the v23 migration, and the cloud save round trip.
  */
 import {
     STORAGE_KEYS,

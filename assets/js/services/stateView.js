@@ -21,7 +21,7 @@
 export const STATE_VIEW_BLOCKED_PREFIXES = Object.freeze([
     'add', 'remove', 'update', 'set', 'move', 'mark', 'spend', 'consume', 'complete', 'link',
     'unlink', 'delete', 'deduct', 'increment', 'clear', 'redeem', 'refund', 'expire', 'reset',
-    'undo', 'refresh', 'apply', 'sync', 'credit', 'reload',
+    'undo', 'refresh', 'apply', 'sync', 'credit', 'reload', 'buy',
     '_persist', '_mutate', '_replace', '_remove', '_unequip'
 ]);
 

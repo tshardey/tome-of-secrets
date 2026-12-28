@@ -9,7 +9,9 @@ const { inDatabase } = require('./helpers/database');
 const SHEET = 'character-sheet.html';
 const BLUE = 'walls-midnight-blue'; // 60 points each
 const PLUM = 'walls-plum';
-const DESK = 'repair-front-desk';
+const NAVY = 'booth-navy'; // 50, and needs the nook
+/** Enough for wallpaper, but not for leather. */
+const REPAIRS = ['restore-grand-entrance', 'repair-front-desk', 'restore-main-catalog'];
 
 const sprint = (id, points) => ({
     id, startedAt: '2026-12-27T18:00:00.000Z', plannedMinutes: 60, minutes: 60,
@@ -18,17 +20,17 @@ const sprint = (id, points) => ({
 
 /** A version 24 save, seeded once per context: neither a reload nor a second tab seeds again. */
 async function seed(page, points) {
-    await page.context().addInitScript(({ sprints, desk }) => {
+    await page.context().addInitScript(({ sprints, repairs }) => {
         if (localStorage.getItem('purchase-spec-seeded')) return;
         localStorage.setItem('purchase-spec-seeded', '1');
         localStorage.setItem('tomeOfSecrets_schemaVersion', '24');
         localStorage.setItem('readingSprints', JSON.stringify(sprints));
-        localStorage.setItem('completedRestorationProjects', JSON.stringify([desk]));
-        localStorage.setItem('roomDecor', JSON.stringify({ theme: 'light', shownRepairs: [desk] }));
+        localStorage.setItem('completedRestorationProjects', JSON.stringify(repairs));
+        localStorage.setItem('roomDecor', JSON.stringify({ theme: 'light', shownRepairs: repairs }));
         localStorage.setItem('bookTidy', JSON.stringify({
             status: 'done', postponedAt: null, completedAt: '2026-12-01T00:00:00.000Z', removedBooks: {}
         }));
-    }, { sprints: [sprint('s1', points)], desk: DESK });
+    }, { sprints: [sprint('s1', points)], repairs: REPAIRS });
 }
 
 async function open(page) {
@@ -151,12 +153,20 @@ test('a transaction that aborts after the write spends nothing', async ({ page }
     expect(await balance(page)).toBe(0);
 });
 
+test('a locked item is refused and stores nothing', async ({ page }) => {
+    await seed(page, 90);
+    await open(page);
+    expect(await buy(page, NAVY)).toEqual({ ok: false, reason: 'locked' });
+    expect(await inDatabase(page, 'roomPurchases')).toBeUndefined();
+    expect(await balance(page)).toBe(90);
+});
+
 test('a version 24 save is stored as version 25 and keeps its sprints, theme and shown repairs', async ({ page }) => {
     await seed(page, 90);
     const expectUpgraded = async () => {
         expect(await page.evaluate(() => localStorage.getItem('tomeOfSecrets_schemaVersion'))).toBe('25');
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem('roomDecor')))).toEqual({
-            theme: 'light', shownRepairs: [DESK],
+            theme: 'light', shownRepairs: REPAIRS,
             inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown'
         });
         expect(await balance(page)).toBe(90);

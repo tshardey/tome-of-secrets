@@ -11,7 +11,7 @@ import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isBookQ
 import { spendUseCountBuffs } from '../utils/useCountBuffs.js';
 import { logAtmosphereDay } from '../services/atmosphereDays.js';
 import { pointBalance } from '../services/sprintRules.js';
-import { findItem } from '../services/decorRules.js';
+import { findItem, isGroupUnlocked } from '../services/decorRules.js';
 import { COOLDOWNS, buildCooldownEntry, cooldownsSurvivingMonthEnd, isCooldownEntryAvailable } from '../services/effectCooldowns.js';
 
 const EVENTS = Object.freeze({
@@ -1011,8 +1011,9 @@ export class StateAdapter {
      * owned costs nothing. Memory shows what is stored afterwards, whatever happened.
      * @param {string} itemId
      * @returns {Promise<{ ok: true, bought: boolean }
-     *   | { ok: false, reason: 'short'|'changed'|'storage'|'unknown' }>} `bought` is false when it
-     *   was already owned. 'changed': the stored save is not the one this tab was showing.
+     *   | { ok: false, reason: 'locked'|'short'|'changed'|'storage'|'unknown' }>} `bought` is false
+     *   when it was already owned. 'locked': the room has not shown the repairs its group needs.
+     *   'changed': the stored save is not the one this tab was showing.
      */
     async buyDecoration(itemId) {
         const item = findItem(itemId);
@@ -1034,6 +1035,7 @@ export class StateAdapter {
             };
             if (!holdsAll(sprints, seenSprints) || !holdsAll(purchases, seenPurchases)) outcome = 'changed';
             else if (purchases.some((entry) => entry?.id === itemId)) outcome = 'owned';
+            else if (!isGroupUnlocked(item.group, this._repairsInRoom())) outcome = 'locked';
             else if (pointBalance(sprints, purchases) < item.price) outcome = 'short';
             // Enough points are stored, but this tab was not showing them. An empty save has no
             // ids to miss above, so this is what stops it from spending another account's points.
@@ -1044,8 +1046,14 @@ export class StateAdapter {
         });
         if (!ok) return { ok: false, reason: 'storage' };
         await this._reloadAfterSprintWrite();
-        if (outcome === 'short' || outcome === 'changed') return { ok: false, reason: outcome };
-        return { ok: true, bought: outcome === 'bought' };
+        if (outcome === 'bought' || outcome === 'owned') return { ok: true, bought: outcome === 'bought' };
+        return { ok: false, reason: outcome };
+    }
+
+    /** The repairs the room shows as done: finished, and already played back (as heartRoomViewModel counts them). */
+    _repairsInRoom() {
+        const { shownRepairs } = this.getRoomDecor();
+        return this.getCompletedRestorationProjects().filter((id) => shownRepairs.includes(id));
     }
 
     /** The write is done: a listener that fails while showing it must not make it look refused. */

@@ -20,6 +20,8 @@ const NOW = new Date(2026, 11, 27, 20, 0);
 const BLUE = 'walls-midnight-blue'; // 60
 const PLUM = 'walls-plum'; // 60
 const RUG = 'rug-emerald'; // 40
+/** Enough for wallpaper and rugs. */
+const REPAIRS = ['restore-grand-entrance', 'repair-front-desk', 'restore-main-catalog'];
 const sprint = (id, points) => ({
     id, startedAt: '2026-12-27T18:00:00.000Z', plannedMinutes: 60, minutes: 60,
     finished: true, points, atmospheres: [], bookId: null, bookTitle: null
@@ -30,6 +32,12 @@ const stored = (key) => JSON.parse(localStorage.getItem(key));
 const store = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 const ids = (list) => list.map(({ id }) => id);
 const run = (ms = 5000) => jest.advanceTimersByTimeAsync(ms);
+
+/** The repairs are finished, and the room has shown them. */
+function storeRepairs() {
+    store('completedRestorationProjects', REPAIRS);
+    store('roomDecor', { ...createEmptyCharacterState().roomDecor, shownRepairs: REPAIRS });
+}
 
 let page;
 
@@ -79,6 +87,7 @@ async function begin(points, purchases = []) {
     store('readingSprints', [sprint('s1', points)]);
     store('roomPurchases', purchases);
     store('dustyBlueprints', 1);
+    storeRepairs();
     cloud = createFakeSyncServer({ userId: 'user-1' });
     await open(cloud);
     await letItSync();
@@ -110,7 +119,9 @@ function buyDuringWrite(key, itemId) {
     let buying = null;
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (name, text) {
         if (name === key && buying === null) {
-            const otherTab = new StateAdapter({ ...createEmptyCharacterState(), readingSprints: stored('readingSprints') });
+            const otherTab = new StateAdapter({
+                ...createEmptyCharacterState(), readingSprints: stored('readingSprints'), completedRestorationProjects: REPAIRS
+            });
             buying = otherTab.buyDecoration(itemId);
         }
         return setItem.call(this, name, text);
@@ -138,6 +149,7 @@ test('a first sync that takes an unrelated part keeps a purchase made meanwhile'
     localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION));
     store('readingSprints', [sprint('s1', 60)]);
     store('roomPurchases', []);
+    storeRepairs();
     cloud = createFakeSyncServer({ userId: 'user-1' });
     cloud.server.otherDevice({ ...Object.fromEntries(snapshotToParts(await buildLocalSnapshot())), 'state.dustyBlueprints': 9 });
     const purchase = buyDuringWrite('learnedAbilities', BLUE);

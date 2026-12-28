@@ -21,6 +21,9 @@ import { buildLocalSnapshot, writeSnapshotLocally } from '../assets/js/services/
 const VERSION_KEY = 'tomeOfSecrets_schemaVersion';
 const BLUE = 'walls-midnight-blue'; // 60 each
 const PLUM = 'walls-plum';
+const NAVY = 'booth-navy'; // needs the nook
+/** Enough repairs for wallpaper and rugs, but not for leather. */
+const REPAIRS = ['restore-grand-entrance', 'repair-front-desk', 'restore-main-catalog'];
 const NOW = '2026-12-27T20:00:00.000Z';
 const PLAIN = { inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown' };
 
@@ -32,9 +35,17 @@ const bought = (id, price = 60) => ({ id, price, boughtAt: NOW });
 const stored = (key = 'roomPurchases') => JSON.parse(localStorage.getItem(key));
 const store = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
+const memory = () => ({ ...createEmptyCharacterState(), completedRestorationProjects: stored('completedRestorationProjects') });
+
+/** Finished repairs, and those of them the room has played back. */
+function withRepairs(completed, shown = completed) {
+    store('completedRestorationProjects', completed);
+    store('roomDecor', { theme: 'dark', shownRepairs: shown, ...PLAIN });
+}
+
 /** A tab that has loaded the save: its own memory over the shared storage. */
 async function openTab() {
-    const tab = new StateAdapter(createEmptyCharacterState());
+    const tab = new StateAdapter(memory());
     await tab.reloadSprintData();
     return tab;
 }
@@ -46,6 +57,7 @@ beforeEach(() => {
     localStorage.clear();
     resetSchemaWriteGateForTests();
     Object.assign(characterState, createEmptyCharacterState());
+    withRepairs(REPAIRS);
 });
 
 afterEach(() => {
@@ -175,7 +187,7 @@ describe('buying', () => {
     test('stored values that are not lists count as empty', async () => {
         store('readingSprints', { broken: true });
         store('roomPurchases', 'broken');
-        const tab = new StateAdapter(createEmptyCharacterState());
+        const tab = new StateAdapter(memory());
         expect(await tab.buyDecoration(BLUE)).toEqual({ ok: false, reason: 'short' });
         expect(tab.getRoomPurchases()).toEqual([]);
         expect(tab.getPointBalance()).toBe(0);
@@ -208,6 +220,53 @@ describe('buying', () => {
         const tab = await openTab();
         jest.spyOn(tab, 'reloadSprintData').mockRejectedValueOnce(new Error('no'));
         expect(await tab.buyDecoration(BLUE)).toEqual({ ok: true, bought: true });
+    });
+});
+
+describe('a locked group', () => {
+    test.each([
+        ['too few repairs', REPAIRS.slice(0, 2), undefined, BLUE],
+        ['a finished repair the room has not shown yet', REPAIRS, REPAIRS.slice(0, 2), BLUE],
+        ['a repair shown but not finished in this save', REPAIRS.slice(0, 2), REPAIRS, BLUE],
+        ['no nook, whatever else is repaired', REPAIRS, undefined, NAVY]
+    ])('%s: refused, and nothing is stored', async (_name, completed, shown, itemId) => {
+        withRepairs(completed, shown);
+        withPoints(200);
+        const tab = await openTab();
+        expect(await tab.buyDecoration(itemId)).toEqual({ ok: false, reason: 'locked' });
+        expect(stored()).toBeNull();
+        expect(tab.getPointBalance()).toBe(200);
+    });
+
+    test('locked is said before short', async () => {
+        withPoints(10);
+        expect(await (await openTab()).buyDecoration(NAVY)).toEqual({ ok: false, reason: 'locked' });
+    });
+
+    test('once the nook is repaired and shown, the leather can be bought', async () => {
+        withRepairs(['create-cozy-nooks']);
+        withPoints(50);
+        expect(await (await openTab()).buyDecoration(NAVY)).toEqual({ ok: true, bought: true });
+        expect(stored()).toEqual([bought(NAVY, 50)]);
+    });
+
+    test('a repair shown in another tab since this one drew its room counts', async () => {
+        withRepairs(REPAIRS, REPAIRS.slice(0, 2));
+        withPoints(60);
+        const tab = await openTab();
+        tab.getRoomDecor();
+        withRepairs(REPAIRS);
+        expect(await tab.buyDecoration(BLUE)).toEqual({ ok: true, bought: true });
+    });
+
+    test('an item already owned stays owned, and costs nothing again', async () => {
+        withRepairs([]);
+        withPoints(200);
+        store('roomPurchases', [bought(BLUE)]);
+        const tab = await openTab();
+        expect(await tab.buyDecoration(BLUE)).toEqual({ ok: true, bought: false });
+        expect(stored()).toEqual([bought(BLUE)]);
+        expect(tab.getPointBalance()).toBe(140);
     });
 });
 
