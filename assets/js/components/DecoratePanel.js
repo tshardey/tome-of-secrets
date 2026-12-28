@@ -16,7 +16,7 @@ import { count } from '../services/sprintRules.js';
 import { escapeHtml } from '../utils/sanitize.js';
 
 const HINT = 'Tap one to try it in the room.';
-const TINT_FAILED = "The color can't be shown right now. You can still buy and use it.";
+const TINT_FAILED = "The color can't be shown right now.";
 
 /** 'Burgundy needs 12 more points.' */
 export const shortText = (name, missingPoints) => `${name} needs ${count(missingPoints, 'more point')}.`;
@@ -72,13 +72,22 @@ const STATUS = {
 };
 
 /**
- * The row's text. While an item is tried, a message takes the place of the line about the color:
- * the row has room for three lines on the narrowest phone, not for both.
+ * The line about a color that cannot be shown, with what the player can still do. It gives way to
+ * the long message that may stand beside an item being tried: the row has room for three lines on
+ * the narrowest phone, not for both.
  */
-function rowText({ trying, message, tintFailed }) {
+function tintText({ trying, message }) {
+    if (!trying) return `${TINT_FAILED} You can still use it.`;
+    if (trying.isRefusedAsLocked) return TINT_FAILED;
+    if (message) return '';
+    return trying.missingPoints > 0 ? TINT_FAILED : `${TINT_FAILED} You can still buy and use it.`;
+}
+
+function rowText(group) {
+    const { trying, message, tintFailed } = group;
     const lines = [message];
     if (trying?.missingPoints > 0) lines.push(shortText(trying.name, trying.missingPoints));
-    if (tintFailed && !(trying && message)) lines.push(TINT_FAILED);
+    if (tintFailed) lines.push(tintText(group));
     return lines.filter(Boolean).join(' ') || (trying ? '' : HINT);
 }
 
@@ -94,7 +103,8 @@ function setText(el, text) {
  * @property {Array<{ id: string, name: string, lockedText: string|null, tintFailed: boolean,
  *   items: Array<{ id: string, name: string, swatch: string, price: number,
  *     state: 'in-use'|'owned'|'for-sale', isShown: boolean }>,
- *   trying: { itemId: string, name: string, price: number, missingPoints: number }|null,
+ *   trying: { itemId: string, name: string, price: number, missingPoints: number,
+ *     isRefusedAsLocked: boolean }|null,
  *   message: string|null }>} groups - `items`: the original look first, with price 0
  */
 
@@ -137,16 +147,19 @@ export function createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPu
         setText(buy, trying ? `Buy ${trying.name} for ${count(trying.price, 'point')}` : '');
     }
 
-    /** Focus on a button that has just gone moves to the look now on show, or to the heading. */
-    function rescueFocus() {
-        const { activeElement } = document;
-        if (!root.contains(activeElement) || !activeElement.closest('[data-decor-group] [hidden], [data-decor-group] [hidden] *')) return;
-        const shown = activeElement.closest('[data-decor-group]').querySelector('[aria-pressed="true"]');
+    /**
+     * Focus on a button that has just gone moves to the look now on show, or to the heading.
+     * `focused`: from before the drawing, since Chrome drops focus as soon as a button is hidden.
+     */
+    function rescueFocus(focused) {
+        if (!root.contains(focused) || !focused.closest('[data-decor-group] [hidden], [data-decor-group] [hidden] *')) return;
+        const shown = focused.closest('[data-decor-group]').querySelector('[aria-pressed="true"]');
         (shown && !shown.closest('[hidden]') ? shown : part('heading')).focus({ preventScroll: true });
     }
 
     function render() {
         const view = getView();
+        const focused = document.activeElement;
         if (!isBuilt) root.innerHTML = panelHtml(view);
         isBuilt = true;
         setText(part('balance'), count(view.balance, 'point'));
@@ -154,7 +167,7 @@ export function createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPu
             el.setAttribute('aria-pressed', String(el.dataset.decorTone === view.skinTone)));
         setText(part('tone-name'), SKIN_TONES.find(([id]) => id === view.skinTone)?.[1] ?? '');
         view.groups.forEach((group) => renderGroup(group, view.buying));
-        rescueFocus();
+        rescueFocus(focused);
     }
 
     function onClick(event) {

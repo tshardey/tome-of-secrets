@@ -23,7 +23,9 @@ const [BLUE, BURGUNDY, PLUM, EMERALD, NAVY] = ['walls-midnight-blue', 'walls-bur
 const BURGUNDY_RGB = 'rgb(125, 74, 80)';
 const PLUM_RGB = 'rgb(103, 80, 111)';
 const HINT = 'Tap one to try it in the room.';
-const TINT_FAILED = "The color can't be shown right now. You can still buy and use it.";
+const TINT_FAILED = "The color can't be shown right now.";
+const CAN_BUY = `${TINT_FAILED} You can still buy and use it.`;
+const CAN_USE = `${TINT_FAILED} You can still use it.`;
 
 const panel = (page) => page.locator('[data-tab-panel="heart"]');
 const part = (page, name) => panel(page).locator(`[data-heart="${name}"]`);
@@ -207,10 +209,12 @@ test.describe('Two tabs', () => {
         await expect(inGroup(page, 'walls', 'text')).toHaveText('Burgundy is yours.');
 
         await expect(decor(other, 'balance')).toHaveText('60 points');
-        await inGroup(other, 'walls', 'buy').click();
+        await inGroup(other, 'walls', 'buy').focus();
+        await other.keyboard.press('Enter');
         await expect(inGroup(other, 'walls', 'text')).toHaveText('Plum needs 60 more points.');
         await expect(decor(other, 'balance')).toHaveText('0 points');
         await expect(inGroup(other, 'walls', 'buy')).toBeHidden();
+        await expect(item(other, PLUM)).toBeFocused(); // not lost with the button
         expect(await purchases(page)).toEqual([BURGUNDY]);
     });
 
@@ -346,9 +350,9 @@ test.describe('Pictures that fail', () => {
         await openDecorate(page);
         await expect(panel(page).locator('.heart-frame--no-art')).toBeVisible();
         await item(page, BURGUNDY).click();
-        await expect(inGroup(page, 'walls', 'text')).toHaveText(TINT_FAILED);
+        await expect(inGroup(page, 'walls', 'text')).toHaveText(CAN_BUY);
         await inGroup(page, 'walls', 'buy').click();
-        await expect(inGroup(page, 'walls', 'text')).toHaveText(`Burgundy is yours. ${TINT_FAILED}`);
+        await expect(inGroup(page, 'walls', 'text')).toHaveText(`Burgundy is yours. ${CAN_USE}`);
         await passClickGuard(page);
         await item(page, 'walls-midnight-blue').click();
         await inGroup(page, 'walls', 'put-back').click();
@@ -368,11 +372,11 @@ test.describe('Pictures that fail', () => {
         art.failOnly = 'paper-';
         await openDecorate(page);
         await item(page, BURGUNDY).click();
-        await expect(inGroup(page, 'walls', 'text')).toHaveText(TINT_FAILED);
+        await expect(inGroup(page, 'walls', 'text')).toHaveText(CAN_BUY);
         await expectColor(page, 'walls', null);
         await expect(panel(page).locator('.heart-frame--no-art')).toHaveCount(0);
         await inGroup(page, 'walls', 'buy').click();
-        await expect(inGroup(page, 'walls', 'text')).toHaveText(`Burgundy is yours. ${TINT_FAILED}`);
+        await expect(inGroup(page, 'walls', 'text')).toHaveText(`Burgundy is yours. ${CAN_USE}`);
         expect(await purchases(page)).toEqual([BURGUNDY]);
 
         // The next try has the masks.
@@ -489,6 +493,31 @@ test('with reduced motion a color appears at once', async ({ page }) => {
     expect(moving).toBe(0);
 });
 
+test('Put it back shows only while an item is tried, in one place with and without Buy; items are 52px high', async ({ page }) => {
+    await setUp(page, { points: 45 });
+    await openDecorate(page);
+    for (const id of ['walls', 'rug', 'booth']) {
+        await expect(inGroup(page, id, 'put-back')).toBeHidden();
+        await expect(inGroup(page, id, 'buy')).toBeHidden();
+    }
+    const heights = await part(page, 'decorate').locator('[data-decor-item]').evaluateAll((items) =>
+        items.map((el) => el.getBoundingClientRect().height));
+    expect(heights).toHaveLength(11);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(51.5);
+
+    const place = (id) => inGroup(page, id, 'put-back').evaluate((el) => {
+        const { x, width } = el.getBoundingClientRect();
+        return [x, width].map(Math.round);
+    });
+    await item(page, EMERALD).click(); // the points cover it
+    await expect(inGroup(page, 'rug', 'buy')).toBeVisible();
+    const withBuy = await place('rug');
+    await item(page, PLUM).click();
+    await expect(inGroup(page, 'rug', 'put-back')).toBeHidden();
+    await expect(inGroup(page, 'walls', 'buy')).toBeHidden();
+    expect(await place('walls')).toEqual(withBuy);
+});
+
 test('every control is at least 44px, the row holds its longest text, and nothing overflows', async ({ page }, testInfo) => {
     const sizes = testInfo.project.name === 'phone' ? [[390, 844], [390, 650], [320, 568]] : [[1280, 720], [800, 700]];
     const art = await setUp(page, { points: 10 });
@@ -509,6 +538,10 @@ test('every control is at least 44px, the row holds its longest text, and nothin
             buy.textContent = 'Buy Midnight blue for 60 points';
             text.textContent = 'Your save changed in another tab. Check your points and try again. Midnight blue needs 50 more points.';
             measured.push(row.getBoundingClientRect().height, buy.scrollHeight - buy.clientHeight);
+            text.textContent = "Midnight blue is not unlocked yet. The color can't be shown right now.";
+            measured[1] = Math.max(measured[1], row.getBoundingClientRect().height);
+            text.textContent = "The color can't be shown right now. You can still buy and use it.";
+            measured[1] = Math.max(measured[1], row.getBoundingClientRect().height);
             text.textContent = before;
             buy.hidden = wasHidden;
             return [...measured, window.restHeight];

@@ -1993,7 +1993,9 @@ describe('decorating', () => {
     const [BLUE, BURGUNDY, EMERALD, NAVY] = ['walls-midnight-blue', 'walls-burgundy', 'rug-emerald', 'booth-navy'];
     const BURGUNDY_TINT = '#7d4a50';
     const THREE = [DOORS, DESK, NOOK];
-    const TINT_FAILED = "The color can't be shown right now. You can still buy and use it.";
+    const TINT_FAILED = "The color can't be shown right now.";
+    const CAN_BUY = `${TINT_FAILED} You can still buy and use it.`;
+    const CAN_USE = `${TINT_FAILED} You can still use it.`;
     const CHANGED = 'Your save changed in another tab. Check your points and try again.';
 
     const decorate = () => part('decorate');
@@ -2435,6 +2437,57 @@ describe('decorating', () => {
         });
     });
 
+    describe('another look chosen while the purchase is written', () => {
+        beforeEach(async () => {
+            earn(120);
+            own(bought('walls-plum', 60));
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+        });
+        /** Press Buy, then choose before it has its answer. */
+        const buyAndChoose = (...buttons) => {
+            click(buyButton());
+            buttons.forEach(click);
+            expect(controller.buying).toBe(BURGUNDY);
+        };
+
+        test.each([['the original', 'original'], ['an owned one', 'walls-plum']])('%s stays up; the new item is owned', async (_name, id) => {
+            const button = itemButton(id, 'walls');
+            button.focus();
+            buyAndChoose(button);
+            await advance(100);
+            expect(purchases()).toEqual(['walls-plum', BURGUNDY]);
+            expect(savedLook().walls).toBe(id);
+            expect(button.getAttribute('aria-pressed')).toBe('true');
+            expect(statusOf(itemButton(BURGUNDY))).toBe('Owned');
+            expect(text('walls')).toBe('Burgundy is yours.');
+            expect(live()).toBe('Bought Burgundy. 0 points left.');
+            expect(document.activeElement).toBe(button);
+        });
+
+        test('in another group it changes nothing: the new item is put up', async () => {
+            buyAndChoose(original('rug'));
+            await advance(100);
+            expect(savedLook().walls).toBe(BURGUNDY);
+        });
+
+        test('coming back to the item being bought puts it up after all', async () => {
+            buyAndChoose(original('walls'), itemButton(BURGUNDY));
+            await advance(100);
+            expect(savedLook().walls).toBe(BURGUNDY);
+        });
+
+        test('the next purchase is put up again', async () => {
+            buyAndChoose(original('walls'));
+            await advance(600);
+            expect(savedLook().walls).toBe('original');
+            earn(60, 's2');
+            click(itemButton(BLUE));
+            await buy();
+            expect(savedLook().walls).toBe(BLUE);
+        });
+    });
+
     describe('looks that cannot be kept', () => {
         test('an item in use that a sync clash took away shows the original', async () => {
             stateAdapter.setDecorInUse('walls', BURGUNDY);
@@ -2479,14 +2532,28 @@ describe('decorating', () => {
                 return show(view, options);
             });
             click(itemButton(BURGUNDY));
-            expect(text('walls')).toBe(TINT_FAILED);
+            expect(text('walls')).toBe(CAN_BUY);
             expect(text('rug')).toBe('Tap one to try it in the room.');
             const calls = scene.show.mock.calls.length;
             reportTint('walls', false);
             expect(scene.show).toHaveBeenCalledTimes(calls);
             await buy();
             expect(purchases()).toEqual([BURGUNDY]);
-            expect(text('walls')).toBe(`Burgundy is yours. ${TINT_FAILED}`);
+            expect(text('walls')).toBe(`Burgundy is yours. ${CAN_USE}`);
+        });
+
+        test('it offers no purchase the points do not cover, or that the save refused as locked', async () => {
+            earn(48);
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            reportTint('walls', false);
+            expect(text('walls')).toBe(`Burgundy needs 12 more points. ${TINT_FAILED}`);
+            click(itemButton(EMERALD)); // 40 points
+            reportTint('rug', false);
+            expect(text('rug')).toBe(CAN_BUY);
+            jest.spyOn(stateAdapter, 'buyDecoration').mockResolvedValue({ ok: false, reason: 'locked' });
+            await buy('rug');
+            expect(text('rug')).toBe(`Emerald is not unlocked yet. ${TINT_FAILED}`);
         });
 
         test('the line goes when the mask arrives, and with the original look', async () => {
@@ -2513,7 +2580,7 @@ describe('decorating', () => {
             reportTint('walls', false);
             expect(isOpen()).toBe(false);
             click(part('decorate-open'));
-            expect(text('walls')).toBe(TINT_FAILED);
+            expect(text('walls')).toBe(CAN_USE);
         });
     });
 
@@ -2701,9 +2768,14 @@ describe('decorating', () => {
             earn(120);
             await openDecorate();
             click(itemButton(BURGUNDY));
+            const announce = jest.spyOn(controller, 'announce');
             store(STORAGE_KEYS.ROOM_PURCHASES, [bought(BURGUNDY, 60)]);
             decorFromAnotherTab();
             await advance(100);
+            decorFromAnotherTab(); // nothing new
+            await advance(100);
+            expect(announce.mock.calls).toEqual([['You already own Burgundy.']]);
+            expect(live()).toBe('You already own Burgundy.');
             expect(text('walls')).toBe('You already own Burgundy.');
             expect(isVisible(inGroup('walls', 'actions'))).toBe(false);
             expect(colorOf('walls')).toBeNull();

@@ -538,7 +538,6 @@
     column-gap: 8px;
     align-items: center;
     align-content: center;
-    min-height: 52px;
     padding: 5px 8px;
     box-sizing: border-box;
     background: transparent;
@@ -550,6 +549,11 @@
     line-height: 1.3;
     text-align: left;
     cursor: pointer;
+}
+
+/* The phone's rule for every button (character-sheet.css) would make it 44px. */
+.heart-decorate .heart-decorate__item {
+    min-height: 52px;
 }
 
 .heart-decorate__item[aria-pressed="true"] {

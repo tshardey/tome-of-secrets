@@ -141,6 +141,7 @@ export class HeartRoomController extends BaseController {
         this.openId = null;
         this.rows = new Map();
         this.buying = null;      // id of the item whose purchase is on its way
+        this.choseAnother = false; // another look of its group was put up meanwhile
         this.failedTints = new Set(); // groups whose color could not be shown
         this.stopDecorating();
         this.forgetVisit();
@@ -400,6 +401,7 @@ export class HeartRoomController extends BaseController {
             // Bought in another tab meanwhile.
             this.trying = null;
             this.message = { group: tried.group, text: `You already own ${tried.name}.` };
+            this.announce(this.message.text);
         }
         const preview = this.trying ? { group: tried.group, itemId: tried.id } : null;
         const look = lookOf({ inUse: this.decor.inUse, ownedIds, preview, repairedIds });
@@ -450,7 +452,8 @@ export class HeartRoomController extends BaseController {
                     trying: isTrying ? {
                         itemId: tried.id, name: tried.name, price: tried.price,
                         // The points are gone a moment before the purchase answers.
-                        missingPoints: this.buying === tried.id ? 0 : Math.max(0, tried.price - balance)
+                        missingPoints: this.buying === tried.id ? 0 : Math.max(0, tried.price - balance),
+                        isRefusedAsLocked: this.message?.group === id && Boolean(this.message.isLocked)
                     } : null,
                     message: this.message?.group === id ? this.message.text : null
                 };
@@ -512,6 +515,8 @@ export class HeartRoomController extends BaseController {
     pickDecor(groupId, itemId) {
         this.lookAt(groupId === 'booth' ? 'nook' : 'room');
         const isOwned = itemId === ORIGINAL || this.ownedIds().includes(itemId);
+        if (itemId === this.buying) this.choseAnother = false;
+        else if (isOwned && groupId === findItem(this.buying)?.group) this.choseAnother = true;
         if (!isOwned) {
             this.trying = itemId;
             this.message = null;
@@ -541,6 +546,7 @@ export class HeartRoomController extends BaseController {
             return;
         }
         this.buying = item.id;
+        this.choseAnother = false;
         this.message = null;
         this.decoratePanel.render();
         const answer = await this.stateAdapter.buyDecoration(item.id).catch((error) => {
@@ -552,14 +558,18 @@ export class HeartRoomController extends BaseController {
         else this.refusePurchase(item, answer.reason);
     }
 
-    /** Also when Decorate, or the room, was closed meanwhile: it is paid for. */
+    /**
+     * Also when Decorate, or the room, was closed meanwhile: it is paid for. It is put up, unless
+     * the player put up another look of its group while it was being paid for.
+     */
     useBought(item, isNew) {
         const { stateAdapter } = this;
         const wasTrying = this.trying === item.id; // not when another color was tapped meanwhile
         if (wasTrying) this.trying = null;
         const say = (text) => { this.message = this.decorating ? { group: item.group, text } : null; };
         say(isNew ? `${item.name} is yours.` : `You already own ${item.name}.`);
-        if (!stateAdapter.setDecorInUse(item.group, item.id)) {
+        if (this.choseAnother) this.redrawDecor();
+        else if (!stateAdapter.setDecorInUse(item.group, item.id)) {
             say("It's yours. Tap it to put it up.");
             this.redrawDecor();
         }
@@ -583,9 +593,9 @@ export class HeartRoomController extends BaseController {
         if (!text) toast.error("The purchase couldn't be saved. No points were spent.");
         if (!this.decorating) return;
         // The row works out by itself how many points are missing.
-        this.message = text && reason !== 'short' ? { group: item.group, text } : null;
+        this.message = text && reason !== 'short' ? { group: item.group, text, isLocked: reason === 'locked' } : null;
+        if (text) this.announce(text); // before drawing, which may have newer news of the item
         this.redrawDecor();
-        if (text) this.announce(text);
         ignorePointerClicks(); // Buy is still there: a second tap must not try again unread
     }
 

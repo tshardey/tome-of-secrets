@@ -25,7 +25,9 @@ const GROUPS = () => [
 ];
 
 const HINT = 'Tap one to try it in the room.';
-const TINT_FAILED = "The color can't be shown right now. You can still buy and use it.";
+const TINT_FAILED = "The color can't be shown right now.";
+const CAN_BUY = `${TINT_FAILED} You can still buy and use it.`;
+const CAN_USE = `${TINT_FAILED} You can still use it.`;
 
 let root, panel, view, calls;
 
@@ -42,8 +44,8 @@ function draw(id, change, rest = {}) {
     view = { ...view, ...rest, groups: view.groups.map((g) => (g.id === id ? { ...g, ...change } : g)) };
     panel.render();
 }
-const trying = (missingPoints = 0) => ({
-    trying: { itemId: 'walls-burgundy', name: 'Burgundy', price: 60, missingPoints }
+const trying = (missingPoints = 0, isRefusedAsLocked = false) => ({
+    trying: { itemId: 'walls-burgundy', name: 'Burgundy', price: 60, missingPoints, isRefusedAsLocked }
 });
 
 beforeEach(() => {
@@ -146,13 +148,20 @@ test('a message shows with Buy still there, and otherwise in place of the hint',
     expect(text('walls')).toBe('Burgundy is yours.');
 });
 
-test('a color that cannot be shown adds its line; three lines are the most the row holds', () => {
-    draw('walls', { ...trying(12), tintFailed: true });
+test('a color that cannot be shown adds its line, with only what the player can still do', () => {
+    draw('walls', { ...trying(), tintFailed: true });
+    expect(text('walls')).toBe(CAN_BUY);
+    draw('walls', trying(12));
     expect(text('walls')).toBe(`Burgundy needs 12 more points. ${TINT_FAILED}`);
     draw('walls', { trying: null, message: 'Burgundy is yours.' });
-    expect(text('walls')).toBe(`Burgundy is yours. ${TINT_FAILED}`);
+    expect(text('walls')).toBe(`Burgundy is yours. ${CAN_USE}`);
     draw('walls', { message: null });
-    expect(text('walls')).toBe(TINT_FAILED);
+    expect(text('walls')).toBe(CAN_USE);
+    draw('walls', { ...trying(0, true), message: 'Burgundy is not unlocked yet.' });
+    expect(text('walls')).toBe(`Burgundy is not unlocked yet. ${TINT_FAILED}`);
+    // Two lines long already: three are the most the row holds.
+    draw('walls', { ...trying(), message: 'Check your points.' });
+    expect(text('walls')).toBe('Check your points.');
     draw('walls', { ...trying(12), message: 'Check your points.' });
     expect(text('walls')).toBe('Check your points. Burgundy needs 12 more points.');
 });
@@ -200,6 +209,21 @@ test('focus on a button that goes away moves to the look on show, or to the head
     document.getElementById('elsewhere').focus();
     draw('walls', { lockedText: null, trying: null });
     expect(document.activeElement.id).toBe('elsewhere');
+});
+
+test('so does focus the browser drops the moment the button is hidden, as Chrome does', () => {
+    draw('walls', trying());
+    const buy = inGroup('walls', 'buy');
+    Object.defineProperty(buy, 'hidden', {
+        get: () => buy.hasAttribute('hidden'),
+        set: (isHidden) => {
+            buy.toggleAttribute('hidden', isHidden);
+            if (isHidden) buy.blur();
+        }
+    });
+    buy.focus();
+    draw('walls', trying(12));
+    expect(document.activeElement).toBe(itemButton('walls', 'walls-plum'));
 });
 
 test('nothing from the view is read as markup', () => {
