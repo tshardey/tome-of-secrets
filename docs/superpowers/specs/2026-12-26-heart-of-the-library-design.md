@@ -51,9 +51,9 @@ The model is *Spirit City: Lofi Sessions*: a cozy place you sit in while you do 
 The Restoration section's banner picture and wing cards become one map you can click.
 
 - **The picture is new top-down art** *(maintainer, 2026-12-28)*: one building seen from above, painted in the Heart room's style. The Heart is in the middle, a hallway runs around it, an entrance hall comes in from below, and the 21 dungeon rooms lie around it in wing blocks sharing walls (the "Ring" layout).
-- **Each dungeon room has three looks, each with its own art:** **locked** (the ruined art in gray, with a lock the page draws), **ruined** (unlocked, not yet cleared) and **restored** (as soon as that room is cleared). "Cleared" is `checkRoomCompletion`, and wing progress is `getWingProgress`; add no new rules. What counts as "unlocked" for a single room is an open question in the stage 4 plan, because a wing opens only when all its rooms are cleared.
+- **Each dungeon room has three looks, each with its own art:** **locked** (the ruined art in gray, with a lock the page draws), **ruined** (unlocked, not yet cleared) and **restored** (as soon as that room is cleared). "Cleared" is `checkRoomCompletion`, and wing progress is `getWingProgress`; add no new rules. What counts as "unlocked" for a single room, and so for a wing's hallway, is an open question in the stage 4 plan, because a wing opens only when all its rooms are cleared.
 - **The Heart** is the one room you can enter and is highlighted. It looks ruined until all its repairs are finished and shown by the room, then restored. It is never locked.
-- **The hallways** also look different when ruined and when restored, and possibly gray when locked. When each stretch changes is awaiting the maintainer. They are never clickable and have no name.
+- **The hallways** change too. Each piece of hallway belongs to one wing: gray while that wing is locked (no lock icon), ruined while it is unlocked, restored when every room of the wing is cleared. The entrance hall follows the Heart: ruined until the Heart is restored on the map, never gray. Hallways are never clickable and have no name.
 - The map and a list beside it replace the wing cards and the panel that slides over the page. Picking a room shows its name, wing, progress ("2 of 4 rooms cleared") and picture. The wing's restoration projects stay reachable from here: everything in today's wing detail panel (genres, rooms, projects, prompts, rewards, "Completed with") must still be available. Today a locked wing cannot be opened at all; on the map a locked wing or room shows its name and progress, and its projects stay hidden until it unlocks, as now.
 - **On the phone** rooms are too small to tap, so the first tap zooms to the wing and the second picks a room. A "Whole library" button zooms out.
 - Entering the Heart zooms into the map and fades into the room.
@@ -167,7 +167,7 @@ A sprint can log a day for the atmospheric buffs you used. This is the bridge be
 - Layers export to WebP. Positions are percentages printed by the export scripts. Put them in `roomThemes.json` or a sibling data file, not in code.
 - Files go to the existing public bucket (`tome-of-secrets-images`) and load through `toCdnImageUrlIfConfigured`. `scripts/upload-images-to-supabase.mjs` can upload from a chosen folder. Only finished layers are uploaded, never sources.
 - **Caching:** the bucket currently answers `Cache-Control: private, no-cache`, so pictures are checked again on every visit. Upload the room with a long cache time and a version in the path, such as `heart/v1/`. The upload script does not set a cache time yet, so add that first.
-- **Size:** load one theme at a time (about 2 MB dark, 2.4 MB light, plus 0.3 MB of figures). The map is one WebP of the whole building in ruins (2048 × 1536, 0.53 MB) with small pieces laid over it, one per room and look: 45 files, 1.41 MB in all, of which a visit loads under 1 MB; hallway pieces are still to be added. It replaces a 7.2 MB PNG.
+- **Size:** load one theme at a time (about 2 MB dark, 2.4 MB light, plus 0.3 MB of figures). The map is one WebP of the whole building in ruins (2048 × 1536, 0.53 MB) with small pieces laid over it, one per room and look: 45 files, 1.41 MB in all, of which a visit loads under 1 MB, and 12 or 14 more for the hallways. It replaces a 7.2 MB PNG.
 - Color masks load from another site, which browsers allow only with CORS headers. The bucket sends them today; the site must fall back to the original wallpaper if a mask fails.
 - **Who uploads:** it needs the maintainer's storage key and their local art, so it is a step for the maintainer (or an agent on their machine, with their yes) **before the first PR merges**.
 - **If a picture fails to load** the room must stay usable: the project list, the timer and points work without any art.
@@ -236,7 +236,7 @@ Reading time per book; more to buy; more familiars; reader hair and outfits, inc
 - The library map gets new top-down art in the Ring layout, in the Heart room's painted style, instead of the old picture. The room art is finished as it is (2026-12-28, section 1).
 - Three looks per room on the map, each with its own art: locked, ruined, restored. A room is restored as soon as it is cleared, without waiting for its wing (2026-12-28).
 - The Heart on the map is ruined until all its repairs are finished and shown, then restored; never locked (2026-12-28).
-- The hallways change their look too, rather than having one look throughout. When each stretch changes is still to be decided (2026-12-28).
+- The hallways change their look too, piece by piece: each follows its wing (gray, ruined, restored), and the entrance hall follows the Heart (2026-12-28, section 1).
 - The map and a list beside it replace the wing cards and the wing panel. On a computer the map does not zoom; one tap on the Heart enters it, on the phone too (2026-12-28).
 
 ## My calls, to check while reading

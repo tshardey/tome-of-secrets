@@ -19,7 +19,7 @@
 - **The map and a list beside it replace the six wing cards and the panel that slides over the page.** The list starts as six wing rows. A picked wing shows today's detail: genres, theme, rooms, and project cards with cost, prompt, reward, "Completed with" and "Add to Quest Tracker". A picked room shows its details. A locked wing can now be opened to see its rooms and progress, with its projects hidden.
 - **Three looks per room, each with its own art.** *Locked*: the ruined art in gray, with a lock drawn by the page. *Ruined*: unlocked, not yet cleared. *Restored*: shown as soon as that room is cleared (`checkRoomCompletion`; no new rule).
 - **The Heart on the map is ruined until all its repairs are finished and the room has shown them, then restored.** It is never locked.
-- **The hallways change too:** ruined, restored and possibly gray when locked, each with its own look. **When a stretch of hallway changes is still being decided: "awaiting the maintainer"** in this plan. The art for ruined hallways does not exist yet and gets a small art round of its own.
+- **The hallways change too.** Each piece of hallway belongs to one wing: gray while that wing is locked (the ruined piece in gray, no lock icon), ruined while it is unlocked, restored when every room of the wing is cleared. The entrance hall follows the Heart: ruined until the Heart is restored on the map, never gray.
 - **The room art is finished as it is.** The Grand Gallery and the Throne Room are ruined enough.
 - One tap on the Heart walks straight into the room, on the phone too.
 - While the phone is zoomed in on a wing, its Back button may leave the map.
@@ -33,17 +33,17 @@
 
 Each can be answered yes or no. *(planner's call)* in the tasks marks smaller choices.
 
-1. **Should a room count as unlocked, and show in ruins instead of locked, once you have one of its quests in your tracker or have finished one?** Recommended: yes. By today's rules a wing opens only when *all* its rooms are cleared, so an uncleared room is never in an open wing. Without a meaning of its own, the ruined look would never appear on any of the 21 rooms. This way the lock comes off when you add a room from the dungeon deck, and the room is restored when you clear it. Only the picture and its wording change; no game rule does.
+1. **Should a room count as unlocked, and show in ruins instead of locked, once you have one of its quests in your tracker or have finished one?** Recommended: yes. By today's rules a wing opens only when *all* its rooms are cleared, so an uncleared room is never in an open wing. Without a meaning of its own, the ruined look would never appear on any of the 21 rooms. The same goes for the hallways: a wing unlocks at the very moment its last room is cleared, so its hallway would jump from gray to restored. With this rule **a wing's hallway turns from gray to ruined when the first of its rooms is unlocked.** This way the lock comes off when you add a room from the dungeon deck, and the room is restored when you clear it. Only the picture and its wording change; no game rule does, and the wing's projects stay hidden until all its rooms are cleared.
 2. **On a computer, should a picked room show an enlarged view of its own piece of the map instead of its dungeon card?** Recommended: yes. It matches the map, shows whether the room is ruined or restored, and needs no extra files. The cards would mean 21 more uploads, because today's are 7 to 15 MB each. On the phone the zoomed map already shows the room large, so nothing is repeated below it.
 3. **May the map have no names painted on it, with the name in the line above when you point at or pick a room?** Recommended: yes. The old picture had wing names on it and the new one has none. The rooms leave no free space for text at phone size, and the list has every name.
 4. **On a touch tablet, should the map zoom to a wing first, as on the phone?** Recommended: yes. You said a computer should not zoom, and it will not. On a tablet the smallest rooms would be about 26 px high without it, too small for a finger.
-5. **May the new pictures go online: 45 now ready, 1.41 MB together, plus about 6 to 12 for the hallways?** Recommended: yes. You will see them in the real page first (Task 6).
+5. **May the new pictures go online: 45 for the rooms (1.41 MB) and 12 or 14 for the hallways?** Recommended: yes. You will see them in the real page first (Task 6).
 
-**Awaiting the maintainer, already asked by the coordinator:** the rule for when each stretch of hallway is locked, ruined or restored. Only Task 5 waits for it.
+If the answer to 1 is no, change only `isUnlocked` in `mapLooks.js` (Task 1) and the matching texts: rooms and hallways then go from gray straight to restored.
 
 If the answer to 2 is no, add 21 shrunk cards to the upload (400 × 596 WebP, 20 to 59 KB each in a trial) and show them where Task 3 shows the crop. Nothing else changes.
 
-**Generated art: none in the tasks below.** The room art is finished. The hallway pieces are made in a separate art round, which the coordinator arranges with the maintainer.
+**Generated art: none in the tasks below.** The room art is finished. The hallway pieces are being made in a separate art round (round 4).
 
 ## Global Constraints
 
@@ -82,17 +82,17 @@ The reviewer must try these, and also break the code on purpose (remove a guard,
 
 ## Order, and running workers in parallel
 
-**Before wave 1, the coordinator** cuts `feature/heart-map` from `main`, merges this plan's branch, and merges **`tshardey/heart-map-art`** (commit `c63907a`) into it. That branch holds the art scripts only: `sketch_map.py`, `ring_map.py`, `export_map.py`, `prompts.py` and a README section, no pictures and no page code. It merges without conflict (checked) and reaches `main` in this stage's PR. Nobody but its author has checked its two new scripts, so the reviewer of Task 1 reads them as well. The hallway art round adds to the same branch; merge it again before Task 5.
+**Before wave 1, the coordinator** cuts `feature/heart-map` from `main`, merges this plan's branch, and merges **`tshardey/heart-map-art`** (commit `c63907a`) into it. That branch holds the art scripts only: `sketch_map.py`, `ring_map.py`, `export_map.py`, `prompts.py` and a README section, no pictures and no page code. It merges without conflict (checked) and reaches `main` in this stage's PR. Nobody but its author has checked its two new scripts, so the reviewer of Task 1 reads them as well. Art round 4, the hallways, adds a commit to the same branch; merge it again before Task 5.
 
 | Wave | Tasks | Why |
 |---|---|---|
 | 1 | **1** and **2** together | No shared files. Task 2 draws a view written by hand in its tests. |
 | 2 | **3**, after both | Puts both on the page |
 | 3 | **4**, after 3 | Edits the same file, `libraryRenderer.js` |
-| any | **5**, the hallways, after 1 and 2, **once the maintainer's rule and the hallway art are there** | Touches only the hallway parts of the data, its script, the validator and `hallwayLooks.js`, so it can run beside 3 or 4 |
+| any | **5**, the hallway pieces, after 1 and 2, **once art round 4 is finished** | Touches only the data, its script and tests, so it can run beside 3 or 4 |
 | 4 | **6**, after all | Real pictures, upload, whole suite |
 
-**Do not hold up Tasks 1 to 4 for the hallways.** Until Task 5 is done every hallway shows the base's clean stone, and everything works.
+**Do not hold up Tasks 1 to 4 for the hallways.** Their rule is built in Task 1. Until Task 5 brings the pieces, every hallway shows the base, and everything works.
 
 - Each parallel worker gets its own worktree, branch and Docker project name (`tos-map-1`, `tos-map-2`, …). In a shared checkout only one agent may run git.
 - `data.json-exports.js` is git-ignored and made when the container starts. After editing JSON in a running container, run `node scripts/generate-data.js` from the repository root.
@@ -108,7 +108,7 @@ The reviewer must try these, and also break the code on purpose (remove a guard,
 | `scripts/validateLibraryMap.js` (new), `scripts/validate-data.js`, `scripts/generate-data.js`, `character-sheet/data.js`, `.gitignore` | Checks and exports it; keeps the pictures out of git | 1 |
 | `assets/js/restoration/heartWing.js` (new) | The one place that knows which wing is the Heart (issue #234) | 1 |
 | `assets/js/viewModels/libraryMapViewModel.js` (new) | Pure: from save and place to what is shown | 1 |
-| `assets/js/restoration/hallwayLooks.js` (new) | The rule for hallways, and nothing else | 1 (stand-in), 5 |
+| `assets/js/restoration/mapLooks.js` (new) | The one place that decides locked, ruined or restored, for rooms, hallways and the Heart | 1 |
 | `assets/js/components/LibraryMap.js`, `assets/js/utils/mapGeometry.js`, `assets/css/library-map.css` (all new), `_layouts/default.html` | Pictures, outlines, zoom | 2 |
 | `assets/js/components/LibraryPanel.js` (new), `page-renderers/libraryRenderer.js`, `tabs/restoration.html`, `library.css` | The list, the details, and the section that joins all parts | 3 |
 | `libraryRenderer.js` | Entering the Heart and coming back | 4 |
@@ -123,9 +123,10 @@ A top-down map of one building: the Heart in the middle, a hallway around it, an
 | `map-base.webp` | 2048 × 1536, 530,812 bytes. The whole map with **every room in ruins**. |
 | `room-<number>-restored.webp`, `room-<number>-ruined.webp`, for 1 to 21 | One room's floor, transparent outside, soft at the edge. Restored: 294,394 bytes together; ruined: 440,182. |
 | `room-heart-restored.webp`, `room-heart-ruined.webp` | The same for the Heart: 67,174 and 81,208 bytes |
-| `map-ring-rooms.json` | Per room: id, name, wing, outline, box and center in percent; plus 6 hallways and 30 doors |
+| `map-ring-rooms.json` | Per room: id, name, wing, outline, box and center in percent; plus hallways and 30 doors |
+| `hall-<name>-restored.webp`, `hall-<name>-ruined.webp` | **Art round 4, not finished yet:** 6 or 7 pieces of hallway. It also replaces `map-base.webp`, whose hallways will then be ruined too, and the `halls` part of the JSON. |
 
-45 pictures, 1,413,770 bytes; the hallway pieces are still to be made. Checked for this plan on 2026-12-28 against `dungeonRooms.json` and `wings.json`: every room is there once, with the right name and wing; no two outlines and no two boxes overlap; no outline reaches into a hallway; every outline lies inside its box; every center lies inside its outline. (The art report says boxes overlap. In this export they do not, but still use outlines for presses.)
+45 pictures, 1,413,770 bytes; the hallway pieces come on top. Checked for this plan on 2026-12-28 against `dungeonRooms.json` and `wings.json`: every room is there once, with the right name and wing; no two outlines and no two boxes overlap; no outline reaches into a hallway; every outline lies inside its box; every center lies inside its outline. (The art report says boxes overlap. In this export they do not, but still use outlines for presses.)
 
 ### The looks
 
@@ -142,23 +143,31 @@ A top-down map of one building: the Heart in the middle, a hallway around it, an
 - **While a piece is loading, or when it failed,** the base's ruined floor shows. The lock is drawn by the page, so it is there from the start. Names, list and presses do not depend on any picture.
 - **When a room changes look while the map is on screen,** the old look stays until the new piece has loaded, then it fades in over .5 s.
 
-**What loads, and when.** Nothing until the Restoration section is open. Then the base, and only the pieces the save needs: for a new player 22 files, 971 KB; for a finished library 23 files, 892 KB; hallway pieces come on top. A piece is requested the first time its look is needed. A failed one is requested once more each time the section is opened, and never on a redraw, so it cannot loop.
+**What loads, and when.** Nothing until the Restoration section is open. Then the base, and only the pieces the save needs: for a new player 22 files, 971 KB, and 5 or 6 gray hallway pieces; for a finished library 23 files, 892 KB, and 6 or 7 restored hallway pieces. A piece is requested the first time its look is needed. A failed one is requested once more each time the section is opened, and never on a redraw, so it cannot loop.
 
-### The hallways: a part of their own
+### The hallways
 
-`map-ring-rooms.json` lists six stretches. The page calls them `ring-top`, `ring-bottom`, `ring-left`, `ring-right`, `west-hall` and `entrance-hall`. They have no name the player sees and are never clickable, in any look, and never get a lock.
+Brief of art round 4, with the reasons for its cuts: `C:/Users/tierr/AppData/Roaming/orca/chat-scratch/25fc43c97345a3833be10169f4f3056c/map-art-round4.md`. **Its report decides** where it differs from this table.
 
-- **In the data:** `halls`, keyed by those six ids. Each has an outline now, and a box and pieces once the art exists.
-- **In the view model:** one function, `hallwayLook(id, context)`, alone in `hallwayLooks.js`. It works from progress that is already there (room looks, wings, the Heart's look); **no new saved data.** The rule is **awaiting the maintainer.** Until then the function always answers `restored`.
-- **In the validator:** one separate block of checks.
-- **On the map:** hallway pieces lie over the base and under the room pieces, with the same loading and fading as rooms. A stretch without pieces in the data draws nothing, and the base shows.
-- The base has the clean, lit hallways painted in. So `restored` needs no piece if the art stays that way, `ruined` lays a piece over it, and `locked`, if the maintainer wants it, is the ruined piece with the rooms' gray filter. That is 6 files. If the art round changes the base's hallways to ruined, it is 12.
+| Piece | What it is | Follows |
+|---|---|---|
+| `hall-north` | The ring's top side with both top corners | Scholarly Archives |
+| `hall-east` | The ring's right side | Heart's Gallery |
+| `hall-west` | The ring's left side, and the side hall to the Spire | Innovation Spire |
+| `hall-spire` | Only if the art makes the side hall a piece of its own | Innovation Spire |
+| `hall-south-west` | The left half of the ring's bottom side, with its corner | Enchanted Realm |
+| `hall-south-east` | The right half of the bottom side, with its corner | Shadow Quarter |
+| `hall-entrance` | The entrance hall, down to the steps | The Heart |
 
-**What the art round must deliver** (for the coordinator to pass on):
-- **The six stretches overlap in today's JSON:** the ring's sides share its four corners, and the west and entrance halls run into the ring. Two half-transparent or gray pieces over the same spot would show as a patch. Each corner and crossing must belong to exactly one stretch, with outlines and pieces cut to match.
-- The lamps and their glow are painted in the base and partly lie on the walls. A ruined piece must cover the whole glow, or a dead lamp still shines.
-- A stretch beside one in another look needs a border that reads as intended, since there is no wall or door between them.
-- The same kinds of pieces and JSON as the rooms: whole-pixel boxes, soft edges, `export_map.py --check` covering any mix. If the base changes, all rooms must be checked again.
+| Look | A wing's hallway | The entrance hall | Drawn as |
+|---|---|---|---|
+| Locked | None of the wing's rooms is unlocked or cleared (question 1) | Never | The ruined piece in the rooms' gray filter, **no lock** |
+| Ruined | At least one of its rooms is unlocked or cleared, not all cleared | The Heart is ruined on the map | Nothing: the base shows it |
+| Restored | All its rooms are cleared | The Heart is restored on the map | The restored piece over the base |
+
+- They are drawn exactly like room pieces: under them and over the base, loaded only when needed, with the same fade, and showing the ruined base when a piece fails.
+- They have no name the player sees, take no presses, never get a lock, and are unknown to screen readers.
+- Nothing new is saved: the looks follow from the rooms' looks.
 
 ### Why the stack has a fixed size
 
@@ -254,7 +263,7 @@ A player in the middle of a project sees "In progress" on it in the wing view, a
 ### Task 1: What the map shows
 
 **Files:**
-- Create: `scripts/heart-art/make_library_map_json.py`, `assets/data/libraryMap.json`, `scripts/validateLibraryMap.js`, `assets/js/restoration/heartWing.js`, `assets/js/restoration/hallwayLooks.js`, `assets/js/viewModels/libraryMapViewModel.js`
+- Create: `scripts/heart-art/make_library_map_json.py`, `assets/data/libraryMap.json`, `scripts/validateLibraryMap.js`, `assets/js/restoration/heartWing.js`, `assets/js/restoration/mapLooks.js`, `assets/js/viewModels/libraryMapViewModel.js`
 - Modify: `scripts/generate-data.js`, `scripts/validate-data.js`, `assets/js/character-sheet/data.js`, `assets/js/viewModels/heartRoomViewModel.js`, `assets/js/services/decorRules.js`, `assets/js/page-renderers/libraryRenderer.js` (its import only), `.gitignore` (add `/assets/images/library-map/`)
 - Test: `tests/libraryMapData.test.js`, `tests/libraryMapViewModel.test.js` (both new)
 
@@ -270,12 +279,12 @@ A player in the middle of a project sees "In progress" on it in the wing view, a
     "1": { "outline": [[…]], "box": [left, top, width, height], "center": [x, y] }
   },
   "halls": {
-    "ring-top": { "outline": [[625.7, 420.9], …] }
+    "hall-north": { "wing": "scholarly-archives", "outline": [[x, y], …], "box": [left, top, width, height] }
   }
 }
 ```
 
-`rooms` is keyed by the room numbers of `dungeonRooms.json`. Names and wings are **not** repeated there; the script and the validator check them. Picture names follow from the key: `room-<number>-ruined`, `room-<number>-restored`, `room-heart-…`. A hallway gets `"box"` and `"pieces": ["ruined"]` (the looks that have a picture, `hall-<id>-<look>`) in Task 5, and draws nothing without them.
+`rooms` is keyed by the room numbers of `dungeonRooms.json`. Names and wings are **not** repeated there; the script and the validator check them. Picture names follow from the key: `room-<number>-ruined`, `room-<number>-restored`, `room-heart-…`. `halls` is keyed by the piece's id, which is also its picture's name (`hall-north-ruined`). `wing` is the wing's `id` in `wings.json`. **Until art round 4 is in, `halls` is `{}`.**
 
 **Interfaces — Consumes:** `wingsData` as `RestorationController.getLibraryState()` returns it: by wing id, each `{ id, name, genres, theme, colorPalette, alwaysAccessible, progress, projects, isComplete, isReadyForRestoration }`, where `progress` is the result of `getWingProgress`. `checkRoomCompletionStatus(roomNumber, completedQuests, activeQuests)` in `services/DungeonDeckService.js`, whose `challengeActive` and `activeEncounters` already recognize a room's active quests, old ones included; do not write a second matcher.
 
@@ -286,9 +295,11 @@ A player in the middle of a project sees "In progress" on it in the wing view, a
 export const HEART_WING_ID;                       // the key in wings.json whose id is 'heart-of-library'
 export function isHeartProject(projectId): boolean
 
-// hallwayLooks.js: the rule for hallways, AWAITING THE MAINTAINER (Task 5). Until then always 'restored'.
-export const HALL_IDS;                            // the six ids
-export function hallwayLook(hallId, { roomLooks, heartLook, wings }): 'locked' | 'ruined' | 'restored'
+// mapLooks.js (pure): every rule about looks, so that question 1 has one place
+export function isUnlocked(roomNumber, { completedQuests, activeQuests }): boolean     // one of its quests is active or finished
+export function roomLook(roomNumber, { completedQuests, activeQuests, isCleared }): 'locked' | 'ruined' | 'restored'
+export function heartLook(heartProjectIds, repairsInRoom): 'ruined' | 'restored'
+export function hallLook(hall, { roomLooksOfWing, heartLook }): 'locked' | 'ruined' | 'restored'
 
 // scripts/validateLibraryMap.js
 export function validateLibraryMap(libraryMap, { dungeonRooms }): string[]
@@ -301,7 +312,7 @@ export function createLibraryMapViewModel({ wingsData, place, blueprints, active
  * { place,                         // cleaned: an unknown wing or room, or a room of another wing, falls back one level
  *   map: { base: string, size: [number, number] },            // base: path, not yet a URL
  *   heart: { ...Shape, look: 'ruined' | 'restored', label },  // 'Heart of the Library, open to enter'
- *   halls: [{ id, look, box: [left, top, width, height] | null, pieces: { ruined?: string, restored?: string } }],
+ *   halls: [{ id, look, box: [left, top, width, height], pieces: { ruined: string, restored: string } }],
  *   wings: [Wing] }                // the Heart first, then 1 to 5
  * Shape: { outline: [[x, y]], box: [left, top, width, height], center: [x, y],
  *   pieces: { ruined: string, restored: string } }            // paths
@@ -332,7 +343,7 @@ export function createLibraryMapViewModel({ wingsData, place, blueprints, active
 - **The Author's Study (room 8) has no encounters** and is cleared by its challenge alone. In ruins it says `In ruins. Finish the room's challenge to restore it.`
 - `isLocked` of a wing is `!alwaysAccessible && !isReadyForRestoration`. Its label says `locked`, `open` or `restored`; the Heart's counts projects instead of rooms. **A wing's lock and a room's lock are different things:** a wing can be locked while three of its rooms are restored.
 - The Heart's `look` is `restored` when every project of the Heart wing is in `repairsInRoom`.
-- `halls` asks `hallwayLook` for each stretch and decides nothing itself.
+- The view model asks `mapLooks.js` for every look and decides none itself.
 - A finished project is `completed` even with a leftover active quest. `completedWith` uses `findRestorationQuest` and `questBookName`, as `getCompletedBookInfo` in `libraryRenderer.js` does today.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -352,7 +363,14 @@ test('a restored wing that loses a cleared room is locked again and hides its pr
 test('the Heart is open with an empty save and counts its projects', () => { /* '0 of 5 projects restored' in label */ });
 test('the Heart is ruined with five projects done and four shown, restored with five shown', () => { /* */ });
 test('another wing’s shown repairs do not restore the Heart', () => { /* */ });
-test('six hallways, each with the look hallwayLook gives and no label', () => { /* stub the function */ });
+describe('hallways, with a hand-written set of pieces', () => {
+    test('gray while no room of the wing is unlocked', () => { /* */ });
+    test('ruined from the first unlocked room, and still with all but one cleared', () => { /* */ });
+    test('restored with the last cleared room, and ruined again when that quest is deleted', () => { /* */ });
+    test('two pieces of one wing change together', () => { /* hall-west and hall-spire */ });
+    test('the entrance follows the Heart and is never gray', () => { /* empty save: ruined */ });
+    test('no hallway has a label, and an empty set is fine', () => { /* */ });
+});
 test.each([/* the six rows above */])('%s says so', () => { /* stateText */ });
 test.each([['completed'], ['in-progress'], ['ready'], ['short']])('a project that is %s', () => { /* cost 20: 20 blueprints ready, 19 short */ });
 test('a finished project with a leftover quest is completed, with its own book', () => { /* */ });
@@ -367,15 +385,15 @@ test.each([/* one broken copy each */])('%s is reported', () => {
     /* a room missing; a room 22; no heart; an outline of two points; a word among the numbers; a box past the edge;
        a box that is not whole pixels; an outline outside its box; a center outside its outline;
        two outlines that overlap; an outline that reaches into a hallway; a missing imageBase;
-       hallways, in a describe of their own: one missing, a seventh, a box without pieces, an unknown look among the pieces */
+       hallways: a wing that does not exist, a box past the edge, an outline outside its box, two that overlap */
 });
 test('the Heart is wing 6, and its five projects are the only Heart projects', () => { /* */ });
 ```
 
 - [ ] **Step 2: Run** `npm test -- libraryMap`. Expected: FAIL, module not found.
-- [ ] **Step 3: Write `make_library_map_json.py`.** `python scripts/heart-art/make_library_map_json.py <folder of map-ring-rooms.json>` writes `assets/data/libraryMap.json`: percent to pixels, the six hallways in the JSON's order given their ids (ring-top, ring-bottom, ring-left, ring-right, west-hall, entrance-hall), outlines rounded to 0.1, boxes to whole numbers (they are whole in the art; stop if one is more than 0.02 px off). It stops with a clear message if a room's name or wing differs from `dungeonRooms.json` and `wings.json`, if a room is missing or extra, or if a picture's real size differs from its box. It needs pillow only and a `__main__` guard. Run it twice: the file must be the same.
-- [ ] **Step 4: Implement the validator.** Overlaps are tested on a grid of 8 px over the map: a grid point inside two outlines, or inside an outline and a hallway (ray casting, Heart included), is an error naming both. Keep the hallway checks in one function, `validateHalls`: the six ids, outlines, and for each stretch with pieces a box in range around its outline. Two stretches may overlap only while neither has pieces. Call it from `validateAll()` in `validate-data.js`, as `validateHeartRoom` is.
-- [ ] **Step 5: Implement** `heartWing.js`, the stand-in `hallwayLooks.js` and the view model. Remove `HEART_WING_ID` from `heartRoomViewModel.js` and update its importers.
+- [ ] **Step 3: Write `make_library_map_json.py`.** `python scripts/heart-art/make_library_map_json.py <folder of map-ring-rooms.json>` writes `assets/data/libraryMap.json`: percent to pixels, `halls` as given (the JSON of art round 3 has only bare outlines there: write `{}` for it), outlines rounded to 0.1, boxes to whole numbers (they are whole in the art; stop if one is more than 0.02 px off). It stops with a clear message if a room's name or wing differs from `dungeonRooms.json` and `wings.json`, if a room is missing or extra, or if a picture's real size differs from its box. It needs pillow only and a `__main__` guard. Run it twice: the file must be the same.
+- [ ] **Step 4: Implement the validator.** Overlaps are tested on a grid of 8 px over the map: a grid point inside two outlines, or inside an outline and a hallway (ray casting, Heart included), is an error naming both. Two hallways that overlap are an error too: gray or soft edges laid over each other would show as a patch. If there are hallways at all, every wing must have at least one. Call it from `validateAll()` in `validate-data.js`, as `validateHeartRoom` is.
+- [ ] **Step 5: Implement** `heartWing.js`, `mapLooks.js` and the view model. Remove `HEART_WING_ID` from `heartRoomViewModel.js` and update its importers.
 - [ ] **Step 6: Run** `npm test -- libraryMap heartRoom decorRules dataContracts restorationSection` and `npm run validate-data`. Expected: PASS, 0 errors.
 - [ ] **Step 7: Check the art.** From the main checkout's root, `python <your checkout>/scripts/heart-art/export_map.py --check`, which writes nothing. Expected: `PASSED`. (It needs `numpy` and `opencv-python`; if they are missing, use a Python environment of your own outside both checkouts.)
 - [ ] **Step 8: Commit:** `feat: the library map's data and what it shows`
@@ -391,7 +409,7 @@ test('the Heart is wing 6, and its five projects are the only Heart projects', (
 - Modify: `_layouts/default.html` (stylesheet after `library.css`), `tests/e2e/helpers/heartRoom.js` (`serveArt(target, folder = 'heart/v1')`, and let a test give a picture per file name)
 - Test: `tests/mapGeometry.test.js`, `tests/libraryMap.test.js`, `tests/e2e/library-map.spec.js` (all new)
 
-**Interfaces — Consumes:** `LibraryView`, the shape under Task 1. **Do not wait for Task 1:** write a `LibraryView` by hand in the fixture, with the 22 outlines and boxes copied from `map-ring-rooms.json` and turned into pixels. Wing 2 is open with all rooms restored; wing 3 has one restored, one ruined and two locked rooms; the rest are locked; the Heart is ruined. Give it six hallways: `ring-top` ruined and `west-hall` locked, both with a box and pieces, the others without.
+**Interfaces — Consumes:** `LibraryView`, the shape under Task 1. **Do not wait for Task 1:** write a `LibraryView` by hand in the fixture, with the 22 outlines and boxes copied from `map-ring-rooms.json` and turned into pixels. Wing 2 is open with all rooms restored; wing 3 has one restored, one ruined and two locked rooms; the rest are locked; the Heart is ruined. Write three hallways by hand, with rectangles from the round 3 JSON that do not touch: `hall-east` restored, `hall-west` ruined, `hall-north` locked.
 
 **Interfaces — Produces:**
 
@@ -459,7 +477,7 @@ test('still map: the Heart and 21 rooms are buttons, no wing is', () => { /* */ 
 test('zooming map: six buttons for the whole library, then only the zoomed wing’s rooms', () => { /* Heart + 5; then 4 */ });
 test('nothing is requested before the first show', () => { /* */ });
 test('requests the base, ruined pieces for locked rooms, restored ones for restored rooms, and no other', () => { /* */ });
-test('hallways: pieces under the rooms, no lock, no button; one without pieces requests nothing', () => { /* */ });
+test('hallways: pieces under the rooms, no lock, no button; a ruined one requests nothing; a view without any works', () => { /* */ });
 test('locks are there before any picture has loaded', () => { /* */ });
 test('a room that is unlocked loses its lock and its piece; one that is restored keeps its old look until the new piece loads', () => { /* */ });
 test('a failed piece: the room still works, ten redraws ask no more, the next open() asks once', () => { /* */ });
@@ -476,12 +494,12 @@ test('Enter and Space press once, also when held', () => { /* */ });
 - [ ] **Step 3: Implement** the three files, with a header comment that lists what the stylesheet must provide, as `HeartRoomScene.js` has.
 - [ ] **Step 4: Run them again.** Expected: PASS.
 - [ ] **Step 5: Write the browser tests** in `library-map.spec.js`. Draw the real component in a fixed frame over the page, as `openScene` in `heart-room.spec.js` does (import the module inside the page, record the callbacks on `window`).
-  - **Looks,** with a red base, blue ruined pieces and green restored pieces (build their bytes in the test, as `GREY` is): a pixel beside the lock in a locked room is gray and dark, one in a ruined room red, one in a restored room green, one in the ruined Heart red; one in the ruined hallway blue, in the locked one gray, in the others red.
+  - **Looks,** with a red base, blue ruined pieces and green restored pieces (build their bytes in the test, as `GREY` is): a pixel beside the lock in a locked room is gray and dark, one in a ruined room red, one in a restored room green, one in the ruined Heart red; the same three colors for the locked, ruined and restored hallway.
   - **In line,** with a white base and solid black pieces, at frame widths of 320, 347 and 390 px, whole and zoomed, at 3× density: each piece's edges in a screenshot lie within 0.4 CSS px of its box. This must fail if the pieces are placed in percent.
   - `phone`: `page.touchscreen.tap` on wing 5 calls `onWing` once and nothing else, although the second tap comes 100 ms later on the same spot.
   - `phone`, processor slowed 6 times through CDP: taps every 100 ms for 1.5 seconds. `onRoom` is never called while the frame has `.is-moving`.
   - `phone`, at frame widths of 320, 360 and 390 px: every room of every zoomed wing is at least 44 px both ways (0.5 px tolerance), and `elementFromPoint` at its `center` finds that room.
-  - A tap in the middle of each of the 6 hallways, and on the night outside, calls nothing, whole and zoomed.
+  - A tap in the middle of each hallway, and on the night outside, calls nothing, whole and zoomed.
   - The frame's box is the same before, during and after a zoom, and with and without pictures.
   - All pictures aborted; one piece aborted; one piece held until the middle of a zoom: buttons work, and the late piece lies in line.
   - Reduced motion: no transition, and the zoom is complete in the same frame.
@@ -649,25 +667,24 @@ test('returning focuses the Heart only after entering by the map', () => { /* an
 
 ---
 
-### Task 5: Hallways that change
+### Task 5: The hallway pieces
 
-**Starts when both are there:** the maintainer's rule, **awaiting the maintainer**, and the hallway art with its new `map-ring-rooms.json`. The coordinator writes the rule into this task before handing it out. If either is still missing when Task 4 is done, ask the coordinator whether to release without it: the map is complete with clean hallways, and this task can follow in a PR of its own.
+**Starts when art round 4 is finished** (its `map-art-round4/REPORT.md` exists) and its commit is merged into the feature branch. Read the report first: it says where the cuts are, whether there is a seventh piece, who owns the floor in the doorways, and whether any room piece changed.
 
 **Files:**
-- Modify: `assets/js/restoration/hallwayLooks.js`, `scripts/heart-art/make_library_map_json.py`, `assets/data/libraryMap.json` (by running the script), `scripts/validateLibraryMap.js` (only `validateHalls`, if the art needs it)
-- Test: `tests/hallwayLooks.test.js` (new), `tests/libraryMapData.test.js`, `tests/e2e/restoration.spec.js`
+- Modify: `assets/data/libraryMap.json` (only by running the script), `scripts/heart-art/make_library_map_json.py` and `scripts/validateLibraryMap.js` (only if the new JSON needs it)
+- Test: `tests/libraryMapData.test.js`, `tests/e2e/restoration.spec.js`
 
-`LibraryMap.js`, the panel and the section should need no change. If they do, stop and tell the coordinator why.
+The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). If the map, the panel or the section need a change, stop and tell the coordinator why.
 
-- [ ] **Step 1: Write the failing tests** for the rule: each of the six stretches in every look the rule knows, just before and just after it changes; an empty save; everything restored; and a stretch that goes back when a completed quest is deleted.
-- [ ] **Step 2: Run** `npm test -- hallwayLooks`. Expected: FAIL.
-- [ ] **Step 3: Implement the rule** in `hallwayLook`, from its three inputs only. If the rule needs anything that is not saved today, stop and ask.
-- [ ] **Step 4: Bring in the new JSON:** the script copies boxes and pieces; the validator now also refuses two stretches that overlap. If the base picture changed, say so in the report, since Task 6 then checks every room again.
-- [ ] **Step 5: Add to `restoration.spec.js`:** a save on each side of one change shows the two looks, and a tap on that stretch does nothing in either.
-- [ ] **Step 6: Run** `npm test -- hallwayLooks libraryMap restorationSection`, `npm run validate-data`, and `npx playwright test e2e/restoration.spec.js e2e/library-map.spec.js`. Expected: PASS.
-- [ ] **Step 7: Commit:** `feat: the map's hallways change with the library`
+- [ ] **Step 1: Write the failing test** in `libraryMapData.test.js`: the real file has the pieces of the report, each wing has at least one, and only `hall-entrance` belongs to the Heart. Run `npm test -- libraryMapData`. Expected: FAIL.
+- [ ] **Step 2: Run the script** on the new `map-ring-rooms.json`. Compare the `rooms` and `heart` parts with the old file: they must be the same, or the report must say why not.
+- [ ] **Step 3: Run `export_map.py --check`** from the main checkout's root, as in Task 1. Expected: `PASSED`, now with hallways in the mixes.
+- [ ] **Step 4: Add to `restoration.spec.js`:** with an empty save the Spire's hallway requests its ruined piece and has the gray filter; adding one of the wing's rooms from the dungeon deck removes it; clearing the fourth room requests the restored piece. The entrance requests nothing until the Heart is restored. A tap on each piece does nothing in any look.
+- [ ] **Step 5: Run** `npm test -- libraryMap restorationSection`, `npm run validate-data`, and `npx playwright test e2e/restoration.spec.js e2e/library-map.spec.js`. Expected: PASS.
+- [ ] **Step 6: Commit:** `feat: the map's hallways change with their wings`
 
-**Accept when:** the rule is in one function, nothing new is saved, and every stretch is tested on both sides of its change.
+**Accept when:** the real data has every piece, and nothing outside the files above changed.
 
 ---
 
@@ -677,7 +694,7 @@ test('returning focuses the Heart only after entering by the map', () => { /* an
 - Modify: `scripts/heart-art/README.md`, `project-docs/EXTENDING-THE-CODEBASE.md`, `AGENTS.md`
 - Test: the whole Jest and Playwright suites
 
-- [ ] **Step 1: Copy the pictures,** the 45 ready ones and the hallway pieces (about 6 to 12 more), from the main checkout's `map/export/` into this checkout's git-ignored `assets/images/library-map/v1/` (not the JSON), and the room's 79 into `assets/images/heart/v1/` as the README says. Compare checksums with the originals.
+- [ ] **Step 1: Copy the pictures,** 45 for the rooms and 12 or 14 for the hallways, from the main checkout's `map/export/` into this checkout's git-ignored `assets/images/library-map/v1/` (not the JSON), and the room's 79 into `assets/images/heart/v1/` as the README says. Compare checksums with the originals.
 - [ ] **Step 2: Serve from disk,** on port 4001:
 
   `docker compose -p tos-map-6 run --rm -p 4001:4000 jekyll bundle exec jekyll serve --config _config.yml --host 0.0.0.0 --port 4000 --force_polling`
@@ -686,7 +703,7 @@ test('returning focuses the Heart only after entering by the map', () => { /* an
   - Also one save with a wing's projects all done, and one with five Heart projects done and not yet shown.
   - The whole map, every wing zoomed on the phone, a locked, a ruined and a restored room picked, all six wing views.
   - Locked, ruined and restored are told apart at a glance at 320 px, in every wing. **Look hardest at the Grand Gallery, the Throne Room, the Cursed Tome and the Shroud's Heart,** whose ruined and restored pieces are the most alike, and at the locked Hall of Whispers, whose lock takes up most of its height. The maintainer has accepted the art, so tune only the filter, the lock and the lines.
-  - **Every seam:** (a) all 22 ruined room pieces over the base, without filter and locks, compared pixel by pixel with the bare base, whole and zoomed to each wing, at 320 and 390 px and 3× density: at most 0.01% of pixels may differ by more than 32 of 255. (b) By eye, enlarged, all 30 doors and every wall between two rooms with different looks: no bright or dark line, no floor on the wrong side. (c) The hallways in every look: the ring's four corners and the two crossings, where stretches meet without a wall, and no glow left around a dead lamp.
+  - **Every seam:** (a) all ruined pieces, rooms and hallways, over the base, without filter and locks, compared pixel by pixel with the bare base, whole and zoomed to each wing, at 320 and 390 px and 3× density: at most 0.01% of pixels may differ by more than 32 of 255. (b) By eye, enlarged, all 30 doors and every wall between two rooms with different looks: no bright or dark line, no floor on the wrong side. (c) Every joint between two hallway pieces, where no wall hides the cut, in each pair of looks that can occur; and no glow left around a dead lamp.
   - The gold outline and Enter are readable on the ruined and on the restored Heart, and do not hide the table.
   - Five moments of the zoom into the Heart, and the room's fade after it: no flash of light between the two, and no moment where both are seen.
   - The zoom with Chrome's processor slowed 4 times at phone size, with all 21 rooms locked (21 filtered pictures). If it stutters visibly, report it with a recording; do not redesign here.
@@ -694,7 +711,7 @@ test('returning focuses the Heart only after entering by the map', () => { /* an
 
   Save contact sheets outside the repository and give their path to the coordinator for the maintainer.
 - [ ] **Step 4: Update the docs.** README: that the map is in use, `make_library_map_json.py`, how a changed picture reaches the page (`export_map.py`, its check, the data file, a **new** folder such as `v2`), and the list of files. EXTENDING: a section on the map: the files that draw it, the place, the three looks and what decides them for rooms, the Heart and hallways, why the stack has a fixed size, and that a new dungeon room needs new map art or `validate-data` fails. AGENTS.md: add `libraryMap.json` to the data file list.
-- [ ] **Step 5: STOP: ask the maintainer before uploading.** The upload is public and cached for a year. List every file (45, and the hallway pieces), their sizes and the target folder `library-map/v1/`. They run it, or say yes to it being run on their machine.
+- [ ] **Step 5: STOP: ask the maintainer before uploading.** The upload is public and cached for a year. List every file (57, or 59 with a seventh hallway piece), their sizes and the target folder `library-map/v1/`. They run it, or say yes to it being run on their machine.
 - [ ] **Step 6: Upload,** once per file, from a `docker compose run --rm dev` shell in `/workspace`:
 
   ```bash
@@ -723,7 +740,7 @@ test('returning focuses the Heart only after entering by the map', () => { /* an
 - The map has no names on it. The bar and the list name what is pointed at or picked; on a phone a name appears after the first tap.
 - Removing a room's only quest from the tracker locks the room again on the map.
 - The doors are drawn closed, also on open rooms.
-- Until Task 5 is done the hallways are clean and lit from the start.
+- Two hallway pieces in different looks meet without a wall or door between them, so the change from one to the other shows as a cut across the floor.
 - On the phone, Back from a zoomed wing leaves the map. After a reload the map starts at the whole library.
 - While the map is zoomed in, rooms of other wings at the edge do nothing when tapped.
 - If a wing locks again (a completed dungeon quest was deleted), its projects and their "Completed with" lines are hidden until it is cleared again, as today. A project already in Quests can still be finished there.
