@@ -14,14 +14,14 @@
 /**
  * Method name prefixes that mutate StateAdapter state. Any method starting with one of these is
  * blocked on a view. tests/stateView.test.js checks every StateAdapter method that persists
- * (calls setStateKey or a _persist / list helper) is covered by this list.
+ * (calls setStateKey, updateStateKeys or a _persist / list helper) is covered by this list.
  * A new StateAdapter writer whose name starts with a verb not listed here (record..., toggle...)
  * must add that verb, or a view would let it write.
  */
 export const STATE_VIEW_BLOCKED_PREFIXES = Object.freeze([
     'add', 'remove', 'update', 'set', 'move', 'mark', 'spend', 'consume', 'complete', 'link',
     'unlink', 'delete', 'deduct', 'increment', 'clear', 'redeem', 'refund', 'expire', 'reset',
-    'undo', 'refresh', 'apply', 'sync',
+    'undo', 'refresh', 'apply', 'sync', 'credit', 'reload',
     '_persist', '_mutate', '_replace', '_remove', '_unequip'
 ]);
 

@@ -1,6 +1,6 @@
 import { STORAGE_KEYS, stampQuestListStatus } from './storageKeys.js';
 import { safeGetJSON } from '../utils/storage.js';
-import { setStateKey, setSaveJSON } from './persistence.js';
+import { getStateKey, setStateKey, setSaveJSON, updateStateKeys } from './persistence.js';
 import { validateBookTidy, validateRoomDecor } from './dataValidator.js';
 import { deriveBookType, isBookType, normalizeBookStatus, normalizeLibraryFields } from '../utils/bookTypes.js';
 import { withoutTypeDerivedTags } from '../utils/bookTagRules.js';
@@ -9,6 +9,8 @@ import { buildQuestDrawHelperList } from './questDrawHelperDiscovery.js';
 import { isIsoDate, todayIsoDate } from '../services/FundLedgerService.js';
 import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isBookQuest, isSameBook, isSecondaryQuestOnBook } from '../utils/questLinkRules.js';
 import { spendUseCountBuffs } from '../utils/useCountBuffs.js';
+import { logAtmosphereDay } from '../services/atmosphereDays.js';
+import { pointBalance } from '../services/sprintRules.js';
 import { COOLDOWNS, buildCooldownEntry, cooldownsSurvivingMonthEnd, isCooldownEntryAvailable } from '../services/effectCooldowns.js';
 
 const EVENTS = Object.freeze({
@@ -42,7 +44,9 @@ const EVENTS = Object.freeze({
     // Schema v20: the Unsorted-books review; payload is the new bookTidy
     BOOK_TIDY_CHANGED: 'bookTidyChanged',
     // Schema v23: the Heart room's theme and shown repairs; payload is the new roomDecor
-    ROOM_DECOR_CHANGED: 'roomDecorChanged'
+    ROOM_DECOR_CHANGED: 'roomDecorChanged',
+    // Schema v24: finished reading sprints; payload is the list
+    READING_SPRINTS_CHANGED: 'readingSprintsChanged'
 });
 
 /** Set type and the library fields from the v20 rules (a shelf book needs a libraryBookId). */
@@ -94,6 +98,8 @@ export class StateAdapter {
     constructor(state) {
         this.state = state;
         this.listeners = new Map();
+        /** Counts updateAtmosphericBuff calls, so reloadSprintData can tell one happened during its read. */
+        this._atmosphereWrites = 0;
     }
 
     /**
@@ -892,6 +898,7 @@ export class StateAdapter {
             Object.assign(currentBuffs[buffName], updates);
         }
 
+        this._atmosphereWrites += 1;
         void setStateKey(STORAGE_KEYS.ATMOSPHERIC_BUFFS, currentBuffs);
         this.emit(EVENTS.ATMOSPHERIC_BUFFS_CHANGED, this.getAtmosphericBuffs());
 
@@ -904,6 +911,114 @@ export class StateAdapter {
 
     setAtmosphericBuffDaysUsed(buffName, daysUsed) {
         return this.updateAtmosphericBuff(buffName, { daysUsed });
+    }
+
+    // ==========================================
+    // Reading sprints (schema v24)
+    // ==========================================
+
+    /** @returns {import('./dataValidator.js').ReadingSprint[]} the finished sprints */
+    getReadingSprints() {
+        const sprints = this.state[STORAGE_KEYS.READING_SPRINTS];
+        return Array.isArray(sprints) ? [...sprints] : [];
+    }
+
+    getPointBalance() {
+        return pointBalance(this.getReadingSprints());
+    }
+
+    /**
+     * Save a finished sprint and log its day for each chosen atmosphere that is active, as one
+     * step. Safe to call again, from any tab: a sprint already saved changes nothing.
+     * @param {import('./dataValidator.js').ReadingSprint} sprint
+     * @param {{ date: string, forcedBuffIds: string[] }} options - `date`: the local day it
+     *   started. `forcedBuffIds`: buffs that count though their Active flag is off (Grove Tender)
+     * @returns {Promise<{ ok: true, credited: boolean, logged: string[], already: string[],
+     *   full: string[], inactive: string[] } | { ok: false }>} the buff ids by what happened to them
+     */
+    async creditSprint(sprint, { date, forcedBuffIds }) {
+        let credited = false;
+        const lists = { logged: [], already: [], full: [], inactive: [] };
+        const { ok } = await updateStateKeys(
+            { [STORAGE_KEYS.ATMOSPHERIC_BUFFS]: {}, [STORAGE_KEYS.READING_SPRINTS]: [] },
+            (stored) => {
+                const sprints = Array.isArray(stored.readingSprints) ? stored.readingSprints : [];
+                if (sprints.some((saved) => saved?.id === sprint.id)) return null;
+                credited = true;
+                const buffs = { ...stored.atmosphericBuffs };
+                for (const buffId of sprint.atmospheres) {
+                    if (buffs[buffId]?.isActive !== true && !forcedBuffIds.includes(buffId)) {
+                        lists.inactive.push(buffId);
+                        continue;
+                    }
+                    const { entry, outcome } = logAtmosphereDay(buffs[buffId], date);
+                    buffs[buffId] = entry;
+                    lists[outcome].push(buffId);
+                }
+                // The days first: without IndexedDB the keys are written in this order, and if the
+                // second write fails the retry finds the date and adds no second day.
+                const daysChanged = lists.logged.length + lists.full.length > 0;
+                return {
+                    ...(daysChanged ? { [STORAGE_KEYS.ATMOSPHERIC_BUFFS]: buffs } : {}),
+                    [STORAGE_KEYS.READING_SPRINTS]: [...sprints, sprint]
+                };
+            }
+        );
+        if (!ok) return { ok: false };
+        await this._reloadAfterSprintWrite();
+        return { ok: true, credited, ...lists };
+    }
+
+    /**
+     * Set or remove the book of a saved sprint. The book itself is not touched.
+     * @param {string} sprintId
+     * @param {{ id: string, title: string }|null} book
+     * @returns {Promise<boolean>} false when the sprint is not saved or the write failed
+     */
+    async setSprintBook(sprintId, book) {
+        let found = false;
+        const { ok } = await updateStateKeys({ [STORAGE_KEYS.READING_SPRINTS]: [] }, (stored) => {
+            const sprints = Array.isArray(stored.readingSprints) ? stored.readingSprints : [];
+            found = sprints.some((saved) => saved?.id === sprintId);
+            if (!found) return null;
+            const change = { bookId: book?.id ?? null, bookTitle: book?.title ?? null };
+            return {
+                [STORAGE_KEYS.READING_SPRINTS]: sprints.map((saved) => (saved?.id === sprintId ? { ...saved, ...change } : saved))
+            };
+        });
+        if (!ok || !found) return false;
+        await this._reloadAfterSprintWrite();
+        return true;
+    }
+
+    /** The write is done: a listener that fails while showing it must not make it look refused. */
+    async _reloadAfterSprintWrite() {
+        try {
+            await this.reloadSprintData();
+        } catch (error) {
+            console.error('The sprint was saved, but showing it failed.', error);
+        }
+    }
+
+    /**
+     * Take the sprints and atmosphere days into memory as they are stored now, after this or
+     * another tab credited a sprint. Otherwise this tab's next save puts the old days back.
+     */
+    async reloadSprintData() {
+        let buffs;
+        let sprints;
+        let writesBefore;
+        do {
+            // A + tap or End of Month during the read has changed memory and is on its way to
+            // storage: read again, so it is not undone in memory.
+            writesBefore = this._atmosphereWrites;
+            buffs = await getStateKey(STORAGE_KEYS.ATMOSPHERIC_BUFFS, this.state[STORAGE_KEYS.ATMOSPHERIC_BUFFS]);
+            sprints = await getStateKey(STORAGE_KEYS.READING_SPRINTS, this.state[STORAGE_KEYS.READING_SPRINTS]);
+        } while (writesBefore !== this._atmosphereWrites);
+        this.state[STORAGE_KEYS.ATMOSPHERIC_BUFFS] = buffs;
+        this.state[STORAGE_KEYS.READING_SPRINTS] = sprints;
+        this.emit(EVENTS.READING_SPRINTS_CHANGED, this.getReadingSprints());
+        this.emit(EVENTS.ATMOSPHERIC_BUFFS_CHANGED, this.getAtmosphericBuffs());
     }
 
     // Buff month counter helper

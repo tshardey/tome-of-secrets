@@ -82,7 +82,7 @@ describe('createStateView', () => {
         for (const name of Object.getOwnPropertyNames(proto)) {
             if (name === 'constructor' || typeof proto[name] !== 'function') continue;
             const body = proto[name].toString();
-            const writes = /setStateKey\(|setSaveJSON\(|safeSetJSON\(|localStorage\.setItem|this\.emit\(|this\._persist|this\._mutateList\(|this\._replaceList\(/.test(body);
+            const writes = /setStateKey\(|updateStateKeys\(|setSaveJSON\(|safeSetJSON\(|localStorage\.setItem|this\.emit\(|this\._persist|this\._mutateList\(|this\._replaceList\(/.test(body);
             // (Plain this.state[...] = writes are fine: on a view they land in the scratch state.)
             if (writes) writerNames.push(name);
         }
