@@ -71,7 +71,7 @@ The sill, the desk lamp and the floor are there in both the ruined and finished 
 
 The first fire, candles, tea and gramophone had bits of the room they were drawn in around them, which showed in the other theme or in the ruined room. `export_atmospheres.py` cuts them again: ink edges are traced by hand, and glow is saved as a warm color with only as much opacity as it needs (`light`). Look at anything that glows over both themes, ruined and finished.
 
-These seven files differ from the `v1` ones online: `fire`, `candle`, `tea`, `music` and the last three's `-shadow` files. They need a `v2` (step 3 below), and their positions changed too.
+The seven files this changed (`fire`, `candle`, `tea`, `music` and the last three's `-shadow` files) are online in their cleaned-up form, so they need no `v2`.
 
 ## Put the pictures online
 
@@ -85,18 +85,22 @@ The site loads the room from the public bucket, at the path in `imageBase` (`ass
 mkdir -p assets/images/heart/v1
 cp <main checkout>/.superpowers/heart-of-the-library/hall/*.webp assets/images/heart/v1/
 cd assets/images/heart/v1
-rm tint-*.webp hearth.webp hearth-shadow.webp {excavation,nature,wanderer,moth,painting}{,-shadow}.webp clouds*.webp gnome*.webp
+rm -f tint-*.webp hearth.webp hearth-shadow.webp clouds-{angled,chair,ottoman}*.webp gnome-stone*.webp
 cd -
 ```
 
-That leaves 50 files, 4.4 MB:
+That leaves 64 files, 4.8 MB. Check that `clouds.webp` equals `hall/clouds-angled-d.webp`, and the same for the shadow (see above).
 
-- **Loaded by stage 1 (32):** 15 room layers for each theme (`dark-*`, `light-*`), `cat-awake` and `cat-awake-shadow`.
-- **Not loaded yet (18):** the reader and skin tones, the sleeping cat, the fire, and the candle, tea and music props.
+- **The room (32, online):** 15 layers for each theme (`dark-*`, `light-*`), `cat-awake` and `cat-awake-shadow`.
+- **Reading sprints (13, online):** `reader`, `reader-shadow`, `reader-toe`, `skin-brown`, `cat`, `cat-shadow`, `fire`, and `candle`, `tea` and `music`, each with its `-shadow`.
+- **Reading sprints and items (14, 0.3 MB, not uploaded yet):** `excavation`, `nature`, `wanderer`, `clouds`, `gnome`, `moth` and `painting`, each with its `-shadow`. **They must be online before the reading sprints are merged.**
+- **Not loaded yet (5, online):** the other skin tones, `skin-deep`, `skin-fair`, `skin-honey`, `skin-tan` and `skin-umber`.
 
-Leave out the color masks (`tint-*`), which have a known flaw (below), `hearth.webp` and `hearth-shadow.webp`, which nothing uses (the fire is `fire.webp`), and the seven props listed above, until the stage that uses them. Adding a new file to `v1` later is fine. Changing one is not (step 3).
+Leave out the color masks (`tint-*`), which have a known flaw (below), `hearth.webp` and `hearth-shadow.webp`, which nothing uses (the fire is `fire.webp`), and the armchairs and gnome that were not chosen. Adding a new file to `v1` later is fine. Changing one is not (step 3).
 
 ### 2. Dry run, then upload
+
+This uploads the whole folder, for a new one such as `v2`. To add files to a folder that is already online, copy just those with the Supabase CLI, as at the end of this step.
 
 | Setting | Value |
 |---|---|
@@ -137,9 +141,9 @@ Remove-Item Env:DRY_RUN; node scripts/upload-images-to-supabase.mjs   # upload
 Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY, Env:SUPABASE_URL, Env:LOCAL_IMAGES_DIR, Env:OBJECT_PREFIX, Env:CACHE_CONTROL
 ```
 
-The dry run should print `Object prefix: heart/v1` and `Cache-Control: max-age=31536000`, then 50 lines, each ending in `heart/v1/<name>.webp (image/webp, … bytes)`. Stop if any line shows a `.png` or a path outside `heart/v1/`: that is a source picture or the wrong folder.
+The dry run should print `Object prefix: heart/v1` and `Cache-Control: max-age=31536000`, then one line per file, each ending in `heart/v1/<name>.webp (image/webp, … bytes)`. Stop if any line shows a `.png` or a path outside `heart/v1/`: that is a source picture or the wrong folder.
 
-**`v1` was uploaded on 2026-12-27** (these 50 files), with the Supabase CLI instead of the script, because the CLI was already logged in and needs no storage key. From a `docker compose run --rm dev` shell, in `/workspace`, once per file:
+**The first 50 files of `v1` were uploaded on 2026-12-27** (all but the 14 above), with the Supabase CLI instead of the script, because the CLI was already logged in and needs no storage key. From a `docker compose run --rm dev` shell, in `/workspace`, once per file:
 
 ```bash
 supabase storage cp assets/images/heart/v1/<name>.webp ss:///tome-of-secrets-images/heart/v1/<name>.webp \
