@@ -96,7 +96,7 @@ That leaves 79 files, 5.0 MB. Check that `clouds.webp` equals `hall/clouds-angle
 - **Reading sprints (13, online):** `reader`, `reader-shadow`, `reader-toe`, `skin-brown`, `cat`, `cat-shadow`, `fire`, and `candle`, `tea` and `music`, each with its `-shadow`.
 - **Reading sprints and items (14, 0.3 MB, online since 2026-12-27):** `excavation`, `nature`, `wanderer`, `clouds`, `gnome`, `moth` and `painting`, each with its `-shadow`.
 - **The other skin tones (5, online):** `skin-deep`, `skin-fair`, `skin-honey`, `skin-tan` and `skin-umber`. Each loads when it is chosen in Decorate.
-- **Color masks (15, 0.26 MB, not uploaded yet):** the 14 from `export_masks.py`, and `tint-rug`. They are listed under [The color masks](#the-color-masks).
+- **Color masks (15, 0.26 MB, online since 2026-12-28):** the 14 from `export_masks.py`, and `tint-rug`. They are listed under [The color masks](#the-color-masks).
 
 Leave out `tint-walls.webp` and `tint-booth.webp`, the first masks, which the new ones replaced, `hearth.webp` and `hearth-shadow.webp`, which nothing uses (the fire is `fire.webp`), and the armchairs and gnome that were not chosen. Adding a new file to `v1` later is fine. Changing one is not (step 3).
 
@@ -201,4 +201,4 @@ python scripts/heart-art/export_masks.py --old     # check the first mask, tint-
 
 **Nothing can make `tint-rug.webp` again.** `tints()` in `export_hall.py` made it, and was removed because its wallpaper mask missed paper around the candles, the bookcase and the doors. The rug's mask was good and is kept as it is, so back it up with `source/`.
 
-**The 15 files are not uploaded yet.** Once they are, a changed mask needs a new file name or a new folder (step 3 above), because browsers keep the old one for a year.
+**The 15 files were uploaded on 2026-12-28.** A changed mask needs a new file name or a new folder (step 3 above), because browsers keep the old one for a year.
