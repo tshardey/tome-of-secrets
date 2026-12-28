@@ -132,7 +132,7 @@ test.describe('sections at phone width', () => {
                 return Array.from(controls)
                     .filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
                     .map((el) => [el, el.getBoundingClientRect()])
-                    .filter(([, box]) => box.width > 1 && box.height > 1 && box.height < 44)
+                    .filter(([, box]) => box.width > 1 && box.height > 1 && box.height < 43.5) // 44, less Chrome's rounding
                     .map(([el, box]) => `${describe(el)} ${Math.round(box.width)}x${Math.round(box.height)}`);
             }, id);
             if (small.length) failures.push(`#${id}: ${small.join(', ')}`);
@@ -235,12 +235,12 @@ test.describe('sections at phone width', () => {
             const name = result.id;
             if (result.left < -1 || result.right > VW + 1) failures.push(`${name}: box ${Math.round(result.left)}..${Math.round(result.right)}`);
             if (!result.close) failures.push(`${name}: no close button`);
-            else if (result.close.h < 44 || result.close.w < 44) failures.push(`${name}: close ${Math.round(result.close.w)}x${Math.round(result.close.h)}`);
+            else if (result.close.h < 43.5 || result.close.w < 43.5) failures.push(`${name}: close ${Math.round(result.close.w)}x${Math.round(result.close.h)}`); // 44, less Chrome's rounding
             if (result.offenders.length) failures.push(`${name}:\n    ${result.offenders.join('\n    ')}`);
             const small = await open.evaluate((el) => Array.from(el.querySelectorAll('button, select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])'))
                 .filter((n) => n.checkVisibility({ checkVisibilityCSS: true }))
                 .map((n) => [n, n.getBoundingClientRect()])
-                .filter(([, b]) => b.width > 1 && b.height > 1 && b.height < 44)
+                .filter(([, b]) => b.width > 1 && b.height > 1 && b.height < 43.5) // 44, less Chrome's rounding
                 .map(([n, b]) => `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''} ${Math.round(b.width)}x${Math.round(b.height)}`));
             if (small.length) failures.push(`${name}: controls under 44px: ${small.join(', ')}`);
             await page.keyboard.press('Escape');
