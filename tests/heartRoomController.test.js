@@ -12,15 +12,18 @@ import { characterState } from '../assets/js/character-sheet/state.js';
 import { initializeRestorationSection } from '../assets/js/page-renderers/libraryRenderer.js';
 import { RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
 import { startRestorationProject } from '../assets/js/restoration/startProject.js';
+import { createSprintSession } from '../assets/js/services/sprintSession.js';
+import { readRunningSprint, writeRunningSprint } from '../assets/js/services/sprintStore.js';
 import { initializeTabs, switchToTab } from '../assets/js/tabs.js';
 import { toast } from '../assets/js/ui/toast.js';
+import { createAtmosphericBuffViewModel } from '../assets/js/viewModels/atmosphericBuffViewModel.js';
 
 const [DOORS, DESK, NOOK, CATALOG, LIGHT] = ['restore-grand-entrance', 'repair-front-desk',
     'create-cozy-nooks', 'restore-main-catalog', 'polish-grand-chandelier'];
 const ALL = [DOORS, DESK, NOOK, CATALOG, LIGHT];
 const nameOf = (id) => restorationProjects[id].name;
 
-let stateAdapter, controller, scene, createScene, saveState, onQuestStarted, cameras, holding, select, picturesFail, missing, pageHidden;
+let stateAdapter, controller, session, background, scene, createScene, saveState, onQuestStarted, cameras, holding, select, picturesFail, missing, pageHidden;
 
 const panel = () => document.querySelector('[data-tab-panel="heart"]');
 const part = (name) => panel().querySelector(`[data-heart="${name}"]`);
@@ -75,8 +78,16 @@ const completeWithReceipt = (id) => {
     displayCalculationReceipt({ base: { xp: 15 }, final: { xp: 15 }, modifiers: [], items: [] });
 };
 
+/** What ui.buildAtmosphereRows() returns, for this test's own save. */
+const buildAtmosphereRows = () => createAtmosphericBuffViewModel(stateAdapter.state, '', background);
+
+/** Load the page: the sprint's session first, as character-sheet.js does. */
 function mount() {
-    controller = new HeartRoomController(stateAdapter, document.querySelector('form'), { createScene, saveState, onQuestStarted });
+    session?.destroy();
+    session = createSprintSession({ stateAdapter, getForcedBuffIds: () => [] });
+    controller = new HeartRoomController(stateAdapter, document.querySelector('form'), {
+        createScene, saveState, onQuestStarted, sprintSession: session, ui: { buildAtmosphereRows }
+    });
     controller.initialize();
 }
 
@@ -90,6 +101,7 @@ beforeEach(() => {
     holding = null;
     picturesFail = false;
     missing = [];
+    background = '';
     pageHidden = false;
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => pageHidden });
     cameras = [];
@@ -114,6 +126,8 @@ beforeEach(() => {
 
 afterEach(() => {
     controller.destroy();
+    session.destroy();
+    jest.advanceTimersByTime(600); // ignorePointerClicks() lasts longer than a test's clock
     jest.restoreAllMocks();
     jest.useRealTimers();
     delete window.matchMedia;
@@ -1103,7 +1117,10 @@ describe('the project list', () => {
         ['active quests', STATE_EVENTS.ACTIVE_ASSIGNMENTS_CHANGED],
         ['blueprints', STATE_EVENTS.DUSTY_BLUEPRINTS_CHANGED],
         ['completed projects', STATE_EVENTS.COMPLETED_RESTORATION_PROJECTS_CHANGED],
-        ['room decor', STATE_EVENTS.ROOM_DECOR_CHANGED]
+        ['room decor', STATE_EVENTS.ROOM_DECOR_CHANGED],
+        ['atmospheres', STATE_EVENTS.ATMOSPHERIC_BUFFS_CHANGED],
+        ['reading sprints', STATE_EVENTS.READING_SPRINTS_CHANGED],
+        ['books', STATE_EVENTS.BOOKS_CHANGED]
     ])('redraws the room when %s change', async (_name, event) => {
         open();
         await runPlayback();
@@ -1306,4 +1323,615 @@ test('the no-picture message shows only when the frame has heart-frame--no-art',
     part('frame').classList.add('heart-frame--no-art');
     expect(getComputedStyle(message).display).not.toBe('none');
     style.remove();
+});
+
+describe('reading in the room', () => {
+    const HEARTH = 'the-cozy-hearth';
+    const TEA = 'the-herbalists-nook';
+    const CANDLES = 'the-candlight-study';
+    const NATURE = 'the-soaking-in-nature';
+
+    const sprintPart = (name) => part('sprint').querySelector(`[data-sprint="${name}"]`);
+    const buff = (id) => part('sprint').querySelector(`[data-sprint-atmosphere="${id}"]`);
+    const clickStart = () => click(sprintPart('start'));
+    const endEarly = async () => { click(sprintPart('end')); await flush(); };
+    const clickReadAgain = () => click(sprintPart('again'));
+    const heading = () => sprintPart('heading').textContent;
+    const phase = () => session.snapshot().phase;
+    const rest = () => [...panel().querySelectorAll('[data-heart-rest]')];
+    const activate = (...ids) => ids.forEach((id) => stateAdapter.setAtmosphericBuffActive(id, true));
+    /** Let minutes pass; timers run only for the last second, as a sprint reads the clock. */
+    const readFor = async (minutes) => {
+        jest.setSystemTime(Date.now() + minutes * 60_000);
+        await advance(300);
+    };
+    /** Another tab changes the sprint records: it writes, then this tab hears of it. */
+    const fromAnotherTab = (key = STORAGE_KEYS.RUNNING_SPRINT) => window.dispatchEvent(new StorageEvent('storage', { key }));
+    const runningRecord = (more = {}) => ({
+        id: 'other-tab', startedAt: new Date().toISOString(), date: '2026-12-26', plannedMinutes: 25,
+        atmospheres: [TEA], bookId: null, bookTitle: null, endedAt: null, result: null, ...more
+    });
+
+    beforeEach(() => {
+        jest.setSystemTime(new Date(2026, 11, 26, 12, 0));
+        session.destroy();
+        controller.destroy();
+        mount(); // today is that day for the session as well
+        activate(HEARTH, TEA);
+    });
+
+    describe('the room around a sprint', () => {
+        test('the section comes first beside the picture, and hides nothing during setup', async () => {
+            open();
+            await flush();
+            expect(panel().querySelector('.heart-room__side').firstElementChild).toBe(part('sprint'));
+            expect(heading()).toBe('Read here');
+            rest().forEach((el) => expect(el.hidden).toBe(false));
+            expect(lastView().selectable).toBe(true);
+        });
+
+        test('the screen is up before the first visit, for a link that focuses its heading', async () => {
+            expect(heading()).toBe('Read here');
+            session.start({ plannedMinutes: 25, atmospheres: [] });
+            controller.destroy();
+            mount();
+            expect(heading()).toBe('Reading');
+            expect(createScene).not.toHaveBeenCalled();
+        });
+
+        test('offers only active buffs, with Grove Tender\u2019s and without item rows', async () => {
+            background = 'groveTender';
+            stateAdapter.addPassiveItemSlot('s1');
+            stateAdapter.setPassiveSlotItem('s1', 'Garden Gnome');
+            stateAdapter.addPassiveFamiliarSlot('f1');
+            stateAdapter.setPassiveFamiliarSlotItem('f1', 'Tome-Bound Cat');
+            expect(buildAtmosphereRows().filter((r) => r.isTrackableItem || r.isModifierItem)).toHaveLength(2);
+            open();
+            await flush();
+            const offered = [...part('sprint').querySelectorAll('[data-sprint-atmosphere]')].map((el) => el.dataset.sprintAtmosphere);
+            expect(offered.sort()).toEqual([HEARTH, TEA, NATURE].sort());
+            expect(buff(HEARTH).textContent).toContain('Sit by a fire, real or from a television.');
+        });
+
+        test('a buff logged today says so; one logged yesterday does not', async () => {
+            stateAdapter.updateAtmosphericBuff(HEARTH, { loggedOn: ['2026-12-26'] });
+            stateAdapter.updateAtmosphericBuff(TEA, { loggedOn: ['2026-12-25'] });
+            open();
+            await flush();
+            expect(buff(HEARTH).textContent).toContain('Already logged today');
+            expect(buff(TEA).textContent).not.toContain('Already logged today');
+        });
+
+        test('lists the unfinished books, those on a quest first', async () => {
+            stateAdapter.addBook({ id: 'b1', title: 'Free Book', status: 'reading' });
+            stateAdapter.addBook({ id: 'b2', title: 'Quest Book', status: 'reading' });
+            stateAdapter.addBook({ id: 'b3', title: 'Done Book', status: 'completed' });
+            const idOf = (title) => stateAdapter.getBooks().find((b) => b.title === title).id;
+            stateAdapter.addActiveQuests([{ type: 'x', bookId: idOf('Quest Book') }]);
+            open();
+            await flush();
+            const groups = [...sprintPart('book').querySelectorAll('optgroup')].map((g) => [g.label, g.textContent]);
+            expect(groups).toEqual([['On a quest', 'Quest Book'], ['Other unfinished books', 'Free Book']]);
+        });
+
+        test('while reading: the nook, the reader, no outlines, and only the clock and End early', async () => {
+            open();
+            await runPlayback();
+            click(buff(HEARTH));
+            clickStart();
+            await flush();
+            expect(cameras).toEqual(['nook']);
+            expect(lastView().selectable).toBe(false);
+            expect([...lastView().objects].sort()).toEqual(['fire', 'reader', 'reader-toe']);
+            for (const el of [part('theme'), part('look'), part('skip'), part('projects'), part('progress')]) {
+                expect(el.closest('[data-heart-rest]').hidden).toBe(true);
+            }
+            expect(part('sprint').closest('[data-heart-rest]')).toBeNull();
+            expect(sprintPart('clock').textContent).toBe('25:00');
+        });
+
+        test('the cat sleeps while you read and is awake on the finished screen', async () => {
+            complete(NOOK);
+            stateAdapter.markRepairsShown([NOOK]);
+            stateAdapter.addPassiveFamiliarSlot('f1');
+            stateAdapter.setPassiveFamiliarSlotItem('f1', 'Tome-Bound Cat');
+            open();
+            await flush();
+            clickStart();
+            expect(lastView().objects.has('cat')).toBe(true);
+            await readFor(2);
+            await endEarly();
+            expect(phase()).toBe('finished');
+            expect(lastView().objects.has('cat-awake')).toBe(true);
+            expect(lastView().objects.has('reader')).toBe(true);
+            clickReadAgain();
+            await flush();
+            expect(lastView().objects.has('reader')).toBe(false);
+        });
+
+        test('a second passing draws no picture and reads no list again', async () => {
+            open();
+            await runPlayback();
+            clickStart();
+            await flush();
+            const calls = scene.show.mock.calls.length;
+            const rows = jest.spyOn(controller, 'refresh');
+            await advance(3000);
+            expect(sprintPart('clock').textContent).toBe('24:57');
+            expect(scene.show).toHaveBeenCalledTimes(calls);
+            expect(rows).not.toHaveBeenCalled();
+        });
+
+        test('the finished screen keeps the view, the sprint\u2019s atmospheres and the days it logged', async () => {
+            open();
+            await flush();
+            click(buff(HEARTH));
+            click(buff(TEA));
+            clickStart();
+            await readFor(25);
+            expect(heading()).toBe('You read for 25 minutes');
+            expect(part('sprint').textContent).toContain("Logged for today: The Cozy Hearth, The Herbalist's Nook");
+            expect(sprintPart('balance').textContent).toBe('30 points saved');
+            expect(cameras).toEqual(['nook']);
+            expect(lastView().objects.has('fire')).toBe(true);
+            expect(lastView().objects.has('tea')).toBe(true);
+            rest().forEach((el) => expect(el.hidden).toBe(true));
+
+            clickReadAgain();
+            await flush();
+            expect(cameras).toEqual(['nook', 'room']);
+            rest().forEach((el) => expect(el.hidden).toBe(false));
+            expect(lastView().selectable).toBe(true);
+            expect(buff(HEARTH).textContent).toContain('Already logged today');
+            expect(buff(HEARTH).getAttribute('aria-pressed')).toBe('true');
+            expect(sprintPart('balance').textContent).toBe('30 points saved');
+        });
+
+        test('focus in a part that a sprint from another tab hides goes to the heading', async () => {
+            open();
+            await runPlayback();
+            rowButton(DESK).focus();
+            writeRunningSprint(runningRecord());
+            fromAnotherTab();
+            expect(document.activeElement).toBe(sprintPart('heading'));
+            expect(cameras).toEqual(['nook']);
+        });
+
+        test('with nothing focused, a sprint from another tab takes no focus', async () => {
+            open();
+            await runPlayback();
+            expect(document.activeElement).toBe(document.body);
+            writeRunningSprint(runningRecord());
+            fromAnotherTab();
+            expect(phase()).toBe('running');
+            expect(document.activeElement).toBe(document.body);
+        });
+
+        test('another tab\u2019s next sprint takes over the picture though the clock never stopped here', async () => {
+            open();
+            await runPlayback();
+            click(buff(HEARTH));
+            clickStart();
+            await flush();
+            writeRunningSprint(runningRecord());
+            fromAnotherTab();
+            await flush();
+            expect(lastView().objects.has('tea')).toBe(true);
+            expect(lastView().objects.has('fire')).toBe(false);
+        });
+
+        test('focus on something that stays is left alone', async () => {
+            open();
+            await runPlayback();
+            const back = panel().querySelector('a[data-nav-section="restoration"]');
+            back.focus();
+            writeRunningSprint(runningRecord());
+            fromAnotherTab();
+            expect(document.activeElement).toBe(back);
+        });
+
+        test('each new screen is brought into view, and a tick is not', async () => {
+            open();
+            await runPlayback();
+            const scrolled = [];
+            jest.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function record() { scrolled.push(this); });
+            clickStart();
+            await advance(3000);
+            expect(scrolled).toEqual([sprintPart('heading')]);
+        });
+    });
+
+    describe('choosing atmospheres', () => {
+        test('draws each at once and together, whatever is repaired', async () => {
+            open();
+            await runPlayback();
+            click(buff(HEARTH));
+            expect([...lastView().objects]).toEqual(['fire']);
+            click(buff(TEA));
+            expect([...lastView().objects].sort()).toEqual(['fire', 'tea']);
+            click(buff(HEARTH));
+            expect([...lastView().objects]).toEqual(['tea']);
+        });
+
+        test('choosing an atmosphere draws it at once, also during playback, and shows no repair early', async () => {
+            complete(DESK, NOOK);
+            await openAtRest();
+            await advance(500);
+            click(buff(HEARTH));
+            expect(lastView().objects.has('fire')).toBe(true);
+            expect(repairedIn(lastView())).toEqual([]);
+            expect(shown()).toEqual([]);
+            await runPlayback();
+            expect(cameras).toEqual(['desk', 'nook', 'room']);
+            expect(shown()).toEqual([DESK, NOOK]);
+            expect(lastView().objects.has('fire')).toBe(true);
+        });
+
+        test('choosing a length draws nothing', async () => {
+            open();
+            await runPlayback();
+            const calls = scene.show.mock.calls.length;
+            click(part('sprint').querySelector('[data-sprint-length="45"]'));
+            expect(scene.show).toHaveBeenCalledTimes(calls);
+        });
+
+        test('a remembered buff that is no longer active is not in the picture', async () => {
+            session.saveSetup({ atmospheres: [CANDLES, TEA] });
+            open();
+            await flush();
+            expect([...lastView().objects]).toEqual(['tea']);
+        });
+
+        test('chosen in another tab while this page is hidden, nothing is drawn before it can be seen', async () => {
+            pageHidden = true;
+            open();
+            session.saveSetup({ atmospheres: [HEARTH] });
+            await flush();
+            expect(scene.show).not.toHaveBeenCalled();
+            setPageHidden(false);
+            await flush();
+            expect([...views()[0].objects]).toEqual(['fire']);
+        });
+    });
+
+    describe('a sprint and a repair', () => {
+        test('starting a sprint during playback keeps the unplayed repair for later', async () => {
+            complete(DESK, NOOK);
+            await openAtRest();
+            await advance(1100); // DESK is marked and fading
+            clickStart();
+            await runPlayback();
+            expect(shown()).toEqual([DESK]);
+            expect(camerasSeen().at(-1)).toBe('nook');
+            expect(repairedIn(lastView())).toEqual([DESK]);
+            await endEarly();
+            await runPlayback();
+            expect(shown()).toEqual([DESK]); // not under the finished screen either
+            clickReadAgain();
+            await runPlayback();
+            expect(shown()).toEqual([DESK, NOOK]);
+            expect(cameras).toEqual(['desk', 'nook', 'room', 'nook', 'room']);
+        });
+
+        test.each([
+            ['while the pictures load', async () => { holdSceneShow(); open(); await flush(); }, releaseSceneShow],
+            ['while the room is at rest', async () => { open(); await advance(REST - 100); }, () => {}],
+            ['while the camera looks at the piece', async () => { await openAtRest(); await advance(900); }, () => {}]
+        ])('starting %s marks nothing', async (_when, arrive, after) => {
+            complete(DESK);
+            await arrive();
+            clickStart();
+            after();
+            await runPlayback();
+            expect(shown()).toEqual([]);
+            expect(live()).toBe('');
+            expect(cameras.at(-1)).toBe('nook');
+            expect(repairedIn(lastView())).toEqual([]);
+        });
+
+        test('starting during the chandelier lighting ends it, and it does not play twice', async () => {
+            complete(LIGHT, DESK);
+            await openAtRest();
+            await advance(1300);
+            clickStart();
+            expect(scene.show.mock.calls.at(-1)[1]).toBeUndefined();
+            await runPlayback();
+            expect(shown()).toEqual([LIGHT]);
+            await endEarly();
+            clickReadAgain();
+            await runPlayback();
+            expect(shown()).toEqual([LIGHT, DESK]);
+            expect(cameras.filter((c) => c === 'chandelier')).toHaveLength(1);
+        });
+
+        test('starting under an open receipt: its closing plays nothing', async () => {
+            open();
+            await runPlayback();
+            completeWithReceipt(DOORS);
+            await advance(500);
+            clickStart();
+            closeReceipt();
+            await runPlayback();
+            expect(shown()).toEqual([]);
+            expect(cameras).toEqual(['nook']);
+        });
+
+        test('a repair finished during a sprint waits, unmarked', async () => {
+            open();
+            await runPlayback();
+            clickStart();
+            await flush();
+            completeWithReceipt(DOORS);
+            closeReceipt();
+            await runPlayback();
+            expect(row(DOORS).dataset.state).toBe('waiting');
+            expect(shown()).toEqual([]);
+            expect(cameras).toEqual(['nook']);
+            await endEarly();
+            clickReadAgain();
+            await runPlayback();
+            expect(cameras).toEqual(['nook', 'room', 'entrance', 'room']);
+            expect(shown()).toEqual([DOORS]);
+        });
+
+        test('a change during a sprint is still drawn with a repair waiting', async () => {
+            complete(NOOK);
+            stateAdapter.markRepairsShown([NOOK]);
+            open();
+            await runPlayback();
+            clickStart();
+            await flush();
+            complete(DOORS);
+            stateAdapter.addPassiveFamiliarSlot('f1');
+            stateAdapter.setPassiveFamiliarSlotItem('f1', 'Tome-Bound Cat');
+            expect(lastView().objects.has('cat')).toBe(true);
+        });
+
+        test('after Read again the room is seen at rest before the repair, with Skip', async () => {
+            open();
+            await runPlayback();
+            clickStart();
+            await endEarly();
+            complete(DESK);
+            clickReadAgain();
+            await advance(REST - 100);
+            expect(cameras).toEqual(['nook', 'room']);
+            expect(part('skip').hidden).toBe(false);
+            await advance(100);
+            expect(cameras).toEqual(['nook', 'room', 'desk']);
+        });
+
+        test('with reduced motion a sprint wins too', async () => {
+            reduceMotion();
+            open();
+            await flush();
+            clickStart();
+            complete(DESK);
+            await runPlayback();
+            expect(shown()).toEqual([]);
+            await endEarly();
+            clickReadAgain();
+            await flush();
+            expect(shown()).toEqual([DESK]);
+        });
+
+        test('a sprint started in another tab stops playback here', async () => {
+            complete(DESK, NOOK);
+            await openAtRest();
+            await advance(500);
+            writeRunningSprint(runningRecord());
+            fromAnotherTab();
+            await runPlayback();
+            expect(shown()).toEqual([]);
+            expect(cameras).toEqual(['desk', 'nook']);
+            expect([...lastView().objects].sort()).toEqual(['reader', 'reader-toe', 'tea']);
+        });
+    });
+
+    describe('coming, going and reloading', () => {
+        test('opening the room mid-sprint plays nothing and looks at the nook', async () => {
+            session.start({ plannedMinutes: 25, atmospheres: [TEA] });
+            complete(DESK);
+            open();
+            await runPlayback();
+            expect(cameras).toEqual(['nook']);
+            expect(shown()).toEqual([]);
+            expect(part('skip').hidden).toBe(true);
+            expect(lastView().objects.has('tea')).toBe(true);
+            expect(sprintPart('end')).not.toBeNull();
+        });
+
+        test('a hidden page draws the sprint when it can be seen', async () => {
+            session.start({ plannedMinutes: 25, atmospheres: [TEA] });
+            pageHidden = true;
+            open();
+            await runPlayback();
+            stateAdapter.addDustyBlueprints(5);
+            expect(scene.show).not.toHaveBeenCalled();
+            setPageHidden(false);
+            await flush();
+            expect(scene.show).toHaveBeenCalledTimes(1);
+            expect(cameras).toEqual(['nook']);
+        });
+
+        test('leaving mid-sprint keeps it running, and coming back shows it', async () => {
+            open();
+            await flush();
+            clickStart();
+            leave();
+            expect(cameras).toEqual(['nook', 'room']);
+            await advance(5000);
+            expect(phase()).toBe('running');
+            open();
+            expect(sprintPart('clock').textContent).toBe('24:55');
+            expect(cameras).toEqual(['nook', 'room', 'nook']);
+        });
+
+        test('leaving closes a finished sprint; a reload does not', async () => {
+            open();
+            await flush();
+            clickStart();
+            await readFor(3);
+            await endEarly();
+            controller.destroy();
+            mount();
+            await flush();
+            expect(heading()).toBe('You read for 3 minutes');
+            expect(phase()).toBe('finished');
+            leave();
+            expect(phase()).toBe('setup');
+            expect(readRunningSprint()).toBeNull();
+            open();
+            expect(heading()).toBe('Read here');
+            expect(sprintPart('balance').textContent).toBe('3 points saved'); // closed, not lost
+        });
+
+        test('a sprint that ends elsewhere waits to be seen', async () => {
+            open();
+            await flush();
+            clickStart();
+            leave();
+            await readFor(25);
+            expect(phase()).toBe('finished');
+            switchToTab('restoration');
+            expect(phase()).toBe('finished');
+            open();
+            await flush();
+            expect(heading()).toBe('You read for 25 minutes');
+        });
+
+        test('leaving with a sprint that could not be saved keeps it', async () => {
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+            open();
+            await flush();
+            clickStart();
+            const credit = jest.spyOn(stateAdapter, 'creditSprint').mockResolvedValue({ ok: false });
+            await readFor(25);
+            expect(phase()).toBe('unsaved');
+            expect(cameras).toEqual(['nook']);
+            leave();
+            expect(phase()).toBe('unsaved');
+            credit.mockRestore();
+            open();
+            click(sprintPart('retry'));
+            await flush();
+            expect(heading()).toBe('You read for 25 minutes');
+            expect(stateAdapter.getPointBalance()).toBe(30);
+        });
+
+        test('Read again in another tab returns this one to the setup screen', async () => {
+            open();
+            await flush();
+            clickStart();
+            await endEarly();
+            localStorage.removeItem(STORAGE_KEYS.RUNNING_SPRINT);
+            fromAnotherTab();
+            await flush();
+            expect(heading()).toBe('Read here');
+            expect(cameras.at(-1)).toBe('room');
+        });
+
+        test('destroy() stops following the sprint', async () => {
+            open();
+            await flush();
+            controller.destroy();
+            const calls = scene.show.mock.calls.length;
+            session.start({ plannedMinutes: 25, atmospheres: [] });
+            await flush();
+            expect(scene.show).toHaveBeenCalledTimes(calls);
+            expect(heading()).toBe('Read here');
+        });
+    });
+
+    describe('a double tap', () => {
+        /** A tap as the browser reports it: `detail` is 1 or more, unlike a key press. */
+        const tap = (el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+
+        test('on Start does not end the sprint, and a later tap does', async () => {
+            open();
+            await flush();
+            tap(sprintPart('start'));
+            tap(sprintPart('end'));
+            await flush();
+            expect(phase()).toBe('running');
+            await advance(600);
+            tap(sprintPart('end'));
+            await flush();
+            expect(phase()).toBe('finished');
+        });
+
+        test('on End early does not close the finished screen', async () => {
+            open();
+            await flush();
+            clickStart();
+            await advance(600);
+            tap(sprintPart('end'));
+            await flush();
+            tap(sprintPart('again'));
+            expect(phase()).toBe('finished');
+        });
+
+        test('on Read again does not start or choose anything', async () => {
+            open();
+            await flush();
+            clickStart();
+            await endEarly();
+            await advance(600);
+            tap(sprintPart('again'));
+            tap(sprintPart('start'));
+            tap(buff(HEARTH));
+            expect(phase()).toBe('setup');
+            expect(session.snapshot().setup.atmospheres).toEqual([]);
+        });
+
+        test('a tap meant for End early as the time runs out does not press Read again', async () => {
+            open();
+            await flush();
+            clickStart();
+            await advance(600);
+            await readFor(25);
+            expect(phase()).toBe('finished');
+            tap(sprintPart('again'));
+            expect(phase()).toBe('finished');
+            await advance(600);
+            tap(sprintPart('again'));
+            expect(phase()).toBe('setup');
+        });
+
+        test('in another section a sprint that ends blocks nothing', async () => {
+            open();
+            await flush();
+            clickStart();
+            await advance(600);
+            leave();
+            await readFor(25);
+            const reached = jest.fn();
+            document.querySelector('[data-tab-panel="restoration"]').addEventListener('click', reached);
+            tap(document.querySelector('[data-tab-panel="restoration"]'));
+            expect(reached).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    test('with no pictures the whole sprint works, and repairs still wait for a visit with them', async () => {
+        picturesFail = true;
+        complete(DESK);
+        open();
+        await runPlayback();
+        click(buff(HEARTH));
+        clickStart();
+        await readFor(5);
+        expect(sprintPart('clock').textContent).toMatch(/^(20:00|19:59)$/);
+        await endEarly();
+        expect(heading()).toBe('You read for 5 minutes');
+        expect(part('sprint').textContent).toContain('Logged for today: The Cozy Hearth');
+        clickReadAgain();
+        await runPlayback();
+        expect(heading()).toBe('Read here');
+        expect(shown()).toEqual([]);
+        leave();
+        picturesFail = false;
+        open();
+        await runPlayback();
+        expect(shown()).toEqual([DESK]);
+    });
 });

@@ -1,7 +1,8 @@
 /* ==========================================================================
    Heart of the Library (_includes/character-sheet/tabs/heart.html): the room's picture beside
-   its project list. HeartRoomController.js fills the list; components/HeartRoomScene.js draws the
-   picture, and its header comment lists what these rules must provide.
+   the reading sprint and the project list. HeartRoomController.js fills the list,
+   components/SprintPanel.js the sprint; components/HeartRoomScene.js draws the picture, and its
+   header comment lists what these rules must provide.
    Desktop: two columns. Phone (max-width: 768px): the picture is pinned under the site header
    while the list scrolls. The light and dark themes affect only the picture.
    ========================================================================== */
@@ -37,6 +38,7 @@
 .heart-room__bar .rpg-btn,
 .heart-room__link,
 .heart-frame__control,
+.heart-sprint__action,
 .heart-project__detail .rpg-btn {
     min-height: 44px;
     box-sizing: border-box;
@@ -46,7 +48,8 @@
 .heart-room .rpg-btn:focus-visible,
 .heart-room__link:focus-visible,
 .heart-project__row:focus-visible,
-.heart-project__link:focus-visible {
+.heart-project__link:focus-visible,
+.heart-sprint :is(.heart-sprint__pick, .heart-sprint__heading, .heart-sprint__link, select):focus-visible {
     outline: 2px solid #b89f62;
     outline-offset: 2px;
 }
@@ -151,8 +154,9 @@
     opacity: 1;
 }
 
-/* Until the room itself is visible, its objects would float in an empty frame. */
-.heart-frame:not([data-theme]) :is(.heart-object, .heart-effect) {
+/* Until the room itself is visible, its objects and lights would float in an empty frame. (The
+   chandelier's warming animation would win over this, but it plays only in a visible room.) */
+.heart-frame:not([data-theme]) :is(.heart-object, .heart-effect, .heart-glow) {
     opacity: 0;
 }
 
@@ -242,6 +246,161 @@
     0% { opacity: 0; transform: translateY(5px); }
     50% { opacity: .8; }
     100% { opacity: 0; transform: translateY(-9px); }
+}
+
+/* --------------------------------------------------------------------------
+   The reading sprint (components/SprintPanel.js)
+   -------------------------------------------------------------------------- */
+.heart-sprint {
+    margin-bottom: 20px;
+    padding: 14px;
+    background: rgba(42, 35, 29, 0.6);
+    border: 1px solid #54483b;
+    border-radius: 8px;
+    color: #d4c8b0;
+}
+
+.heart-room .heart-sprint__heading {
+    margin: 0 0 10px;
+    padding: 0; /* no room for anchor links, as on Today */
+    font-size: 1.2rem;
+    line-height: 1.3;
+    scroll-margin-top: calc(var(--shell-header-h) + 12px);
+}
+
+/* Focused by the script after a tap: no ring unless the keyboard is in use. */
+.heart-sprint__heading:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.heart-room .heart-sprint__label {
+    margin: 14px 0 8px;
+    padding: 0;
+    font-size: 1rem;
+}
+
+.heart-sprint p {
+    margin: 0 0 10px;
+    line-height: 1.5;
+}
+
+.heart-sprint__lengths {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.heart-sprint__atmospheres {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.heart-sprint__pick {
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 4px;
+    box-sizing: border-box;
+    background: transparent;
+    border: 1px solid #54483b;
+    border-radius: 6px;
+    color: #d4c8b0;
+    font-family: 'Lora', serif;
+    font-size: 0.9em;
+    line-height: 1.35;
+    cursor: pointer;
+}
+
+.heart-sprint__pick[aria-pressed="true"] {
+    background: rgba(184, 159, 98, 0.22);
+    border-color: #b89f62;
+    color: #e8dcc0;
+}
+
+.heart-sprint__atmosphere {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1.2em;
+    column-gap: 10px;
+    width: 100%;
+    padding: 8px 12px;
+    text-align: left;
+}
+
+/* The tick, beside both lines */
+.heart-sprint__atmosphere::after {
+    content: "";
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+}
+
+.heart-sprint__atmosphere[aria-pressed="true"]::after {
+    content: "✓";
+    color: #cca352;
+}
+
+.heart-sprint__name {
+    color: #e8dcc0;
+    font-weight: 700;
+}
+
+.heart-sprint__note {
+    grid-row: 2;
+    color: #b8ab92;
+    font-size: 0.92em;
+}
+
+.heart-sprint__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    border-bottom: none;
+    color: #cca352;
+    text-decoration: underline;
+}
+
+.heart-sprint__book {
+    display: block;
+    margin-block: 14px;
+}
+
+.heart-sprint__book select {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 6px 8px;
+    box-sizing: border-box;
+    background: #2a231d;
+    border: 1px solid #54483b;
+    border-radius: 6px;
+    color: #d4c8b0;
+    font-family: 'Lora', serif;
+    font-size: 1rem; /* under 16px, iOS zooms in on focus */
+}
+
+.heart-sprint__action {
+    width: 100%;
+    margin-top: 14px;
+}
+
+.heart-sprint .heart-sprint__balance {
+    margin: 10px 0 0;
+    color: #b8ab92;
+    font-size: 0.92em;
+    text-align: center;
+}
+
+.heart-sprint .heart-sprint__clock {
+    margin: 0;
+    color: #e8dcc0;
+    font: 600 clamp(3rem, 8vw, 4.5rem)/1.15 'Lora', serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.heart-sprint .heart-sprint__points {
+    margin: 0;
+    color: #cca352;
+    font: 600 1.6rem/1.3 'Lora', serif;
 }
 
 /* --------------------------------------------------------------------------
@@ -383,7 +542,9 @@
 
     /* A row or control brought into view lands between the picture and the bottom bar. */
     .heart-project,
-    .heart-project :is(a, button) {
+    .heart-project :is(a, button),
+    .heart-room .heart-sprint__heading,
+    .heart-sprint :is(a, button, select) {
         scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-size) + 24px);
         scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
     }

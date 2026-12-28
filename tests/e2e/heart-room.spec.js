@@ -173,9 +173,13 @@ test.describe('Playback', () => {
         await waitUntilSaid(page, repaired(CHANDELIER));
         const opacity = () => layer(page, 'full').evaluate((img) => getComputedStyle(img).opacity);
         expect(await opacity()).toBe('0'); // it waits 4.3 s for the candles
+        const glow = panel(page).locator('.heart-glow[data-glow="chandelier"]');
+        await expect(glow).toHaveCSS('animation-name', 'heart-glow-warm');
         await part(page, 'skip').click();
         expect(await opacity()).toBe('1'); // read once: no fade, no delay
         await expectPlaybackOver(page);
+        await expect(glow).toHaveCSS('animation-name', 'none');
+        await expect(glow).toHaveCSS('opacity', '1');
     });
 
     test('a reload in the middle of a repair keeps only the ones not yet played', async ({ page }) => {
@@ -431,8 +435,10 @@ test.describe('Objects in the room', () => {
         const art = await serveArt(page);
         const release = art.hold('/dark-rundown');
         const { root, startShowing, object: prop, effect } = await openScene(page);
-        await startShowing({ itemNames: ['Garden Gnome'], atmospheres: ['the-herbalists-nook'] });
-        const early = [prop('gnome'), prop('gnome-shadow'), prop('tea'), effect('tea')];
+        const repairs = [DESK, CHANDELIER];
+        await startShowing({ completed: repairs, shown: repairs, itemNames: ['Garden Gnome'], atmospheres: ['the-herbalists-nook'] });
+        const glow = (name) => root.locator(`.heart-glow[data-glow="${name}"]`);
+        const early = [prop('gnome'), prop('gnome-shadow'), prop('tea'), effect('tea'), glow('desk'), glow('chandelier')];
         for (const file of ['gnome', 'gnome-shadow', 'tea']) await expect(prop(file)).toHaveClass(/\bon\b/); // loaded
         await expect(effect('tea')).toHaveCount(1);
         await expect(root).not.toHaveAttribute('data-theme');

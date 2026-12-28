@@ -205,6 +205,53 @@ describe('objects in the room', () => {
         expect(effects()).toEqual(['tea']);
     });
 
+    describe('one cat takes over from the other', () => {
+        const save = (reader) => view({ repaired: [NOOK], cat: true, reader });
+        const cats = () => objectsOn().filter((file) => file.startsWith('cat'));
+        const AWAKE = ['cat-awake-shadow', 'cat-awake'];
+        const ASLEEP = ['cat-shadow', 'cat'];
+
+        test('the awake one stays until the sleeping one has loaded', async () => {
+            await scene.show(save(null));
+            const sleeping = hold('/cat.webp');
+            await scene.show(save('reading'));
+            await flush();
+            expect(cats()).toEqual(AWAKE);
+            sleeping.release();
+            await flush();
+            expect(cats()).toEqual(ASLEEP);
+        });
+
+        test('and for good if that picture fails', async () => {
+            await scene.show(save(null));
+            failing('cat');
+            await scene.show(save('reading'));
+            await flush();
+            expect(cats()).toEqual(AWAKE);
+            await scene.show(save('finished'));
+            expect(cats()).toEqual(AWAKE);
+        });
+
+        test('the same the other way, after a page that opened mid-sprint', async () => {
+            await scene.show(save('reading'));
+            const awake = hold('/cat-awake.webp');
+            await scene.show(save('finished'));
+            await flush();
+            expect(cats()).toEqual(ASLEEP);
+            awake.release();
+            await flush();
+            expect(cats()).toEqual(AWAKE);
+        });
+
+        test('no cat stays once neither is wanted', async () => {
+            await scene.show(save(null));
+            hold('/cat.webp');
+            await scene.show(save('reading'));
+            await scene.show(view({ repaired: [NOOK], reader: 'reading' }));
+            expect(cats()).toEqual([]);
+        });
+    });
+
     test('a slow object does not hold up show(), and appears once it has loaded', async () => {
         const fire = hold('fire.webp');
         await scene.show(view({ atmospheres: [HEARTH] }));
