@@ -144,6 +144,8 @@ export class HeartRoomController extends BaseController {
             if (this.visible && !wasVisible) ignorePointerClicks();
         });
         this.addEventListener(this.panel, 'click', (event) => this.onClick(event));
+        this.addEventListener(document, 'visibilitychange', () => this.onReturn());
+        this.addEventListener(window, 'focus', () => this.onReturn());
         this.onSection(getActiveTab());
     }
 
@@ -175,6 +177,11 @@ export class HeartRoomController extends BaseController {
         void this.play({ arriving: true });
     }
 
+    /** Back at a page left open overnight: "today" on the sprint's screens is another day now. */
+    onReturn() {
+        if (this.visible && !document.hidden && this.drawnDate !== todayIsoDate()) this.refresh();
+    }
+
     leave() {
         this.stopPlayback();
         this.playing = false;
@@ -197,6 +204,7 @@ export class HeartRoomController extends BaseController {
     /** Read the save again and update everything but the picture. */
     refresh() {
         const { stateAdapter } = this;
+        this.drawnDate = todayIsoDate();
         const decor = stateAdapter.getRoomDecor();
         const { phase, running, setup } = this.dependencies.sprintSession.snapshot();
         const isSetup = phase === 'setup';

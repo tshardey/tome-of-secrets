@@ -1,4 +1,5 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
+const { inDatabase } = require('./helpers/database');
 const { seed, serveArt } = require('./helpers/heartRoom');
 
 /**
@@ -43,18 +44,6 @@ const WHOLE_ROOM = 'translate(0%, 0%) scale(1)';
 
 const record = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('runningSprint')));
 const shownRepairs = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('roomDecor')).shownRepairs);
-
-/** What IndexedDB itself holds for a key, not what the app has in memory. */
-const inDatabase = (page, key) => page.evaluate((name) => new Promise((resolve, reject) => {
-    const request = indexedDB.open('tomeOfSecrets', 1);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-        const db = request.result;
-        const get = db.transaction('state').objectStore('state').get(name);
-        get.onsuccess = () => { db.close(); resolve(get.result); };
-        get.onerror = () => reject(get.error);
-    };
-}), key);
 
 async function openRoom(page) {
     await page.goto(`${SHEET}#heart`, { waitUntil: 'domcontentloaded' });
@@ -253,6 +242,25 @@ test.describe('Reloads, closed pages and other tabs', () => {
         await page.clock.fastForward('25:01');
         await expect(lists(page)).toHaveText(['Logged for Dec 26: The Cozy Hearth']);
         expect((await inDatabase(page, 'atmosphericBuffs'))[HEARTH].loggedOn).toEqual([DAY]);
+    });
+
+    test('left open overnight, "Already logged today" goes when the player is back', async ({ page }) => {
+        await setUp(page);
+        await openRoom(page);
+        await buff(page, HEARTH).click();
+        await sprint(page, 'start').click();
+        await page.clock.fastForward('25:01');
+        await press(page, 'again');
+        await expect(buff(page, HEARTH)).toContainText('Already logged today');
+
+        await page.clock.fastForward('05:00:00');
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(buff(page, HEARTH)).not.toContainText('Already logged today');
+        await expect(buff(page, HEARTH)).toHaveAttribute('aria-pressed', 'true');
+        await press(page, 'start');
+        await page.clock.fastForward('25:01');
+        await expect(lists(page)).toHaveText(['Logged for today: The Cozy Hearth']);
+        expect((await inDatabase(page, 'atmosphericBuffs'))[HEARTH].loggedOn).toEqual([DAY, '2026-12-27']);
     });
 
     test('End of Month during a sprint: one day on the new count, and the other buff is named', async ({ page }) => {
@@ -562,6 +570,24 @@ test('the keyboard alone sets up, starts, ends and closes a sprint, with visible
     await page.keyboard.press('Enter');
     await expect(heading(page)).toHaveText('Read here');
     await isFocused(heading(page));
+});
+
+test('End early stays still under a pointer on its edge', async ({ page }) => {
+    await setUp(page);
+    await openRoom(page);
+    await sprint(page, 'start').click();
+    const end = sprint(page, 'end');
+    await end.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    const { x, y, width, height } = await end.boundingBox();
+    await page.mouse.move(x + width / 2, y + height - 0.4); // a lift of 1px would leave the pointer outside
+    expect(await end.evaluate((el) => el.matches(':hover'))).toBe(true);
+    const seen = new Set();
+    for (let i = 0; i < 12; i += 1) {
+        seen.add((await end.boundingBox()).y);
+        await page.waitForTimeout(50);
+    }
+    expect([...seen]).toEqual([y]);
 });
 
 test('on the desktop a new screen does not start under the site header', async ({ page }, testInfo) => {

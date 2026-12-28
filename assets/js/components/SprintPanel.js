@@ -17,12 +17,10 @@
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { atmosphericBuffsById } from '../character-sheet/data.js';
 import { todayIsoDate } from '../services/FundLedgerService.js';
-import { formatClock, outcomeText } from '../services/sprintRules.js';
+import { count, formatClock, outcomeText } from '../services/sprintRules.js';
 import { toast } from '../ui/toast.js';
 import { STEPPER_MAX } from '../ui/Stepper.js';
 import { escapeHtml } from '../utils/sanitize.js';
-
-const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 /** The remembered atmospheres that can still be chosen: the active ones. */
 export function chosenAtmospheres(setup, atmospheres) {

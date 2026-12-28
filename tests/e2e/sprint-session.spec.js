@@ -1,4 +1,5 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
+const { inDatabase } = require('./helpers/database');
 
 /**
  * The reading sprint in a real browser: real reloads, real tabs with real storage events, and a
@@ -38,18 +39,6 @@ async function reload(page) {
     await page.reload();
     await waitForAppReady(page);
 }
-
-/** What IndexedDB itself holds for a key, not what the app has in memory. */
-const inDatabase = (page, key) => page.evaluate((name) => new Promise((resolve, reject) => {
-    const request = indexedDB.open('tomeOfSecrets', 1);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-        const db = request.result;
-        const get = db.transaction('state').objectStore('state').get(name);
-        get.onsuccess = () => { db.close(); resolve(get.result); };
-        get.onerror = () => reject(get.error);
-    };
-}), key);
 
 const inMemory = (page, key) => page.evaluate(async (name) => {
     const { characterState } = await import('/assets/js/character-sheet/state.js');
@@ -100,6 +89,26 @@ test('a sprint that ends on the open page is stored, and Today shows the day', a
     }]);
     expect((await inDatabase(page, 'atmosphericBuffs'))[HEARTH]).toEqual({ daysUsed: 5, isActive: true, loggedOn: [DAY] });
     expect((await record(page)).result).toMatchObject({ points: 30, logged: [HEARTH] });
+
+    await page.evaluate(() => { window.location.hash = '#environment'; });
+    const row = page.locator(`#atmospheric-buffs-body .atmo-row[data-atmo-row="${HEARTH}"]`);
+    await expect(row).toBeVisible();
+    await expect(row.locator('.stepper__value')).toHaveText('5');
+});
+
+test.describe('where the evening is already tomorrow in UTC', () => {
+    test.use({ timezoneId: 'America/Denver' });
+
+    test("the day logged is the player's own", async ({ page }) => {
+        await page.clock.setSystemTime(new Date('2026-12-27T03:00:00Z')); // 20:00 on December 26 in Denver
+        await open(page);
+        expect(await page.evaluate(() => [new Date().getDate(), new Date().getUTCDate()])).toEqual([26, 27]);
+        await start(page);
+        expect((await record(page)).date).toBe('2026-12-26');
+        await page.clock.fastForward('25:01');
+        await expectFinished(page);
+        expect((await inDatabase(page, 'atmosphericBuffs'))[HEARTH].loggedOn).toEqual(['2026-12-26']);
+    });
 });
 
 test('a reload mid-sprint keeps the sprint, and it still ends on time', async ({ page }) => {
