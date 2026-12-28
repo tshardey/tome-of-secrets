@@ -21,6 +21,9 @@ export const FINISH_BOOK_EVENT = 'tos:finishBook';
 /** ＋ → "Log a purchase" asks the purchase sheet (ui/purchaseSheet.js) through this window event. */
 export const LOG_PURCHASE_EVENT = 'tos:logPurchase';
 
+/** ＋ → "Start a reading sprint": the room closes Decorate, which stands where the sprint's screens go. */
+export const READING_SPRINT_EVENT = 'tos:readingSprintAsked';
+
 /** Entry in STORAGE_KEYS.COLLAPSED_PANELS that remembers the collapsed sidebar. */
 export const SIDEBAR_COLLAPSED_KEY = 'shell-sidebar';
 
@@ -92,6 +95,7 @@ const QUICK_ACTIONS = {
     'reading-sprint': () => {
         // Opens the setup (or the sprint in progress); it never starts one.
         if (!switchToTab('heart', { scroll: false })) return false;
+        window.dispatchEvent(new CustomEvent(READING_SPRINT_EVENT));
         // The panel comes first in the room, right below the picture that the phone pins over the
         // scrolling part, so the top of the page is where it can be seen. At once: focus() then
         // scrolls only if a very low window still hides it.

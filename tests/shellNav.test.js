@@ -9,6 +9,7 @@ import {
     resetShellNavForTests,
     SIDEBAR_COLLAPSED_KEY,
     PHONE_QUERY,
+    READING_SPRINT_EVENT,
 } from '../assets/js/ui/shellNav.js';
 import { createPurchaseSheet, resetPurchaseSheetForTests } from '../assets/js/ui/purchaseSheet.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
@@ -276,6 +277,23 @@ describe('shellNav', () => {
                 jest.useRealTimers();
                 scrollTo.mockRestore();
             }
+        });
+
+        test('reading-sprint from ＋ asks once, in the open room and before it looks for the heading', () => {
+            const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+            bootRoom(ROOM.replace('data-sprint="heading"', 'data-other'));
+            const asked = jest.fn(() => {
+                expect(activePanel()).toBe('heart');
+                // As the controller does: only now is the setup there to focus.
+                document.querySelector('[data-other]').dataset.sprint = 'heading';
+            });
+            window.addEventListener(READING_SPRINT_EVENT, asked);
+            click(document.getElementById('qa-sprint'));
+            window.removeEventListener(READING_SPRINT_EVENT, asked);
+            expect(READING_SPRINT_EVENT).toBe('tos:readingSprintAsked');
+            expect(asked).toHaveBeenCalledTimes(1);
+            expect(document.activeElement).toBe(document.querySelector('[data-sprint="heading"]'));
+            scrollTo.mockRestore();
         });
 
         test('without the sprint panel it focuses the room title, never the ＋ button', () => {

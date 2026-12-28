@@ -270,6 +270,8 @@ test.describe('Reloads, closed pages and other tabs', () => {
         await buff(page, HEARTH).click();
         await sprint(page, 'start').click();
         await page.clock.fastForward('25:01');
+        // The finished screen comes once the sprint is saved, and starts the tap guard press() waits for.
+        await expect(sprint(page, 'again')).toBeVisible();
         await press(page, 'again');
         await expect(buff(page, HEARTH)).toContainText('Already logged today');
 
@@ -645,7 +647,7 @@ test('eight atmospheres fit without scrolling sideways, and every control is at 
     const tall = async (locator) => {
         await expect(locator).toBeVisible();
         const { width, height } = await locator.boundingBox();
-        expect(Math.min(width, height), String(locator)).toBeGreaterThanOrEqual(44);
+        expect(Math.min(width, height), String(locator)).toBeGreaterThanOrEqual(43.5); // 44, but measured as 43.9999
     };
     const fits = async () => expect(await page.evaluate(() => {
         const right = document.documentElement.clientWidth;

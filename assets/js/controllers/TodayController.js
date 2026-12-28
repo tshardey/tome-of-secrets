@@ -81,7 +81,8 @@ export class TodayController extends BaseController {
         // The clock ticks every second: only the sprint's own box follows it, never render().
         this.unsubscribers.push(
             this.dependencies.sprintSession.subscribe((snapshot) => this.renderSprint(snapshot)),
-            stateAdapter.on(STATE_EVENTS.READING_SPRINTS_CHANGED, () => this.renderSprint())
+            stateAdapter.on(STATE_EVENTS.READING_SPRINTS_CHANGED, () => this.renderSprint()),
+            stateAdapter.on(STATE_EVENTS.ROOM_PURCHASES_CHANGED, () => this.renderSprint())
         );
 
         this.addEventListener(this.form, 'change', (e) => {

@@ -476,6 +476,16 @@ describe('Today section', () => {
             expect(render).not.toHaveBeenCalled();
         });
 
+        it('shows the new total after a purchase', () => {
+            const render = jest.spyOn(todayController, 'render');
+            characterState.readingSprints = [{ id: 'a', points: 90 }];
+            characterState.roomPurchases = [{ id: 'walls-plum', price: 60, boughtAt: '2026-12-27T00:00:00.000Z' }];
+            todayController.stateAdapter.emit(STATE_EVENTS.ROOM_PURCHASES_CHANGED, characterState.roomPurchases);
+            characterState.roomPurchases = [];
+            expect(status()).toBe('30 points saved');
+            expect(render).not.toHaveBeenCalled();
+        });
+
         it('says when the sprint is not saved', () => {
             const snapshot = { phase: 'unsaved', running: null, secondsLeft: 0 };
             todayController.renderSprint(snapshot);
