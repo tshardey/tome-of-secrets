@@ -163,6 +163,28 @@ test.describe('In by the map, and back', () => {
         await expectWholeMap(page);
     });
 
+    test('Back with a drawer open focuses the heading; a link still focuses the content', async ({ page }) => {
+        await setUp(page);
+        await open(page, 'restoration');
+        const drawer = page.locator('#genre-quests-drawer');
+        const openDrawer = async () => {
+            await page.evaluate(() => { window.location.hash = 'quests'; });
+            await sectionIsStill(page, 'quests');
+            await page.getByRole('button', { name: 'View Genre Quests' }).click();
+            await expect(drawer.locator(':focus')).toHaveCount(1);
+        };
+        await openDrawer();
+        await backToMap(page);
+        await expect(drawer).toBeHidden();
+        await expect(heading(page)).toBeFocused();
+
+        await openDrawer();
+        await page.evaluate(() => document.querySelector('a[data-nav-section="restoration"]').click());
+        await expect(section(page)).toBeVisible();
+        await expect(drawer).toBeHidden();
+        await expect(page.locator('#main')).toBeFocused();
+    });
+
     for (const how of ['back', 'link']) {
         test(`leaving 200 ms into the zoom (${how}): the player stays there, and the map is whole later`, async ({ page }) => {
             await setUp(page);

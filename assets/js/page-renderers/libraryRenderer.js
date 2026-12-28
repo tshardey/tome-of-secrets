@@ -39,6 +39,9 @@ const ZOOM_QUERY = `${PHONE_QUERY}, (pointer: coarse)`;
 /** The panel stands beside the map, not below it. The same width as in library-map.css. */
 const BESIDE_QUERY = '(min-width: 1200px)';
 
+/** The panels of ui/DrawerManager.js. Not sheets and dialogs, which can stay open and keep focus. */
+const DRAWERS = '.info-drawer, .quest-edit-drawer, .table-overlay-panel';
+
 /** State changes that alter the map, the list or the progress lines. */
 const RERENDER_EVENTS = [
     STATE_EVENTS.COMPLETED_QUESTS_CHANGED,
@@ -218,11 +221,14 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         document.getElementById('main')?.focus({ preventScroll: true });
     }
 
-    /** On nothing, on something another section has hidden, or on the page's content as a whole. */
+    /**
+     * On nothing, on something another section has hidden, on the page's content as a whole, or in a
+     * drawer: that closes on this same event, and would give focus to its button in the hidden section.
+     */
     function isFocusLost() {
         const { activeElement } = document;
         return !activeElement || activeElement === document.body || activeElement.id === 'main'
-            || activeElement.closest('[data-tab-panel]:not(.active)') !== null;
+            || activeElement.closest(`[data-tab-panel]:not(.active), ${DRAWERS}`) !== null;
     }
 
     /** After Back or Forward. A link to the section focuses #main right after this, and wins. */

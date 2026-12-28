@@ -855,6 +855,17 @@ describe('the map and the list together', () => {
             expect(document.activeElement).toBe(heart());
         });
 
+        test.each([
+            ['info-drawer', true], ['quest-edit-drawer', true], ['table-overlay-panel', true], ['sheet', false]
+        ])('focus in an open .%s counts as lost: %s', (className, isLost) => {
+            switchToTab('today');
+            document.body.insertAdjacentHTML('beforeend', `<div class="${className}"><button>Close</button></div>`);
+            const button = $(`.${className} button`);
+            button.focus();
+            switchToTab('restoration');
+            expect(document.activeElement).toBe(isLost ? heading() : button);
+        });
+
         test('the Heart entered by its link: Back goes to the heading', () => {
             switchToTab('heart');
             document.activeElement.blur();
