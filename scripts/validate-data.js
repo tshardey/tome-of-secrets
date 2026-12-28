@@ -11,6 +11,7 @@
  * - Duplicate display names
  * - Dollar-economy catalog bans (no MULTIPLY, no Ink/Paper, no retired wording; see catalogBans.js)
  * - The Heart room's references and boxes (see validateHeartRoom.js)
+ * - The library map's rooms, hallways and outlines (see validateLibraryMap.js)
  */
 
 import fs from 'fs';
@@ -18,6 +19,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { findCatalogBanViolations } from './catalogBans.js';
 import { validateHeartRoom } from './validateHeartRoom.js';
+import { validateLibraryMap } from './validateLibraryMap.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -538,6 +540,7 @@ function validateAll() {
     const restorationProjects = loadJSON('restorationProjects.json');
     const expansions = loadJSON('expansions.json');
     const heartRoom = loadJSON('heartRoom.json');
+    const libraryMap = loadJSON('libraryMap.json');
 
     if (!items || !genreQuests || !sideQuests || !dungeonRooms || !wings || !expansions) {
         console.log(`${RED}Fatal: Required data files missing${RESET}\n`);
@@ -643,6 +646,12 @@ function validateAll() {
         console.log(`${BLUE}Validating the Heart room...${RESET}`);
         results.errors.push(...validateHeartRoom(heartRoom, { items, atmosphericBuffs, restorationProjects }));
         results.validated.push({ category: 'Heart room objects', count: heartRoom.objects?.length ?? 0 });
+    }
+
+    if (libraryMap && dungeonRooms && wings) {
+        console.log(`${BLUE}Validating the library map...${RESET}`);
+        results.errors.push(...validateLibraryMap(libraryMap, { dungeonRooms, wings }));
+        results.validated.push({ category: 'Library map rooms', count: Object.keys(libraryMap.rooms ?? {}).length });
     }
 
     console.log(`${BLUE}Checking catalog bans (multipliers, Ink/Paper, retired wording)...${RESET}`);
