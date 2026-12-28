@@ -789,6 +789,21 @@ describe('the map and the list together', () => {
             expect(isAtOnce()).toBe(false);
         });
 
+        test('Space still held down after entering scrolls nothing; a new press does', async () => {
+            const space = (repeat) => {
+                const event = new KeyboardEvent('keydown', { key: ' ', repeat, bubbles: true, cancelable: true });
+                document.activeElement.dispatchEvent(event);
+                return event.defaultPrevented;
+            };
+            heart().focus();
+            expect(space(false)).toBe(true);
+            arrive();
+            await flush();
+            expect(document.activeElement.id).toBe('main');
+            expect([space(true), space(true)]).toEqual([true, true]);
+            expect([space(false), space(true)]).toEqual([false, false]);
+        });
+
         test('two presses on the Heart enter once', async () => {
             const { length } = window.history;
             const switches = [];

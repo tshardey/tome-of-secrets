@@ -219,6 +219,13 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         switchToTab('heart', { scroll: false });
         window.scrollTo({ top: 0, behavior: 'instant' }); // nothing may still move when the guard ends
         document.getElementById('main')?.focus({ preventScroll: true });
+        document.addEventListener('keydown', stopHeldSpace);
+    }
+
+    /** Space that entered, and is still held down, would scroll the room. Any new press ends this. */
+    function stopHeldSpace(event) {
+        if (event.key === ' ' && event.repeat) event.preventDefault();
+        else document.removeEventListener('keydown', stopHeldSpace);
     }
 
     /**
@@ -308,6 +315,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
             wholeButton.removeEventListener('click', onWhole);
             root.removeEventListener('click', onClick);
             root.removeEventListener('keydown', onKeydown);
+            document.removeEventListener('keydown', stopHeldSpace);
             window.removeEventListener('tos:tabChanged', onTabChanged);
             unsubscribers.forEach((off) => off());
             zooming.stop();

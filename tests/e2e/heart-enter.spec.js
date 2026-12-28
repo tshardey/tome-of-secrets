@@ -641,20 +641,24 @@ test.describe('To the map and back by the Heart', () => {
     });
 });
 
-test('Enter held down on the Heart presses nothing in the room', async ({ page }, testInfo) => {
+for (const key of ['Enter', 'Space']) test(`${key} held down on the Heart presses nothing in the room, and scrolls nothing`, async ({ page }, testInfo) => {
     onlyOn(testInfo, 'chrome');
     await setUp(page);
     await open(page, 'restoration');
     await mapHeart(page).focus();
     for (let i = 0; i < 40; i += 1) { // a key repeats about every 30 ms
-        await page.keyboard.down('Enter');
+        await page.keyboard.down(key);
         await page.waitForTimeout(30);
     }
-    await page.keyboard.up('Enter');
+    await page.keyboard.up(key);
     expect(await roomNow(page)).toMatchObject({
         screen: 'Read here', sprint: null, isDecorating: false, openProjects: 0, said: [], look: 'Look closer', hash: '#heart'
     });
     await expect(page.locator('#main')).toBeFocused();
+    await page.waitForTimeout(300); // a scroll by key is smooth
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.keyboard.press('Space'); // pressed anew, it scrolls as always
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
 });
 
 test('tapping on for 2 seconds: still only entered', async ({ page }, testInfo) => {
