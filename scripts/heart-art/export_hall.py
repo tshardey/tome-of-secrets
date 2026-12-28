@@ -39,11 +39,9 @@ FIREPLACE = [CLOSE(p) for p in (
     [(838, 690), (860, 660), (890, 640), (965, 670), (968, 590), (955, 575), (970, 560), (970, 435), (985, 425), (1000, 440), (1000, 570), (1012, 590), (1003, 700), (1035, 760), (900, 850), (838, 820)],
     [(495, 690), (510, 675), (524, 690), (527, 812), (545, 825), (530, 900), (550, 890), (630, 850), (712, 885), (726, 940), (560, 1020), (465, 1010), (495, 950), (478, 822), (495, 810)],
     [(400, 990), (480, 950), (1000, 695), (1130, 755), (1130, 810), (1112, 850), (1115, 1000), (1095, 1130), (1110, 1300), (1118, 1375), (1335, 1485), (697, 1845), (415, 1685), (425, 1090), (402, 1050)])]
-GLASS = [((500 + x / 4) / K, (700 + y / 4) / K) for x, y in [(195, 640), (235, 440), (325, 325), (430, 285), (525, 320), (585, 450), (590, 580), (550, 770), (490, 910), (395, 1040), (300, 1025), (215, 880)]]
 AROUND = {"hearth": [(484, 1200), (462, 1245), (560, 1280), (650, 1268), (770, 1205), (800, 1140), (760, 1108), (704, 1085), (700, 925), (655, 895), (645, 690), (560, 675), (492, 700), (486, 960)],
           "desk": [(1120, 1290), (1260, 1225), (1545, 1440), (1540, 1500), (1420, 1600), (1260, 1590), (1120, 1455)],
           "table": [(880, 1190), (1055, 1190), (1050, 1275), (885, 1275)]}
-RUG = [(555, 1530), (870, 1350), (1305, 1605), (985, 1800)]
 
 
 def pic(name):
@@ -120,33 +118,13 @@ def theme(name):
     return places
 
 
-def tints():
-    """Where wallpaper, booth leather and rug color are, as masks for the shop's tints."""
-    d = pic("hall-fireplace-clean"); r, g, b = d[..., 0], d[..., 1], d[..., 2]
-    green = np.clip((1.14 - r / (g + 1)) / .1, 0, 1) * shape([(124, 606), (966, 142), (1809, 606), (1809, 1400), (124, 1400)]) * (1 - shape(FLOOR))
-    green *= 1 - shape(OBJECTS["catalog"], OBJECTS["bookcase"], OBJECTS["booth"], GLASS, FIREPLACE[4])
-    # Wallpaper shows around the doors, the mirror frame and the things on the mantel, so there only clearly green pixels count.
-    green *= np.maximum(1 - shape(OBJECTS["doors"], *FIREPLACE[:4]), np.clip((g - r - 10) / 8, 0, 1))
-    window = [(838, 370), (900, 240), (966, 198), (1032, 240), (1094, 370), (1094, 822), (838, 822)]
-    frames = [[(697, 634), (807, 576), (807, 702), (697, 762)], [(748, 756), (815, 717), (815, 776), (748, 814)], [(692, 782), (741, 758), (741, 834), (692, 856)], [(1325, 750), (1435, 800), (1435, 960), (1325, 910)]]
-    green *= 1 - shape(window, *frames)
-    # Oxblood leather and brown wood are both reddish, but in leather blue is nearly as strong as green.
-    red = np.clip((r / (g + 1) - 1.2) / .15, 0, 1) * np.clip((b / (g + 1) - .74) / .1, 0, 1)
-    red = np.asarray(Image.fromarray((red * 255).astype("uint8")).filter(ImageFilter.MedianFilter(7)), np.float32) / 255
-    out = {}
-    for n, m in (("walls", soft(green, .8)), ("booth", soft(red * shape(OBJECTS["booth"]), .8)), ("rug", soft(np.clip((r - 1.5 * g - 4) / 16, 0, 1) * shape(RUG), .8))):
-        im = np.zeros((N, N, 3), np.float32)
-        out |= save(f"tint-{n}", im, m); print("tint", n, "covers", round(float(m.mean()) * 100, 1), "% of the picture")
-    return {"tint-" + k: v for k, v in out.items()}
-
-
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    with ProcessPoolExecutor(3) as pool:
-        jobs = [pool.submit(theme, "dark"), pool.submit(theme, "light"), pool.submit(tints)]
-        places = jobs[0].result() | jobs[2].result(); jobs[1].result()
+    with ProcessPoolExecutor(2) as pool:
+        jobs = [pool.submit(theme, "dark"), pool.submit(theme, "light")]
+        places = jobs[0].result(); jobs[1].result()
     print(json.dumps(places))
-    for t in ("dark", "light", "tint"):
+    for t in ("dark", "light"):
         print(t, "KB:", round(sum(os.path.getsize(OUT + f) for f in os.listdir(OUT) if f.startswith(t)) / 1024))
 
     # Check sheet: every stage of the left wall, both themes.
@@ -161,5 +139,3 @@ if __name__ == "__main__":
         for i, ls in enumerate(([], ["hearth", "nook"], ["doors"], ["floor", "walls", "doors", "catalog", "bookcase", "hearth", "hearthclean", "nook", "nookclean", "fire"])):
             sheet.paste(put(t + "-rundown", [l if l == "fire" else f"{t}-{l}" for l in ls]).crop((120, 640, 1020, 1570)).resize((600, 620), Image.LANCZOS), (i * 600, r * 620))
     sheet.save(DIR + "test-hall-layers.png")
-    d = np.asarray(Image.open(OUT + "tint-walls.webp").getchannel("A").resize((875, 654)))
-    Image.fromarray(d).save(DIR + "test-tint.png")
