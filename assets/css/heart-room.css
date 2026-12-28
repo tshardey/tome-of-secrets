@@ -771,9 +771,15 @@
     .heart-project :is(a, button),
     .heart-room :is(.heart-sprint__heading, .heart-decorate__heading),
     .heart-sprint :is(a, button, select),
-    .heart-decorate :is(button, .heart-decorate__row) {
+    .heart-decorate :is(button, .heart-decorate__row, .heart-decorate__text) {
         scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-size) + 24px);
         scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
+    }
+
+    /* Brought into view when an item is tapped (revealRow), also clear of the ＋, which stands 20px
+       above the bar. */
+    .heart-decorate .heart-decorate__text {
+        scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 28px);
     }
 }
 

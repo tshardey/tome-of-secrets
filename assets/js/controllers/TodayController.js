@@ -19,6 +19,7 @@ import { buildTodayViewModel } from '../viewModels/todayViewModel.js';
 import { createInventoryViewModel } from '../viewModels/inventoryViewModel.js';
 import { computeAtmosphericPayout } from '../services/atmosphericPayout.js';
 import { renderAtmosphereRows } from '../ui/atmosphereRows.js';
+import { getActiveTab } from '../tabs.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 import { questLine, renderFinishedCard } from '../ui/finishedCard.js';
 import { count, formatClock, outcomeText } from '../services/sprintRules.js';
@@ -90,6 +91,13 @@ export class TodayController extends BaseController {
         });
         this.addEventListener(window, 'tos:tabChanged', (e) => {
             if (e.detail?.tabId === 'today') this.render();
+        });
+
+        // Another tab may have spent or earned points. Not on window focus: that comes with the click
+        // that returns here, and drawing the cards again would lose it.
+        this.addEventListener(document, 'visibilitychange', () => {
+            if (document.hidden || getActiveTab() !== 'today') return;
+            stateAdapter.reloadSprintData().catch((error) => console.error('The points could not be read again.', error));
         });
 
         this.render();

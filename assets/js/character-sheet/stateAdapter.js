@@ -11,7 +11,7 @@ import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isBookQ
 import { spendUseCountBuffs } from '../utils/useCountBuffs.js';
 import { logAtmosphereDay } from '../services/atmosphereDays.js';
 import { pointBalance } from '../services/sprintRules.js';
-import { findItem, isGroupUnlocked } from '../services/decorRules.js';
+import { findItem, isGroupUnlocked, repairsInRoom } from '../services/decorRules.js';
 import { COOLDOWNS, buildCooldownEntry, cooldownsSurvivingMonthEnd, isCooldownEntryAvailable } from '../services/effectCooldowns.js';
 
 const EVENTS = Object.freeze({
@@ -1035,7 +1035,7 @@ export class StateAdapter {
             };
             if (!holdsAll(sprints, seenSprints) || !holdsAll(purchases, seenPurchases)) outcome = 'changed';
             else if (purchases.some((entry) => entry?.id === itemId)) outcome = 'owned';
-            else if (!isGroupUnlocked(item.group, this._repairsInRoom())) outcome = 'locked';
+            else if (!isGroupUnlocked(item.group, this.getRepairsInRoom())) outcome = 'locked';
             else if (pointBalance(sprints, purchases) < item.price) outcome = 'short';
             // Enough points are stored, but this tab was not showing them. An empty save has no
             // ids to miss above, so this is what stops it from spending another account's points.
@@ -1050,10 +1050,13 @@ export class StateAdapter {
         return { ok: false, reason: outcome };
     }
 
-    /** The repairs the room shows as done: finished, and already played back (as heartRoomViewModel counts them). */
-    _repairsInRoom() {
-        const { shownRepairs } = this.getRoomDecor();
-        return this.getCompletedRestorationProjects().filter((id) => shownRepairs.includes(id));
+    /**
+     * What the unlock rules count, for the Decorate screen and the purchase alike: repairs that are
+     * finished and saved as shown. One shown only for this visit does not count.
+     * @returns {string[]}
+     */
+    getRepairsInRoom() {
+        return repairsInRoom(this.getCompletedRestorationProjects(), this.getRoomDecor().shownRepairs);
     }
 
     /** The write is done: a listener that fails while showing it must not make it look refused. */

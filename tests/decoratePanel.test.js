@@ -94,6 +94,40 @@ test('each item says whether it is in use, owned or for sale; the one on show is
     expect(isVisible(inGroup('walls', 'actions'))).toBe(false);
 });
 
+describe('the second tap of a double tap, after the panel scrolled under it', () => {
+    const tap = (el, { x = 100, y = 500, at = 0, detail = 1 } = {}) => {
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: x, clientY: y });
+        Object.defineProperty(event, 'timeStamp', { value: at });
+        el.dispatchEvent(event);
+    };
+    const burgundy = () => itemButton('walls', 'walls-burgundy');
+    beforeEach(() => draw('walls', trying()));
+
+    test('presses neither Buy nor another item', () => {
+        tap(burgundy());
+        tap(inGroup('walls', 'buy'), { at: 250, y: 505 });
+        tap(itemButton('rug', 'rug-emerald'), { at: 400 });
+        expect(calls.onBuy).not.toHaveBeenCalled();
+        expect(calls.onPick.mock.calls).toEqual([['walls', 'walls-burgundy']]);
+    });
+
+    test.each([
+        ['somewhere else', { at: 250, y: 560 }],
+        ['later', { at: 501 }],
+        ['from the keyboard', { at: 250, detail: 0, x: 0, y: 0 }]
+    ])('but Buy pressed %s counts', (_name, press) => {
+        tap(burgundy());
+        tap(inGroup('walls', 'buy'), press);
+        expect(calls.onBuy).toHaveBeenCalledTimes(1);
+    });
+
+    test('the same item tapped twice is passed on twice', () => {
+        tap(burgundy());
+        tap(burgundy(), { at: 250 });
+        expect(calls.onPick).toHaveBeenCalledTimes(2);
+    });
+});
+
 test('trying an item replaces no element and changes no row count', () => {
     const nodes = () => [...root.querySelectorAll('*')];
     const rows = () => [...root.querySelectorAll('[data-decor="row"]')].filter(isVisible).length;

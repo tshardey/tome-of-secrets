@@ -7,13 +7,14 @@
  */
 
 import { heartRoom, restorationProjects } from '../character-sheet/data.js';
+import { DEFAULT_SKIN_TONE } from '../config/decorConfig.js';
 import { getRewardText } from '../restoration/rewardText.js';
 import { findRestorationQuest } from '../restoration/startProject.js';
+import { repairsInRoom } from '../services/decorRules.js';
 
 /** The Heart of the Library: the one wing with a room to enter (HeartRoomController.js). */
 export const HEART_WING_ID = '6';
 const NOOK = 'create-cozy-nooks';
-const DEFAULT_SKIN_TONE = 'brown';
 
 const HEART_PROJECTS = Object.values(restorationProjects).filter((p) => p.wingId === HEART_WING_ID);
 const HEART_IDS = new Set(HEART_PROJECTS.map((p) => p.id));
@@ -133,8 +134,7 @@ export function createHeartRoomViewModel({
     completed, shown, blueprints, activeQuests, itemNames, theme, atmospheres = [], reader = null,
     look = { walls: null, rug: null, booth: null }, skinTone = DEFAULT_SKIN_TONE
 }) {
-    // A repair counts once it is both finished and shown, so the list never gets ahead of the picture.
-    const repaired = heartOnly(completed).filter((id) => shown.includes(id));
+    const repaired = repairsInRoom(heartOnly(completed), shown);
     const pending = pendingRepairs(completed, shown);
     const layers = visibleLayers(repaired);
 

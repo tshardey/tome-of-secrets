@@ -486,6 +486,53 @@ describe('Today section', () => {
             expect(render).not.toHaveBeenCalled();
         });
 
+        describe('back from another tab', () => {
+            let hidden;
+            const comeBack = async () => {
+                document.dispatchEvent(new Event('visibilitychange'));
+                for (let i = 0; i < 20; i += 1) await Promise.resolve();
+            };
+            beforeEach(() => {
+                hidden = false;
+                Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+                localStorage.setItem(STORAGE_KEYS.READING_SPRINTS, JSON.stringify([{ id: 'other-tab', points: 90 }]));
+                localStorage.setItem(STORAGE_KEYS.ROOM_PURCHASES, JSON.stringify([{ id: 'walls-plum', price: 60 }]));
+            });
+            afterEach(() => {
+                delete document.hidden;
+                characterState.readingSprints = [];
+                characterState.roomPurchases = [];
+            });
+
+            it('reads the points again', async () => {
+                expect(status()).toBe('0 points saved');
+                await comeBack();
+                expect(status()).toBe('30 points saved');
+            });
+
+            it('reads nothing while hidden, on another section or after destroy', async () => {
+                const reload = jest.spyOn(todayController.stateAdapter, 'reloadSprintData');
+                hidden = true;
+                await comeBack();
+                hidden = false;
+                $('[data-tab-panel="today"]').classList.remove('active');
+                await comeBack();
+                $('[data-tab-panel="today"]').classList.add('active');
+                todayController.destroy();
+                await comeBack();
+                expect(reload).not.toHaveBeenCalled();
+            });
+
+            it('keeps the old points when the read fails', async () => {
+                const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+                jest.spyOn(todayController.stateAdapter, 'reloadSprintData').mockRejectedValue(new Error('no'));
+                await comeBack();
+                expect(status()).toBe('0 points saved');
+                expect(error).toHaveBeenCalled();
+                error.mockRestore();
+            });
+        });
+
         it('says when the sprint is not saved', () => {
             const snapshot = { phase: 'unsaved', running: null, secondsLeft: 0 };
             todayController.renderSprint(snapshot);

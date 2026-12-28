@@ -5,7 +5,9 @@
  *
  * Everything is built once and then updated in place. Trying colors quickly is not guarded against
  * double taps, so nothing may move under the finger: each group keeps one row of fixed height
- * (.heart-decorate__row) for its text and its Buy and Put it back buttons.
+ * (.heart-decorate__row) for its text and its Buy and Put it back buttons. On the phone that row
+ * can be below the fold: revealRow() scrolls to it after the tap, and a second tap of a double tap
+ * that would then land on another button is ignored.
  *
  * The panel is inside the character sheet's form, which saves every element with an id. So
  * nothing here has one, and every button is type="button".
@@ -14,6 +16,10 @@
 import { SKIN_TONES } from '../config/decorConfig.js';
 import { count } from '../services/sprintRules.js';
 import { escapeHtml } from '../utils/sanitize.js';
+
+/** A double tap: this soon (as in ignorePointerClicks.js), and this near, in px. */
+const DOUBLE_TAP_MS = 500;
+const DOUBLE_TAP_PX = 30;
 
 const HINT = 'Tap one to try it in the room.';
 const TINT_FAILED = "The color can't be shown right now.";
@@ -120,6 +126,7 @@ function setText(el, text) {
  */
 export function createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPutBack, onClose }) {
     let isBuilt = false;
+    let lastPick = null; // the click that last chose an item: { button, x, y, time }
     const part = (name, within = root) => within.querySelector(`[data-decor="${name}"]`);
     const groupEl = (id) => root.querySelector(`[data-decor-group="${id}"]`);
     const itemEl = (groupId, itemId) => groupEl(groupId).querySelector(`[data-decor-item="${itemId}"]`);
@@ -170,10 +177,20 @@ export function createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPu
         rescueFocus(focused);
     }
 
+    /** The same place as the item just tapped, but another button: the panel scrolled in between. */
+    function isStrayTap({ detail, clientX, clientY, timeStamp }, pressed) {
+        if (!lastPick || detail === 0 || pressed === lastPick.button) return false; // 0: from the keyboard
+        return timeStamp - lastPick.time < DOUBLE_TAP_MS
+            && Math.hypot(clientX - lastPick.x, clientY - lastPick.y) < DOUBLE_TAP_PX;
+    }
+
     function onClick(event) {
         const pressed = event.target instanceof Element ? event.target.closest('button') : null;
-        if (!pressed) return;
+        if (!pressed || isStrayTap(event, pressed)) return;
         const { decor, decorTone, decorItem } = pressed.dataset;
+        lastPick = decorItem && event.detail > 0
+            ? { button: pressed, x: event.clientX, y: event.clientY, time: event.timeStamp }
+            : null;
         if (decorTone) onTone(decorTone);
         else if (decorItem) onPick(pressed.closest('[data-decor-group]').dataset.decorGroup, decorItem);
         else if (decor === 'buy') onBuy();
@@ -188,6 +205,13 @@ export function createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPu
         /** A heading, not a button: a held Enter would press that too. */
         focusHeading() {
             part('heading').focus({ preventScroll: true });
+        },
+        /**
+         * Scroll no further than it takes to see a group's buttons and what is written below them.
+         * The space around them is `scroll-margin` in heart-room.css.
+         */
+        revealRow(groupId, { behavior }) {
+            part('text', groupEl(groupId)).scrollIntoView({ block: 'nearest', behavior });
         },
         focusItem(groupId, itemId) {
             itemEl(groupId, itemId).focus({ preventScroll: true });

@@ -231,6 +231,22 @@ test.describe('Two tabs', () => {
         await expectColor(other, 'walls', BURGUNDY_RGB);
     });
 
+    test('Today shows the points left when the player comes back to it', async ({ page, context }) => {
+        await setUp(page, { points: 90 });
+        const today = await context.newPage();
+        await today.goto(`${SHEET}#today`);
+        await waitForAppReady(today);
+        const status = today.locator('[data-today-sprint="status"]');
+        await expect(status).toHaveText('90 points saved');
+        await openDecorate(page);
+        await item(page, BURGUNDY).click();
+        await inGroup(page, 'walls', 'buy').click();
+        await expect(decor(page, 'balance')).toHaveText('30 points');
+        // Playwright's tabs are all visible, so changing tabs sends no event.
+        await today.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await expect(status).toHaveText('30 points saved');
+    });
+
     test('a sprint started in one closes Decorate in the other', async ({ page, context }) => {
         await setUp(page, { points: 60 });
         const other = await context.newPage();
@@ -365,6 +381,18 @@ test.describe('Pictures that fail', () => {
         await sprint(page, 'start').click();
         await page.clock.fastForward('25:01');
         await expect(sprint(page, 'balance')).toHaveText('30 points saved');
+    });
+
+    test('with none at all and repairs never shown: every group is locked, and nothing is offered', async ({ page }) => {
+        const art = await setUp(page, { points: 60, shown: [] });
+        art.fail = true;
+        await openRoom(page);
+        await expect(part(page, 'progress')).toHaveText('3 of 5 projects repaired');
+        await openButton(page).click();
+        for (const id of ['walls', 'rug', 'booth']) {
+            await expect(inGroup(page, id, 'locked')).toHaveText(/^Your finished repairs couldn't be shown or saved yet\./);
+        }
+        await expect(item(page, BURGUNDY)).toBeHidden();
     });
 
     test('without the masks only: it says so, buying works, and the room is not marked', async ({ page }) => {
@@ -611,6 +639,82 @@ test.describe('On the phone', () => {
             }
         });
     }
+
+    /** Scroll until the item ends just above the bottom bar, so its Buy row is below the fold. */
+    const putAtBottom = async (page, id) => {
+        await item(page, id).evaluate((el) => {
+            const bar = document.querySelector('.bottom-bar').getBoundingClientRect().top;
+            window.scrollBy({ top: el.getBoundingClientRect().bottom - bar + 10, behavior: 'instant' });
+        });
+        await expect(item(page, id)).toBeInViewport();
+    };
+
+    for (const [width, height] of [[390, 844], [390, 650], [320, 844], [320, 650], [320, 568]]) {
+        test(`at ${width} by ${height} a tap brings Buy clear of the bottom bar and ＋, and the item does not jump`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await setUp(page, { points: 500 });
+            await openDecorate(page);
+            // Where the tapped item is before the page has heard of the tap, and right after.
+            await page.evaluate(() => {
+                const topOf = (event) => event.target.closest('[data-decor-item]')?.getBoundingClientRect().top;
+                window.addEventListener('click', (event) => { window.tapped = [topOf(event)]; }, true);
+                window.addEventListener('click', (event) => { window.tapped.push(topOf(event)); });
+            });
+            const clearance = (groupId) => page.evaluate((id) => {
+                const boxOf = (selector) => document.querySelector(selector).getBoundingClientRect();
+                const inRow = (name) => boxOf(`[data-decor-group="${id}"] [data-decor="${name}"]`);
+                const picture = boxOf('.heart-room__picture').bottom;
+                const covers = Math.min(boxOf('.bottom-bar').top, boxOf('.bottom-bar__plus').top);
+                return Math.floor(Math.min(...['buy', 'put-back'].flatMap((name) =>
+                    [covers - inRow(name).bottom, inRow(name).top - picture])));
+            }, groupId);
+
+            for (const [id, next] of [[BLUE, PLUM], [PLUM, BLUE], [EMERALD, 'rug-sapphire'], ['booth-forest-green', NAVY], [NAVY, 'booth-aubergine']]) {
+                const groupId = id.split('-')[0];
+                await putAtBottom(page, id);
+                await item(page, id).click();
+                await expect(inGroup(page, groupId, 'buy')).toBeVisible();
+                const [before, after] = await page.evaluate(() => window.tapped);
+                expect(Math.abs(after - before), `${id} at the tap`).toBeLessThan(1);
+                await expect.poll(() => clearance(groupId), `Buy for ${id}`).toBeGreaterThanOrEqual(0);
+
+                // From here on nothing needs to move.
+                // (A smooth scroll ends so slowly that two frames can be alike before it has.)
+                await page.evaluate(async () => {
+                    for (let still = 0, last = window.scrollY; still < 20; last = window.scrollY) {
+                        await new Promise((resolve) => requestAnimationFrame(resolve));
+                        still = window.scrollY === last ? still + 1 : 0;
+                    }
+                });
+                const place = await page.evaluate(() => window.scrollY);
+                await item(page, next).evaluate((el) => el.click());
+                await expect(item(page, next)).toHaveAttribute('aria-pressed', 'true');
+                expect(await clearance(groupId)).toBeGreaterThanOrEqual(0);
+                expect(await page.evaluate(() => window.scrollY)).toBe(place);
+                await inGroup(page, groupId, 'put-back').evaluate((el) => el.click());
+            }
+        });
+    }
+
+    test('the second tap of a double tap buys nothing where Buy came up under the finger', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' }); // the scroll is over at once
+        await setUp(page, { points: 500 });
+        await openDecorate(page);
+        await putAtBottom(page, BURGUNDY);
+        const { x, y, width, height } = await item(page, BURGUNDY).boundingBox();
+        const finger = [x + width / 2, y + height / 2];
+        await page.mouse.click(...finger);
+        const isUnder = () => page.evaluate(([left, top]) => document.elementFromPoint(left, top).closest('button')?.dataset.decor, finger);
+        await expect.poll(isUnder).toBe('buy');
+        await page.mouse.click(...finger);
+        await expect(item(page, BURGUNDY)).toHaveAttribute('aria-pressed', 'true');
+        await expect(inGroup(page, 'walls', 'buy')).toHaveText('Buy Burgundy for 60 points');
+        expect(await purchases(page)).toEqual([]);
+
+        await passClickGuard(page);
+        await page.mouse.click(...finger);
+        await expect(inGroup(page, 'walls', 'text')).toHaveText('Burgundy is yours.');
+    });
 
     test('the picture stays in sight while colors are tried', async ({ page }) => {
         await setUp(page);
