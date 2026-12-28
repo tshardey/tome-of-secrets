@@ -584,4 +584,10 @@ test('Today shows the new total after a purchase', () => { /* */ });
 - A tab on an older cached version of the site cannot write the save after the upgrade to version 25; it asks for a reload, as with every earlier version.
 - A mask that has not answered after 8 seconds counts as failed. On a slow connection the message that the color cannot be shown appears and then goes away when the masks arrive. If a repair's new mask takes longer than 8 seconds, the wall shows its original color in between.
 - If the chosen skin tone and Brown both never answer, the reader appears after 16 seconds without a skin overlay. The sprint works meanwhile.
-- A group that only looks unlocked because a repair was shown but could not be saved on this visit: Buy answers `locked`.
+- A group whose repairs are finished but could not be shown or saved as shown (a refused save, or every picture failing before the repairs ever played) appears locked in Decorate, with a line saying to come back later. An item already owned in such a group is hidden until the repairs are saved as shown.
+- If IndexedDB exists but fails to open, sprints read in that session go to localStorage and could be spent there. Very rare.
+- Today in another tab shows the old point total until that tab is shown again; two windows side by side do not update each other. A purchase always reads the save again, so nothing can be overspent.
+- A cloud change that reloads the page closes Decorate and drops the item being tried.
+- "Spend points" closes the finished sprint, so that sprint cannot be credited again after a sync clash. A clash after an offline sprint and purchase removes both, with one backup; the balance stays consistent.
+- For 0.8 seconds after a tap on a color, Buy ignores taps and clicks, also on desktop, and shows nothing for the ignored press. Keyboard presses are never ignored.
+- On short phones (about 390 x 664 and smaller) the scroll that brings Buy into view can hide the color just tapped behind the picture.
