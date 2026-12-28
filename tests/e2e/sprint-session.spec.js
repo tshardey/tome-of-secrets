@@ -177,26 +177,27 @@ test('a tab that did not credit the sprint hears of it and keeps it when it save
     expect((await inDatabase(old, 'atmosphericBuffs'))[HEARTH]).toEqual({ daysUsed: 5, isActive: true, loggedOn: [DAY] });
 });
 
-test('reloads right at the end, and a page lost before it noted the result: still one sprint', async ({ page }) => {
+test('three reloads, each between the save and the note of its result: still one sprint', async ({ page }) => {
+    // The page reloads from inside the write that would store the result: the sprint is in the
+    // database by then, and the result is not in localStorage.
+    await page.addInitScript(() => {
+        const { setItem } = Storage.prototype;
+        Storage.prototype.setItem = function (key, value) {
+            const cuts = Number(sessionStorage.getItem('cuts'));
+            if (this === localStorage && key === 'runningSprint' && JSON.parse(value).result && cuts < 3) {
+                setItem.call(sessionStorage, 'cuts', String(cuts + 1));
+                window.location.reload();
+                return;
+            }
+            setItem.call(this, key, value);
+        };
+    });
     await open(page);
     await start(page);
     await page.clock.fastForward('25:01');
-    for (let i = 0; i < 3; i += 1) {
-        // The next reload comes while the page is still starting, so it can cut a credit short.
-        const parsed = page.waitForEvent('domcontentloaded');
-        await page.evaluate(() => window.location.reload());
-        await parsed;
-    }
+    await page.waitForFunction(() => sessionStorage.getItem('cuts') === '3'
+        && JSON.parse(localStorage.getItem('runningSprint')).result);
     await waitForAppReady(page);
-    await expectFinished(page);
-
-    // The sprint is in the database, but the page went before it could write the result.
-    await page.evaluate(() => {
-        const running = JSON.parse(localStorage.getItem('runningSprint'));
-        localStorage.setItem('runningSprint', JSON.stringify({ ...running, result: null }));
-    });
-    await reload(page);
-    await expectFinished(page);
     expect((await record(page)).result).toMatchObject({ minutes: 25, points: 30, logged: null });
     expect(await inDatabase(page, 'readingSprints')).toHaveLength(1);
     expect((await inDatabase(page, 'atmosphericBuffs'))[HEARTH].daysUsed).toBe(5);

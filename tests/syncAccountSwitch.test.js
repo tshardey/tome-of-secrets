@@ -157,6 +157,31 @@ describe('switching accounts', () => {
         expect(sentText(b.server)).not.toContain('ada-sprint');
     });
 
+    test('the sprint is gone before the new save is written, and comes back if that write fails', async () => {
+        await accountASynced();
+        const running = { id: 'ada-sprint' };
+        const setup = { plannedMinutes: 45, atmospheres: [], bookId: 'a1' };
+        safeSetJSON(STORAGE_KEYS.RUNNING_SPRINT, running);
+        safeSetJSON(STORAGE_KEYS.SPRINT_SETUP, setup);
+        const b = await accountBWithSave();
+        // A newer build takes the save the moment the sprint is cleared, so the write is refused.
+        const { removeItem } = Storage.prototype;
+        const cleared = [];
+        jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (key) {
+            removeItem.call(this, key);
+            if (key !== STORAGE_KEYS.RUNNING_SPRINT) return;
+            cleared.push(books());
+            localStorage.setItem('tomeOfSecrets_schemaVersion', String(SCHEMA_VERSION + 1));
+        });
+
+        expect((await start(b.client, 'B')).result).toBe('blocked');
+        expect(cleared).toEqual([A_BOOKS]); // still A's save at that moment
+        expect(books()).toEqual(A_BOOKS);
+        expect(getLastSyncedUserId()).toBe('A');
+        expect(safeGetJSON(STORAGE_KEYS.RUNNING_SPRINT)).toEqual(running);
+        expect(safeGetJSON(STORAGE_KEYS.SPRINT_SETUP)).toEqual(setup);
+    });
+
     test('signing in for the first time, or again as the same account, keeps the running sprint', async () => {
         safeSetJSON(STORAGE_KEYS.RUNNING_SPRINT, { id: 'mine' });
         const a = await accountASynced();

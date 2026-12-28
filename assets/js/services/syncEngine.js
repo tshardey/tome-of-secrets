@@ -1191,15 +1191,17 @@ export function createSyncEngine({
       setState('error');
       return 'error';
     }
+    // A sprint in progress and its setup live outside the save. They go before the write: another
+    // tab's timer could otherwise credit the previous account's sprint to this account's save.
+    const putSprintBack = clearSprintRecords();
     try {
       await writeSnapshotLocally(snapshotForWrite(merged, incomingKeys, cloud.schema_version));
     } catch (err) {
+      putSprintBack();
       console.error('Cloud sync: could not write this account\'s save locally.', err);
       setState('blocked');
       return 'blocked';
     }
-    // A sprint in progress and its setup live outside the save, and would be credited to this account.
-    clearSprintRecords();
     // 3. The local save is this account's now (recorded at once, before anything else).
     setLastSyncedUserId(userId);
     try {

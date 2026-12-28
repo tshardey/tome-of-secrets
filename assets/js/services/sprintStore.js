@@ -8,6 +8,7 @@ import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
 import { isIsoTimestamp } from '../character-sheet/dataValidator.js';
 import { safeGetJSON, safeRemoveJSON, safeSetJSON } from '../utils/storage.js';
 import { isIsoDate } from './FundLedgerService.js';
+import { sprintPoints } from './sprintRules.js';
 
 /**
  * @typedef {Object} SprintResult
@@ -34,16 +35,22 @@ import { isIsoDate } from './FundLedgerService.js';
  * @property {SprintResult|null} result - set once it is credited
  */
 
+const DAY_MS = 86_400_000;
+
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const textOrNull = (value) => (isText(value) ? value : null);
 const isWhole = (value) => Number.isInteger(value) && value >= 0;
 /** A date that exists: the shape alone would let '2026-02-30' through. */
 const isCalendarDate = (value) => isIsoDate(value) && isIsoTimestamp(`${value}T00:00:00.000Z`);
+/** A local date is at most one day from the UTC date, in any time zone. */
+const isWithinADay = (date, startedAt) => Math.abs(Date.parse(date) - Date.parse(startedAt.slice(0, 10))) <= DAY_MS;
 const uniqueIds = (ids) => [...new Set((Array.isArray(ids) ? ids : []).filter(isText))];
 
-function isResult(result) {
-    return isObject(result) && isWhole(result.minutes) && isWhole(result.points)
+/** The numbers are checked too: a sprint lost to a sync clash is credited again from its result. */
+function isResult(result, plannedMinutes) {
+    return isObject(result) && isWhole(result.minutes) && result.minutes <= plannedMinutes
+        && isWhole(result.points) && result.points <= sprintPoints(result.minutes, true)
         && typeof result.finished === 'boolean'
         && ['logged', 'already', 'full', 'inactive'].every((name) => result[name] === null || Array.isArray(result[name]));
 }
@@ -56,9 +63,11 @@ export function readRunningSprint() {
     const endedAt = raw.endedAt ?? null;
     const result = raw.result ?? null;
     if (!isText(id) || !isIsoTimestamp(startedAt) || !isCalendarDate(date)) return null;
-    if (!isWhole(plannedMinutes) || plannedMinutes < 1 || !Array.isArray(atmospheres)) return null;
+    if (!isWithinADay(date, startedAt) || !Array.isArray(atmospheres)) return null;
+    // If a length is ever removed from the config, a sprint of that length running then is dropped.
+    if (!GAME_CONFIG.sprints.lengths.includes(plannedMinutes)) return null;
     if (endedAt !== null && !isIsoTimestamp(endedAt)) return null;
-    if (result !== null && !isResult(result)) return null;
+    if (result !== null && !isResult(result, plannedMinutes)) return null;
     return {
         id, startedAt, date, plannedMinutes,
         atmospheres: uniqueIds(atmospheres),
@@ -100,8 +109,13 @@ export function writeSprintSetup(setup) {
 /**
  * Forget both records. The sync engine calls this when another account's save replaces the local
  * one: the sprint, its book title and the choices belong to the previous account.
+ * @returns {() => void} puts them back, for when the replacing failed
  */
 export function clearSprintRecords() {
+    const kept = [STORAGE_KEYS.RUNNING_SPRINT, STORAGE_KEYS.SPRINT_SETUP]
+        .map((key) => [key, safeGetJSON(key, null)])
+        .filter(([, value]) => value !== null);
     clearRunningSprint();
     safeRemoveJSON(STORAGE_KEYS.SPRINT_SETUP);
+    return () => kept.forEach(([key, value]) => safeSetJSON(key, value));
 }

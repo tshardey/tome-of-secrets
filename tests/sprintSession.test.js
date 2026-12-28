@@ -311,7 +311,13 @@ describe('the credit', () => {
         const buffs = new BuffController(tab.adapter, document.createElement('form'), {});
         buffs.handleAtmosphericStep(HEARTH, 1);
         begin(tab);
+        const written = [];
+        const onWrite = (event) => written.push(event.detail.key);
+        window.addEventListener('tos:localStateChanged', onWrite);
         await advance(25 * MINUTE);
+        window.removeEventListener('tos:localStateChanged', onWrite);
+        // No day or date changed: writing the days anyway could clash with another device's change.
+        expect(written).toEqual(['readingSprints']);
         expect(stored('runningSprint').result).toMatchObject({ logged: [], already: [HEARTH] });
         expect(stored('atmosphericBuffs')[HEARTH]).toEqual(active(1, [DAY]));
         expect(tab.adapter.getPointBalance()).toBe(30); // the points are for reading
@@ -443,6 +449,69 @@ describe('two tabs and reloads', () => {
         await settle();
         expect(second.adapter.getPointBalance()).toBe(30);
         expect(second.adapter.getAtmosphericBuff(HEARTH)).toEqual(active(1, [DAY]));
+    });
+
+    test('a credit from another tab that could not be read is read on the next return', async () => {
+        const [first, second] = [openTab(), openTab()];
+        jest.spyOn(second.adapter, 'reloadSprintData').mockRejectedValueOnce(new Error('busy'));
+        begin(first);
+        await advance(25 * MINUTE);
+        announce();
+        await settle();
+        expect(second.adapter.getPointBalance()).toBe(0);
+        window.dispatchEvent(new Event('focus'));
+        await settle();
+        expect(second.adapter.getPointBalance()).toBe(30);
+    });
+
+    test('a finished sprint that is saved is not credited again on the next load', async () => {
+        const first = openTab();
+        begin(first);
+        await advance(25 * MINUTE);
+        first.session.destroy();
+        const credit = jest.spyOn(StateAdapter.prototype, 'creditSprint');
+        const next = openTab();
+        await settle();
+        expect(phase(next)).toBe('finished');
+        expect(credit).not.toHaveBeenCalled();
+    });
+
+    test('a finished sprint missing from the save is credited again, once the save allows it', async () => {
+        const first = openTab();
+        begin(first, { book: BOOK });
+        await advance(10 * MINUTE);
+        await first.session.endEarly();
+        const [saved] = stored('readingSprints');
+        first.session.destroy();
+        // The cloud's copy won a clash: no sprint, and the other device logged the day itself.
+        put('readingSprints', []);
+        put('atmosphericBuffs', { [HEARTH]: active(8, [DAY]) });
+        jest.setSystemTime(new Date(2026, 11, 28, 9, 0));
+        const allow = refuseWrites('readingSprints');
+        const next = openTab();
+        await settle();
+        expect(stored('readingSprints')).toEqual([]);
+
+        allow();
+        window.dispatchEvent(new Event('focus'));
+        await settle();
+        expect(stored('readingSprints')).toEqual([saved]);
+        expect(stored('atmosphericBuffs')[HEARTH]).toEqual(active(8, [DAY]));
+        expect(next.adapter.getPointBalance()).toBe(10);
+        expect(stored('runningSprint').result).toEqual({
+            minutes: 10, finished: false, points: 10, logged: [], already: [HEARTH], full: [], inactive: []
+        });
+    });
+
+    test('a sprint under a minute is never credited later', async () => {
+        const first = openTab();
+        begin(first);
+        await first.session.endEarly();
+        first.session.destroy();
+        const credit = jest.spyOn(StateAdapter.prototype, 'creditSprint');
+        openTab();
+        await settle();
+        expect(credit).not.toHaveBeenCalled();
     });
 
     test('a book changed in one tab reaches the other tab\'s memory', async () => {
@@ -793,6 +862,11 @@ describe('the records on this device', () => {
         expect(readRunningSprint().result).toEqual(RESULT);
     });
 
+    test.each(['2026-12-25', '2026-12-27'])('a local date one day from the UTC date is read: %s', (date) => {
+        put('runningSprint', { ...RECORD, date });
+        expect(readRunningSprint().date).toBe(date);
+    });
+
     test.each([
         ['not JSON', '{'],
         ['a list', '[]'],
@@ -804,8 +878,14 @@ describe('the records on this device', () => {
         ['a date of the wrong shape', { date: '26-12-2026' }],
         ['a month that does not exist', { date: '2026-99-99' }],
         ['a day that does not exist', { date: '2026-02-30' }],
+        ['a date two days after the start', { date: '2026-12-28' }],
+        ['a date two days before the start', { date: '2026-12-24' }],
+        ['a date years away', { date: '2099-01-01' }],
         ['no length', { plannedMinutes: 0 }],
-        ['a length that is not whole', { plannedMinutes: 2.5 }],
+        ['a length that is not offered', { plannedMinutes: 7 }],
+        ['a huge length', { plannedMinutes: 1000000, startedAt: '2020-01-01T00:00:00.000Z', date: '2020-01-01' }],
+        ['a result with more minutes than planned', { result: { ...RESULT, minutes: 26 } }],
+        ['a result with more points than its minutes give', { result: { ...RESULT, points: 31 } }],
         ['no atmospheres', { atmospheres: undefined }],
         ['an endedAt that is no time', { endedAt: 'soon' }],
         ['a result without points', { result: { ...RESULT, points: undefined } }],

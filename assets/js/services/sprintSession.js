@@ -116,33 +116,42 @@ export function createSprintSession({ stateAdapter, getForcedBuffIds, now = () =
     }
 
     /**
-     * Another tab credited this sprint: read the points and days it saved before showing it as
-     * finished. Without this, this tab's next save puts the old days back.
+     * This sprint was credited by another tab, or before a reload: read the points and days that
+     * were saved before showing it as finished. Without this, this tab's next save puts the old
+     * days back.
+     *
+     * If the save does not have the sprint, a sync clash replaced it: another device changed the
+     * atmospheres or sprints meanwhile, and the cloud's copy won. The reloaded page holds that
+     * copy, so the sprint is credited again, onto it.
      */
-    async function takeOver({ id }) {
-        inMemoryId = id;
+    async function takeOver(record) {
+        inMemoryId = record.id;
         try {
             await stateAdapter.reloadSprintData();
+            const isSaved = stateAdapter.getReadingSprints().some(({ id }) => id === record.id);
+            if (record.result.points > 0 && !isSaved) await creditAgain(record);
         } catch (error) {
-            inMemoryId = null;
+            inMemoryId = null; // the next return to the tab tries again
             console.error('The credited sprint could not be read.', error);
         }
         publish();
     }
 
-    async function credit(record) {
-        failedId = null;
-        const { minutes, finished } = sprintProgress(record, now());
-        const points = sprintPoints(minutes, finished);
-        if (minutes < 1) {
-            store({ ...record, result: { minutes, finished, points, logged: [], already: [], full: [], inactive: [] } });
-            inMemoryId = record.id; // nothing was saved, so nothing to read
-            return;
+    async function creditAgain(record) {
+        const { minutes, finished, points } = record.result;
+        const { ok, credited, logged, already, full, inactive } = await save(record, record.result);
+        if (!ok) inMemoryId = null; // the next return to the tab tries again
+        const latest = current();
+        // The lists again: the other device may have logged the day itself.
+        if (credited && latest?.id === record.id) {
+            store({ ...latest, result: { minutes, finished, points, logged, already, full, inactive } });
         }
+    }
 
-        let outcome;
+    /** Save the sprint and its days. Never rejects. */
+    async function save(record, { minutes, finished, points }) {
         try {
-            outcome = await stateAdapter.creditSprint({
+            return await stateAdapter.creditSprint({
                 id: record.id,
                 startedAt: record.startedAt,
                 plannedMinutes: record.plannedMinutes,
@@ -155,8 +164,21 @@ export function createSprintSession({ stateAdapter, getForcedBuffIds, now = () =
             }, { date: record.date, forcedBuffIds: getForcedBuffIds() });
         } catch (error) {
             console.error('The sprint could not be credited.', error);
-            outcome = { ok: false };
+            return { ok: false };
         }
+    }
+
+    async function credit(record) {
+        failedId = null;
+        const { minutes, finished } = sprintProgress(record, now());
+        const points = sprintPoints(minutes, finished);
+        if (minutes < 1) {
+            store({ ...record, result: { minutes, finished, points, logged: [], already: [], full: [], inactive: [] } });
+            inMemoryId = record.id; // nothing was saved, so nothing to read
+            return;
+        }
+
+        const outcome = await save(record, { minutes, finished, points });
 
         // Another tab may have closed this sprint, or even started the next one, meanwhile.
         const latest = current();
