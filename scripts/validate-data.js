@@ -642,7 +642,7 @@ function validateAll() {
     if (heartRoom && atmosphericBuffs && restorationProjects) {
         console.log(`${BLUE}Validating the Heart room...${RESET}`);
         results.errors.push(...validateHeartRoom(heartRoom, { items, atmosphericBuffs, restorationProjects }));
-        results.validated.push({ category: 'Heart room objects', count: heartRoom.objects.length });
+        results.validated.push({ category: 'Heart room objects', count: heartRoom.objects?.length ?? 0 });
     }
 
     console.log(`${BLUE}Checking catalog bans (multipliers, Ink/Paper, retired wording)...${RESET}`);

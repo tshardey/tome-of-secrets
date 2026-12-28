@@ -425,6 +425,131 @@ describe('skin tones', () => {
         await flush();
         expect(objectsOn()).toEqual([]);
     });
+
+    const READER = ['reader-shadow', 'reader'];
+    const ruined = (skinTone) => view({ reader: 'reading', skinTone }); // with the toe
+
+    test('the reader, shadow and toe wait for the chosen skin', async () => {
+        const deep = hold('/skin-deep.webp');
+        await scene.show(ruined('deep'));
+        await flush();
+        expect([objectsOn(), noArt()]).toEqual([[], false]);
+        deep.release();
+        await flush();
+        expect(objectsOn()).toEqual([...READER, 'skin-deep', 'reader-toe']);
+        expect(decodes.some((src) => src.includes('skin-brown'))).toBe(false);
+    });
+
+    test('a skin that fails: the reader waits for brown too', async () => {
+        failing('skin-deep');
+        const brown = hold('/skin-brown.webp');
+        await scene.show(reading('deep'));
+        await flush();
+        expect(objectsOn()).toEqual([]);
+        brown.release();
+        await flush();
+        expect(objectsOn()).toEqual([...READER, 'skin-brown']);
+    });
+
+    test('with every skin failed the reader shows without one, and stays while the next show() tries again', async () => {
+        failing('skin-deep', 'skin-brown');
+        await scene.show(ruined('deep'));
+        await flush();
+        expect(objectsOn()).toEqual([...READER, 'reader-toe']);
+        failing();
+        const deep = hold('/skin-deep.webp');
+        await scene.show(ruined('deep'));
+        await flush();
+        expect(objectsOn()).toEqual([...READER, 'reader-toe']);
+        deep.release();
+        await flush();
+        expect(objectsOn()).toEqual([...READER, 'skin-deep', 'reader-toe']);
+    });
+
+    test.each([['never loaded', 'deep'], ['loaded earlier', 'brown']])(
+        'switching keeps the old tone until the new one has loaded, with brown %s', async (_name, first) => {
+            await scene.show(reading(first));
+            await scene.show(reading('deep'));
+            await flush();
+            const fair = hold('/skin-fair.webp');
+            await scene.show(reading('fair'));
+            await flush();
+            expect(objectsOn()).toEqual([...READER, 'skin-deep']);
+            fair.release();
+            await flush();
+            expect(objectsOn()).toEqual([...READER, 'skin-fair']);
+        });
+
+    test('switching to a tone that fails keeps the old one until brown has loaded', async () => {
+        await scene.show(reading('deep'));
+        await flush();
+        failing('skin-fair');
+        const brown = hold('/skin-brown.webp');
+        await scene.show(reading('fair'));
+        await flush();
+        expect(tones()).toEqual(['skin-deep']);
+        brown.release();
+        await flush();
+        expect(tones()).toEqual(['skin-brown']);
+    });
+
+    test('a reader who left waits for a new tone, not in the old one', async () => {
+        await scene.show(reading('deep'));
+        await scene.show(view({ repaired: [NOOK] }));
+        await flush();
+        expect(objectsOn()).toEqual([]);
+        hold('/skin-fair.webp');
+        await scene.show(reading('fair'));
+        await flush();
+        expect(objectsOn()).toEqual([]);
+    });
+
+    describe('that never answer', () => {
+        beforeEach(() => jest.useFakeTimers());
+        const wait = async (ms) => { jest.advanceTimersByTime(ms); await flush(); };
+
+        test('count as failed after 8 s: brown, or no skin at all, and a late one still appears', async () => {
+            const brown = hold('/skin-brown.webp');
+            const deep = hold('/skin-deep.webp');
+            await scene.show(reading('deep'));
+            await wait(7999);
+            expect(objectsOn()).toEqual([]);
+            expect(decodes.some((src) => src.includes('skin-brown'))).toBe(false);
+            await wait(1);
+            expect(objectsOn()).toEqual([]);                    // brown has its own 8 s
+            expect(decodes.some((src) => src.includes('skin-brown'))).toBe(true);
+            await wait(8000);
+            expect(objectsOn()).toEqual(READER);
+            brown.release();
+            await flush();
+            expect(objectsOn()).toEqual([...READER, 'skin-brown']);
+            deep.release();
+            await flush();
+            expect(objectsOn()).toEqual([...READER, 'skin-deep']);
+            expect(jest.getTimerCount()).toBe(0);
+        });
+
+        test('a tone that gave up while nobody read still brings brown', async () => {
+            hold('/skin-deep.webp');
+            await scene.show(reading('deep'));
+            await scene.show(view({ repaired: [NOOK] }));
+            await wait(8000);
+            expect(decodes.some((src) => src.includes('skin-brown'))).toBe(false);
+            const asked = decodes.filter((src) => src.includes('skin-deep')).length;
+            await scene.show(reading('deep'));
+            await flush();
+            expect(objectsOn()).toEqual([...READER, 'skin-brown']);
+            expect(decodes.filter((src) => src.includes('skin-deep'))).toHaveLength(asked); // still on its way
+        });
+
+        test('destroy() leaves no timer', async () => {
+            hold('/skin-deep.webp');
+            await scene.show(reading('deep'));
+            expect(jest.getTimerCount()).toBe(1);
+            scene.destroy();
+            expect(jest.getTimerCount()).toBe(0);
+        });
+    });
 });
 
 describe('tints', () => {
@@ -583,6 +708,31 @@ describe('tints', () => {
         await flush();
         expect(filesOf()).toEqual(RUINED);
         expect(onTint.mock.calls).toEqual([['walls', true]]);
+    });
+
+    test('a mask that has not answered after 8 s counts as failed, and still shows if it does arrive', async () => {
+        jest.useFakeTimers();
+        await scene.show(papered());
+        await flush();
+        onTint.mockClear();
+        const doors = hold('/paper-doors.webp');
+        await scene.show(papered({ repaired: [DOORS] }));
+        jest.advanceTimersByTime(7999);
+        await flush();
+        expect([isOn(), onTint.mock.calls]).toEqual([true, []]);   // the old masks, for now
+        jest.advanceTimersByTime(1);
+        await flush();
+        expect([isOn(), noArt(), onTint.mock.calls]).toEqual([false, false, [['walls', false]]]);
+
+        await scene.show(papered({ repaired: [DOORS] }));           // answers at once, asks for nothing
+        expect(onTint.mock.calls).toEqual([['walls', false], ['walls', false]]);
+        expect(asked('paper-doors')).toBe(1);
+        doors.release();
+        await flush();
+        expect(isOn()).toBe(true);
+        expect(filesOf()).toContain('paper-doors');
+        expect(onTint).toHaveBeenLastCalledWith('walls', true);
+        expect(jest.getTimerCount()).toBe(0);
     });
 
     test('masks that arrive after destroy() are left alone', async () => {

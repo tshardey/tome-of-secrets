@@ -23,12 +23,17 @@
  *   wants it. One with `needs` in the data also waits for that object's picture. One with
  *   `standIn` takes over from that object: the one it replaces stays until its picture has loaded,
  *   and for good if it fails. If it fails and the other was never shown, the other is requested.
+ * - The reader appears together with their skin tone, never without it while it loads. When the tone
+ *   changes, the old one stays until the new one has loaded. Only if neither the tone nor its
+ *   stand-in can be had does the reader appear without one.
+ * - An object or mask that has not answered after PICTURE_TIMEOUT_MS counts as failed. It is not
+ *   asked for again while the browser still waits for it, and it appears if it does arrive.
  * - Tints (view.tints: wallpaper, rug, leather) are extras too. A mask is requested the first time
  *   it is wanted, and a tint appears once all its masks have loaded. When the masks change, the old
  *   ones stay until the new ones have loaded; a new color shows at once. If a mask fails, the
  *   original look shows and the next show() that wants it tries again.
  * - onTint(group, isShown) is called when a wanted tint has appeared, and each time one could not.
- *   With its masks already loaded that is during show(). A mask that never answers reports nothing.
+ *   That can be during show(), when the answer is known already.
  * - view.selectable: false (default true) turns the outlines off: no pointer, no keyboard, and
  *   nothing for a screen reader.
  *
@@ -111,8 +116,10 @@ const LIGHTING = { first: 1.1, each: 0.2, full: 4.3, flameFade: 0.35, endMs: 560
 /** Size of the window a flame is seen through, in percent of the frame. */
 const FLAME_RADIUS = [1.9, 2.2];
 
-/** How long a show() waits for pictures that neither load nor fail. */
+/** How long to wait for a picture that neither loads nor fails. */
 const PICTURE_TIMEOUT_MS = 8000;
+
+const READER = 'reader';
 
 const STATE_LABELS = { repaired: 'repaired', 'in-progress': 'in progress', waiting: 'finished' };
 
@@ -156,6 +163,11 @@ function createPicture(file, [left, top, width, height]) {
         return picture.settled;
     };
     return picture;
+}
+
+/** Failed, or taking so long that the room goes on without it. */
+function hasGivenUp({ status }) {
+    return status === 'failed' || status === 'stalled';
 }
 
 /** Where a mask lies in the room. A piece's two masks share the box of its layer. */
@@ -298,9 +310,9 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
     const objectPictures = createObjectPictures();
     const objectImgs = [...objectPictures.values()].map(({ img }) => img);
     const svg = createSvg();
-    const tintEls = new Map(Object.keys(heartRoom.tints).map((group) => [group, createTint(group)]));
-    const [firstTint] = tintEls.values();
-    cam.append(...tintEls.values(), ...objectImgs, svg);
+    const tints = Object.keys(heartRoom.tints).map((group) =>
+        ({ group, el: createTint(group), wanted: null, hasFailed: false }));
+    cam.append(...tints.map(({ el }) => el), ...objectImgs, svg);
     frame.append(cam);
 
     const themes = new Map();
@@ -308,7 +320,9 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
     const outlines = new Map();
     const glows = new Map();
     const effects = new Map();
+    const extraTimers = new Set(); // one for each object or mask on its way
     let objects = new Set(); // the ones the latest show() wants
+    let skinShown;       // id of the reader's skin; null: none could be had; undefined: no reader yet
     let selectable = true;
     let request = 0;     // only the latest show() may change which theme is visible
     let waiting = [];    // resolvers of show() calls, until the latest one's pictures settle
@@ -332,7 +346,7 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
         if (!themes.has(name)) {
             const theme = createTheme(name);
             themes.set(name, theme);
-            cam.insertBefore(theme.el, firstTint); // or it would cover the colors
+            cam.insertBefore(theme.el, tints[0].el); // or it would cover the colors
         }
         return themes.get(name);
     }
@@ -377,31 +391,75 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
         }
     }
 
-    /** Ask for an object's pictures that are not here yet; `onSettled` runs as each arrives or fails. */
-    function loadObject({ files }, onSettled) {
-        files.map((file) => objectPictures.get(file))
-            .filter(({ status }) => status === 'idle' || status === 'failed')
-            .forEach((picture) => void picture.load().then(onSettled));
+    /**
+     * Ask for a picture the room can do without, unless it is here or on its way. `onChange` runs
+     * when it arrives or fails, and when it has taken so long that it counts as failed.
+     */
+    function loadExtra(picture, onChange) {
+        if (picture.status !== 'idle' && picture.status !== 'failed') return;
+        const timer = setTimeout(() => {
+            extraTimers.delete(timer);
+            picture.status = 'stalled';
+            onChange();
+        }, PICTURE_TIMEOUT_MS);
+        extraTimers.add(timer);
+        void picture.load().then(() => {
+            clearTimeout(timer);
+            extraTimers.delete(timer);
+            if (!destroyed) onChange();
+        });
+    }
+
+    function loadObject({ files }, onChange) {
+        files.forEach((file) => loadExtra(objectPictures.get(file), onChange));
+    }
+
+    /** Ask for an object's stand-in, if the object is wanted and its own picture is not coming. */
+    function loadStandIn({ id, standIn }) {
+        if (!standIn || !objects.has(id) || !hasGivenUp(objectPictures.get(id))) return;
+        loadObject(heartRoom.objects.find((other) => other.id === standIn), drawObjects);
     }
 
     function loadObjects() {
-        heartRoom.objects.filter(({ id }) => objects.has(id)).forEach((object) => loadObject(object, () => {
-            drawObjects();
-            const { id, standIn } = object;
-            if (!standIn || !objects.has(id) || objectPictures.get(id).status !== 'failed') return;
-            loadObject(heartRoom.objects.find((other) => other.id === standIn), drawObjects);
-        }));
+        heartRoom.objects.filter(({ id }) => objects.has(id)).forEach((object) => {
+            loadObject(object, () => {
+                loadStandIn(object);
+                drawObjects();
+            });
+            loadStandIn(object); // for one that stalled when nobody wanted it
+        });
+    }
+
+    /** While the wanted skin, or its stand-in, is on its way, the reader stays as they are. */
+    function chooseSkin() {
+        const wanted = heartRoom.objects.find(({ id, skin }) => skin && objects.has(id));
+        if (!wanted) {
+            skinShown = undefined;
+            return;
+        }
+        const next = [wanted.id, wanted.standIn].find((id) => id && !hasGivenUp(objectPictures.get(id)));
+        if (next && objectPictures.get(next).status !== 'loaded') return;
+        skinShown = next || null;
     }
 
     /** Show the wanted objects that have loaded. Runs again as each picture arrives. */
     function drawObjects() {
         if (destroyed) return;
+        chooseSkin();
         const hasPicture = (id) => objectPictures.get(id).status === 'loaded';
         const standsIn = (id) => heartRoom.objects.some((other) =>
             other.standIn === id && objects.has(other.id) && !hasPicture(other.id));
-        heartRoom.objects.forEach(({ id, files, needs }) => {
+        const isWanted = ({ id, skin }) => {
+            if (skin) return id === skinShown;
+            if (id === READER && skinShown === undefined) return false;
+            return objects.has(id) || standsIn(id);
+        };
+        const drawn = new Set();
+        heartRoom.objects.forEach((object) => {
+            const { id, files, needs } = object;
             // The main picture first: no shadow, skin, toe or steam without the thing it belongs to.
-            const visible = (objects.has(id) || standsIn(id)) && hasPicture(id) && (!needs || hasPicture(needs));
+            const visible = isWanted(object) && hasPicture(id) && (!needs || drawn.has(needs));
+            if (visible) drawn.add(id);
             files.map((file) => objectPictures.get(file)).forEach(({ img, status }) =>
                 img.classList.toggle('on', visible && status === 'loaded'));
             if (heartRoom.effects[id]) drawLight(effects, id, visible, createEffect);
@@ -413,41 +471,39 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
         return masks.get(file);
     }
 
-    function drawTint(group, el, tint) {
-        if (!tint) {
-            el.classList.remove('on');
-            return;
-        }
-        el.style.backgroundColor = tint.color;
-        const wanted = tint.masks.map(maskFor);
-        wanted.filter(({ status }) => status === 'idle' || status === 'failed').forEach((mask) => void mask.load());
-        const hasMasks = () => wanted.every(({ status }) => status === 'loaded');
-        const appear = () => {
+    /** Show a wanted color once its masks are here, or say that it cannot be shown. */
+    function drawTint(tint) {
+        const { el, group, wanted } = tint;
+        if (!wanted) return;
+        if (wanted.every(({ status }) => status === 'loaded')) {
             setMasks(el, wanted);
             if (el.classList.contains('on')) return;
             el.classList.add('on');
             onTint(group, true);
-        };
-        if (hasMasks()) {
-            appear();
-            return;
-        }
-        const current = request;
-        void Promise.all(wanted.map(({ settled }) => settled)).then(() => {
-            if (current !== request) return;
-            if (hasMasks()) {
-                appear();
-                return;
-            }
+        } else if (!tint.hasFailed && wanted.every(({ status }) => status !== 'loading')) {
+            tint.hasFailed = true;
             el.classList.remove('on');
             onTint(group, false);
-        });
+        }
     }
 
-    function draw({ layers, tints, projects, selectedId }) {
+    /** What one show() wants of a tint; `look` is its entry in view.tints, if it has one. */
+    function setTint(tint, look) {
+        tint.wanted = look ? look.masks.map(maskFor) : null;
+        tint.hasFailed = false;
+        if (!look) {
+            tint.el.classList.remove('on');
+            return;
+        }
+        tint.el.style.backgroundColor = look.color;
+        tint.wanted.forEach((mask) => loadExtra(mask, () => tints.forEach(drawTint)));
+        drawTint(tint);
+    }
+
+    function draw({ layers, tints: looks, projects, selectedId }) {
         themes.forEach(({ pictures }) => pictures.forEach(({ img }) =>
             img.classList.toggle('on', layers.has(img.dataset.layer))));
-        tintEls.forEach((el, group) => drawTint(group, el, tints.find((tint) => tint.group === group)));
+        tints.forEach((tint) => setTint(tint, looks.find(({ group }) => group === tint.group)));
         drawObjects();
         Object.keys(heartRoom.glows).forEach((name) => drawLight(glows, name, layers.has(name), createGlow));
         projects.forEach((project) => drawOutline(project, selectedId));
@@ -574,6 +630,7 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
         destroyed = true;
         request += 1; // pictures still loading must not touch the frame
         clearTimeout(pictureTimer);
+        extraTimers.forEach(clearTimeout);
         endLighting();
         stopWaiting();
         cam.remove();

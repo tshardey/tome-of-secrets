@@ -362,8 +362,12 @@ describe('heartRoom.json', () => {
         TONES.forEach((tone) => expect(heartRoom.figures[`skin-${tone}`]).toEqual(heartRoom.figures['skin-brown']));
     });
 
-    test('the leather mask has the box of the nook, which it was cut from', () => {
-        expect(heartRoom.masks['leather-booth']).toEqual(heartRoom.layers.nook);
+    test('each mask has the box it was cut to; the leather has the nook', () => {
+        expect(heartRoom.masks).toEqual({
+            'paper-walls': [6.25, 7.1, 87.6, 65.6],
+            'tint-rug': [28.906, 70.166, 38.721, 22.754],
+            'leather-booth': heartRoom.layers.nook
+        });
     });
 
     test('the two cats stand in for each other, and brown for every other skin tone', () => {

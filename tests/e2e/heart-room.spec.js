@@ -563,7 +563,10 @@ test.describe('Objects in the room', () => {
         });
 
         test('wallpaper colors the wall and nothing beside it, in both themes', async ({ page }) => {
-            const { root, show } = await openGreyScene(page);
+            const { root, show, object: prop } = await openGreyScene(page);
+            // Hangs on the wall: an object keeps its own color.
+            const ON_PAINTING = [[28.5, 32]];
+            const withPainting = { ...REPAIRS, itemNames: ['Gilded Painting'] };
             await show(REPAIRS);
             expectGrey(await colorsAt(page, root, [...ON_WALL, ...OFF_WALL]));
 
@@ -571,6 +574,11 @@ test.describe('Objects in the room', () => {
             expect(await tinted(page)).toEqual([['walls', true]]);
             expectBurgundyOverGrey(await colorsAt(page, root, ON_WALL));
             expectGrey(await colorsAt(page, root, OFF_WALL));
+
+            expectBurgundyOverGrey(await colorsAt(page, root, ON_PAINTING));
+            await show({ ...withPainting, look: BURGUNDY });
+            await expect(prop('painting')).toHaveCSS('opacity', '1');
+            expectGrey(await colorsAt(page, root, ON_PAINTING));
 
             await show({ ...REPAIRS, look: BURGUNDY, theme: 'light' }); // loads after the tint
             await expect(root).toHaveAttribute('data-theme', 'light');

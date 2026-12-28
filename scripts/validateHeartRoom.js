@@ -1,6 +1,6 @@
 /**
- * Checks assets/data/heartRoom.json: every name in it leads somewhere, and every picture lies
- * inside the room.
+ * Checks assets/data/heartRoom.json: every name in it leads somewhere, no object appears
+ * twice, no mask is left over, and every picture lies inside the room.
  *
  * A pure function, shared by scripts/validate-data.js and the Jest suite, so the rules live in one
  * place.
@@ -13,6 +13,8 @@ function isInsideRoom(box) {
     return left >= 0 && top >= 0 && width > 0 && height > 0 && left + width <= 100 && top + height <= 100;
 }
 
+const SECTIONS = ['layers', 'figures', 'objects', 'tints', 'masks', 'effects', 'cameras', 'projects'];
+
 /**
  * @param {Object} heartRoom - parsed heartRoom.json
  * @param {Object} catalogs - the parsed files it refers to
@@ -22,11 +24,14 @@ function isInsideRoom(box) {
  * @returns {string[]} One message per problem
  */
 export function validateHeartRoom(heartRoom, { items, atmosphericBuffs, restorationProjects }) {
-    const { layers, figures, objects, tints, masks, cameras, projects } = heartRoom;
+    const { layers, figures, objects, tints, masks, effects, cameras, projects } = heartRoom;
     const errors = [];
     const check = (isValid, message) => {
         if (!isValid) errors.push(`heartRoom.json: ${message}`);
     };
+
+    SECTIONS.forEach((section) => check(heartRoom[section], `${section} is missing`));
+    if (errors.length > 0) return errors;
 
     for (const [section, boxes] of Object.entries({ layers, figures, masks })) {
         for (const [name, box] of Object.entries(boxes)) {
@@ -36,7 +41,12 @@ export function validateHeartRoom(heartRoom, { items, atmosphericBuffs, restorat
 
     const buffIds = new Set(Object.values(atmosphericBuffs).map(({ id }) => id));
     const objectIds = new Set(objects.map(({ id }) => id));
+    for (const id of objectIds) {
+        check(objects.filter((object) => object.id === id).length === 1, `more than one object is called "${id}"`);
+    }
     for (const { id, files, buff, item, needs, standIn } of objects) {
+        // The scene waits for the picture named after the object.
+        check(files.includes(id), `object "${id}" has no file of its own name`);
         for (const file of files) {
             check(Object.hasOwn(figures, file), `object "${id}" uses "${file}", which has no place in figures`);
         }
@@ -53,6 +63,18 @@ export function validateHeartRoom(heartRoom, { items, atmosphericBuffs, restorat
         }
     }
 
+    const usedMasks = Object.values(tints).map(({ always }) => always);
+    for (const name of Object.keys(masks)) {
+        check(usedMasks.includes(name), `masks.${name} is used by no tint`);
+    }
+
+    for (const id of Object.keys(effects)) {
+        check(objectIds.has(id), `effect "${id}" belongs to no object`);
+    }
+    for (const [name, camera] of Object.entries(cameras)) {
+        check(Array.isArray(camera) && camera.length === 3 && camera.every(Number.isFinite),
+            `camera "${name}" is not three numbers (x, y, zoom)`);
+    }
     for (const [id, { camera }] of Object.entries(projects)) {
         check(Object.hasOwn(restorationProjects, id), `unknown restoration project "${id}"`);
         check(Object.hasOwn(cameras, camera), `project "${id}" has unknown camera "${camera}"`);
