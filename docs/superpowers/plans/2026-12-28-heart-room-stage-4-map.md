@@ -118,7 +118,7 @@ A top-down map of one building: the Heart in the middle, a hallway around it, an
 | `room-<number>-restored.webp`, `room-<number>-ruined.webp`, for 1 to 21 | One room's floor, transparent outside, soft at the edge. Restored: 294,394 bytes together; ruined: 440,182. |
 | `room-heart-restored.webp`, `room-heart-ruined.webp` | The same for the Heart: 67,174 and 81,208 bytes |
 | `map-ring-rooms.json` | Per room: id, name, wing, outline, box and center in percent; plus hallways and 30 doors |
-| `hall-<name>-restored.webp`, `hall-<name>-ruined.webp` | **Art round 4, not finished yet:** 6 or 7 pieces of hallway. It also replaces `map-base.webp`, whose hallways will then be ruined too, and the `halls` part of the JSON. |
+| `hall-<name>-restored.webp`, `hall-<name>-ruined.webp` | **Art round 4, finished 2026-12-28:** six pieces of hallway (no `hall-spire`), 96,530 bytes together. It replaced `map-base.webp` (now 541,642 bytes, hallways ruined too) and the `halls` part of the JSON (`id`, `wing`, `polygon`, `box`, `images`). The 44 room pieces are unchanged, byte for byte. Report: `…/map-art-round4/REPORT.md`. The round 3 export is kept in `map-backup-2026-12-28/export/`. |
 
 45 pictures, 1,413,770 bytes; the hallway pieces come on top. Checked for this plan on 2026-12-28 against `dungeonRooms.json` and `wings.json`: every room is there once, with the right name and wing; no two outlines and no two boxes overlap; no outline reaches into a hallway; every outline lies inside its box; every center lies inside its outline. (The art report says boxes overlap. In this export they do not, but still use outlines for presses.)
 
@@ -159,7 +159,8 @@ Brief of art round 4, with the reasons for its cuts: `C:/Users/tierr/AppData/Roa
 | Ruined | At least one of its rooms is unlocked or cleared, not all cleared | The Heart is ruined on the map | Nothing: the base shows it |
 | Restored | All its rooms are cleared | The Heart is restored on the map | The restored piece over the base |
 
-- They are drawn exactly like room pieces: under them and over the base, loaded only when needed, with the same fade, and showing the ruined base when a piece fails.
+- They are drawn like room pieces, with the same fade, and the ruined base shows when a piece fails. **Corrected after art round 4 (coordinator, 2026-12-28):** the stack is the base, then the room pieces, then the hallway pieces **in the data file's order**, because each hallway piece reaches about 7 px over its neighbor and fades out there. **Every hallway always lays a piece**, the ruined one too (ruined piece for ruined and locked, with the gray filter on the piece itself when locked; restored piece when restored); otherwise the fade at a joint is one-sided. That is 6 small files more for every player. The outdoor steps belong to no piece.
+- The hallway piece owns the doorway floor on its side of a door, the room piece the other side; the door leaf is the base's.
 - They have no name the player sees, take no presses, never get a lock, and are unknown to screen readers.
 - Nothing new is saved: the looks follow from the rooms' looks.
 
