@@ -421,6 +421,8 @@ test.each([/* one broken copy each */])('%s is reported', () => {
 **Interfaces:**
 - Consumes, from Task 1: `DECOR_GROUPS`, `ORIGINAL`, `SKIN_TONES`; `findItem`, `isGroupUnlocked`, `lookOf`; `stateAdapter.getRoomPurchases()`, `getPointBalance()`, `buyDecoration(itemId)`, `setDecorInUse(groupId, itemId)`, `setSkinTone(tone)`, `reloadSprintData()`, `getRoomDecor()` with `inUse` and `skinTone`, `STATE_EVENTS.ROOM_PURCHASES_CHANGED`
 - Consumes, from Task 3: `look`, `skinTone` and `reader: 'choosing'` in `createHeartRoomViewModel`; `onTint(group, isShown)` in `createHeartRoomScene`
+- **How `onTint` behaves, as Task 3 built it** *(added after Task 3's review)*: `onTint(group, true)` is called once when a tint goes from hidden to shown. `onTint(group, false)` is called after every `show()` that wanted the tint and could not have it, including when a mask has not answered after 8 seconds. Either call can arrive **during** `show()`, and `true` can follow an earlier `false` when a slow mask arrives. So: never call `show()`, or anything that redraws the picture, from `onTint`; redraw only the panel. Keep one failure flag per group, use it only while that group's look is not the original, and if you clear it yourself, clear it before `show()`, not after.
+- **Skin tones, as Task 3 built them:** the reader, shadow and toe wait for a skin. The old tone stays while a new one loads. A tone that fails or takes 8 seconds brings Brown; if Brown also fails, the reader shows without a skin overlay.
 - Produces: `createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPutBack, onClose }): { render(), focusHeading(), destroy() }`, a renderer that never touches the save. `getView()` returns:
 
 ```js
@@ -580,3 +582,6 @@ test('Today shows the new total after a purchase', () => { /* */ });
 - The stage 2 limits still hold. When a sprint is lost to a clash, its points are too, so the balance can drop without a purchase.
 - If IndexedDB exists but fails to open, sprints cannot be read, so the balance looks lower and Buy refuses. No points are spent.
 - A tab on an older cached version of the site cannot write the save after the upgrade to version 25; it asks for a reload, as with every earlier version.
+- A mask that has not answered after 8 seconds counts as failed. On a slow connection the message that the color cannot be shown appears and then goes away when the masks arrive. If a repair's new mask takes longer than 8 seconds, the wall shows its original color in between.
+- If the chosen skin tone and Brown both never answer, the reader appears after 16 seconds without a skin overlay. The sprint works meanwhile.
+- A group that only looks unlocked because a repair was shown but could not be saved on this visit: Buy answers `locked`.
