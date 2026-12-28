@@ -7,7 +7,7 @@ pictures line up with the dark ones, so one set serves both themes. The rug's ma
 
 Run from the main checkout's root (needs numpy and pillow):
   python <checkout>/scripts/heart-art/export_masks.py            masks, check and contact sheets
-  python <checkout>/scripts/heart-art/export_masks.py --check    masks and check only
+  python <checkout>/scripts/heart-art/export_masks.py --check    check the masks on disk; writes nothing
   python <checkout>/scripts/heart-art/export_masks.py --old      check the first mask, tint-walls.webp; it must fail
 """
 import json
@@ -19,8 +19,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from PIL.ImageFilter import GaussianBlur, MaxFilter, MinFilter
 
-from export_hall import DIR, K, N, OUT, blur, pic, shape
-from export_nook_props import filt  # not from export_figures.py, which exports its pictures when it is imported
+from export_nook_props import DIR, K, N, OUT, filt, pic, shape  # not from export_figures.py, which exports its pictures when it is imported
 
 ROOM = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../assets/data/heartRoom.json"), encoding="utf8"))
 BOXES = ROOM["layers"] | {"paper-walls": [6.25, 7.1, 87.6, 65.6], "tint-rug": [28.906, 70.166, 38.721, 22.754], "tint-walls": [6.299, 7.227, 87.451, 65.381]}
@@ -40,7 +39,7 @@ FRAMES = [
     [(693, 783), (738, 760), (737, 833), (693, 854)],
     [(1332, 755), (1343, 760), (1350, 767), (1380, 773), (1397, 790), (1413, 798), (1432, 802), (1433, 830), (1432, 953), (1417, 950), (1403, 937), (1383, 930), (1367, 920), (1347, 907), (1330, 898), (1330, 863), (1334, 827), (1330, 797)],
 ]
-BOOKCASE = [(1440, 645), (1506, 607), (1792, 765), (1790, 785), (1783, 800), (1783, 1300), (1457, 1300), (1457, 740), (1452, 700)]
+BOOKCASE = [(1440, 645), (1506, 607), (1792, 765), (1790, 785), (1783, 800), (1783, 1300), (1457, 1300), (1457, 740), (1456, 728), (1457, 719), (1453, 706), (1453, 698), (1450, 692), (1450, 669), (1446, 659), (1440, 651)]
 WINDOW = [(840, 819), (840, 395), (843, 375), (851, 345), (870, 300), (893, 262), (925, 226), (965, 201), (1005, 226), (1037, 262), (1060, 300), (1079, 345), (1087, 375), (1090, 395), (1090, 819)]
 STANDING = [ARCH, WINDOW, MIRROR, *FRAMES, BOOKCASE]  # the same in both pictures
 
@@ -53,7 +52,12 @@ MANTEL_CANDLES = [
 ]
 RUINED_CATALOG = [(1230, 965), (1288, 938), (1443, 1020), (1443, 1190), (1230, 1190)]
 RUINED_MANTEL = [(478, 1007), (508, 995), (512, 978), (525, 985), (551, 971), (605, 940), (641, 924), (683, 944), (690, 1240), (478, 1240)]
-PLASTER = [[(479, 893), (489, 895), (494, 915), (503, 925), (512, 940), (510, 952), (501, 963), (492, 960), (484, 952), (479, 935)], [(627, 722), (634, 708), (641, 703), (641, 740), (628, 732)]]
+PLASTER = [  # bare wall where the paper is torn off
+    [(480, 920), (487, 917), (498, 918), (502, 928), (508, 935), (511, 943), (509, 953), (502, 961), (493, 960), (486, 958), (484, 948), (481, 935)],
+    [(1282, 843), (1292, 857), (1303, 880), (1304, 890), (1301, 900), (1301, 908), (1304, 917), (1308, 922), (1315, 929), (1320, 930), (1324, 936), (1324, 942), (1329, 951), (1282, 927)],
+    [(1416, 957), (1418, 972), (1422, 982), (1428, 1005), (1410, 996), (1414, 982), (1415, 972)],
+]
+GREEN_PLASTER = [(627, 722), (634, 708), (641, 703), (641, 740), (628, 732)]  # by the pilaster, painted a little green
 
 # The chandelier hangs in the same place in both pictures: two rings, given as (x, y, half width, half height).
 RINGS = [((1256, 627, 84, 51), (1256, 625, 75, 36)), ((1257, 721.5, 163, 98.5), (1257, 719.5, 151, 81.5))]
@@ -108,7 +112,11 @@ def draw(kind, coords, **how):
 
 
 def area(*polys):
-    return shape(*polys) > .5
+    return shape(*polys)
+
+
+def blur(picture, r):
+    return np.dstack([filt(picture[..., c] / 255, GaussianBlur(r)) * 255 for c in range(3)])
 
 
 def oval(x, y, w, h):
@@ -202,8 +210,8 @@ def ruined_paper(inside):
     lamp |= any_of([stroke(a, 6) for a in ARMS] + [drop(*d) for d in DROPS] + [stroke(s, 4) for s in STEMS[:3]] + [stroke(c, 5) for c in SPOKES + WRECK_CHAINS])
     lamp |= area(*STUBS) | (any_of(stroke(s, 5) for s in WRECK_BITS) & ~clearly_green(picture, 1.08))
     paper = (inside & ~traced & ~lamp & ~not_paper(picture, 1.10)) | (area(*LOW_PAPER) & clearly_green(picture, 1.05))
-    # Threads and plaster are a little green themselves, so half the tint leaves them grey.
-    return np.where(webs(picture) | area(*PLASTER), .5, 1) * paper
+    # Threads and one bit of plaster are a little green themselves, so half the tint leaves them grey. Other plaster is brown and gets none.
+    return np.where(webs(picture) | area(GREEN_PLASTER), .5, 1) * paper * (1 - filt(area(*PLASTER), GaussianBlur(1.5)))
 
 
 # ---- The files ----
@@ -311,7 +319,9 @@ def tinted(a, alpha, color):
 
 # ---- Check and contact sheets ----
 
-LIMIT = 1200  # green pixels left over in one stage; the first mask leaves far more
+def limit(stage):
+    """Green pixels allowed: glass and brass, and with the wreck its grey-green metal. The first mask leaves far more."""
+    return 450 if "chandelier" in stage else 1000
 
 
 def check(theme, stage, inside, old):
@@ -320,7 +330,8 @@ def check(theme, stage, inside, old):
     out = tinted(a, m, WALLPAPERS["burgundy"])
     r, g, b = np.moveaxis(out, 2, 0)
     furniture = area(*STANDING)
-    green = inside & ~furniture & (g > r * 1.06) & (g > b * 1.06) & (g > .12)
+    within = filt(furniture, MinFilter(9)) > .5  # further in than this, green is a book or a leaf
+    green = inside & ~within & (g > r * 1.06) & (g > b * 1.06) & (g > .12)
     changed = np.abs(out - a).max(-1) > .02
     stray = changed & (~(filt(inside | area(*LOW_PAPER), MaxFilter(5)) > .5) | (filt(furniture, *[MinFilter(9)] * 3) > .5))
     return theme, stage, int(green.sum()), int(stray.sum())
@@ -351,17 +362,20 @@ def contact_row(theme, stage):
 
 def leather_sheet(theme):
     a, leather, rug = room(theme, STAGES[0]), added("leather-booth"), added("tint-rug")
-    sheet = Image.new("RGB", (3 * 1000, 1330))
-    for i, color in enumerate(LEATHERS.values()):
-        out = tinted(tinted(a, leather, color), rug, list(RUGS.values())[i % 2])
-        sheet.paste(view(out, (690, 820, 1240, 1160), (1000, 618)), (i * 1000, 0))
-        sheet.paste(view(out, (530, 1320, 1330, 1820), (1000, 625)), (i * 1000, 700))
+    sheet = Image.new("RGB", (3 * 1000, 1410), (20, 20, 20))
+    for i, (leather_name, rug_name) in enumerate(zip(LEATHERS, [*RUGS, None])):
+        out = tinted(a, leather, LEATHERS[leather_name])
+        if rug_name:
+            out = tinted(out, rug, RUGS[rug_name])
+        for y, crop, size, label in ((0, (690, 820, 1240, 1160), (1000, 618), f"{theme}, {leather_name} leather"), (710, (530, 1320, 1330, 1820), (1000, 625), f"{theme}, {rug_name or 'original'} rug")):
+            sheet.paste(view(out, crop, size), (i * 1000, y))
+            ImageDraw.Draw(sheet).text((i * 1000 + 10, y + 635), label, fill="white", font_size=32)
     sheet.save(f"{DIR}masks-{theme}-leather-rugs.jpg", quality=90)
 
 
 if __name__ == "__main__":
-    old = "--old" in sys.argv
-    if not old:
+    old, export = "--old" in sys.argv, not {"--old", "--check"} & set(sys.argv)
+    if export:
         for name, mask in masks().items():
             save(name, mask)
         names = ["paper-walls", *(f"paper-{p}{s}" for p in PIECES for s in ("", "-ruined")), "leather-booth", "tint-rug"]
@@ -371,7 +385,7 @@ if __name__ == "__main__":
     paper = hall()
     with ProcessPoolExecutor(6) as pool:
         checks = [pool.submit(check, t, s, paper, old) for t in ("dark", "light") for s in STAGES]
-        if not old and "--check" not in sys.argv:
+        if export:
             rows = {t: [pool.submit(contact_row, t, s) for s in STAGES] for t in ("dark", "light")}
             leathers = [pool.submit(leather_sheet, t) for t in rows]
             for t, jobs in rows.items():
@@ -385,5 +399,5 @@ if __name__ == "__main__":
                 job.result()
         results = [job.result() for job in checks]
     for t, s, green, stray in results:
-        print(f"{'FAIL' if green > LIMIT or stray else 'ok':5}{t:6}{' + '.join(s):46} still green {green:6}   colored outside the paper {stray:6}")
-    sys.exit(any(green > LIMIT or stray for _, _, green, stray in results))
+        print(f"{'FAIL' if green > limit(s) or stray else 'ok':5}{t:6}{' + '.join(s):46} still green {green:6}   colored outside the paper {stray:6}")
+    sys.exit(any(green > limit(s) or stray for _, s, green, stray in results))
