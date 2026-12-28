@@ -149,6 +149,26 @@ test.describe('From start to finish', () => {
         expect((await inDatabase(page, 'atmosphericBuffs'))[HEARTH].daysUsed).toBe(5);
     });
 
+    test('a skin that never loads: the sprint works, and the reader comes without it after 8 seconds', async ({ page }) => {
+        const art = await setUp(page);
+        const release = art.hold('/skin-');
+        await openRoom(page);
+        await sprint(page, 'start').click();
+        await expect(sprint(page, 'clock')).toHaveText(/^2[45]:\d\d$/);
+        await expect.poll(() => art.urls.some((url) => url.includes('/skin-brown'))).toBe(true);
+        await expect.poll(() => object(page, 'reader').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+        await expect(object(page, 'reader')).toHaveCSS('opacity', '0');
+
+        await page.clock.fastForward('07:10');
+        await expect(sprint(page, 'clock')).toHaveText(/^17:\d\d$/);
+        await expect(object(page, 'reader')).toHaveCSS('opacity', '1');
+        await expect(object(page, 'skin-brown')).toHaveCSS('opacity', '0');
+        await sprint(page, 'end').click();
+        await expect(sprint(page, 'points')).toHaveText('+7 points');
+        release();
+        await expect(object(page, 'skin-brown')).toHaveCSS('opacity', '1');
+    });
+
     test('under a minute saves nothing', async ({ page }) => {
         await setUp(page);
         await openRoom(page);
@@ -250,6 +270,8 @@ test.describe('Reloads, closed pages and other tabs', () => {
         await buff(page, HEARTH).click();
         await sprint(page, 'start').click();
         await page.clock.fastForward('25:01');
+        // The finished screen comes once the sprint is saved, and starts the tap guard press() waits for.
+        await expect(sprint(page, 'again')).toBeVisible();
         await press(page, 'again');
         await expect(buff(page, HEARTH)).toContainText('Already logged today');
 
@@ -625,7 +647,7 @@ test('eight atmospheres fit without scrolling sideways, and every control is at 
     const tall = async (locator) => {
         await expect(locator).toBeVisible();
         const { width, height } = await locator.boundingBox();
-        expect(Math.min(width, height), String(locator)).toBeGreaterThanOrEqual(44);
+        expect(Math.min(width, height), String(locator)).toBeGreaterThanOrEqual(43.5); // 44, but measured as 43.9999
     };
     const fits = async () => expect(await page.evaluate(() => {
         const right = document.documentElement.clientWidth;

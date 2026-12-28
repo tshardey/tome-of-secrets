@@ -23,7 +23,7 @@ const [DOORS, DESK, NOOK, CATALOG, LIGHT] = ['restore-grand-entrance', 'repair-f
 const ALL = [DOORS, DESK, NOOK, CATALOG, LIGHT];
 const nameOf = (id) => restorationProjects[id].name;
 
-let stateAdapter, controller, session, background, scene, createScene, saveState, onQuestStarted, cameras, holding, select, picturesFail, missing, pageHidden;
+let stateAdapter, controller, session, background, scene, createScene, saveState, onQuestStarted, cameras, holding, select, reportTint, picturesFail, missing, pageHidden;
 
 const panel = () => document.querySelector('[data-tab-panel="heart"]');
 const part = (name) => panel().querySelector(`[data-heart="${name}"]`);
@@ -116,7 +116,7 @@ beforeEach(() => {
         lookAt: jest.fn((name) => { cameras.push(name); }),
         destroy: jest.fn()
     };
-    createScene = jest.fn(({ onSelect }) => { select = onSelect; return scene; });
+    createScene = jest.fn(({ onSelect, onTint }) => { select = onSelect; reportTint = onTint; return scene; });
     stateAdapter = new StateAdapter({ ...createEmptyCharacterState(), [STORAGE_KEYS.DUSTY_BLUEPRINTS]: 25 });
     saveState = jest.fn();
     onQuestStarted = jest.fn();
@@ -1120,6 +1120,7 @@ describe('the project list', () => {
         ['room decor', STATE_EVENTS.ROOM_DECOR_CHANGED],
         ['atmospheres', STATE_EVENTS.ATMOSPHERIC_BUFFS_CHANGED],
         ['reading sprints', STATE_EVENTS.READING_SPRINTS_CHANGED],
+        ['purchases', STATE_EVENTS.ROOM_PURCHASES_CHANGED],
         ['books', STATE_EVENTS.BOOKS_CHANGED]
     ])('redraws the room when %s change', async (_name, event) => {
         open();
@@ -1441,7 +1442,7 @@ describe('reading in the room', () => {
             await flush();
             expect(cameras).toEqual(['nook']);
             expect(lastView().selectable).toBe(false);
-            expect([...lastView().objects].sort()).toEqual(['fire', 'reader', 'reader-toe']);
+            expect([...lastView().objects].sort()).toEqual(['fire', 'reader', 'reader-toe', 'skin-brown']);
             for (const el of [part('theme'), part('look'), part('skip'), part('projects'), part('progress')]) {
                 expect(el.closest('[data-heart-rest]').hidden).toBe(true);
             }
@@ -1743,7 +1744,7 @@ describe('reading in the room', () => {
             await runPlayback();
             expect(shown()).toEqual([]);
             expect(cameras).toEqual(['desk', 'nook']);
-            expect([...lastView().objects].sort()).toEqual(['reader', 'reader-toe', 'tea']);
+            expect([...lastView().objects].sort()).toEqual(['reader', 'reader-toe', 'skin-brown', 'tea']);
         });
     });
 
@@ -1985,5 +1986,926 @@ describe('reading in the room', () => {
         open();
         await runPlayback();
         expect(shown()).toEqual([DESK]);
+    });
+});
+
+describe('decorating', () => {
+    const [BLUE, BURGUNDY, EMERALD, NAVY] = ['walls-midnight-blue', 'walls-burgundy', 'rug-emerald', 'booth-navy'];
+    const BURGUNDY_TINT = '#7d4a50';
+    const THREE = [DOORS, DESK, NOOK];
+    const TINT_FAILED = "The color can't be shown right now.";
+    const CAN_BUY = `${TINT_FAILED} You can still buy and use it.`;
+    const CAN_USE = `${TINT_FAILED} You can still use it.`;
+    const CHANGED = 'Your save changed in another tab. Check your points and try again.';
+
+    const decorate = () => part('decorate');
+    const inPanel = (name) => decorate().querySelector(`[data-decor="${name}"]`);
+    const group = (id) => decorate().querySelector(`[data-decor-group="${id}"]`);
+    const inGroup = (id, name) => group(id).querySelector(`[data-decor="${name}"]`);
+    const itemButton = (id, groupId = id.split('-')[0]) => group(groupId).querySelector(`[data-decor-item="${id}"]`);
+    const original = (groupId) => itemButton('original', groupId);
+    const statusOf = (button) => button.querySelector('[data-decor="status"]').textContent;
+    const text = (groupId) => inGroup(groupId, 'text').textContent;
+    const buyButton = (groupId = 'walls') => inGroup(groupId, 'buy');
+    const isVisible = (el) => !el.closest('[hidden]');
+    const isOpen = () => !decorate().hidden;
+    const colorOf = (groupId, view = lastView()) => view.tints.find((tint) => tint.group === groupId)?.color ?? null;
+    const sprintPart = (name) => part('sprint').querySelector(`[data-sprint="${name}"]`);
+    /** Each button has a place of its own, as on a screen: the panel compares where taps land. */
+    const tap = (el) => el.dispatchEvent(new MouseEvent('click', {
+        bubbles: true, cancelable: true, detail: 1, clientX: 0, clientY: 60 * [...panel().querySelectorAll('button')].indexOf(el)
+    }));
+    const purchases = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.ROOM_PURCHASES) || '[]').map(({ id }) => id);
+    const savedLook = () => stateAdapter.getRoomDecor().inUse;
+    const store = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+
+    /** Points earned, as this tab and the save both have them. */
+    const earn = (points, id = 's1') => {
+        const sprints = [...stateAdapter.getReadingSprints(), { id, points }];
+        stateAdapter.state[STORAGE_KEYS.READING_SPRINTS] = sprints;
+        store(STORAGE_KEYS.READING_SPRINTS, sprints);
+    };
+    const bought = (id, price) => ({ id, price, boughtAt: '2026-12-27T10:00:00.000Z' });
+    const own = (...list) => {
+        stateAdapter.state[STORAGE_KEYS.ROOM_PURCHASES] = list;
+        store(STORAGE_KEYS.ROOM_PURCHASES, list);
+    };
+    const openDecorate = async (repairs = THREE) => {
+        complete(...repairs);
+        stateAdapter.markRepairsShown(repairs);
+        open();
+        await advance(600);
+        click(part('decorate-open'));
+        await advance(600);
+    };
+    const done = () => click(inPanel('done'));
+    const buy = async (groupId = 'walls') => { click(buyButton(groupId)); await advance(100); };
+    const decorFromAnotherTab = (key = STORAGE_KEYS.ROOM_DECOR) => window.dispatchEvent(new StorageEvent('storage', { key }));
+
+    describe('getting in and out', () => {
+        test('Decorate takes the place of the sprint and the list; the reader stands in the room', async () => {
+            await openDecorate();
+            expect(isOpen()).toBe(true);
+            for (const el of [part('sprint'), part('projects'), part('decorate-open')]) expect(isVisible(el)).toBe(false);
+            for (const el of [part('theme'), part('look')]) expect(isVisible(el)).toBe(true);
+            expect(document.activeElement).toBe(inPanel('heading'));
+            expect(lastView().selectable).toBe(false);
+            expect(lastView().objects.has('reader')).toBe(true);
+
+            done();
+            await flush();
+            expect(isOpen()).toBe(false);
+            for (const el of [part('sprint'), part('projects'), part('decorate-open')]) expect(isVisible(el)).toBe(true);
+            expect(document.activeElement).toBe(part('decorate-open'));
+            expect(lastView().selectable).toBe(true);
+            expect(lastView().objects.has('reader')).toBe(false);
+        });
+
+        test('no control has an id, and every button is type="button"', async () => {
+            await openDecorate();
+            expect(decorate().querySelector('[id], [name]')).toBeNull();
+            panel().querySelectorAll('button').forEach((button) => expect(button.getAttribute('type')).toBe('button'));
+        });
+
+        test('Done and leaving return the camera to the whole room', async () => {
+            await openDecorate();
+            click(itemButton(NAVY));
+            expect(cameras.at(-1)).toBe('nook');
+            done();
+            expect(cameras.at(-1)).toBe('room');
+            await advance(600);
+            click(part('decorate-open'));
+            click(itemButton(NAVY));
+            leave();
+            expect(cameras.at(-1)).toBe('room');
+            open();
+            expect(isOpen()).toBe(false);
+        });
+
+        test('＋ Start a reading sprint closes it and shows the setup, without taking focus', async () => {
+            await openDecorate();
+            click(itemButton(BLUE));
+            window.dispatchEvent(new CustomEvent('tos:readingSprintAsked'));
+            expect(isOpen()).toBe(false);
+            expect(isVisible(sprintPart('heading'))).toBe(true);
+            expect(document.activeElement).not.toBe(part('decorate-open'));
+            await flush();
+            expect(colorOf('walls')).toBeNull();
+        });
+
+        test('＋ with Decorate closed interrupts no playback', async () => {
+            complete(DESK);
+            await openAtRest();
+            window.dispatchEvent(new CustomEvent('tos:readingSprintAsked'));
+            await advance(1000);
+            expect(shown()).toEqual([DESK]);
+        });
+
+        test('a held Enter presses nothing more in Decorate or on its button', async () => {
+            await openDecorate();
+            const enter = (el, repeat) => {
+                const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+                el.dispatchEvent(event);
+                return event.defaultPrevented;
+            };
+            expect(enter(itemButton(BLUE), true)).toBe(true);
+            expect(enter(part('decorate-open'), true)).toBe(true);
+            expect(enter(itemButton(BLUE), false)).toBe(false);
+            expect(enter(part('theme'), true)).toBe(false);
+        });
+    });
+
+    describe('what is locked', () => {
+        test('each group says what it needs, with how many repairs you have', async () => {
+            await openDecorate([DESK]);
+            expect(['walls', 'rug', 'booth'].map((id) => inGroup(id, 'locked').textContent)).toEqual([
+                'Finish 3 repairs to clean the walls first. You have 1.',
+                'Finish 2 repairs to clean the floor first. You have 1.',
+                'Restore the Cozy Reading Nooks to choose the leather.'
+            ]);
+            expect([...decorate().querySelectorAll('[data-decor-item]')].filter(isVisible)).toEqual([]);
+        });
+
+        test('one that a waiting repair would open says to press Done', async () => {
+            complete(DOORS, DESK, NOOK);
+            stateAdapter.markRepairsShown([DOORS]);
+            open();
+            await flush();
+            click(part('decorate-open'));
+            await advance(5000);
+            ['walls', 'rug', 'booth'].forEach((id) =>
+                expect(inGroup(id, 'locked').textContent).toBe('Press Done to see your finished repair first.'));
+            expect(shown()).toEqual([DOORS]);
+        });
+
+        describe('repairs shown for this visit only do not count, as in buyDecoration', () => {
+            const NOT_SAVED = "Your finished repairs couldn't be shown or saved yet. Come back to the room later to open this.";
+            const openWithUnsaved = async (...repairs) => {
+                earn(200);
+                complete(...repairs);
+                open();
+                await runPlayback();
+                click(part('decorate-open'));
+                await advance(600);
+            };
+            const lockedTexts = () => ['walls', 'rug', 'booth'].map((id) => inGroup(id, 'locked').textContent);
+
+            test.each([
+                ['no picture loaded', () => { picturesFail = true; }],
+                ['the save refused them', refuseWrites]
+            ])('%s: every group is locked and says why', async (_name, breakIt) => {
+                breakIt();
+                await openWithUnsaved(...THREE);
+                expect(part('progress').textContent).toBe('3 of 5 projects repaired');
+                expect(lockedTexts()).toEqual([NOT_SAVED, NOT_SAVED, NOT_SAVED]);
+                expect([...decorate().querySelectorAll('[data-decor-item]')].filter(isVisible)).toEqual([]);
+                expect(await stateAdapter.buyDecoration(BURGUNDY)).toEqual({ ok: false, reason: 'locked' });
+            });
+
+            test('a group that also needs more repairs says how many', async () => {
+                picturesFail = true;
+                await openWithUnsaved(DOORS, DESK);
+                expect(lockedTexts()).toEqual([
+                    'Finish 3 repairs to clean the walls first. You have 2.', NOT_SAVED,
+                    'Restore the Cozy Reading Nooks to choose the leather.'
+                ]);
+            });
+
+            test('they open once the repairs have played on a later visit', async () => {
+                picturesFail = true;
+                await openWithUnsaved(...THREE);
+                leave();
+                picturesFail = false;
+                open();
+                await runPlayback();
+                click(part('decorate-open'));
+                await advance(600);
+                expect(isVisible(itemButton(BURGUNDY))).toBe(true);
+                click(itemButton(BURGUNDY));
+                await buy();
+                expect(purchases()).toEqual([BURGUNDY]);
+            });
+        });
+
+        test('two repairs open the rug only', async () => {
+            await openDecorate([DOORS, DESK]);
+            expect(isVisible(itemButton(EMERALD))).toBe(true);
+            expect(isVisible(itemButton(BLUE))).toBe(false);
+            expect(isVisible(itemButton(NAVY))).toBe(false);
+        });
+
+        test('Buy checks for itself: a group locked meanwhile sells nothing and says so', async () => {
+            earn(60);
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            const buyDecoration = jest.spyOn(stateAdapter, 'buyDecoration');
+            store(STORAGE_KEYS.ROOM_DECOR, { ...stateAdapter.getRoomDecor(), shownRepairs: [DESK] }); // another tab
+            await buy();
+            expect(buyDecoration).not.toHaveBeenCalled();
+            expect(inGroup('walls', 'locked').textContent).toContain('Burgundy is not unlocked yet.');
+            expect(live()).toBe('Burgundy is not unlocked yet.');
+            expect(colorOf('walls')).toBeNull();
+        });
+
+        test('a refusal as locked by the save itself says so too, and the preview stays', async () => {
+            earn(60);
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            jest.spyOn(stateAdapter, 'buyDecoration').mockResolvedValue({ ok: false, reason: 'locked' });
+            await buy();
+            expect(text('walls')).toBe('Burgundy is not unlocked yet.');
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+
+        test('picking in a group locked meanwhile shows nothing', async () => {
+            await openDecorate();
+            store(STORAGE_KEYS.ROOM_DECOR, { ...stateAdapter.getRoomDecor(), shownRepairs: [DESK] });
+            click(itemButton(BLUE));
+            expect(isVisible(itemButton(BLUE))).toBe(false);
+            expect(colorOf('walls')).toBeNull();
+        });
+    });
+
+    describe('trying', () => {
+        test.each([
+            ['Put it back', () => click(inGroup('walls', 'put-back'))],
+            ['Done', () => done()],
+            ['leaving', () => { leave(); open(); }]
+        ])('writes nothing, and %s restores the look', async (_how, undo) => {
+            earn(60);
+            own(bought(BLUE, 60));
+            await openDecorate();
+            click(itemButton(BLUE));
+            const blue = colorOf('walls');
+            const before = JSON.stringify({ ...localStorage });
+            const writes = jest.spyOn(Storage.prototype, 'setItem');
+
+            click(itemButton(BURGUNDY));
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+            expect(itemButton(BURGUNDY).getAttribute('aria-pressed')).toBe('true');
+            expect(itemButton(BLUE).getAttribute('aria-pressed')).toBe('false');
+            expect(statusOf(itemButton(BLUE))).toBe('In use');
+            undo();
+            await flush();
+            expect(blue).not.toBeNull();
+            expect(colorOf('walls')).toBe(blue);
+            expect(writes.mock.calls.filter(([key]) => key === STORAGE_KEYS.ROOM_DECOR || key === STORAGE_KEYS.ROOM_PURCHASES)).toEqual([]);
+            writes.mockRestore();
+            const after = JSON.parse(before);
+            expect(localStorage.getItem(STORAGE_KEYS.ROOM_DECOR)).toBe(after[STORAGE_KEYS.ROOM_DECOR]);
+            expect(purchases()).toEqual([BLUE]);
+        });
+
+        test('on the phone an item for sale brings its Buy row into view, as little as needed', async () => {
+            own(bought(BLUE, 60));
+            await openDecorate();
+            const scrolled = [];
+            jest.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function record(options) { scrolled.push([this, options]); });
+            click(itemButton(BURGUNDY));
+            expect(scrolled).toEqual([]); // the desktop
+            window.matchMedia = jest.fn((query) => ({ matches: query === '(max-width: 768px)' }));
+            click(itemButton(NAVY));
+            click(itemButton(BLUE)); // owned: nothing to buy
+            window.matchMedia = jest.fn(() => ({ matches: true })); // and reduced motion
+            click(itemButton(EMERALD));
+            expect(scrolled).toEqual([
+                [inGroup('booth', 'row'), { block: 'nearest', behavior: 'smooth' }],
+                [inGroup('rug', 'row'), { block: 'nearest', behavior: 'auto' }]
+            ]);
+        });
+
+        test('one item at a time, the camera going where it can be seen', async () => {
+            await openDecorate();
+            click(itemButton(BLUE));
+            click(itemButton(NAVY));
+            expect(cameras).toEqual(['nook']);
+            expect(colorOf('walls')).toBeNull();
+            expect(colorOf('booth')).toBe('#465a80');
+            expect(isVisible(inGroup('walls', 'actions'))).toBe(false);
+            click(itemButton(EMERALD));
+            expect(cameras).toEqual(['nook', 'room']);
+            expect(colorOf('booth')).toBeNull();
+        });
+
+        test('quick taps on color after color all count', async () => {
+            await openDecorate();
+            [BLUE, 'walls-plum', BURGUNDY].forEach((id) => tap(itemButton(id)));
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+
+        test('a double tap on an item only tries it', async () => {
+            earn(60);
+            await openDecorate();
+            tap(itemButton(BURGUNDY));
+            tap(itemButton(BURGUNDY));
+            await advance(100);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+            expect(purchases()).toEqual([]);
+        });
+
+        test('with too few points it says how many are missing, and Buy is not there', async () => {
+            earn(48);
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            expect(text('walls')).toBe('Burgundy needs 12 more points.');
+            expect(isVisible(buyButton())).toBe(false);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+
+        test('exactly enough points is enough', async () => {
+            earn(60);
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            expect(isVisible(buyButton())).toBe(true);
+        });
+
+        test('it is not announced', async () => {
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            expect(live()).toBe('');
+        });
+    });
+
+    describe('buying', () => {
+        beforeEach(async () => {
+            earn(90);
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+        });
+
+        test('puts it in use, lowers the balance and announces it', async () => {
+            await buy();
+            expect(purchases()).toEqual([BURGUNDY]);
+            expect(savedLook().walls).toBe(BURGUNDY);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+            expect(inPanel('balance').textContent).toBe('30 points');
+            expect(statusOf(itemButton(BURGUNDY))).toBe('In use');
+            expect(text('walls')).toBe('Burgundy is yours.');
+            expect(isVisible(inGroup('walls', 'actions'))).toBe(false);
+            expect(live()).toBe('Bought Burgundy. 30 points left.');
+            expect(document.activeElement).toBe(itemButton(BURGUNDY));
+            done();
+            await flush();
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+
+        test('two presses on Buy before the first answer make one purchase', async () => {
+            const buyDecoration = jest.spyOn(stateAdapter, 'buyDecoration');
+            click(buyButton());
+            click(buyButton());
+            expect(buyButton().getAttribute('aria-disabled')).toBe('true');
+            await advance(100);
+            expect(buyDecoration).toHaveBeenCalledTimes(1);
+            expect(purchases()).toEqual([BURGUNDY]);
+            expect(inPanel('balance').textContent).toBe('30 points');
+        });
+
+        test('it never says points are missing on the way', async () => {
+            const said = [];
+            const observer = new MutationObserver(() => said.push(text('walls')));
+            observer.observe(inGroup('walls', 'text'), { childList: true });
+            const render = jest.fn(() => said.push(text('walls')));
+            stateAdapter.on(STATE_EVENTS.ROOM_PURCHASES_CHANGED, render);
+            await buy();
+            observer.disconnect();
+            expect(render).toHaveBeenCalled();
+            expect(said.join()).not.toContain('needs');
+        });
+
+        test('taps right after it are ignored, then count again', async () => {
+            await buy();
+            tap(itemButton(BLUE));
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+            await advance(600);
+            tap(itemButton(BLUE));
+            expect(colorOf('walls')).not.toBe(BURGUNDY_TINT);
+        });
+
+        test('an owned item is put up in one tap and costs nothing', async () => {
+            await buy();
+            click(original('walls'));
+            expect(savedLook().walls).toBe('original');
+            expect(colorOf('walls')).toBeNull();
+            expect(statusOf(itemButton(BURGUNDY))).toBe('Owned');
+            expect(text('walls')).toBe('Tap one to try it in the room.');
+            click(itemButton(BURGUNDY));
+            expect(savedLook().walls).toBe(BURGUNDY);
+            expect(isVisible(inGroup('walls', 'actions'))).toBe(false);
+            expect(inPanel('balance').textContent).toBe('30 points');
+            expect(purchases()).toEqual([BURGUNDY]);
+        });
+
+        test('pressing the one just bought again keeps what it said', async () => {
+            await buy();
+            click(itemButton(BURGUNDY));
+            expect(text('walls')).toBe('Burgundy is yours.');
+        });
+
+        test('storage: a message, nothing in use, and the preview stays', async () => {
+            const error = jest.spyOn(toast, 'error');
+            jest.spyOn(stateAdapter, 'buyDecoration').mockResolvedValue({ ok: false, reason: 'storage' });
+            await buy();
+            expect(error).toHaveBeenCalledWith("The purchase couldn't be saved. No points were spent.");
+            expect(savedLook().walls).toBe('original');
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+            expect(isVisible(buyButton())).toBe(true);
+        });
+
+        test('a purchase that throws is refused the same way, and Buy works again', async () => {
+            const error = jest.spyOn(toast, 'error');
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+            jest.spyOn(stateAdapter, 'buyDecoration').mockRejectedValueOnce(new Error('boom'));
+            await buy();
+            expect(error).toHaveBeenCalledTimes(1);
+            await buy();
+            expect(purchases()).toEqual([BURGUNDY]);
+        });
+
+        test('short: another tab spent the points, so it says how many are missing', async () => {
+            store(STORAGE_KEYS.ROOM_PURCHASES, [bought('walls-plum', 60)]);
+            await buy();
+            expect(purchases()).toEqual(['walls-plum']);
+            expect(text('walls')).toBe('Burgundy needs 30 more points.');
+            expect(live()).toBe('Burgundy needs 30 more points.');
+            expect(inPanel('balance').textContent).toBe('30 points');
+            expect(savedLook().walls).toBe('original');
+            expect(isVisible(buyButton())).toBe(false);
+        });
+
+        test('changed: nothing is paid, a second tap at once does not try again, a later press buys', async () => {
+            store(STORAGE_KEYS.READING_SPRINTS, [{ id: 'other-save', points: 70 }]);
+            await buy();
+            expect(purchases()).toEqual([]);
+            expect(text('walls')).toBe(CHANGED);
+            expect(live()).toBe(CHANGED);
+            expect(inPanel('balance').textContent).toBe('70 points');
+            expect(savedLook().walls).toBe('original');
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+
+            tap(buyButton());
+            await advance(100);
+            expect(purchases()).toEqual([]);
+            await advance(600);
+            tap(buyButton());
+            await advance(100);
+            expect(purchases()).toEqual([BURGUNDY]);
+        });
+
+        test('already owned: put in use, nothing paid', async () => {
+            store(STORAGE_KEYS.ROOM_PURCHASES, [bought(BURGUNDY, 60)]);
+            await buy();
+            expect(purchases()).toEqual([BURGUNDY]);
+            expect(savedLook().walls).toBe(BURGUNDY);
+            expect(text('walls')).toBe('You already own Burgundy.');
+            expect(live()).toBe('You already own Burgundy.');
+        });
+
+        test('bought but not put up: it stays owned and says to tap it', async () => {
+            const refuse = jest.spyOn(stateAdapter, 'setDecorInUse').mockReturnValue(null);
+            await buy();
+            expect(purchases()).toEqual([BURGUNDY]);
+            expect(text('walls')).toBe("It's yours. Tap it to put it up.");
+            expect(colorOf('walls')).toBeNull();
+            expect(statusOf(itemButton(BURGUNDY))).toBe('Owned');
+            refuse.mockRestore();
+            click(itemButton(BURGUNDY));
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+
+        test('finished after Done, it still counts and is put up', async () => {
+            click(buyButton());
+            done();
+            expect(colorOf('walls')).toBeNull();
+            await advance(100);
+            expect(purchases()).toEqual([BURGUNDY]);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+            expect(live()).toBe('Bought Burgundy. 30 points left.');
+            expect(document.activeElement).toBe(part('decorate-open'));
+            await advance(600);
+            click(part('decorate-open'));
+            expect(text('walls')).toBe('Tap one to try it in the room.');
+        });
+
+        test('finished after leaving, it still counts and is put up', async () => {
+            click(buyButton());
+            leave();
+            const calls = scene.show.mock.calls.length;
+            await advance(100);
+            expect(savedLook().walls).toBe(BURGUNDY);
+            expect(scene.show).toHaveBeenCalledTimes(calls);
+            expect(live()).toBe('');
+        });
+
+        test('another color tapped meanwhile stays on show, and focus stays with it', async () => {
+            click(buyButton());
+            itemButton(BLUE).focus();
+            click(itemButton(BLUE));
+            await advance(100);
+            expect(savedLook().walls).toBe(BURGUNDY);
+            expect(itemButton(BLUE).getAttribute('aria-pressed')).toBe('true');
+            expect(document.activeElement).toBe(itemButton(BLUE));
+        });
+    });
+
+    describe('another look chosen while the purchase is written', () => {
+        beforeEach(async () => {
+            earn(120);
+            own(bought('walls-plum', 60));
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+        });
+        /** Press Buy, then choose before it has its answer. */
+        const buyAndChoose = (...buttons) => {
+            click(buyButton());
+            buttons.forEach(click);
+            expect(controller.buying).toBe(BURGUNDY);
+        };
+
+        test.each([['the original', 'original'], ['an owned one', 'walls-plum']])('%s stays up; the new item is owned', async (_name, id) => {
+            const button = itemButton(id, 'walls');
+            button.focus();
+            buyAndChoose(button);
+            await advance(100);
+            expect(purchases()).toEqual(['walls-plum', BURGUNDY]);
+            expect(savedLook().walls).toBe(id);
+            expect(button.getAttribute('aria-pressed')).toBe('true');
+            expect(statusOf(itemButton(BURGUNDY))).toBe('Owned');
+            expect(text('walls')).toBe('Burgundy is yours.');
+            expect(live()).toBe('Bought Burgundy. 0 points left.');
+            expect(document.activeElement).toBe(button);
+        });
+
+        test('in another group it changes nothing: the new item is put up', async () => {
+            buyAndChoose(original('rug'));
+            await advance(100);
+            expect(savedLook().walls).toBe(BURGUNDY);
+        });
+
+        test('coming back to the item being bought puts it up after all', async () => {
+            buyAndChoose(original('walls'), itemButton(BURGUNDY));
+            await advance(100);
+            expect(savedLook().walls).toBe(BURGUNDY);
+        });
+
+        test('the next purchase is put up again', async () => {
+            buyAndChoose(original('walls'));
+            await advance(600);
+            expect(savedLook().walls).toBe('original');
+            earn(60, 's2');
+            click(itemButton(BLUE));
+            await buy();
+            expect(savedLook().walls).toBe(BLUE);
+        });
+    });
+
+    describe('looks that cannot be kept', () => {
+        test('an item in use that a sync clash took away shows the original', async () => {
+            stateAdapter.setDecorInUse('walls', BURGUNDY);
+            await openDecorate();
+            expect(colorOf('walls')).toBeNull();
+            expect(original('walls').getAttribute('aria-pressed')).toBe('true');
+            expect(statusOf(original('walls'))).toBe('In use');
+            expect(statusOf(itemButton(BURGUNDY))).toBe('60 points');
+        });
+
+        test('a look or tone that is not saved says so and changes nothing', async () => {
+            const error = jest.spyOn(toast, 'error');
+            own(bought(BURGUNDY, 60));
+            await openDecorate();
+            jest.spyOn(stateAdapter, 'setDecorInUse').mockReturnValue(null);
+            jest.spyOn(stateAdapter, 'setSkinTone').mockReturnValue(null);
+            click(itemButton(BURGUNDY));
+            click(decorate().querySelector('[data-decor-tone="fair"]'));
+            expect(error.mock.calls).toEqual([["The change couldn't be saved."], ["The change couldn't be saved."]]);
+            expect(colorOf('walls')).toBeNull();
+            expect(inPanel('tone-name').textContent).toBe('Brown');
+        });
+    });
+
+    test('a skin tone is saved at once and shown at the nook', async () => {
+        await openDecorate();
+        click(decorate().querySelector('[data-decor-tone="deep"]'));
+        expect(stateAdapter.getRoomDecor().skinTone).toBe('deep');
+        expect(inPanel('tone-name').textContent).toBe('Deep');
+        expect(cameras).toEqual(['nook']);
+        expect(lastView().objects.has('skin-deep')).toBe(true);
+    });
+
+    describe('a color that cannot be shown', () => {
+        test('says so for that group only, without drawing the room again; buying works', async () => {
+            earn(60);
+            await openDecorate();
+            const show = scene.show.getMockImplementation();
+            // As the scene does when a mask has failed: the answer comes during show().
+            scene.show.mockImplementation((view, options) => {
+                view.tints.forEach((tint) => reportTint(tint.group, false));
+                return show(view, options);
+            });
+            click(itemButton(BURGUNDY));
+            expect(text('walls')).toBe(CAN_BUY);
+            expect(text('rug')).toBe('Tap one to try it in the room.');
+            const calls = scene.show.mock.calls.length;
+            reportTint('walls', false);
+            expect(scene.show).toHaveBeenCalledTimes(calls);
+            await buy();
+            expect(purchases()).toEqual([BURGUNDY]);
+            expect(text('walls')).toBe(`Burgundy is yours. ${CAN_USE}`);
+        });
+
+        test('it offers no purchase the points do not cover, or that the save refused as locked', async () => {
+            earn(48);
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            reportTint('walls', false);
+            expect(text('walls')).toBe(`Burgundy needs 12 more points. ${TINT_FAILED}`);
+            click(itemButton(EMERALD)); // 40 points
+            reportTint('rug', false);
+            expect(text('rug')).toBe(CAN_BUY);
+            jest.spyOn(stateAdapter, 'buyDecoration').mockResolvedValue({ ok: false, reason: 'locked' });
+            await buy('rug');
+            expect(text('rug')).toBe(`Emerald is not unlocked yet. ${TINT_FAILED}`);
+        });
+
+        test('the line goes when the mask arrives, and with the original look', async () => {
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            reportTint('walls', false);
+            reportTint('walls', true);
+            expect(text('walls')).not.toContain(TINT_FAILED);
+            reportTint('walls', false);
+            click(inGroup('walls', 'put-back'));
+            expect(text('walls')).toBe('Tap one to try it in the room.');
+            // The next one starts without the old failure.
+            click(itemButton(BLUE));
+            expect(text('walls')).not.toContain(TINT_FAILED);
+        });
+
+        test('it may be reported with Decorate closed', async () => {
+            own(bought(BURGUNDY, 60));
+            stateAdapter.setDecorInUse('walls', BURGUNDY);
+            complete(...THREE);
+            stateAdapter.markRepairsShown(THREE);
+            open();
+            await flush();
+            reportTint('walls', false);
+            expect(isOpen()).toBe(false);
+            click(part('decorate-open'));
+            expect(text('walls')).toBe(CAN_USE);
+        });
+    });
+
+    describe('repairs', () => {
+        test('opening Decorate during playback keeps the unplayed repair for Done', async () => {
+            complete(DESK, NOOK);
+            await openAtRest();
+            await advance(1500); // the desk is marked and fading in
+            expect(shown()).toEqual([DESK]);
+            click(part('decorate-open'));
+            expect(cameras.at(-1)).toBe('room');
+            await runPlayback();
+            expect(shown()).toEqual([DESK]);
+            expect(repairedIn(lastView())).toEqual([DESK]);
+            expect(isVisible(part('skip'))).toBe(false);
+            done();
+            await runPlayback();
+            expect(shown()).toEqual([DESK, NOOK]);
+            expect(cameras.filter((camera) => camera === 'nook')).toHaveLength(1);
+        });
+
+        test('one finished while Decorate is open waits for Done', async () => {
+            await openDecorate([DESK]);
+            complete(DOORS);
+            await runPlayback();
+            expect(shown()).toEqual([DESK]);
+            expect(isOpen()).toBe(true);
+            done();
+            await runPlayback();
+            expect(shown()).toEqual([DESK, DOORS]);
+        });
+
+        test('trying and buying with one waiting plays nothing', async () => {
+            earn(60);
+            await openDecorate();
+            complete(LIGHT);
+            click(itemButton(BURGUNDY));
+            await buy();
+            await runPlayback();
+            expect(shown()).toEqual(THREE);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+    });
+
+    describe('and a sprint', () => {
+        const start = async () => { click(sprintPart('start')); await advance(600); };
+        const finishSprint = async () => {
+            click(sprintPart('end'));
+            await advance(600);
+        };
+
+        test('Spend points closes the sprint, opens Decorate and plays no repair', async () => {
+            complete(DESK);
+            stateAdapter.markRepairsShown([DESK]);
+            open();
+            await advance(600);
+            await start();
+            complete(DOORS);
+            await finishSprint();
+            const phases = [];
+            session.subscribe(({ phase }) => phases.push([phase, controller.decorating]));
+            tap(sprintPart('spend'));
+            expect(phases).toEqual([['setup', true]]);
+            expect(isOpen()).toBe(true);
+            expect(isVisible(part('sprint'))).toBe(false);
+            expect(document.activeElement).toBe(inPanel('heading'));
+            expect(cameras.at(-1)).toBe('room');
+            await runPlayback();
+            expect(shown()).toEqual([DESK]);
+            done();
+            await runPlayback();
+            expect(shown()).toEqual([DESK, DOORS]);
+        });
+
+        test('Spend points when another tab has started the next sprint leaves it the room', async () => {
+            open();
+            await advance(600);
+            await start();
+            await finishSprint();
+            const { result: _result, ...record } = readRunningSprint();
+            writeRunningSprint({ ...record, id: 'next', startedAt: new Date().toISOString(), endedAt: null, result: null });
+            click(sprintPart('spend'));
+            await flush();
+            expect(isOpen()).toBe(false);
+            expect(isVisible(part('sprint'))).toBe(true);
+        });
+
+        test('a sprint started in another tab closes Decorate and drops the preview', async () => {
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            itemButton(BURGUNDY).focus();
+            writeRunningSprint({
+                id: 'other-tab', startedAt: new Date().toISOString(), date: '2026-12-27', plannedMinutes: 25,
+                atmospheres: [], bookId: null, bookTitle: null, endedAt: null, result: null
+            });
+            decorFromAnotherTab(STORAGE_KEYS.RUNNING_SPRINT);
+            await flush();
+            expect(isOpen()).toBe(false);
+            expect(isVisible(part('sprint'))).toBe(true);
+            expect(isVisible(part('decorate-open'))).toBe(false);
+            expect(colorOf('walls')).toBeNull();
+            expect(cameras.at(-1)).toBe('nook');
+            expect(document.activeElement).toBe(sprintPart('heading'));
+            // And it does not come back afterwards.
+            await advance(600);
+            await finishSprint();
+            click(sprintPart('again'));
+            await flush();
+            expect(isOpen()).toBe(false);
+            expect(colorOf('walls')).toBeNull();
+        });
+
+        test('the chosen tone and look stay through a sprint', async () => {
+            earn(60);
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            await buy();
+            click(decorate().querySelector('[data-decor-tone="fair"]'));
+            done();
+            await advance(600);
+            await start();
+            expect(lastView().objects.has('skin-fair')).toBe(true);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+    });
+
+    describe('a double tap', () => {
+        test('on Decorate presses nothing in the panel, on Done nothing in the room', async () => {
+            complete(...THREE);
+            stateAdapter.markRepairsShown(THREE);
+            open();
+            await advance(600);
+            tap(part('decorate-open'));
+            tap(itemButton(BURGUNDY));
+            tap(inPanel('done'));
+            expect(isOpen()).toBe(true);
+            expect(colorOf('walls')).toBeNull();
+            await advance(600);
+            tap(inPanel('done'));
+            tap(part('decorate-open'));
+            tap(sprintPart('start'));
+            expect(isOpen()).toBe(false);
+            expect(session.snapshot().phase).toBe('setup');
+        });
+
+        test('on Spend points presses nothing in the panel', async () => {
+            open();
+            await advance(600);
+            tap(sprintPart('start'));
+            await advance(600);
+            tap(sprintPart('end'));
+            await advance(600);
+            tap(sprintPart('spend'));
+            tap(inPanel('done'));
+            expect(isOpen()).toBe(true);
+        });
+    });
+
+    describe('another tab', () => {
+        test('its purchase is read when the save\u2019s look changes, when Decorate opens and on return', async () => {
+            earn(120);
+            await openDecorate();
+            const buyElsewhere = (...list) => store(STORAGE_KEYS.ROOM_PURCHASES, list);
+            const balance = () => inPanel('balance').textContent;
+
+            buyElsewhere(bought(BLUE, 60));
+            decorFromAnotherTab();
+            await advance(100);
+            expect(balance()).toBe('60 points');
+
+            buyElsewhere(bought(BLUE, 60), bought(EMERALD, 40));
+            window.dispatchEvent(new Event('focus'));
+            await advance(100);
+            expect(balance()).toBe('20 points');
+
+            done();
+            await advance(600);
+            buyElsewhere();
+            click(part('decorate-open'));
+            await advance(100);
+            expect(balance()).toBe('120 points');
+        });
+
+        test('an item it bought while tried here is owned, and Buy goes', async () => {
+            earn(120);
+            await openDecorate();
+            click(itemButton(BURGUNDY));
+            const announce = jest.spyOn(controller, 'announce');
+            store(STORAGE_KEYS.ROOM_PURCHASES, [bought(BURGUNDY, 60)]);
+            decorFromAnotherTab();
+            await advance(100);
+            decorFromAnotherTab(); // nothing new
+            await advance(100);
+            expect(announce.mock.calls).toEqual([['You already own Burgundy.']]);
+            expect(live()).toBe('You already own Burgundy.');
+            expect(text('walls')).toBe('You already own Burgundy.');
+            expect(isVisible(inGroup('walls', 'actions'))).toBe(false);
+            expect(colorOf('walls')).toBeNull();
+        });
+
+        test('the look it bought is in the room on the next visit here', async () => {
+            earn(60);
+            complete(...THREE);
+            stateAdapter.markRepairsShown(THREE);
+            store(STORAGE_KEYS.ROOM_PURCHASES, [bought(BURGUNDY, 60)]);
+            store(STORAGE_KEYS.ROOM_DECOR, { ...stateAdapter.getRoomDecor(), inUse: { walls: BURGUNDY, rug: 'original', booth: 'original' } });
+            open();
+            await advance(100);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+        });
+
+        test('a look it changed is drawn here, also when no point or purchase changed', async () => {
+            own(bought(BURGUNDY, 60));
+            await openDecorate();
+            expect(colorOf('walls')).toBeNull();
+            store(STORAGE_KEYS.ROOM_DECOR, { ...stateAdapter.getRoomDecor(), inUse: { walls: BURGUNDY, rug: 'original', booth: 'original' } });
+            decorFromAnotherTab();
+            await advance(100);
+            expect(colorOf('walls')).toBe(BURGUNDY_TINT);
+            expect(statusOf(itemButton(BURGUNDY))).toBe('In use');
+        });
+
+        test('with Decorate closed and nothing missing, returning reads nothing again', async () => {
+            const reload = jest.spyOn(stateAdapter, 'reloadSprintData');
+            open();
+            await advance(100);
+            window.dispatchEvent(new Event('focus'));
+            decorFromAnotherTab();
+            expect(reload).not.toHaveBeenCalled();
+        });
+    });
+
+    test('with no pictures, tones, trying, buying and Done all work', async () => {
+        picturesFail = true;
+        earn(60);
+        await openDecorate();
+        click(decorate().querySelector('[data-decor-tone="tan"]'));
+        expect(stateAdapter.getRoomDecor().skinTone).toBe('tan');
+        click(itemButton(BURGUNDY));
+        expect(itemButton(BURGUNDY).getAttribute('aria-pressed')).toBe('true');
+        await buy();
+        expect(savedLook().walls).toBe(BURGUNDY);
+        done();
+        await runPlayback();
+        expect(isOpen()).toBe(false);
+        expect(isVisible(part('projects'))).toBe(true);
+    });
+
+    test('destroy() stops the panel and the listeners', async () => {
+        await openDecorate();
+        controller.destroy();
+        const reload = jest.spyOn(stateAdapter, 'reloadSprintData');
+        decorFromAnotherTab();
+        done();
+        expect(isOpen()).toBe(true);
+        expect(reload).not.toHaveBeenCalled();
     });
 });

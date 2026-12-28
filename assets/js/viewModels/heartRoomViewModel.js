@@ -7,8 +7,10 @@
  */
 
 import { heartRoom, restorationProjects } from '../character-sheet/data.js';
+import { DEFAULT_SKIN_TONE } from '../config/decorConfig.js';
 import { getRewardText } from '../restoration/rewardText.js';
 import { findRestorationQuest } from '../restoration/startProject.js';
+import { repairsInRoom } from '../services/decorRules.js';
 
 /** The Heart of the Library: the one wing with a room to enter (HeartRoomController.js). */
 export const HEART_WING_ID = '6';
@@ -78,10 +80,11 @@ export function pendingRepairs(completed, shown) {
 
 /**
  * The objects in the room: this month's atmospheres, items with a picture, and the reader.
- * Only the cat waits for a repair: it lies on the booth's blanket.
+ * Only the cat waits for a repair: it lies on the booth's blanket. The reader has one skin tone.
  * @returns {Set<string>} Ids from heartRoom.objects
  */
-function visibleObjects({ atmospheres, itemNames, reader, nookRepaired }) {
+function visibleObjects({ atmospheres, itemNames, reader, skinTone, nookRepaired }) {
+    const tone = heartRoom.objects.some(({ skin }) => skin === skinTone) ? skinTone : DEFAULT_SKIN_TONE;
     const special = {
         reader: Boolean(reader),
         // The repaired nook's books hide this toe of the reader's shoe.
@@ -89,11 +92,27 @@ function visibleObjects({ atmospheres, itemNames, reader, nookRepaired }) {
         cat: nookRepaired && reader === 'reading',
         'cat-awake': nookRepaired && reader !== 'reading'
     };
-    return new Set(heartRoom.objects.filter(({ id, buff, item }) =>
+    return new Set(heartRoom.objects.filter(({ id, buff, item, skin }) =>
         (special[id] ?? true)
+        && (!skin || (Boolean(reader) && skin === tone))
         && (!buff || atmospheres.includes(buff))
         && (!item || itemNames.includes(item))
     ).map(({ id }) => id));
+}
+
+/**
+ * The colors laid over the room, each with the masks that cut it to shape. A piece not yet
+ * repaired shows the ruined picture's wall around it, so it has a mask of its own.
+ * @returns {Array<{group: string, color: string, masks: string[]}>}
+ */
+function visibleTints(look, layers) {
+    return Object.entries(heartRoom.tints)
+        .filter(([group]) => look[group])
+        .map(([group, { always, pieces = [] }]) => ({
+            group,
+            color: look[group],
+            masks: [always, ...pieces.map((piece) => `paper-${piece}${layers.has(piece) ? '' : '-ruined'}`)]
+        }));
 }
 
 /**
@@ -105,14 +124,19 @@ function visibleObjects({ atmospheres, itemNames, reader, nookRepaired }) {
  * @param {string[]} save.itemNames - Items equipped or on display
  * @param {'dark'|'light'} save.theme
  * @param {string[]} [save.atmospheres] - Atmospheric buff ids to show; unknown ones are ignored
- * @param {'reading'|'finished'|null} [save.reader] - Whether a sprint has someone in the booth
+ * @param {'reading'|'finished'|'choosing'|null} [save.reader] - Why someone is in the booth: a sprint, one
+ *   that ended, or decorating; null for nobody
+ * @param {{walls: ?string, rug: ?string, booth: ?string}} [save.look] - A CSS color for each group,
+ *   or null for the original look
+ * @param {string} [save.skinTone] - The reader's; an unknown one shows brown
  */
 export function createHeartRoomViewModel({
-    completed, shown, blueprints, activeQuests, itemNames, theme, atmospheres = [], reader = null
+    completed, shown, blueprints, activeQuests, itemNames, theme, atmospheres = [], reader = null,
+    look = { walls: null, rug: null, booth: null }, skinTone = DEFAULT_SKIN_TONE
 }) {
-    // A repair counts once it is both finished and shown, so the list never gets ahead of the picture.
-    const repaired = heartOnly(completed).filter((id) => shown.includes(id));
+    const repaired = repairsInRoom(heartOnly(completed), shown);
     const pending = pendingRepairs(completed, shown);
+    const layers = visibleLayers(repaired);
 
     const stateOf = ({ id, cost }) => {
         if (repaired.includes(id)) return 'repaired';
@@ -123,9 +147,10 @@ export function createHeartRoomViewModel({
 
     return {
         theme,
-        layers: visibleLayers(repaired),
+        layers,
+        tints: visibleTints(look, layers),
         pending,
-        objects: visibleObjects({ atmospheres, itemNames, reader, nookRepaired: repaired.includes(NOOK) }),
+        objects: visibleObjects({ atmospheres, itemNames, reader, skinTone, nookRepaired: repaired.includes(NOOK) }),
         repairedCount: repaired.length,
         projects: HEART_PROJECTS.map((project) => {
             const { id, name, description, cost, completionPrompt, reward } = project;

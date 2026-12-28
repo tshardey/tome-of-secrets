@@ -9,6 +9,7 @@
 
 import { STORAGE_KEYS, createEmptyCharacterState, createDefaultBookTidy, createDefaultRoomDecor, stampQuestListStatus } from './storageKeys.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
+import { DECOR_GROUPS, ORIGINAL, SKIN_TONES } from '../config/decorConfig.js';
 import { normalizeQuestPeriod, PERIOD_TYPES } from '../services/PeriodService.js';
 import { validateHelperState } from './helperDiscoveryShared.js';
 import { deriveBookType, normalizeBookStatus, normalizeLibraryFields } from '../utils/bookTypes.js';
@@ -41,8 +42,9 @@ import { isIsoDate } from '../services/FundLedgerService.js';
  * Version 22: A quest's status matches its list ('active' | 'completed' | 'discarded', QUEST_LIST_STATUS)
  * Version 23: The Heart room (roomDecor: { theme, shownRepairs })
  * Version 24: Reading sprints (readingSprints; atmosphericBuffs entries gain loggedOn: 'YYYY-MM-DD'[])
+ * Version 25: Decorating the Heart room (roomPurchases; roomDecor gains inUse and skinTone)
  */
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 25;
 
 /**
  * Schema version key in localStorage
@@ -624,11 +626,13 @@ export function validateBookTidy(raw) {
 const ROOM_THEMES = ['dark', 'light'];
 
 /**
- * Validate the Heart room state (schema v23).
- * Shape: { theme: 'dark'|'light', shownRepairs: string[] }
+ * Validate the Heart room state (schema v23; inUse and skinTone since v25).
  * shownRepairs holds the restoration project ids whose repair has been played back, each once.
+ * inUse holds the item on show in each decor group. Purchases are not visible here, so an item
+ * that is not owned stays, and lookOf (decorRules.js) shows the original instead.
  * @param {*} raw
- * @returns {{ theme: string, shownRepairs: string[] }}
+ * @returns {{ theme: 'dark'|'light', shownRepairs: string[],
+ *   inUse: { walls: string, rug: string, booth: string }, skinTone: string }}
  */
 export function validateRoomDecor(raw) {
     const fallback = createDefaultRoomDecor();
@@ -637,7 +641,12 @@ export function validateRoomDecor(raw) {
     }
     return {
         theme: ROOM_THEMES.includes(raw.theme) ? raw.theme : fallback.theme,
-        shownRepairs: [...new Set(validateStringArray(raw.shownRepairs, 'roomDecor.shownRepairs'))]
+        shownRepairs: [...new Set(validateStringArray(raw.shownRepairs, 'roomDecor.shownRepairs'))],
+        inUse: Object.fromEntries(DECOR_GROUPS.map(({ id: group, items }) => {
+            const itemId = raw.inUse?.[group];
+            return [group, items.some(({ id }) => id === itemId) ? itemId : ORIGINAL];
+        })),
+        skinTone: SKIN_TONES.some(([id]) => id === raw.skinTone) ? raw.skinTone : fallback.skinTone
     };
 }
 
@@ -691,6 +700,36 @@ export function validateReadingSprints(raw) {
                 : [],
             bookId: nonEmptyStringOrNull(sprint.bookId),
             bookTitle: nonEmptyStringOrNull(sprint.bookTitle)
+        });
+    }
+    return [...byId.values()];
+}
+
+/**
+ * A decoration bought for the Heart room (schema v25). The record is both the payment and the
+ * proof of ownership.
+ * @typedef {Object} RoomPurchase
+ * @property {string} id - the item's id in decorConfig.js
+ * @property {number} price - the points paid then, integer >= 0
+ * @property {string|null} boughtAt - as toISOString() writes it
+ */
+
+/**
+ * Validate the room purchases (schema v25). An entry without an id is dropped; so is a second one
+ * with the same id. An id the shop no longer sells is kept: it was paid for.
+ * @param {*} raw
+ * @returns {RoomPurchase[]}
+ */
+export function validateRoomPurchases(raw) {
+    if (!Array.isArray(raw)) return [];
+    const byId = new Map();
+    for (const purchase of raw) {
+        const id = nonEmptyStringOrNull(purchase?.id);
+        if (id === null || byId.has(id)) continue;
+        byId.set(id, {
+            id,
+            price: isPositiveInteger(purchase.price) ? purchase.price : 0,
+            boughtAt: isIsoTimestamp(purchase.boughtAt) ? purchase.boughtAt : null
         });
     }
     return [...byId.values()];
@@ -1178,6 +1217,7 @@ export function validateCharacterState(state) {
     validated[STORAGE_KEYS.BOOK_TIDY] = validateBookTidy(state[STORAGE_KEYS.BOOK_TIDY]);
     validated[STORAGE_KEYS.ROOM_DECOR] = validateRoomDecor(state[STORAGE_KEYS.ROOM_DECOR]);
     validated[STORAGE_KEYS.READING_SPRINTS] = validateReadingSprints(state[STORAGE_KEYS.READING_SPRINTS]);
+    validated[STORAGE_KEYS.ROOM_PURCHASES] = validateRoomPurchases(state[STORAGE_KEYS.ROOM_PURCHASES]);
 
     return validated;
 }

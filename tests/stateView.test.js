@@ -62,6 +62,13 @@ describe('createStateView', () => {
         }
     });
 
+    test('a view cannot buy a decoration', () => {
+        const setItem = jest.spyOn(Storage.prototype, 'setItem');
+        expect(() => createStateView(adapter).buyDecoration('rug-emerald')).toThrow('stateView is read-only: buyDecoration');
+        expect(setItem).not.toHaveBeenCalled();
+        setItem.mockRestore();
+    });
+
     test('getBook override wins and chains into getSameBookLinks', () => {
         state[STORAGE_KEYS.BOOKS] = {
             b1: { id: 'b1', title: 'Real', author: 'A', tags: [], links: { questIds: ['q1'], curriculumPromptIds: [] } }
@@ -82,11 +89,14 @@ describe('createStateView', () => {
         for (const name of Object.getOwnPropertyNames(proto)) {
             if (name === 'constructor' || typeof proto[name] !== 'function') continue;
             const body = proto[name].toString();
-            const writes = /setStateKey\(|updateStateKeys\(|setSaveJSON\(|safeSetJSON\(|localStorage\.setItem|this\.emit\(|this\._persist|this\._mutateList\(|this\._replaceList\(/.test(body);
+            // Babel turns an imported function's call into (0, _persistence.setStateKey)(...
+            const writes = /(?:setStateKey|updateStateKeys|setSaveJSON|safeSetJSON)\)?\(|localStorage\.setItem|this\.emit\(|this\._persist|this\._mutateList\(|this\._replaceList\(/.test(body);
             // (Plain this.state[...] = writes are fine: on a view they land in the scratch state.)
             if (writes) writerNames.push(name);
         }
         expect(writerNames.length).toBeGreaterThan(20);
+        // These write only through an imported function: a pattern that misses such calls fails here.
+        expect(writerNames).toEqual(expect.arrayContaining(['setSprintBook', 'buyDecoration', 'incrementBuffMonthCounter']));
         const uncovered = writerNames.filter(name => !isStateViewBlockedMethod(name));
         expect(uncovered).toEqual([]);
         // every own method matching the prefixes is blocked on a view

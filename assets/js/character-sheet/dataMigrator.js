@@ -713,6 +713,31 @@ export function migrateToVersion24(state) {
 }
 
 /**
+ * Migration from schema version 24 to version 25: decorating the Heart room. Adds an empty
+ * roomPurchases when absent, and to roomDecor the original looks (inUse) and the default skin
+ * tone. Values already there are kept. An absent roomDecor stays absent (sync migrates incoming
+ * parts on their own). Idempotent; never mutates its input.
+ * @param {Object} state
+ * @returns {Object}
+ */
+export function migrateToVersion25(state) {
+    const migrated = { ...state };
+    if (!Array.isArray(migrated[STORAGE_KEYS.ROOM_PURCHASES])) {
+        migrated[STORAGE_KEYS.ROOM_PURCHASES] = [];
+    }
+    const decor = migrated[STORAGE_KEYS.ROOM_DECOR];
+    if (decor && typeof decor === 'object' && !Array.isArray(decor)) {
+        const { inUse, skinTone } = createDefaultRoomDecor();
+        migrated[STORAGE_KEYS.ROOM_DECOR] = {
+            ...decor,
+            inUse: { ...inUse, ...decor.inUse },
+            skinTone: decor.skinTone ?? skinTone
+        };
+    }
+    return migrated;
+}
+
+/**
  * Delete the retired state keys from every store (IndexedDB and localStorage).
  * activeCurses/completedCurses used to be IndexedDB-backed, so old copies may be
  * orphaned there as well as in localStorage.
@@ -1051,6 +1076,9 @@ export function migrateState(state, { fromVersion } = {}) {
             case 24:
                 migratedState = migrateToVersion24(migratedState);
                 break;
+            case 25:
+                migratedState = migrateToVersion25(migratedState);
+                break;
             default:
                 console.warn(`No migration defined for version ${nextVersion}`);
                 break;
@@ -1107,7 +1135,9 @@ export function loadAndMigrateState() {
         // Schema v23
         STORAGE_KEYS.ROOM_DECOR,
         // Schema v24
-        STORAGE_KEYS.READING_SPRINTS
+        STORAGE_KEYS.READING_SPRINTS,
+        // Schema v25
+        STORAGE_KEYS.ROOM_PURCHASES
     ];
 
     stateKeys.forEach(key => {

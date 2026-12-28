@@ -66,6 +66,9 @@ describe('Today section', () => {
         TodayController.prototype.initialize.mockRestore();
     });
 
+    // Or it would still answer the document's events in the next test, on the same characterState.
+    afterEach(() => todayController.destroy());
+
     it('renders all six boxes, empty states for a new player, month-end $0', () => {
         ['#today-reading', '#today-atmosphere', '#today-recent', '#today-restoration', '#today-loadout', '#today-keeper']
             .forEach((id) => expect($(id)).not.toBeNull());
@@ -315,6 +318,21 @@ describe('Today section', () => {
         expect(document.activeElement.id).toBe('today-reading-title');
     });
 
+    it('drawing again gives focus back without scrolling to it', () => {
+        characterState[STORAGE_KEYS.BOOKS] = { b1: makeBook('b1', 'First Book') };
+        characterState.activeAssignments.push(quest({ book: 'First Book', bookId: 'b1' }));
+        todayRender();
+        const focus = jest.spyOn(HTMLElement.prototype, 'focus');
+        for (const control of ['#today-reading .finish-quest-btn', '#today-atmosphere summary']) {
+            $(control).focus();
+            focus.mockClear();
+            todayRender();
+            expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+            expect(document.activeElement).toBe($(control));
+        }
+        focus.mockRestore();
+    });
+
     it('loadout lists equipped items and restoration shows its counts', () => {
         characterState.equippedItems = [{ name: 'Tome-Bound Cat' }];
         todayRender();
@@ -474,6 +492,70 @@ describe('Today section', () => {
             todayController.stateAdapter.emit(STATE_EVENTS.READING_SPRINTS_CHANGED, characterState.readingSprints);
             expect(status()).toBe('30 points saved');
             expect(render).not.toHaveBeenCalled();
+        });
+
+        it('shows the new total after a purchase', () => {
+            const render = jest.spyOn(todayController, 'render');
+            characterState.readingSprints = [{ id: 'a', points: 90 }];
+            characterState.roomPurchases = [{ id: 'walls-plum', price: 60, boughtAt: '2026-12-27T00:00:00.000Z' }];
+            todayController.stateAdapter.emit(STATE_EVENTS.ROOM_PURCHASES_CHANGED, characterState.roomPurchases);
+            characterState.roomPurchases = [];
+            expect(status()).toBe('30 points saved');
+            expect(render).not.toHaveBeenCalled();
+        });
+
+        describe('back from another tab', () => {
+            let hidden;
+            const comeBack = async () => {
+                document.dispatchEvent(new Event('visibilitychange'));
+                for (let i = 0; i < 20; i += 1) await Promise.resolve();
+            };
+            beforeEach(() => {
+                hidden = false;
+                Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+                localStorage.setItem(STORAGE_KEYS.READING_SPRINTS, JSON.stringify([{ id: 'other-tab', points: 90 }]));
+                localStorage.setItem(STORAGE_KEYS.ROOM_PURCHASES, JSON.stringify([{ id: 'walls-plum', price: 60 }]));
+            });
+            afterEach(() => {
+                delete document.hidden;
+                characterState.readingSprints = [];
+                characterState.roomPurchases = [];
+            });
+
+            it('reads the points again', async () => {
+                expect(status()).toBe('0 points saved');
+                await comeBack();
+                expect(status()).toBe('30 points saved');
+            });
+
+            it('draws no card again when only the points changed', async () => {
+                const render = jest.spyOn(todayController, 'render');
+                await comeBack();
+                await comeBack();
+                expect(render).not.toHaveBeenCalled();
+            });
+
+            it('reads nothing while hidden, on another section or after destroy', async () => {
+                const reload = jest.spyOn(todayController.stateAdapter, 'reloadSprintData');
+                hidden = true;
+                await comeBack();
+                hidden = false;
+                $('[data-tab-panel="today"]').classList.remove('active');
+                await comeBack();
+                $('[data-tab-panel="today"]').classList.add('active');
+                todayController.destroy();
+                await comeBack();
+                expect(reload).not.toHaveBeenCalled();
+            });
+
+            it('keeps the old points when the read fails', async () => {
+                const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+                jest.spyOn(todayController.stateAdapter, 'reloadSprintData').mockRejectedValue(new Error('no'));
+                await comeBack();
+                expect(status()).toBe('0 points saved');
+                expect(error).toHaveBeenCalled();
+                error.mockRestore();
+            });
         });
 
         it('says when the sprint is not saved', () => {

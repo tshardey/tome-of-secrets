@@ -175,7 +175,7 @@ pointBalance(sprints, purchases = []): number                 // never below 0
 // stateAdapter.js
 getRoomPurchases(): RoomPurchase[]
 getPointBalance(): number                                     // unchanged name, now minus purchases
-buyDecoration(itemId): Promise<{ ok: true, bought: boolean } | { ok: false, reason: 'short'|'changed'|'storage'|'unknown' }>
+buyDecoration(itemId): Promise<{ ok: true, bought: boolean } | { ok: false, reason: 'locked'|'short'|'changed'|'storage'|'unknown' }>
 setDecorInUse(groupId, itemId | 'original'): RoomDecor | null // null: refused, as setRoomTheme
 setSkinTone(tone): RoomDecor | null
 reloadSprintData()                                            // now also re-reads roomPurchases
@@ -421,6 +421,8 @@ test.each([/* one broken copy each */])('%s is reported', () => {
 **Interfaces:**
 - Consumes, from Task 1: `DECOR_GROUPS`, `ORIGINAL`, `SKIN_TONES`; `findItem`, `isGroupUnlocked`, `lookOf`; `stateAdapter.getRoomPurchases()`, `getPointBalance()`, `buyDecoration(itemId)`, `setDecorInUse(groupId, itemId)`, `setSkinTone(tone)`, `reloadSprintData()`, `getRoomDecor()` with `inUse` and `skinTone`, `STATE_EVENTS.ROOM_PURCHASES_CHANGED`
 - Consumes, from Task 3: `look`, `skinTone` and `reader: 'choosing'` in `createHeartRoomViewModel`; `onTint(group, isShown)` in `createHeartRoomScene`
+- **How `onTint` behaves, as Task 3 built it** *(added after Task 3's review)*: `onTint(group, true)` is called once when a tint goes from hidden to shown. `onTint(group, false)` is called after every `show()` that wanted the tint and could not have it, including when a mask has not answered after 8 seconds. Either call can arrive **during** `show()`, and `true` can follow an earlier `false` when a slow mask arrives. So: never call `show()`, or anything that redraws the picture, from `onTint`; redraw only the panel. Keep one failure flag per group, use it only while that group's look is not the original, and if you clear it yourself, clear it before `show()`, not after.
+- **Skin tones, as Task 3 built them:** the reader, shadow and toe wait for a skin. The old tone stays while a new one loads. A tone that fails or takes 8 seconds brings Brown; if Brown also fails, the reader shows without a skin overlay.
 - Produces: `createDecoratePanel({ root, getView, onTone, onPick, onBuy, onPutBack, onClose }): { render(), focusHeading(), destroy() }`, a renderer that never touches the save. `getView()` returns:
 
 ```js
@@ -468,6 +470,7 @@ test.each([/* one broken copy each */])('%s is reported', () => {
 | `short` | `Burgundy needs 12 more points.`, from the balance just read |
 | `changed` | `Your save changed in another tab. Check your points and try again.` Nothing is paid. |
 | `storage` | `toast.error("The purchase couldn't be saved. No points were spent.")`; the preview stays |
+| `locked` | `Burgundy is not unlocked yet.` Nothing is paid. *(Added after Task 1's review: `buyDecoration` itself refuses an item whose group is not unlocked. A repair counts when it is finished **and** the room has shown it, so browser tests must seed `completedRestorationProjects` as well as `shownRepairs`. `changed` can also mean this tab was showing fewer points than are stored; memory is already reloaded, so pressing Buy again works.)* |
 
 - On opening Decorate, on return to the tab, and on a `storage` event for `roomDecor` from another tab, call `reloadSprintData()`, so the balance and owned items are current. Buying is safe without this; it only avoids showing old numbers.
 - Purchases are announced through the room's live region (`data-heart="live"`). Trying an item is not announced: the pressed button says it.
@@ -579,3 +582,12 @@ test('Today shows the new total after a purchase', () => { /* */ });
 - The stage 2 limits still hold. When a sprint is lost to a clash, its points are too, so the balance can drop without a purchase.
 - If IndexedDB exists but fails to open, sprints cannot be read, so the balance looks lower and Buy refuses. No points are spent.
 - A tab on an older cached version of the site cannot write the save after the upgrade to version 25; it asks for a reload, as with every earlier version.
+- A mask that has not answered after 8 seconds counts as failed. On a slow connection the message that the color cannot be shown appears and then goes away when the masks arrive. If a repair's new mask takes longer than 8 seconds, the wall shows its original color in between.
+- If the chosen skin tone and Brown both never answer, the reader appears after 16 seconds without a skin overlay. The sprint works meanwhile.
+- A group whose repairs are finished but could not be shown or saved as shown (a refused save, or every picture failing before the repairs ever played) appears locked in Decorate, with a line saying to come back later. An item already owned in such a group is hidden until the repairs are saved as shown.
+- If IndexedDB exists but fails to open, sprints read in that session go to localStorage and could be spent there. Very rare.
+- Today in another tab shows the old point total until that tab is shown again; two windows side by side do not update each other. A purchase always reads the save again, so nothing can be overspent.
+- A cloud change that reloads the page closes Decorate and drops the item being tried.
+- "Spend points" closes the finished sprint, so that sprint cannot be credited again after a sync clash. A clash after an offline sprint and purchase removes both, with one backup; the balance stays consistent.
+- For 0.8 seconds after a tap on a color, Buy ignores taps and clicks, also on desktop, and shows nothing for the ignored press. Keyboard presses are never ignored.
+- On short phones (about 390 x 664 and smaller) the scroll that brings Buy into view can hide the color just tapped behind the picture.

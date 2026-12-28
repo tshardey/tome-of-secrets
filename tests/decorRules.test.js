@@ -1,0 +1,110 @@
+/**
+ * decorConfig and decorRules: what can be bought, what is unlocked and which colors show.
+ */
+import { DECOR_GROUPS, DEFAULT_SKIN_TONE, ORIGINAL, SKIN_TONES } from '../assets/js/config/decorConfig.js';
+import { findItem, isGroupUnlocked, lookOf, repairsInRoom } from '../assets/js/services/decorRules.js';
+import { restorationProjects } from '../assets/js/character-sheet/data.js';
+
+const NOOK = 'create-cozy-nooks';
+const WITHOUT_NOOK = ['restore-grand-entrance', 'repair-front-desk', 'restore-main-catalog', 'polish-grand-chandelier'];
+const ALL = [...WITHOUT_NOOK, NOOK];
+const items = DECOR_GROUPS.flatMap((group) => group.items);
+const HEX = /^#[0-9a-f]{6}$/;
+
+const PLAIN = { walls: ORIGINAL, rug: ORIGINAL, booth: ORIGINAL };
+const NOTHING = { walls: null, rug: null, booth: null };
+const look = (options) => lookOf({ inUse: PLAIN, ownedIds: [], preview: null, repairedIds: ALL, ...options });
+
+describe('the shop', () => {
+    test('the eight items cost 410 and every id is unique', () => {
+        expect(items).toHaveLength(8);
+        expect(items.reduce((sum, { price }) => sum + price, 0)).toBe(410);
+        expect(new Set([...items.map(({ id }) => id), ORIGINAL]).size).toBe(9);
+    });
+
+    test('wallpaper costs 60, rugs 40 and leather 50', () => {
+        expect(DECOR_GROUPS.map(({ id, items: list }) => [id, list.map(({ price }) => price)]))
+            .toEqual([['walls', [60, 60, 60]], ['rug', [40, 40]], ['booth', [50, 50, 50]]]);
+    });
+
+    test('every color is a full hex color', () => {
+        for (const { swatch, tint } of items) {
+            expect(swatch).toMatch(HEX);
+            expect(tint).toMatch(HEX);
+        }
+        DECOR_GROUPS.forEach(({ original }) => expect(original.swatch).toMatch(HEX));
+        SKIN_TONES.forEach(([, , swatch]) => expect(swatch).toMatch(HEX));
+    });
+
+    test('six skin tones, darkest first, and the default is one of them', () => {
+        expect(SKIN_TONES.map(([, name]) => name)).toEqual(['Deep', 'Umber', 'Brown', 'Tan', 'Honey', 'Fair']);
+        expect(SKIN_TONES.map(([id]) => id)).toContain(DEFAULT_SKIN_TONE);
+        expect(DEFAULT_SKIN_TONE).toBe('brown');
+    });
+
+    test('findItem gives the item and its group, and null for anything not for sale', () => {
+        expect(findItem('rug-emerald'))
+            .toEqual({ group: 'rug', id: 'rug-emerald', name: 'Emerald', price: 40, swatch: '#1f5a40', tint: '#40705a' });
+        for (const id of [ORIGINAL, 'rug-gold', 'rug', '', undefined, null]) expect(findItem(id)).toBeNull();
+    });
+});
+
+describe('unlocking', () => {
+    test('a repair counts when it is both finished and shown, in the order finished', () => {
+        const [doors, desk, catalog] = WITHOUT_NOOK;
+        expect(repairsInRoom([desk, doors, NOOK], [doors, catalog, desk])).toEqual([desk, doors]);
+        expect(repairsInRoom([], ALL)).toEqual([]);
+        expect(repairsInRoom(ALL, [])).toEqual([]);
+    });
+
+    test.each([['walls', 2, false], ['walls', 3, true], ['walls', 5, true], ['rug', 1, false], ['rug', 2, true]])(
+        '%s at %i repairs: %s',
+        (group, count, unlocked) => expect(isGroupUnlocked(group, ALL.slice(0, count))).toBe(unlocked)
+    );
+
+    test('leather needs the nook, however many others are done', () => {
+        expect(isGroupUnlocked('booth', WITHOUT_NOOK)).toBe(false);
+        expect(isGroupUnlocked('booth', [NOOK])).toBe(true);
+    });
+
+    test('a repair counts once, and projects of other wings or unknown ones do not count', () => {
+        expect(isGroupUnlocked('rug', [NOOK, NOOK])).toBe(false);
+        const elsewhere = Object.values(restorationProjects).filter(({ id }) => !ALL.includes(id)).map(({ id }) => id);
+        expect(elsewhere.length).toBeGreaterThan(3);
+        expect(isGroupUnlocked('walls', [...elsewhere, 'no-such-project'])).toBe(false);
+    });
+
+    test('an unknown group and no repairs are locked', () => {
+        expect(isGroupUnlocked('ceiling', ALL)).toBe(false);
+        expect(isGroupUnlocked('rug', undefined)).toBe(false);
+    });
+});
+
+describe('lookOf', () => {
+    const IN_USE = { walls: 'walls-plum', rug: 'rug-emerald', booth: 'booth-navy' };
+    const OWNED = Object.values(IN_USE);
+
+    test('owned items in use show their tint; the original look is null', () => {
+        expect(look({ inUse: IN_USE, ownedIds: OWNED })).toEqual({ walls: '#67506f', rug: '#40705a', booth: '#465a80' });
+        expect(look({ ownedIds: OWNED })).toEqual(NOTHING);
+    });
+
+    test('a preview wins, owned or not, and only in its own group', () => {
+        const preview = { group: 'walls', itemId: 'walls-burgundy' };
+        expect(look({ inUse: IN_USE, ownedIds: OWNED, preview })).toEqual({ walls: '#7d4a50', rug: '#40705a', booth: '#465a80' });
+    });
+
+    test('trying the original shows it over the item in use', () => {
+        expect(look({ inUse: IN_USE, ownedIds: OWNED, preview: { group: 'walls', itemId: ORIGINAL } }).walls).toBeNull();
+    });
+
+    test.each([
+        ['an unowned item in use', { inUse: IN_USE, ownedIds: [] }],
+        ['an unknown item in use, even if owned', { inUse: { ...PLAIN, walls: 'walls-gold' }, ownedIds: ['walls-gold'] }],
+        ['an item from another group', { inUse: { ...PLAIN, walls: 'rug-emerald' }, ownedIds: ['rug-emerald'] }],
+        ['locked groups', { inUse: IN_USE, ownedIds: OWNED, repairedIds: [WITHOUT_NOOK[0]] }],
+        ['a preview in a locked group', { preview: { group: 'booth', itemId: 'booth-navy' }, repairedIds: WITHOUT_NOOK }],
+        ['a preview of an unknown item', { preview: { group: 'walls', itemId: 'walls-gold' } }],
+        ['a preview of an item from another group', { preview: { group: 'walls', itemId: 'rug-emerald' } }]
+    ])('%s: the original', (_name, options) => expect(look(options)).toEqual(NOTHING));
+});

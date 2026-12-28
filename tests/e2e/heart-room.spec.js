@@ -13,6 +13,13 @@ const { seed, serveArt } = require('./helpers/heartRoom');
 
 const SHEET = 'character-sheet.html';
 
+/** A 1x1 PNG in mid-grey, rgb(128, 128, 128). */
+const GREY = Buffer.from([
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+    8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 218, 99, 104, 104, 104, 0,
+    0, 3, 4, 1, 129, 117, 46, 1, 188, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+]);
+
 const DOORS = 'restore-grand-entrance';
 const DESK = 'repair-front-desk';
 const NOOKS = 'create-cozy-nooks';
@@ -245,7 +252,7 @@ test.describe('Playback', () => {
 
         await part(page, 'theme').click();
         await expect(part(page, 'theme')).toHaveText('Dark theme');
-        expect(await saved(page, 'roomDecor')).toEqual({ theme: 'light', shownRepairs: [DOORS, DESK] });
+        expect(await saved(page, 'roomDecor')).toMatchObject({ theme: 'light', shownRepairs: [DOORS, DESK] });
         release();
         await expect(part(page, 'progress')).toHaveText('2 of 5 projects repaired');
         await expectNothingPlays(page, 'light');
@@ -388,7 +395,12 @@ test.describe('Objects in the room', () => {
             el.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 380px; z-index: 9999;';
             document.body.append(el);
             window.picked = [];
-            const scene = createHeartRoomScene({ frame: el, onSelect: (id) => window.picked.push(id) });
+            window.tinted = [];
+            const scene = createHeartRoomScene({
+                frame: el,
+                onSelect: (id) => window.picked.push(id),
+                onTint: (...news) => window.tinted.push(news)
+            });
             window.showRoom = ({ selectable, ...save }) => scene.show({
                 ...createHeartRoomViewModel({
                     completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...save
@@ -501,6 +513,124 @@ test.describe('Objects in the room', () => {
         await expect(buttons).toHaveCount(5);
         await clickDesk();
         expect(await picked()).toEqual([DESK, DESK]);
+    });
+
+    test.describe('colors', () => {
+        const BURGUNDY = { walls: '#7a2430', rug: null, booth: null };
+        const REPAIRS = { completed: [DOORS], shown: [DOORS] };
+        // In percent of the room, on both sides of two edges of the wallpaper's box (heartRoom.json).
+        const ON_WALL = [[8, 20], [50, 71]];
+        const OFF_WALL = [[5, 20], [50, 74.5]];
+
+        /** The room in grey, without fades. */
+        async function openGreyScene(page) {
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            const art = await serveArt(page);
+            art.picture = GREY;
+            return { art, ...await openScene(page) };
+        }
+
+        /** Resolves once the scene has reported `count` tints, with all of them. */
+        async function tinted(page, count = 1) {
+            await page.waitForFunction((n) => window.tinted.length >= n, count);
+            return page.evaluate(() => window.tinted);
+        }
+
+        /** The colors on screen at some points of the room. */
+        async function colorsAt(page, root, points) {
+            const shot = (await root.locator('.heart-cam').screenshot()).toString('base64');
+            return page.evaluate(async ({ png, at }) => {
+                const image = new Image();
+                image.src = `data:image/png;base64,${png}`;
+                await image.decode();
+                const canvas = document.createElement('canvas');
+                canvas.width = image.width;
+                canvas.height = image.height;
+                const context = canvas.getContext('2d');
+                context.drawImage(image, 0, 0);
+                return at.map(([x, y]) => [...context.getImageData(
+                    Math.floor((x / 100) * image.width), Math.floor((y / 100) * image.height), 1, 1
+                ).data].slice(0, 3));
+            }, { png: shot, at: points });
+        }
+        const lightness = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b;
+        const expectGrey = (colors) => colors.forEach((color) =>
+            color.forEach((n) => expect(Math.abs(n - 128), `${color}`).toBeLessThanOrEqual(2)));
+        /** Reddish, but as light as the grey below it: solid burgundy is half as light. */
+        const expectBurgundyOverGrey = (colors) => colors.forEach((color) => {
+            expect(color[0] - color[1], `${color}`).toBeGreaterThan(30);
+            expect(Math.abs(lightness(color) - 128), `${color}`).toBeLessThanOrEqual(4);
+        });
+
+        test('wallpaper colors the wall and nothing beside it, in both themes', async ({ page }) => {
+            const { root, show, object: prop } = await openGreyScene(page);
+            // Hangs on the wall: an object keeps its own color.
+            const ON_PAINTING = [[28.5, 32]];
+            const withPainting = { ...REPAIRS, itemNames: ['Gilded Painting'] };
+            await show(REPAIRS);
+            expectGrey(await colorsAt(page, root, [...ON_WALL, ...OFF_WALL]));
+
+            await show({ ...REPAIRS, look: BURGUNDY });
+            expect(await tinted(page)).toEqual([['walls', true]]);
+            expectBurgundyOverGrey(await colorsAt(page, root, ON_WALL));
+            expectGrey(await colorsAt(page, root, OFF_WALL));
+
+            expectBurgundyOverGrey(await colorsAt(page, root, ON_PAINTING));
+            await show({ ...withPainting, look: BURGUNDY });
+            await expect(prop('painting')).toHaveCSS('opacity', '1');
+            expectGrey(await colorsAt(page, root, ON_PAINTING));
+
+            await show({ ...REPAIRS, look: BURGUNDY, theme: 'light' }); // loads after the tint
+            await expect(root).toHaveAttribute('data-theme', 'light');
+            expectBurgundyOverGrey(await colorsAt(page, root, ON_WALL));
+            expectGrey(await colorsAt(page, root, OFF_WALL));
+
+            await show(REPAIRS);
+            expectGrey(await colorsAt(page, root, ON_WALL));
+        });
+
+        test('a mask that fails leaves the original wall and marks nothing', async ({ page }) => {
+            const { art, root, show } = await openGreyScene(page);
+            art.failOnly = '/paper-doors.webp';
+            await show({ ...REPAIRS, look: BURGUNDY });
+            expect(await tinted(page)).toEqual([['walls', false]]);
+            expectGrey(await colorsAt(page, root, ON_WALL));
+            await expect(root).not.toHaveClass(/heart-frame--no-art/);
+
+            art.failOnly = null;
+            await show({ ...REPAIRS, look: BURGUNDY });
+            expect(await tinted(page, 2)).toEqual([['walls', false], ['walls', true]]);
+            expectBurgundyOverGrey(await colorsAt(page, root, ON_WALL));
+        });
+
+        test('a color never shows as a solid block: not before the room, nor where its pictures failed', async ({ page }) => {
+            const { art, root, show, startShowing } = await openGreyScene(page);
+            const release = art.hold('/dark-rundown');
+            await startShowing({ look: BURGUNDY });
+            expect(await tinted(page)).toEqual([['walls', true]]);
+            const walls = root.locator('.heart-tint[data-tint="walls"]');
+            await expect(walls).toHaveCSS('opacity', '0');
+            release();
+            await expect(walls).toHaveCSS('opacity', '1');
+
+            art.failOnly = '/light-';
+            await show({ look: BURGUNDY, theme: 'light' });
+            await expect(root).toHaveClass(/heart-frame--no-art/);
+            // As dark as the empty frame behind it (43); solid burgundy is 63.
+            for (const color of await colorsAt(page, root, ON_WALL)) expect(lightness(color)).toBeLessThan(50);
+        });
+
+        test('colors fade, except with reduced motion', async ({ page }) => {
+            await serveArt(page);
+            const { root, show } = await openScene(page);
+            await show({ look: BURGUNDY });
+            const walls = root.locator('.heart-tint[data-tint="walls"]');
+            await expect(walls).toHaveCSS('transition-property', 'opacity, background-color');
+            await expect(walls).toHaveCSS('transition-duration', '0.5s, 0.5s');
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await expect(walls).toHaveCSS('transition-duration', '0s');
+            await expect(walls).toHaveCSS('opacity', '1');
+        });
     });
 });
 

@@ -1,8 +1,9 @@
 /* ==========================================================================
    Heart of the Library (_includes/character-sheet/tabs/heart.html): the room's picture beside
-   the reading sprint and the project list. HeartRoomController.js fills the list,
-   components/SprintPanel.js the sprint; components/HeartRoomScene.js draws the picture, and its
-   header comment lists what these rules must provide.
+   the reading sprint and the project list, or the Decorate screen. HeartRoomController.js fills
+   the list, components/SprintPanel.js the sprint and components/DecoratePanel.js Decorate;
+   components/HeartRoomScene.js draws the picture, and its header comment lists what these rules
+   must provide.
    Desktop: two columns. Phone (max-width: 768px): the picture is pinned under the site header
    while the list scrolls. The light and dark themes affect only the picture.
    ========================================================================== */
@@ -35,10 +36,20 @@
     margin-bottom: 1.5rem;
 }
 
+.heart-room__bar .rpg-btn {
+    justify-content: center;
+    scroll-margin-top: calc(var(--shell-header-h) + 12px); /* Done returns focus to Decorate */
+}
+
+.heart-room__bar [data-heart="theme"] {
+    margin-left: auto;
+}
+
 .heart-room__bar .rpg-btn,
 .heart-room__link,
 .heart-frame__control,
 .heart-sprint__action,
+.heart-decorate .rpg-btn,
 .heart-project__detail .rpg-btn {
     min-height: 44px;
     box-sizing: border-box;
@@ -49,7 +60,8 @@
 .heart-room__link:focus-visible,
 .heart-project__row:focus-visible,
 .heart-project__link:focus-visible,
-.heart-sprint :is(.heart-sprint__pick, .heart-sprint__heading, .heart-sprint__link, select):focus-visible {
+.heart-sprint :is(.heart-sprint__pick, .heart-sprint__heading, .heart-sprint__link, select):focus-visible,
+.heart-decorate :is(.heart-decorate__heading, .heart-decorate__tone, .heart-decorate__item):focus-visible {
     outline: 2px solid #b89f62;
     outline-offset: 2px;
 }
@@ -116,6 +128,7 @@
 .heart-cam {
     position: absolute;
     inset: 0;
+    background: inherit; /* a tint is a solid block wherever nothing is behind it */
     transform-origin: 0 0;
     transition: transform 1.1s cubic-bezier(.45, 0, .2, 1);
 }
@@ -143,6 +156,25 @@
     transition: opacity 1s;
 }
 
+/* Wallpaper, rug and leather: a color over the room, cut to shape by masks the script sets. */
+.heart-tint {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    mix-blend-mode: color;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    transition: opacity 0.5s, background-color 0.5s;
+}
+
+/* Without masks it would be a solid block over the room. */
+@supports (mix-blend-mode: color) and ((mask-image: none) or (-webkit-mask-image: none)) {
+    .heart-tint.on {
+        opacity: 1;
+    }
+}
+
 .heart-object {
     opacity: 0;
     transition: opacity 0.8s;
@@ -154,9 +186,9 @@
     opacity: 1;
 }
 
-/* Until the room itself is visible, its objects and lights would float in an empty frame. (The
+/* Until the room itself is visible, its objects, colors and lights would float in an empty frame. (The
    chandelier's warming animation would win over this, but it plays only in a visible room.) */
-.heart-frame:not([data-theme]) :is(.heart-object, .heart-effect, .heart-glow) {
+.heart-frame:not([data-theme]) :is(.heart-object, .heart-tint, .heart-effect, .heart-glow) {
     opacity: 0;
 }
 
@@ -409,6 +441,192 @@
 }
 
 /* --------------------------------------------------------------------------
+   Decorate (components/DecoratePanel.js)
+   -------------------------------------------------------------------------- */
+.heart-decorate {
+    margin-bottom: 20px;
+    padding: 14px;
+    background: rgba(42, 35, 29, 0.6);
+    border: 1px solid #54483b;
+    border-radius: 8px;
+    color: #d4c8b0;
+}
+
+.heart-decorate [hidden] {
+    display: none;
+}
+
+.heart-decorate p {
+    margin: 0;
+    line-height: 1.4;
+}
+
+.heart-decorate__top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.heart-room .heart-decorate__heading {
+    margin: 0;
+    padding: 0;
+    font-size: 1.2rem;
+    line-height: 1.3;
+    scroll-margin-top: calc(var(--shell-header-h) + 12px);
+}
+
+.heart-decorate__heading:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.heart-decorate .heart-decorate__balance {
+    margin-left: auto;
+    color: #cca352;
+    font-family: 'Lora', serif;
+    font-weight: 600;
+}
+
+/* No lift, as on the sprint's buttons. */
+.heart-decorate .rpg-btn:hover {
+    transform: none;
+}
+
+.heart-room .heart-decorate__label {
+    margin: 14px 0 8px;
+    padding: 0;
+    font-size: 1rem;
+}
+
+.heart-decorate__tones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+    max-width: 340px;
+}
+
+/* Two rings, so the chosen one stands out on every tone. */
+.heart-decorate__tone {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    box-sizing: border-box;
+    border: 2px solid #54483b;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.heart-decorate__tone[aria-pressed="true"] {
+    border-color: #e8dcc0;
+    box-shadow: inset 0 0 0 3px #2a231d;
+}
+
+.heart-decorate .heart-decorate__tone-name {
+    margin-top: 6px;
+    color: #e8dcc0;
+}
+
+.heart-decorate__items {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.heart-decorate__item {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+    align-content: center;
+    padding: 5px 8px;
+    box-sizing: border-box;
+    background: transparent;
+    border: 1px solid #54483b;
+    border-radius: 6px;
+    color: #d4c8b0;
+    font-family: 'Lora', serif;
+    font-size: 0.88rem;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* The phone's rule for every button (character-sheet.css) would make it 44px. */
+.heart-decorate .heart-decorate__item {
+    min-height: 52px;
+}
+
+.heart-decorate__item[aria-pressed="true"] {
+    background: rgba(184, 159, 98, 0.22);
+    border-color: #b89f62;
+}
+
+.heart-decorate__swatch {
+    grid-row: span 2;
+    width: 26px;
+    height: 26px;
+    box-sizing: border-box;
+    border: 1px solid #8a7a61;
+    border-radius: 4px;
+}
+
+.heart-decorate__name {
+    color: #e8dcc0;
+    font-weight: 700;
+}
+
+.heart-decorate__status {
+    color: #b8ab92;
+    font-size: 0.94em;
+}
+
+/* Always there and always this high, with room for three lines of text below the buttons: whatever
+   it says, nothing moves under a finger that is trying colors. */
+.heart-decorate__row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 112px;
+    margin-top: 8px;
+}
+
+.heart-decorate .heart-decorate__text {
+    color: #b8ab92;
+    font-size: 0.88rem;
+    line-height: 1.35;
+}
+
+.heart-decorate__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 8px;
+}
+
+.heart-decorate__actions .rpg-btn {
+    grid-row: 1;
+    height: 46px;
+    padding: 2px 8px;
+    letter-spacing: 0;
+    line-height: 1.25;
+}
+
+/* The picture stays in sight beside a panel taller than the window. */
+.heart-room:has(.heart-decorate:not([hidden])) .heart-room__picture {
+    position: sticky;
+    top: calc(var(--shell-header-h) + 12px);
+}
+
+/* In the same place with and without Buy */
+.heart-decorate__actions [data-decor="put-back"] {
+    grid-column: 2;
+}
+
+.heart-decorate [aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* --------------------------------------------------------------------------
    The project list
    -------------------------------------------------------------------------- */
 .heart-room .heart-room__title {
@@ -520,12 +738,14 @@
         border: 0;
     }
 
-    /* Both on one line at 390px */
+    /* At 390px Decorate gets a line of its own below the other two. */
     .heart-room__bar {
+        gap: 6px;
         margin-bottom: 6px;
     }
 
     .heart-room__bar .rpg-btn {
+        flex: 1 1 auto;
         padding-inline: 10px;
         letter-spacing: 0;
     }
@@ -536,7 +756,8 @@
 
     /* Pinned below the site header (z-index 950) and above the scrolling list. The solid
        background hides the rows passing behind a frame narrower than the page. */
-    .heart-room__picture {
+    .heart-room .heart-room__picture,
+    .heart-room:has(.heart-decorate:not([hidden])) .heart-room__picture {
         position: sticky;
         top: var(--shell-header-h);
         z-index: 2;
@@ -548,10 +769,45 @@
     /* A row or control brought into view lands between the picture and the bottom bar. */
     .heart-project,
     .heart-project :is(a, button),
-    .heart-room .heart-sprint__heading,
-    .heart-sprint :is(a, button, select) {
+    .heart-room :is(.heart-sprint__heading, .heart-decorate__heading),
+    .heart-sprint :is(a, button, select),
+    .heart-decorate :is(button, .heart-decorate__row) {
         scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-size) + 24px);
         scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
+    }
+
+    /* Brought into view when an item is tapped (revealRow), also clear of the ＋, which stands 20px
+       above the bar. */
+    .heart-decorate .heart-decorate__row {
+        scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 28px);
+    }
+}
+
+/* A narrow phone (320px): every name fits its button, and Buy fits two lines. */
+@media (max-width: 360px) {
+    .heart-decorate {
+        padding: 12px 9px;
+    }
+
+    .heart-decorate__item {
+        grid-template-columns: 22px minmax(0, 1fr);
+        column-gap: 6px;
+        padding-inline: 6px;
+        font-size: 0.85rem;
+    }
+
+    .heart-decorate__swatch {
+        width: 22px;
+        height: 22px;
+    }
+
+    .heart-decorate__tones {
+        gap: 0;
+    }
+
+    .heart-decorate__actions .rpg-btn {
+        padding-inline: 5px;
+        text-transform: none;
     }
 }
 
