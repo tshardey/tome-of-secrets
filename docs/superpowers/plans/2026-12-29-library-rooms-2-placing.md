@@ -22,20 +22,20 @@
 - Atmospheres have places of the room's own and "could leverage the spots as well".
 - The paintings painted into the Heart's walls come off, and the wall becomes "a sort of gallery wall for display stuff". The Heart keeps four item slots and one familiar slot.
 - Familiars at 70% of their first drawn size, the raven at about 60%. The redrawn Gilded Painting and the kept Garden Gnome are chosen.
-- The gramophone may go to the other side of the booth.
+- The mirror painted over the Heart's mantel comes off with the paintings. The gallery wall has **four** places.
+- The gramophone and the suitcase become things you place; the gramophone may go to the other side of the booth. **Not placed means not shown, even when the atmosphere is active.** The other six (fire, candles, tea, broom, fern, armchair) keep fixed places in the Heart.
+- The art for both plans: about 47 generated pictures, about $2.35; stop and ask at 68 pictures, $3.40. Uploads are asked for separately, each time with the list of files.
 - The sound waits. These two plans come first.
 
 **In the approved spec, marked as calls of its writer:** a thing without a drawing can be slotted and is not shown; you choose on Decorate; what the Heart shows today is placed once; each room remembers its own picks; things in slots of rooms not built yet can be shown in the Heart.
 
 ## My calls (the planner's)
 
-1. **Four floor spots and four wall displays in the Heart.** The concept round measured four floor spots; the spec says "about five".
-2. **The painted mirror comes off with the paintings,** which makes room for the fourth display. If the maintainer keeps it, the Heart has three displays and nothing else changes.
-3. **The gramophone and the suitcase become things for floor spots.** Their new places *are* spots 2 and 4. Fire, candles, tea, broom, fern and armchair keep fixed places.
-4. **A prop placed in a spot shows while its atmosphere is active this month,** ticked for the sprint or not: the player put it there. Fixed ones show when ticked, as today.
-5. **One picture set per change.** The Heart's pictures move as a whole to `heart/v2`, because browsers keep the old ones for a year.
-6. **A slot can be filled directly.** "Adopt" and "Display" use the first empty slot, which cannot express "this room". An empty slot card gets its own list.
-7. **＋ → Reading sprint stays in the room you are in,** and opens the Heart from anywhere else.
+1. **Four floor spots in the Heart.** The concept round measured four; the spec says "about five". The gramophone's and the suitcase's measured places *are* spots 2 and 4.
+2. **A prop placed in a spot shows while its atmosphere is active this month,** ticked for the sprint or not: the player put it there. Fixed ones show when ticked, as today.
+3. **One picture set per change.** The Heart's pictures move as a whole to `heart/v2`, because browsers keep the old ones for a year.
+4. **A slot can be filled directly.** "Adopt" and "Display" use the first empty slot, which cannot express "this room". An empty slot card gets its own list.
+5. **＋ → Reading sprint stays in the room you are in,** and opens the Heart from anywhere else.
 
 ## Global Constraints
 
@@ -150,6 +150,7 @@ Absent means always. `atLeast` counts this room's repairs. Examples from the Hea
 | Wall | Other items in this room's slots; every other equipped item |
 
 - **The Heart also lists** things in slots whose project has no `room`, or whose room is not built. When a room is built, its slot's thing leaves the Heart's list by itself.
+- **An active atmosphere without a fixed place here, and without a spot, shows nothing,** ticked for the sprint or not. Its points count as always.
 - What a thing *is* decides, not its slot: `allItems[name].type === 'Familiar'` goes on the floor, also from an item slot.
 - **Each thing stands in one spot per room.** Choosing it elsewhere moves it.
 - The save keeps the pick when the thing is not available, and the picture shows nothing. Rooms never change slots or equipment, so "never equipped and slotted at once" stays with `StateAdapter`, which already ensures it.
@@ -206,7 +207,7 @@ Moved: the armchair about 40 px to the right, clear of the gramophone. The music
 - **The Heart without its paintings:** four edits of finished pictures, `hall-fireplace-clean`, `hall-fireplace-light`, `hall-fireplace-rundown` and `grand-dark-rundown` (the unlit chandelier has the print behind it). **Only the areas of the four frames and the mirror are taken from the edits;** every other pixel stays as it is. `grand-dark-shell.png` shows the bare wall in the dark theme and may save edits.
 - **Changed Heart files:** in both themes `rundown`, `walls`, `full`, `chandelier`, `unlit`, and any other layer whose pixels change; the masks `paper-walls`, `paper-chandelier`, `paper-chandelier-ruined` and `paper-hearth`, `paper-hearth-ruined` if the mirror touches them; `clouds` needs only a new box.
 - **Folder:** `assets/images/heart/v2/`, the whole set the page uses, unchanged files copied byte for byte, without the seven objects that go. **Budget: 5.0 MB for the folder** (today's is about 5.0 MB), no changed file more than 5% larger than before.
-- **Generated pictures: about 15 for the pieces and 8 for the walls, 23 in all, about $1.15 at $0.05 each. Stop and ask at 32 ($1.60).**
+- **Generated pictures: about 15 for the pieces and 8 for the walls, 23 in all, about $1.15 at $0.05 each. Stop and ask at 32 ($1.60).** This is this plan's share of the budget the maintainer agreed to.
 
 ---
 
@@ -349,7 +350,7 @@ setPlaced(roomKey, spotId, pieceId)   // → roomDecor, or null when the write w
 placeOnce(roomKey, picks)             // → roomDecor; writes nothing if the stored record has the room
 ```
 
-- [ ] Failing tests for the rules: each line of "What may stand where"; `a Garden Gnome in an item slot stands on the floor`; `a familiar in the slot of an unbuilt room is in the Heart's list, and leaves it when that room is built` (pass the test room as built); `an equipped familiar is in every room's list`; `an atmosphere with a fixed place here is not in the list`; `the same piece picked twice shows once`; `an unavailable pick shows nothing and is kept`; `first places` for each row and for all six things at once (cat 1, gnome 3, moth 4, gramophone 2, suitcase stays out).
+- [ ] Failing tests for the rules: each line of "What may stand where"; `a Garden Gnome in an item slot stands on the floor`; `a familiar in the slot of an unbuilt room is in the Heart's list, and leaves it when that room is built` (pass the test room as built); `an equipped familiar is in every room's list`; `an atmosphere with a fixed place here is not in the list`; `an active gramophone or suitcase without a pick is in the list and not in the picture`; `the same piece picked twice shows once`; `an unavailable pick shows nothing and is kept`; `first places` for each row and for all six things at once (cat 1, gnome 3, moth 4, gramophone 2, suitcase stays out).
 - [ ] Failing tests for the save: `migrates 25 to 26, keeping theme, repairs, inUse and tone`; `a missing roomDecor stays missing`; `the migration places nothing`; `running it twice changes nothing`; `unknown rooms and groups survive a write`; `an array, a number or nested junk becomes {}`; `placeOnce does nothing when another tab has placed`; `setPlaced writes nothing when nothing changes`; `a refused write leaves RAM as it was`.
 - [ ] `validate-data`: every piece names one existing item or buff; ids of items and buffs do not overlap; every item id is unique; a buff without a fixed place in a built room is reported unless it has a piece or the room lists it in `without`.
 - [ ] Sync tests that hold a whole save (`syncRestore.test.js` and the engine's) pass with version 26.
@@ -463,6 +464,7 @@ The other 33 drawings. Removing `heart/v1` from the storage once no cached page 
 
 - Four floor spots: with the cat, gnome, moth, gramophone and suitcase all in use on the first day, the suitcase stays in the list and is not placed.
 - A new player who already has one of the six old things when they first open the Heart gets it placed once too: the save cannot tell them from an old player who never changed anything in the room.
+- Someone who first uses the gramophone's or the suitcase's atmosphere after the first day sees nothing new in the Heart until they place it on Decorate.
 - The curled cat on the booth's blanket and the cat that wakes are gone; the cat sits on its tomes.
 - Two devices changing the room while offline: the last one synced wins for the whole of `roomDecor`, as today.
 - In the reading view only two floor spots are visible.

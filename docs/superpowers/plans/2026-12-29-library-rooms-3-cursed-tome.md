@@ -18,7 +18,11 @@
 
 - The look: direction B, round 3. Dressed stone, the tome in its case and gates, a hooded statue, skulls and candles. No alchemy.
 - Three steps in any order: Declutter, 20 blueprints, 60 XP ("twice a monster's 30"); Repair the furniture, 30 blueprints, $30; Seal the Cursed Vault, 40 blueprints, the familiar slot.
-- "I like the idea of being able to clean and repair the room when you unlock it." The slot's step opens "if you've completed both encounters for a room". Wings whose rooms have no steps keep today's wing gate.
+- "I like the idea of being able to clean and repair the room when you unlock it." The slot's step can start **either way**: both of the room's encounters are completed, or the whole wing is cleared as today. "You can also do the slot quest if you've completed both encounters for a room." Wings whose rooms have no steps keep today's wing gate.
+- The 60 XP and the $30 come **on top of** the $15 every finished quest pays.
+- The names "Clear the Tome's Chamber" and "Mend the Chamber's Furniture", and the reading prompts of all three steps, word for word as below. The Banshee's defeat prompt changes in room 4 only.
+- 60 points for each stone color, 80 each for the other statue and the stained glass. Statue and glass can be bought once the furniture is repaired.
+- The art budget, as in plan 2: both plans together about $2.35; stop and ask at 68 pictures, $3.40. Uploads are asked for separately, with the list of files.
 - "All steps should count." The Shadow Quarter then pays 500 XP and $100.
 - A player who already sealed the vault finds "the tome case should be repaired but nothing else".
 - "Same timer, points and atmospheres, just a different room", in the wing's colors.
@@ -32,29 +36,44 @@
 
 1. **Clutter is a picture on top.** The base shows the room broken but swept, and rubble, cobwebs and loose books lie over it until Declutter is done. So all eight mixes come from one set of pictures, and no cobweb needs a version for repaired furniture.
 2. **What each step owns:** anything broken *off* a piece (the statue's hand and staff, the chair's arm, the toppled table, the torn rug, the window pane) belongs to Repair. Loose things, rubble, cobwebs and the holes in walls and floor belong to Declutter. The alcove with case and gates, all flames and the green mist belong to the vault.
-3. **The vault also opens when its whole wing is cleared,** as today. A room counts as cleared with *one* encounter, so without this a player who could start the vault yesterday could not tomorrow.
-4. **A room already started is never locked again:** any of its steps in progress or finished keeps it open.
-5. **Four fixed atmospheres:** an iron brazier, a gramophone on a wall shelf, a candle and a cup on the tea table. The armchair ("Head in the Clouds") is not shown here: it fits no spot.
-6. **The other statue and window can be bought once the furniture is repaired,** 80 points each. A broken version of each would be needed otherwise.
-7. **The project ids are final, their names and texts are not.** Ids are stored in saves.
+3. **A room already started is never locked again:** any of its steps in progress or finished keeps it open.
+4. **Four fixed atmospheres:** an iron brazier, a gramophone on a wall shelf, a candle and a cup on the tea table. The armchair ("Head in the Clouds") is not shown here: it fits no spot.
+5. **The project ids.** They are stored in saves, so they are final once live.
+6. **The two descriptions,** for the maintainer to edit.
+7. **Very old Banshee quests are matched by a kept copy of the old text,** not by changing saves ("The prompts" below).
 
 ## The two new projects
 
-**Suggestions, for the maintainer to edit.** They live only in `restorationProjects.json`; changing them needs no code. Tests read them from the file and never repeat them.
+Names and prompts are the maintainer's, word for word. **The descriptions are my suggestions, for the maintainer to edit.** All of it lives only in `restorationProjects.json`; changing it needs no code. Tests read it from the file and never repeat it.
 
 | | Declutter | Repair |
 |---|---|---|
-| Id (final) | `declutter-cursed-tome` | `repair-cursed-tome` |
+| Id | `declutter-cursed-tome` | `repair-cursed-tome` |
 | Name | Clear the Tome's Chamber | Mend the Chamber's Furniture |
-| Description | "Rubble, cobwebs and loose pages bury the chamber floor. Sweep it clean before something nests there." | "The chair is torn, the cabinet shattered, and the stone warden has lost a hand. Mend them with care." |
-| Reading prompt | "Read a book that has been gathering dust on your shelf." | "Read a book in which something broken is mended." |
+| Description (mine) | "Rubble, cobwebs and loose pages bury the chamber floor. Sweep it clean before something nests there." | "The chair is torn, the cabinet shattered, and the stone warden has lost a hand. Mend them with care." |
+| Reading prompt | "Read a true story that is wilder than fiction." | "Read a book with a vintage cover." |
 | Cost | 20 | 30 |
 | `reward` | `{ "type": "resources", "monsterXp": 2 }` | `{ "type": "resources", "dollars": 30 }` |
 | `opens` | `"room-unlocked"` | `"room-unlocked"` |
 
-Both have `"wingId": "5"`, `"room": "4"`. `seal-cursed-vault` keeps everything and gains `"opens": "room-encounters"`.
+Both have `"wingId": "5"`, `"room": "4"`. `seal-cursed-vault` gains `"opens": "room-encounters"` and a new prompt; the rest of it stays.
 
 **Every quest that is finished also pays the $15 quest base** (`GAME_CONFIG.rewards.questBase.dollars`), restoration quests too. So Declutter brings 60 XP and $15, and Repair $45 in all.
+
+### The prompts
+
+| Where | Old | New |
+|---|---|---|
+| `seal-cursed-vault`, `completionPrompt` | "Read a book featuring curses or dark magic." | "Read a book with a creature that stalks in the night." |
+| Banshee's **defeat**, room 4 only | "Read a book with a ghost-like being or a death theme." | "Read a book with mist or particles on the cover." |
+
+"Particles" is vague on purpose: the maintainer is "kind of thinking of particle effects in video games". Nobody rewords it.
+
+- **Room 4 holds the Banshee's text twice** in `dungeonRooms.json`: `encountersDetailed[].defeat`, and `encounters.Banshee.defeat` with "Banshee: " in front. Both change. Room 7's Banshee and room 7's challenge, which use the old words, stay, and so do all befriend texts.
+- **Quests already in a save keep the text they were drawn with,** active or finished. Restoration projects are found by id, so the vault's new prompt needs nothing more.
+- **Dungeon quests are found by `roomNumber` and `encounterName`,** stored since commit `3d4776d` (2025-10-30). Only quests saved before that can lack them, and those are matched by their text. After the change such a quest would count for room 7 and no longer for room 4. That could close a vault that was open.
+- **My recommendation: keep the old text in the data.** Room 4's `encounters.Banshee` gains `"formerDefeat": "Banshee: Read a book with a ghost-like being or a death theme."`. It is only compared, never shown or drawn. Old quests then count for rooms 4 and 7, exactly as today, also in imported files and synced parts. A one-time step that fills the missing fields is worse here: rooms 4 and 7 shared the text, so the step would have to guess one room and take the other away.
+- No card changes: the vault's card shows only names, and the Banshee's only "Banshee" and "Monster".
 
 ## Global Constraints
 
@@ -91,7 +110,8 @@ Nothing of this plan reaches `main` before Task 5: the projects must not be live
 | File | Responsibility | Task |
 |---|---|---|
 | `assets/js/restoration/projectGate.js` (new) | The one place that says whether a project may start and a room may be entered | 1 |
-| `assets/data/restorationProjects.json`, `scripts/validate-data.js` | Two projects, `opens` | 1 |
+| `assets/data/restorationProjects.json`, `scripts/validate-data.js` | Two projects, `opens`, the vault's prompt | 1 |
+| `assets/data/dungeonRooms.json`, `assets/js/utils/encounterPrompts.js` (new), `wingProgress.js`, `services/DungeonDeckService.js`, `services/DungeonRewardService.js`, `table-renderer.js` | The Banshee's prompt in room 4, and old quests that still count | 1 |
 | `wingProgress.js`, `startProject.js`, `RestorationQuestHandler.js`, `QuestController.js`, `questDeckViewModel.js`, `RestorationController.js` | Ask the gate | 1 |
 | `assets/js/restoration/restorationRewards.js` (new), `gameConfig.js`, `QuestController.js`, `RestorationController.js`, `finishPreview.js`, `rewardText.js`, `core-mechanics.md` | What is paid | 2 |
 | `libraryMapViewModel.js`, `LibraryPanel.js`, `libraryRenderer.js`, `library.css` | Steps and the way in | 3 |
@@ -109,7 +129,7 @@ Nothing of this plan reaches `main` before Task 5: the projects must not be live
 | `"room-encounters"` | Every encounter of the room is completed (`checkRoomCompletionStatus`: `completedEncounters.size === totalEncounters`), or the whole wing is cleared |
 | absent | Today's rule: the wing is `alwaysAccessible` or all its rooms are cleared |
 
-"Every encounter" also fits the Mimic's Lair later, which has one. The second encounter can always be drawn: `getAvailableRooms` keeps a room in the deck until all its encounters are done. An old Banshee quest saved without a room number counts for rooms 4 and 7, as on the map today.
+"Every encounter" also fits the Mimic's Lair later, which has one. The second encounter can always be drawn: `getAvailableRooms` keeps a room in the deck until all its encounters are done. An old Banshee quest saved without a room number counts for rooms 4 and 7, as on the map today ("The prompts" above).
 
 **A wing in the lists.** The deck and the quest form offer a wing when at least one of its unfinished projects may start, and list only those. On the map, a locked wing stays locked and keeps "Complete all dungeon rooms…"; below it, the steps that are already open are shown. A wing with none shows no project, as decided for the map on 2026-12-28.
 
@@ -210,7 +230,7 @@ Panel `#211f20`, border `#4a4a4a`, text `#d8d2c8`, bright `#efe7da`, muted `#aaa
 | 5. Brazier; gramophone on a shelf; candle and cup from the Heart's | | 4 |
 | 6. Reader in the chair | | 2 |
 | 7. Two quest cards, in the style of the wing's existing ones | `card-face-restoration-<project id>.png` | 3 |
-| **Together** | | **24, about $1.20 at $0.05 each. Stop and ask at 36 ($1.80)** |
+| **Together** | | **24, about $1.20 at $0.05 each. Stop and ask at 36 ($1.80)**, this plan's share of the agreed budget |
 
 The statue is described in words only; the maintainer's reference picture is never opened or given to the generator. The raven keeper is our own design too: a hooded figure of stone with a raven on its arm. Its outline must cover the warden's, staff included. Always state a skin tone for the reader.
 
@@ -225,7 +245,7 @@ The statue is described in words only; the maintainer's reference picture is nev
 | `brazier`, `gramophone`, `candle`, `tea`, each with `-shadow` | 8 | 160 KB together |
 | **Together** | **43** | **at most 2.4 MB**; the first visit loads no more than 2.0 MB |
 
-Also `pieces/v1/the-soaking-in-nature` and `the-excavation` with shadows (4 files, cut again from the Heart's, 120 KB), and the two cards in `other-quests/` (at most 400 KB each; match the existing cards' size).
+Also `pieces/v1/the-soaking-in-nature` and `the-excavation` with shadows (4 files, cut again from the Heart's, 120 KB), and the two cards in `other-quests/`: PNG, 848 × 1264 like the vault's card (1.35 MB), at most 1.4 MB each. The wing's and the project's name are drawn on a card, so a later change of name needs a new card.
 
 ---
 
@@ -268,7 +288,7 @@ Also `pieces/v1/the-soaking-in-nature` and `the-excavation` with shadows (4 file
 
 ### Task 1: One gate for projects
 
-**Files:** Create `projectGate.js`, `tests/projectGate.test.js`. Modify the data and callers in the table above.
+**Files:** Create `projectGate.js`, `encounterPrompts.js`, `tests/projectGate.test.js`, `tests/encounterPrompts.test.js`. Modify the data and callers in the table above. Tests also: `dungeonDeckService`, `DungeonRewardService`, `tableRenderer`, `restoration`.
 
 **Interfaces — Produces:**
 
@@ -279,20 +299,34 @@ export function isProjectOpen(projectId, save)           // → boolean; false f
 export function closedText(projectId, save)              // → string, or null when open
 export function openProjectIds(wingId, save)             // unfinished ones that may start
 export function isRoomOpen(roomKey, save)                // the Heart: always
+
+// utils/encounterPrompts.js
+/** True for the defeat, befriend or former defeat text of an entry of `room.encounters`. */
+export function encounterHasPrompt(encounter, prompt)    // → boolean
 ```
 
 `startRestorationProject` gains the reason `'closed'` with `text`. `getAvailableProjects(completedProjects)` in `wingProgress.js` keeps its signature and asks the gate.
 
+**The prompts first, with their own commit:**
+
+- [ ] Failing tests, with the old text written out: `an old Banshee quest without a room number still counts for room 4 and for room 7`, in each of the four files, and for active quests too in `DungeonDeckService`; `one with roomNumber "7" never counts for room 4`; `one with roomNumber "4" and the old text still counts`; `a wing cleared by such a quest stays cleared`; `a Banshee drawn in room 4 has the new text, in room 7 the old one`; `formerDefeat never reaches a drawn quest or the page`.
+- [ ] Change the texts in the table "The prompts" and add `formerDefeat`. The five loops over `room.encounters` in the four files use `encounterHasPrompt`; nothing else in them changes.
+- [ ] `validate-data`: for each encounter, `encounters[name]` holds the texts of `encountersDetailed` with "name: " in front (true for all rooms today), and `formerDefeat`, if there, is a string that differs from `defeat`.
+- [ ] Two comments say that both rooms share a prompt (`table-renderer.js`, `tableRenderer.test.js:560`): correct them. That test itself stays.
+- [ ] Commit: `feat(prompts): new prompts for the vault and the Banshee`.
+
+**Then the gate:**
+
 - [ ] Add the two projects and `opens`. `validate-data`: `opens` is one of the two words, needs a `room`, and that room lies in the project's wing; `room-encounters` needs a room with encounters.
-- [ ] Failing tests: each row of "When a project may start"; `one encounter is not enough; both are, without the room's challenge`; `the wing is cleared with one encounter here: the vault is open` (my call 3); `a step in progress keeps the room open after its dungeon quest is deleted`; `the vault finished long ago opens the other two`; `the other wings' projects follow their wing as before` (all of them, compared with `isWingReadyForRestoration`).
+- [ ] Failing tests: each row of "When a project may start"; `one encounter is not enough; both are, without the room's challenge`; `the wing is cleared with one encounter here: the vault is open`; `a step in progress keeps the room open after its dungeon quest is deleted`; `the vault finished long ago opens the other two`; `the other wings' projects follow their wing as before` (all of them, compared with `isWingReadyForRestoration`).
 - [ ] Failing tests for every caller: the quest form (`populateRestorationWings`, `handleRestorationWingChange`), `RestorationQuestHandler.validate`, `createRestorationDeckViewModel`, `startRestorationProject`. **One table test runs six saves through all of them and expects the same answer everywhere.**
 - [ ] The handler's message for a closed project is the gate's text, not "This wing is locked".
 - [ ] No caller outside `projectGate.js` uses `isWingReadyForRestoration` to decide about a project (search for it).
 - [ ] Commit: `feat(restoration): a room's steps open with the room`.
 
-**Accept when:** the table test passes, and with the two new projects removed from the data every older test passes unchanged.
+**Accept when:** the table test passes, and with the two new projects removed from the data every older test passes unchanged. The new texts equal the tables above, character by character.
 
-**The reviewer should try:** old quests without `roomNumber`; a stale form left open while the gate closes.
+**The reviewer should try:** deleting `formerDefeat` (tests must fail); old quests without `roomNumber`; a stale form left open while the gate closes.
 
 ### Task 2: What is paid
 
@@ -352,7 +386,7 @@ export function wingPayout(wingId)      // → { xp, dollars }
 
 - [ ] Copy the accepted art into the checkout's git-ignored folders; compare boxes and sizes with the data.
 - [ ] By eye on the real page: eight mixes; five stones; both statues and windows; every spot full and empty; the four fixed things in both states; all six skin tones; whole room and reading view; 1280 × 800, 390 × 844, 390 × 650, 320 × 568. Also the first visit on a slow connection.
-- [ ] Show the maintainer the page, and the two projects' names and texts, which they may change now.
+- [ ] Show the maintainer the page, and the two projects' descriptions, which they may change now.
 - [ ] **STOP. The coordinator asks the maintainer: may these files go online?** `cursed-tome/v1` (43 files, at most 2.4 MB), 4 more in `pieces/v1`, 2 cards in `other-quests`. After a yes, upload each once with plan 2's command (the cards as `.png`) and check with GET, the masks also for `Access-Control-Allow-Origin`.
 - [ ] Whole Jest suite, `validate-data`, whole e2e suite against the baseline. `tests/e2e/today.spec.js:232` expects "1 of 20 projects": now 22.
 - [ ] Docs: "Adding a room" in `EXTENDING-THE-CODEBASE.md`, corrected by what this room taught; the new data file in `AGENTS.md`.
@@ -374,6 +408,7 @@ A sound per room. A light theme. Ruined versions of bought statues. Cutting the 
 - The green armchair is not shown here, although the atmosphere still counts.
 - A thing in the vault's slot leaves the Heart on the day this ships. It is the maintainer's rule (a slotted thing stays in its room), and it may surprise: the pull request's text should say it.
 - A save that finished all three old projects but never got its wing recorded now needs all five, and is then paid the new amount.
+- A Banshee quest already in the tracker or the archive shows the prompt it was drawn with.
 - A player who had only one encounter and an uncleared wing still cannot start the vault, as today.
 
 ## What the other four Shadow Quarter rooms reuse
