@@ -795,6 +795,24 @@ test.describe('The map on a computer', () => {
         });
     }
 
+    test('a window made narrow with a room focused in the map keeps focus in the section', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await openMap(page);
+        const focused = page.locator(':focus');
+        await frame(page).locator('[data-map-room="14"]').focus();
+        await expect(focused).toHaveAttribute('data-map-room', '14');
+        await page.setViewportSize({ width: 600, height: 800 });
+        await expect(mapButtons(page)).toHaveCount(6); // now a press picks a wing
+        await expect(heading(page)).toBeFocused();
+
+        // A room that is still a button keeps focus itself.
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await frame(page).locator('[data-map-room="14"]').press('Enter');
+        await page.setViewportSize({ width: 600, height: 800 });
+        await expect(mapButtons(page)).toHaveCount(4);
+        await expect(focused).toHaveAttribute('data-map-room', '14');
+    });
+
     test('a room picked while the page gets shorter: a second click picks no other room', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 560 });
         await openMap(page);

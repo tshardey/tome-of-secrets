@@ -101,7 +101,12 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     let cameFromHeart = false; // the last way out of the section was through the Heart in the map
     let pointedAt = null; // the label of the wing or room under the mouse, or with focus
 
-    const zooming = watchMedia(ZOOM_QUERY, () => draw({ animate: false }));
+    const zooming = watchMedia(ZOOM_QUERY, () => {
+        const wasInMap = frame.contains(document.activeElement);
+        draw({ animate: false });
+        // A map that starts to zoom has no buttons for single rooms while the whole library is shown.
+        if (wasInMap && document.activeElement === document.body) panel.focusHeading();
+    });
     const beside = watchMedia(BESIDE_QUERY, () => draw({ animate: false }));
 
     const panel = createLibraryPanel({
