@@ -224,6 +224,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
 
     /** Space that entered, and is still held down, would scroll the room. Any new press ends this. */
     function stopHeldSpace(event) {
+        if (event.defaultPrevented) return; // with reduced motion, still the press that entered
         if (event.key === ' ' && event.repeat) event.preventDefault();
         else document.removeEventListener('keydown', stopHeldSpace);
     }

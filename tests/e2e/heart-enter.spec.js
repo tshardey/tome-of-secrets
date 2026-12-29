@@ -669,8 +669,8 @@ test.describe('To the map and back by the Heart', () => {
     });
 });
 
-for (const key of ['Enter', 'Space']) test(`${key} held down on the Heart presses nothing in the room, and scrolls nothing`, async ({ page }, testInfo) => {
-    onlyOn(testInfo, 'chrome');
+for (const key of ['Enter', 'Space']) for (const reducedMotion of ['no-preference', 'reduce']) test(`${key} held down on the Heart presses nothing in the room, and scrolls nothing (motion: ${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
     await setUp(page);
     await open(page, 'restoration');
     await mapHeart(page).focus();

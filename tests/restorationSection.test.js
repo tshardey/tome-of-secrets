@@ -800,6 +800,10 @@ describe('the map and the list together', () => {
             arrive();
             await flush();
             expect(document.activeElement.id).toBe('main');
+            // With reduced motion, a browser gets here while the press that entered is still on its way up.
+            const entering = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+            entering.preventDefault();
+            document.dispatchEvent(entering);
             expect([space(true), space(true)]).toEqual([true, true]);
             expect([space(false), space(true)]).toEqual([false, false]);
         });
