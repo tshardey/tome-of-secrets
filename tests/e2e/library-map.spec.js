@@ -322,6 +322,53 @@ test.describe('presses', () => {
         await expect.poll(map.news).toEqual([['wing', '5'], ['room', '12']]);
     });
 
+    test('taps made beside the Heart while the page was busy do not enter it', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'phone');
+        test.setTimeout(60_000);
+        await serveArt(page, 'library-map/v1');
+        const map = await openMap(page, { width: 390 });
+        await allLoaded(map);
+        await map.frame.evaluate((el) => {
+            window.events = [];
+            for (const type of ['pointerdown', 'click']) {
+                el.addEventListener(type, ({ target }) => window.events.push([type, Boolean(target.closest('[data-map-heart]'))]), true);
+            }
+        });
+        const [above, below, onHeart] = [await map.at([1024, 470]), await map.at([1024, 1040]), await map.at(SHAPES.heart.center)];
+        /** What these taps press, `gap` ms apart, when the page is blocked for 600 ms. */
+        const tapWhileBusy = async (spots, gap) => {
+            await map.clearNews();
+            await page.evaluate(() => { window.events.length = 0; });
+            const busy = page.evaluate(() => {
+                const end = performance.now() + 600;
+                while (performance.now() < end); // no event gets through
+            });
+            await new Promise((resolve) => { setTimeout(resolve, 60); });
+            const taps = [];
+            for (const spot of spots) {
+                taps.push(page.touchscreen.tap(...spot));
+                await new Promise((resolve) => { setTimeout(resolve, gap); });
+            }
+            await Promise.all([busy, ...taps]);
+            const count = (type) => page.evaluate((name) => window.events.filter(([what]) => what === name).length, type);
+            await expect.poll(() => count('click')).toBe(spots.length);
+            // Two presses before the first click, all of them sent to the Heart, or it proves nothing.
+            const events = await page.evaluate(() => window.events);
+            expect(events.slice(0, 2).map(([type]) => type)).toEqual(['pointerdown', 'pointerdown']);
+            expect(events.every(([, toHeart]) => toHeart)).toBe(true);
+            return map.news();
+        };
+        for (const gap of [40, 120]) {
+            for (const beside of [above, below]) {
+                expect(await tapWhileBusy([beside, beside], gap), `two, ${gap} ms`).toEqual([]);
+                expect(await tapWhileBusy([beside, beside, beside], gap), `three, ${gap} ms`).toEqual([]);
+            }
+            expect(await tapWhileBusy([onHeart, onHeart], gap)).toEqual([['heart'], ['heart']]);
+            expect(await tapWhileBusy([above, onHeart], gap)).toEqual([['heart']]);
+            expect(await tapWhileBusy([onHeart, above], gap)).toEqual([['heart']]);
+        }
+    });
+
     test('a press that goes down during the zoom and up after it picks no room', async ({ page }, testInfo) => {
         await serveArt(page, 'library-map/v1');
         const map = await openMap(page, { follows: true });

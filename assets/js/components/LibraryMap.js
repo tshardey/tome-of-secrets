@@ -78,6 +78,8 @@ const NO_ART_TEXT = "The map's picture didn't load. The outlines and the list st
 const PICTURE_TIMEOUT_MS = 8000;
 /** How long to wait for the end of a movement that takes 450 ms. A hidden page never sends it. */
 const MOVE_TIMEOUT_MS = 1000;
+/** Far more presses than fingers can make while the page is busy. Only presses that never click add up. */
+const MAX_WAITING_PRESSES = 20;
 
 const WHOLE_MAP = { x: 0, y: 0, scale: 1 };
 const WING_ZOOM = { fill: 0.96, clamp: true };
@@ -194,7 +196,7 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
     let movement = null;       // { timer } while the map moves
     let stillSince = 0;        // when the last movement ended
     let entering = null;       // { promise, resolve } from enterHeart() to reset()
-    let pressBegan = null;     // { time, on }: when the mouse or finger that is about to click went down, and on which button
+    let waitingPresses = [];   // { time, on }: when a mouse or finger that has not clicked yet went down, and on which button
     let hovered = null;
     let focused = null;
     let reported = null;       // the label onPoint was last given
@@ -415,10 +417,15 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
 
     const buttonAt = (target) => target?.closest?.('[role="button"]') || null;
 
+    /** A busy page gets several presses first and their clicks after them, so the latest press may be another click's. */
+    function pressOf({ timeStamp }) {
+        return waitingPresses.filter(({ time }) => time <= timeStamp).pop() ?? null;
+    }
+
     function press(el, event) {
         // A click has the time of its release. The press may have begun while the map still moved; and
         // on a slow phone a whole tap made during a movement can arrive after its end.
-        const began = event.detail > 0 ? pressBegan : null;
+        const began = event.detail > 0 ? pressOf(event) : null;
         if (!el || isMoving() || entering || (began?.time ?? event.timeStamp) < stillSince) return;
         const { mapHeart, mapWing, mapRoom } = el.dataset;
         if (mapHeart !== undefined) {
@@ -436,12 +443,13 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
 
     svg.addEventListener('pointerdown', ({ timeStamp, clientX, clientY }) => {
         // Not the event's target: the browser may have moved that to a button near the finger already.
-        pressBegan = { time: timeStamp, on: buttonAt(document.elementFromPoint(clientX, clientY)) };
+        const on = buttonAt(document.elementFromPoint(clientX, clientY));
+        waitingPresses = [...waitingPresses, { time: timeStamp, on }].slice(-MAX_WAITING_PRESSES);
     });
-    svg.addEventListener('pointercancel', () => { pressBegan = null; });
+    svg.addEventListener('pointercancel', () => { waitingPresses.pop(); });
     svg.addEventListener('click', (event) => {
         press(buttonAt(event.target), event);
-        pressBegan = null;
+        waitingPresses = waitingPresses.filter(({ time }) => time > event.timeStamp);
     });
     svg.addEventListener('keydown', (event) => {
         const target = buttonAt(event.target);

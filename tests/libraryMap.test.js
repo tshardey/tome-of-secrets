@@ -264,6 +264,79 @@ describe('a tap that the browser moved to a button near the finger', () => {
         key(heart(), ' ');
         expect(presses()).toHaveLength(5);
     });
+
+    describe('on a busy page, which gets several presses before their clicks', () => {
+        const at = (type, time, el = heart()) => {
+            const event = new MouseEvent(type, { bubbles: true, detail: type === 'click' ? 1 : 0 });
+            Object.defineProperty(event, 'timeStamp', { value: time });
+            hit(el).dispatchEvent(event);
+        };
+        const down = (time, under, el) => {
+            underFinger = under;
+            at('pointerdown', time, el);
+        };
+        let hallway;
+        beforeEach(() => {
+            map.show(view(), STILL);
+            hallway = frame.querySelector('svg');
+        });
+
+        test.each([2, 3, 20])('%i taps beside the Heart do not enter it', (count) => {
+            const times = Array.from({ length: count }, (_none, i) => 5000 + i * 40);
+            times.forEach((time) => down(time, hallway));
+            times.forEach((time) => at('click', time + 10));
+            expect(presses()).toEqual([]);
+        });
+
+        test('each click is judged by its own press', () => {
+            down(5000, hallway);
+            down(5100, hit(heart()));
+            down(5200, hallway);
+            at('click', 5010);
+            expect(presses()).toEqual([]);
+            at('click', 5110);
+            expect(presses()).toEqual([['heart']]);
+            at('click', 5210);
+            expect(presses()).toEqual([['heart']]);
+        });
+
+        test('a press that never clicked is dropped with the next click, a cancelled one at once', () => {
+            down(5000, hallway); // a long press
+            down(5100, hit(heart()));
+            at('click', 5110);
+            at('click', 5120); // has no press, and must not find the first one
+            expect(presses()).toHaveLength(2);
+
+            down(5200, hit(heart()));
+            down(5300, hallway);
+            at('pointercancel', 5310); // the second began to scroll
+            at('click', 5210);
+            expect(presses()).toHaveLength(3);
+        });
+
+        test('presses that never click do not add up: only the last 20 are remembered', () => {
+            for (let i = 0; i < 20; i += 1) down(5000 + i, hallway);
+            at('click', 5000); // the first press is still known
+            expect(presses()).toEqual([]);
+            for (let i = 0; i < 21; i += 1) down(6000 + i, hallway);
+            at('click', 6000); // forgotten, so this click counts as one without a press
+            expect(presses()).toEqual([['heart']]);
+        });
+
+        test('a press during a movement counts for its own click only', () => {
+            const clock = jest.spyOn(performance, 'now').mockReturnValue(5050);
+            map.show(view(), ZOOMS);
+            map.show(view({ wingId: '5' }), ZOOMS);
+            down(5000, null, room('7'));
+            arrive(); // still since 5050
+            down(5100, null, room('1'));
+            at('click', 5060, room('7'));
+            expect(presses()).toEqual([]);
+            at('click', 5110, room('1'));
+            expect(presses()).toEqual([['room', '1']]);
+            clock.mockRestore();
+        });
+    });
 });
 
 describe('pointing', () => {
