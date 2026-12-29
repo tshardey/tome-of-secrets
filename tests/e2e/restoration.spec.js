@@ -157,12 +157,20 @@ test('a project that costs too much looks different, and its button says what is
     await openWing(page, '6');
     const look = (id) => panel(page).locator(`.project-card[data-project-id="${id}"]`).evaluate((card) => {
         const { color } = getComputedStyle(card.querySelector('.project-cost'));
-        const { borderTopColor, borderTopStyle } = getComputedStyle(card);
-        return { color, borderTopColor, borderTopStyle };
+        const { borderTopColor, borderTopStyle, opacity } = getComputedStyle(card);
+        const button = getComputedStyle(card.querySelector('.add-to-quest-tracker-btn'));
+        return {
+            color, borderTopColor, borderTopStyle, opacity,
+            buttonColor: button.color, buttonBackground: `${button.backgroundColor} ${button.backgroundImage}`
+        };
     });
     const affordable = await look('create-cozy-nooks'); // 30
     const tooMuch = await look('restore-main-catalog'); // 35
     Object.keys(affordable).forEach((property) => expect(tooMuch[property], property).not.toBe(affordable[property]));
+    // Gold, and not faded: only what the player cannot afford is.
+    expect(affordable).toMatchObject({ opacity: '1', buttonBackground: 'rgb(184, 159, 98) none' });
+    expect(Number(tooMuch.opacity)).toBeLessThan(0.9);
+    expect(tooMuch.buttonBackground).not.toContain('rgb(184, 159, 98)');
     await panel(page).locator('.add-to-quest-tracker-btn[data-project-id="restore-main-catalog"]').click();
     await expect(page.locator('.toast').filter({ hasText: 'You need 5 more Dusty Blueprints' })).toBeVisible();
 });

@@ -190,13 +190,15 @@
     color: #cca352;
 }
 
-/* Not enough blueprints yet; its button says how many are missing. */
+/* Not enough blueprints yet: the card is faded and its button is not gold. The button still works;
+   pressing it brings a message that says how many are missing. */
 .project-card.unaffordable {
     border-style: dashed;
+    opacity: 0.8;
 }
 
 .project-card.unaffordable .project-cost {
-    color: #a39680;
+    color: #d4c8b0;
     font-weight: normal;
 }
 
@@ -239,6 +241,19 @@
 
 .add-to-quest-tracker-btn:hover {
     background-color: #cca352;
+}
+
+/* Like .rpg-btn-secondary, with lighter text because the card is faded */
+.project-card.unaffordable .add-to-quest-tracker-btn {
+    background-color: #54483b;
+    color: #e8dcc0;
+    box-shadow: inset 0 0 0 2px #6b5e52;
+}
+
+.project-card.unaffordable .add-to-quest-tracker-btn:hover {
+    background-color: #5f5245;
+    color: #f0e6d0;
+    box-shadow: inset 0 0 0 2px #8b7355;
 }
 
 .completed-badge,
