@@ -7,7 +7,7 @@ const STILL = { zooms: false };
 const ZOOMS = { zooms: true };
 const ROOMS = WINGS.flatMap(({ rooms }) => rooms);
 
-let frame, map, news, requests, answer, width, resize;
+let frame, map, news, requests, answer, width, resize, underFinger;
 
 const all = (selector) => [...frame.querySelectorAll(selector)];
 const stack = () => frame.querySelector('.library-map__stack');
@@ -71,6 +71,8 @@ beforeEach(() => {
         observe() {}
         disconnect() { resize = null; }
     };
+    underFinger = null;
+    document.elementFromPoint = () => underFinger; // jsdom has none
     news = [];
     requests = [];
     answer = () => Promise.resolve();
@@ -93,6 +95,7 @@ afterEach(() => {
     delete HTMLImageElement.prototype.decode;
     delete global.ResizeObserver;
     delete window.matchMedia;
+    delete document.elementFromPoint;
 });
 
 const presses = () => news.filter(([kind]) => kind !== 'point');
@@ -208,6 +211,131 @@ describe('buttons', () => {
         map.focusHeart();
         expect(document.activeElement).toBe(heart());
         expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+});
+
+describe('a tap that the browser moved to a button near the finger', () => {
+    const hit = (el) => el.querySelector('.library-map__hit');
+    const send = (el, type, detail = 0) => hit(el).dispatchEvent(new MouseEvent(type, { bubbles: true, detail }));
+    /** The finger goes down on `under`; the browser sends every event to `el`. */
+    const tap = (el, under) => {
+        underFinger = under;
+        send(el, 'pointerdown');
+        send(el, 'click', 1);
+    };
+
+    test('enters the Heart only when the finger went down on it', () => {
+        map.show(view(), ZOOMS);
+        tap(heart(), frame.querySelector('svg')); // a hallway
+        tap(heart(), null); // outside the window
+        tap(heart(), hit(wing('1')));
+        expect(presses()).toEqual([]);
+        tap(heart(), hit(heart()));
+        expect(presses()).toEqual([['heart']]);
+    });
+
+    test('still presses a wing or a room', () => {
+        map.show(view(), ZOOMS);
+        tap(wing('5'), frame.querySelector('svg'));
+        map.show(view(), STILL);
+        tap(room('1'), frame.querySelector('svg'));
+        expect(presses()).toEqual([['wing', '5'], ['room', '1']]);
+    });
+
+    test('is asked where it began at each press, and only of a finger or a mouse', () => {
+        map.show(view(), STILL);
+        const svg = frame.querySelector('svg');
+        tap(heart(), svg);
+        send(heart(), 'click', 1); // no pointerdown of its own: the one before is used up
+        expect(presses()).toHaveLength(1);
+
+        underFinger = svg;
+        send(heart(), 'pointerdown');
+        send(heart(), 'pointercancel');
+        send(heart(), 'click', 1);
+        expect(presses()).toHaveLength(2);
+
+        send(heart(), 'pointerdown');
+        send(heart(), 'click', 0); // a script or a screen reader
+        expect(presses()).toHaveLength(3);
+
+        send(heart(), 'pointerdown');
+        key(heart(), 'Enter');
+        key(heart(), ' ');
+        expect(presses()).toHaveLength(5);
+    });
+
+    describe('on a busy page, which gets several presses before their clicks', () => {
+        const at = (type, time, el = heart()) => {
+            const event = new MouseEvent(type, { bubbles: true, detail: type === 'click' ? 1 : 0 });
+            Object.defineProperty(event, 'timeStamp', { value: time });
+            hit(el).dispatchEvent(event);
+        };
+        const down = (time, under, el) => {
+            underFinger = under;
+            at('pointerdown', time, el);
+        };
+        let hallway;
+        beforeEach(() => {
+            map.show(view(), STILL);
+            hallway = frame.querySelector('svg');
+        });
+
+        test.each([2, 3, 20])('%i taps beside the Heart do not enter it', (count) => {
+            const times = Array.from({ length: count }, (_none, i) => 5000 + i * 40);
+            times.forEach((time) => down(time, hallway));
+            times.forEach((time) => at('click', time + 10));
+            expect(presses()).toEqual([]);
+        });
+
+        test('each click is judged by its own press', () => {
+            down(5000, hallway);
+            down(5100, hit(heart()));
+            down(5200, hallway);
+            at('click', 5010);
+            expect(presses()).toEqual([]);
+            at('click', 5110);
+            expect(presses()).toEqual([['heart']]);
+            at('click', 5210);
+            expect(presses()).toEqual([['heart']]);
+        });
+
+        test('a press that never clicked is dropped with the next click, a cancelled one at once', () => {
+            down(5000, hallway); // a long press
+            down(5100, hit(heart()));
+            at('click', 5110);
+            at('click', 5120); // has no press, and must not find the first one
+            expect(presses()).toHaveLength(2);
+
+            down(5200, hit(heart()));
+            down(5300, hallway);
+            at('pointercancel', 5310); // the second began to scroll
+            at('click', 5210);
+            expect(presses()).toHaveLength(3);
+        });
+
+        test('presses that never click do not add up: only the last 20 are remembered', () => {
+            for (let i = 0; i < 20; i += 1) down(5000 + i, hallway);
+            at('click', 5000); // the first press is still known
+            expect(presses()).toEqual([]);
+            for (let i = 0; i < 21; i += 1) down(6000 + i, hallway);
+            at('click', 6000); // forgotten, so this click counts as one without a press
+            expect(presses()).toEqual([['heart']]);
+        });
+
+        test('a press during a movement counts for its own click only', () => {
+            const clock = jest.spyOn(performance, 'now').mockReturnValue(5050);
+            map.show(view(), ZOOMS);
+            map.show(view({ wingId: '5' }), ZOOMS);
+            down(5000, null, room('7'));
+            arrive(); // still since 5050
+            down(5100, null, room('1'));
+            at('click', 5060, room('7'));
+            expect(presses()).toEqual([]);
+            at('click', 5110, room('1'));
+            expect(presses()).toEqual([['room', '1']]);
+            clock.mockRestore();
+        });
     });
 });
 

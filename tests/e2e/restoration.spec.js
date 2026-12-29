@@ -866,3 +866,172 @@ test.describe('The map on a touch tablet', () => {
         }
     });
 });
+
+test.describe('The hallways change with their wings', () => {
+    const libraryMap = require('../../assets/data/libraryMap.json');
+    const HALLS = ['hall-north', 'hall-east', 'hall-west', 'hall-south-west', 'hall-south-east', 'hall-entrance']; // as they are stacked
+    const HEART_PROJECTS = projectsOf('6').map(({ id }) => id);
+    const EVERY_ROOM = Object.keys(dungeonRooms);
+    /** openMap()'s options for a save with only these quests and repairs. */
+    const save = ({ active = [], finished = [], repaired = [], shown = repaired } = {}) => ({
+        extra: {
+            activeAssignments: active,
+            completedQuests: finished,
+            completedRestorationProjects: repaired,
+            roomDecor: { theme: 'dark', shownRepairs: shown }
+        }
+    });
+
+    /** The hallway pictures that can be seen, the lowest in the stack first. */
+    const hallsShown = (page) => frame(page).locator('img.on[src*="/hall-"]').evaluateAll((imgs) => imgs.map((img) => {
+        const { filter } = getComputedStyle(img);
+        const name = img.getAttribute('src').match(/(hall-.*)\.webp$/)[1];
+        return filter === 'none' ? name : `${name}, ${filter === 'grayscale(1) brightness(0.5)' ? 'gray' : filter}`;
+    }));
+    const expectHalls = (page, looks) => expect.poll(() => hallsShown(page)).toEqual(HALLS.map((hall) => `${hall}-${looks[hall]}`));
+    /** Every hallway picture that was requested, in the order of the alphabet. */
+    const hallsRequested = (art) => art.urls.map((url) => url.split('/').pop()).filter((name) => name.startsWith('hall-')).sort();
+    const files = (...names) => names.map((name) => `${name}.webp`).sort();
+    const ALL_RUINED = files(...HALLS.map((hall) => `${hall}-ruined`));
+    const NEW_PLAYER = { ...Object.fromEntries(HALLS.map((hall) => [hall, 'ruined, gray'])), 'hall-entrance': 'ruined' };
+    const goTo = (page, id) => page.evaluate((hash) => { window.location.hash = hash; }, id);
+
+    test('an empty save: every hallway in ruins, gray but for the entrance, over the rooms and without locks', async ({ page }) => {
+        const art = await openMap(page, save());
+        await expectHalls(page, NEW_PLAYER);
+        expect(hallsRequested(art)).toEqual(ALL_RUINED);
+        await expect(frame(page).locator('.library-map__lock')).toHaveCount(EVERY_ROOM.length);
+        const stack = await frame(page).locator('img').evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src').match(/([a-z]+)-[^/]*$/)[1]));
+        expect(stack).toEqual(['map', ...EVERY_ROOM.map(() => 'room'), ...HALLS.map(() => 'hall')]);
+    });
+
+    test('each hallway follows its own wing', async ({ page }) => {
+        const art = await openMap(page); // wing 2 is cleared, wing 1 is begun
+        await expectHalls(page, { ...NEW_PLAYER, 'hall-north': 'ruined', 'hall-east': 'restored' });
+        expect(hallsRequested(art)).toEqual(files('hall-east-restored', ...HALLS.filter((hall) => hall !== 'hall-east').map((hall) => `${hall}-ruined`)));
+    });
+
+    test('a room of the Spire drawn from the deck: its hallway loses the gray and keeps its picture', async ({ page }) => {
+        const art = await openMap(page, save());
+        await expectHalls(page, NEW_PLAYER);
+        await goTo(page, 'quests');
+        await page.evaluate(() => { Math.random = () => 0.78; }); // the 17th of 21 rooms: number 17, not the first of its wing
+        await page.locator('#room-deck-container').click();
+        await page.locator('#add-selected-cards-btn').click();
+        await expect(page.locator('#active-assignments-container')).toContainText(dungeonRooms['17'].challenge);
+        await goTo(page, 'restoration');
+        await expectHalls(page, { ...NEW_PLAYER, 'hall-west': 'ruined' });
+        expect(hallsRequested(art)).toEqual(ALL_RUINED); // each still once
+    });
+
+    test("the Spire's last room is cleared: its hallway is restored", async ({ page }) => {
+        const last = { // with its book already linked
+            ...encounter('19'), id: 'q1', book: 'The Star Garden', bookId: 'b1', dateAdded: '2026-12-01T00:00:00.000Z',
+            rewards: { xp: 0, dollars: 0, blueprints: 0, items: [] }, buffs: [], notes: '', status: 'active'
+        };
+        const art = await openMap(page, save({ active: [last], finished: [...clear('6', '17', '18'), challenge('19')] }));
+        await expectHalls(page, { ...NEW_PLAYER, 'hall-west': 'ruined' });
+        expect(hallsRequested(art)).toEqual(ALL_RUINED);
+
+        await goTo(page, 'quests');
+        await page.locator('#active-assignments-container .finish-quest-btn').click();
+        await page.locator('#finished-sheet').getByRole('button', { name: 'Complete' }).click();
+        await page.getByRole('button', { name: 'Close reward breakdown' }).click();
+        await goTo(page, 'restoration');
+        await expect(wingRow(page, '3')).toContainText('4 of 4 rooms cleared');
+        await expectHalls(page, { ...NEW_PLAYER, 'hall-west': 'restored' });
+        expect(hallsRequested(art)).toEqual(files(...HALLS.map((hall) => `${hall}-ruined`), 'hall-west-restored'));
+    });
+
+    test('the entrance hall is restored once the Heart has shown its repairs, and not before', async ({ page }) => {
+        await serveArt(page);
+        const art = await openMap(page, save({ repaired: HEART_PROJECTS, shown: HEART_PROJECTS.slice(1) }));
+        await expectHalls(page, NEW_PLAYER);
+        expect(hallsRequested(art)).toEqual(ALL_RUINED);
+        await goTo(page, 'heart');
+        await page.locator('[data-heart="skip"]').click();
+        await expect(page.locator('[data-heart="progress"]')).toHaveText('5 of 5 projects repaired');
+        await goTo(page, 'restoration');
+        await expectHalls(page, { ...NEW_PLAYER, 'hall-entrance': 'restored' });
+        expect(hallsRequested(art)).toEqual(files(...HALLS.map((hall) => `${hall}-ruined`), 'hall-entrance-restored'));
+    });
+
+    /** The middle of a hallway on the screen; [x, y] are the map's own pixels. */
+    const spotOn = (page, [x, y]) => frame(page).locator('svg').first().evaluate((svg, [mapX, mapY, [mapWidth, mapHeight]]) => {
+        const { left, top, width, height } = svg.getBoundingClientRect();
+        return [left + (mapX * width) / mapWidth, top + (mapY * height) / mapHeight];
+    }, [x, y, libraryMap.size]);
+    const middleOfHall = (hall) => [0, 1].map((axis) => {
+        const values = libraryMap.halls[hall].outline.map((point) => point[axis]);
+        return (Math.min(...values) + Math.max(...values)) / 2;
+    });
+    const whatShows = async (page) => ({
+        url: page.url(),
+        heading: await heading(page).textContent(),
+        bar: await part(page, 'bar-text').textContent(),
+        said: await part(page, 'live').textContent(),
+        picked: await pickedRooms(page),
+        map: await frame(page).evaluate((el) => `${el.className} ${el.querySelector('.library-map__stack').style.transform}`),
+        top: await mapTop(page)
+    });
+
+    test('a finger on the hallway above the Heart stays in Restoration; on the Heart it enters', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'phone');
+        await openMap(page, save());
+        await putMapAt(page, 120);
+        await page.evaluate(() => window.addEventListener('click', ({ target }) => { window.pressedOn = target.closest('[role="button"]')?.dataset; }, true));
+        const before = await whatShows(page);
+        await page.touchscreen.tap(...await spotOn(page, middleOfHall('hall-north')));
+        await expect.poll(() => page.evaluate(() => window.pressedOn)).toHaveProperty('mapHeart'); // or it proves nothing
+        // The browser gives the Heart focus, so the bar names it. Nothing else happens.
+        expect(await whatShows(page)).toEqual({ ...before, bar: 'Heart of the Library, open to enter' });
+        await page.touchscreen.tap(...await spotOn(page, libraryMap.heart.center));
+        await expect(page).toHaveURL(/#heart$/);
+    });
+
+    for (const [look, options, looks] of [
+        ['locked', save(), NEW_PLAYER],
+        ['ruined', save({ active: DUNGEON_WINGS.map((id) => challenge(wings[id].rooms[0])) }), Object.fromEntries(HALLS.map((hall) => [hall, 'ruined']))],
+        ['restored', save({ finished: clear(...EVERY_ROOM), repaired: HEART_PROJECTS }), Object.fromEntries(HALLS.map((hall) => [hall, 'restored']))]
+    ]) {
+        test(`${look} hallways: a press on any of them does nothing`, async ({ page }, testInfo) => {
+            await openMap(page, options);
+            await expectHalls(page, looks);
+            await page.evaluate(() => {
+                window.pressedOn = [];
+                window.addEventListener('click', ({ target }) => window.pressedOn.push(target.nodeName), true);
+            });
+            const expectNothing = async (hall, { at = middleOfHall(hall), press }) => {
+                const before = await whatShows(page);
+                await page.evaluate(() => { window.pressedOn = []; });
+                await press(...await spotOn(page, at));
+                // The press arrived, and on the picture: not on a room, and not beside the map.
+                await expect.poll(() => page.evaluate(() => window.pressedOn), hall).toEqual(['svg']);
+                expect(await whatShows(page), hall).toEqual(before);
+            };
+            await putMapAt(page, 120);
+            // With the mouse on the phone too: there most hallways are under 16 px wide, and Chrome moves a
+            // finger's tap to a button about 10 px away. Zoomed in, below, it is a finger.
+            const press = (x, y) => page.mouse.click(x, y);
+            for (const hall of HALLS) await expectNothing(hall, { press });
+            await expectNothing('hall-west', { at: [665, 650], press }); // its middle is in the side hall; this is the ring
+            await page.mouse.move(0, 0); // or the bar names what the mouse is over
+
+            if (testInfo.project.name === 'phone') {
+                for (const wingId of DUNGEON_WINGS) {
+                    await goToWhole(page);
+                    await wingRow(page, wingId).press('Enter');
+                    await mapIsStill(page);
+                    await putMapAt(page, 120);
+                    await waitUntilClicksWork(page);
+                    await expectNothing(HALLS.find((hall) => libraryMap.halls[hall].wing === wings[wingId].id), {
+                        press: (x, y) => page.touchscreen.tap(x, y)
+                    });
+                }
+            }
+            // A room does take such a press.
+            await pressAt(page, await middleOf(page, '7'), testInfo);
+            await expect(heading(page)).toHaveText(dungeonRooms['7'].name);
+        });
+    }
+});

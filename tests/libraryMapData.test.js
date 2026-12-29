@@ -114,7 +114,10 @@ test.each([[null], ['ruined'], [7], [[[1, 1], [2, 1], [2, 2]]]])('a hallway that
 test('wings.json without the Heart is reported', () => {
     const { 6: _heart, ...others } = wings;
     expect(validateLibraryMap(read('libraryMap.json'), { dungeonRooms, wings: others }))
-        .toEqual([expect.stringMatching(/no wing in wings\.json has the id "heart-of-library"/)]);
+        .toEqual([
+            expect.stringMatching(/no wing in wings\.json has the id "heart-of-library"/),
+            expect.stringMatching(/hall-entrance has unknown wing "heart-of-library"/)
+        ]);
 });
 
 test('without a Heart wing, no project is a Heart project', () => {
@@ -148,6 +151,19 @@ test('validate-data fails, naming the problem, when only the library map is brok
     } finally {
         fs.rmSync(copy, { recursive: true, force: true });
     }
+});
+
+// Nothing else notices two hallways with each other's wing, or a changed order: each piece fades out over
+// the one before it, so another order moves the joints.
+test('the six hallways, in the order of the art, each with its own wing', () => {
+    expect(Object.entries(read('libraryMap.json').halls).map(([name, { wing }]) => [name, wing])).toEqual([
+        ['hall-north', 'scholarly-archives'],
+        ['hall-east', 'hearts-gallery'],
+        ['hall-west', 'innovation-spire'],
+        ['hall-south-west', 'enchanted-realm'],
+        ['hall-south-east', 'shadow-quarter'],
+        ['hall-entrance', 'heart-of-library']
+    ]);
 });
 
 test('the page gets the file as it is', () => {

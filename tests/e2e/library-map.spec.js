@@ -322,6 +322,53 @@ test.describe('presses', () => {
         await expect.poll(map.news).toEqual([['wing', '5'], ['room', '12']]);
     });
 
+    test('taps made beside the Heart while the page was busy do not enter it', async ({ page }, testInfo) => {
+        onlyOn(testInfo, 'phone');
+        test.setTimeout(60_000);
+        await serveArt(page, 'library-map/v1');
+        const map = await openMap(page, { width: 390 });
+        await allLoaded(map);
+        await map.frame.evaluate((el) => {
+            window.events = [];
+            for (const type of ['pointerdown', 'click']) {
+                el.addEventListener(type, ({ target }) => window.events.push([type, Boolean(target.closest('[data-map-heart]'))]), true);
+            }
+        });
+        const [above, below, onHeart] = [await map.at([1024, 470]), await map.at([1024, 1040]), await map.at(SHAPES.heart.center)];
+        /** What these taps press, `gap` ms apart, when the page is blocked for 600 ms. */
+        const tapWhileBusy = async (spots, gap) => {
+            await map.clearNews();
+            await page.evaluate(() => { window.events.length = 0; });
+            const busy = page.evaluate(() => {
+                const end = performance.now() + 600;
+                while (performance.now() < end); // no event gets through
+            });
+            await new Promise((resolve) => { setTimeout(resolve, 60); });
+            const taps = [];
+            for (const spot of spots) {
+                taps.push(page.touchscreen.tap(...spot));
+                await new Promise((resolve) => { setTimeout(resolve, gap); });
+            }
+            await Promise.all([busy, ...taps]);
+            const count = (type) => page.evaluate((name) => window.events.filter(([what]) => what === name).length, type);
+            await expect.poll(() => count('click')).toBe(spots.length);
+            // Two presses before the first click, all of them sent to the Heart, or it proves nothing.
+            const events = await page.evaluate(() => window.events);
+            expect(events.slice(0, 2).map(([type]) => type)).toEqual(['pointerdown', 'pointerdown']);
+            expect(events.every(([, toHeart]) => toHeart)).toBe(true);
+            return map.news();
+        };
+        for (const gap of [40, 120]) {
+            for (const beside of [above, below]) {
+                expect(await tapWhileBusy([beside, beside], gap), `two, ${gap} ms`).toEqual([]);
+                expect(await tapWhileBusy([beside, beside, beside], gap), `three, ${gap} ms`).toEqual([]);
+            }
+            expect(await tapWhileBusy([onHeart, onHeart], gap)).toEqual([['heart'], ['heart']]);
+            expect(await tapWhileBusy([above, onHeart], gap)).toEqual([['heart']]);
+            expect(await tapWhileBusy([onHeart, above], gap)).toEqual([['heart']]);
+        }
+    });
+
     test('a press that goes down during the zoom and up after it picks no room', async ({ page }, testInfo) => {
         await serveArt(page, 'library-map/v1');
         const map = await openMap(page, { follows: true });
@@ -348,6 +395,74 @@ test.describe('presses', () => {
         await down();
         await up();
         await expect.poll(map.news).toEqual([['wing', '5'], ['room', '12']]);
+    });
+
+    for (const radius of [null, 16]) {
+        for (const width of [320, 360, 390, 430]) {
+            test(`${width} px wide: a ${radius ? 'thick' : 'thin'} finger enters the Heart on it, not beside it`, async ({ page }, testInfo) => {
+                onlyOn(testInfo, 'phone');
+                await page.setViewportSize({ width, height: 844 });
+                await serveArt(page, 'library-map/v1');
+                const map = await openMap(page, { width });
+                const session = await page.context().newCDPSession(page);
+                await map.frame.evaluate((el) => el.addEventListener('click', ({ target }) => {
+                    window.clicked = 'mapHeart' in (target.closest('[role="button"]')?.dataset ?? {}) ? 'heart' : 'other';
+                }, true));
+                /** What a tap pressed, and whether the browser sent its click to the Heart. */
+                const tap = async (point) => {
+                    const [x, y] = await map.at(point);
+                    await map.clearNews();
+                    await page.evaluate(() => { window.clicked = null; });
+                    if (radius) {
+                        const finger = { x, y, radiusX: radius, radiusY: radius };
+                        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] });
+                        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                    } else {
+                        await page.touchscreen.tap(x, y);
+                    }
+                    await page.waitForFunction(() => window.clicked !== null);
+                    return { pressed: await map.news(), clicked: await page.evaluate(() => window.clicked) };
+                };
+
+                for (const beside of [NOWHERE['the north hallway'], [1024, 470], [1024, 1040]]) {
+                    const { pressed, clicked } = await tap(beside);
+                    expect(pressed.filter(([what]) => what === 'heart'), String(beside)).toEqual([]);
+                    // [1024, 460] lies nearer to the wing. Without the browser's help the others prove nothing.
+                    if (width <= 390 && beside[1] !== 460) expect(clicked, String(beside)).toBe('heart');
+                }
+
+                const { outline, center: [centerX, centerY] } = SHAPES.heart;
+                const word = await map.heart.getByText('Enter').evaluate((el) => [Number(el.getAttribute('x')), Number(el.getAttribute('y'))]);
+                const inset = (2 * SIZE[0]) / width; // 2 px on the screen
+                const insideEdges = outline.map(([x1, y1], i) => {
+                    const [x2, y2] = outline[(i + 1) % outline.length];
+                    const [x, y] = [(x1 + x2) / 2, (y1 + y2) / 2];
+                    const length = Math.hypot(x2 - x1, y2 - y1);
+                    return [x - ((y2 - y1) / length) * inset, y + ((x2 - x1) / length) * inset]; // the outline runs clockwise
+                });
+                expect(insideEdges).toHaveLength(8);
+                for (const on of [[centerX, centerY], word, ...insideEdges]) {
+                    expect((await tap(on)).pressed, String(on)).toEqual([['heart']]);
+                }
+
+                expect((await tap(SHAPES[1].center)).pressed).toEqual([['wing', '5']]); // the Hall of Whispers
+                expect((await tap([716.8, 200])).pressed).toEqual([['wing', '1']]); // a wall between two of its rooms
+                // Beside a wing the browser's help still counts.
+                if (width <= 390) expect((await tap(NOWHERE['the east hallway'])).pressed).toEqual([['wing', '2']]);
+            });
+        }
+    }
+
+    test('a mouse, Enter and Space enter the Heart', async ({ page }) => {
+        await serveArt(page, 'library-map/v1');
+        const map = await openMap(page);
+        await page.mouse.click(...await map.at(NOWHERE['the north hallway']));
+        expect(await map.news()).toEqual([]);
+        await page.mouse.click(...await map.at(SHAPES.heart.center));
+        expect(await map.news()).toEqual([['heart']]);
+        await map.heart.press('Enter');
+        await map.heart.press('Space');
+        expect(await map.news()).toEqual([['heart'], ['heart'], ['heart']]);
     });
 
     for (const width of [320, 360, 390]) {
