@@ -209,7 +209,7 @@ In the whole map at 320 px the wing blocks are 83 to 171 px wide and at least 49
 | A wing or room in the whole map | Zooms to the wing; the panel shows the wing | Picks that room; the map does not move |
 | A room of the zoomed wing | Picks the room | (no zoom) |
 | Another wing's rooms while zoomed | Nothing: they are not buttons then | (no zoom) |
-| A hallway, a wall, the night outside | Nothing, always | Nothing |
+| A hallway, a wall, the night outside | Nothing with a mouse. With a finger on the whole map the browser moves a near miss (about 10 to 20 px) to the nearest button, so a tap on a narrow hallway can zoom to the wing beside it. **It never enters the Heart:** a press that went down outside the Heart is refused. | Nothing |
 | The Heart | Enters. Not while zoomed on another wing. | Enters |
 | A wing in the list | Zooms, shows the wing | Highlights its rooms, shows the wing |
 | A room in the list | Zooms if needed, shows the room | Shows the room |
@@ -675,7 +675,7 @@ The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). I
 - [ ] **Step 1: Write the failing test** in `libraryMapData.test.js`: the real file has the pieces of the report, each wing has at least one, and only `hall-entrance` belongs to the Heart. Run `npm test -- libraryMapData`. Expected: FAIL.
 - [ ] **Step 2: Run the script** on the new `map-ring-rooms.json`. Compare the `rooms` and `heart` parts with the old file: they must be the same, or the report must say why not.
 - [ ] **Step 3: Run `export_map.py --check`** from the main checkout's root, as in Task 1. Expected: `PASSED`, now with hallways in the mixes.
-- [ ] **Step 4: Add to `restoration.spec.js`:** with an empty save the Spire's hallway requests its ruined piece and has the gray filter; adding one of the wing's rooms from the dungeon deck removes it; clearing the fourth room requests the restored piece. The entrance requests nothing until the Heart is restored. A tap on each piece does nothing in any look.
+- [ ] **Step 4: Add to `restoration.spec.js`:** with an empty save the Spire's hallway requests its ruined piece and has the gray filter; adding one of the wing's rooms from the dungeon deck removes the filter; clearing the fourth room requests the restored piece. The entrance has its ruined piece, never gray, until the Heart is restored *(corrected after art round 4: every hallway always lays a piece)*. A click on each piece does nothing in any look.
 - [ ] **Step 5: Run** `npm test -- libraryMap restorationSection`, `npm run validate-data`, and `npx playwright test e2e/restoration.spec.js e2e/library-map.spec.js`. Expected: PASS.
 - [ ] **Step 6: Commit:** `feat: the map's hallways change with their wings`
 
@@ -725,6 +725,7 @@ The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). I
 ## Follow-ups on issue #234
 
 - **Fixed here:** the Heart wing is named in two places (Task 1).
+- **New, found while building, for the coordinator to add:** the Escape check and the list-press guard are tested in Jest only; `curriculum-focus.spec.js:378` failed once in a whole run and passed 735 of 735 repeats; an older loose encounter prompt is counted by the dungeon deck but not by `wingProgress.js`; `overflow-anchor` in the panel is an untested precaution.
 - **New, for the coordinator to add:** the quest cards and the dungeon deck still load dungeon pictures of 7 to 15 MB each; small copies would help there.
 - **Left, on purpose:** everything else on the list. The items about Decorate, sprints, masks, quest editing and the deck controller do not touch the files of this stage. "Not tested" stays open: no task here can cover a real phone, Safari, Firefox, a screen reader or the real cloud.
 
@@ -742,5 +743,13 @@ The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). I
 - For half a second after a press that changes the screen, taps and clicks are ignored, also on desktop. Keys are not.
 - When the panel is below the map there can be empty space under a short room view. It is what keeps the map from jumping.
 - With a mouse, the smallest rooms in the picture are under 44 px (about 32 px high in a 1280 px window), and a browser window narrowed to about 320 px with a visible scroll bar falls 1 px short when zoomed. The list has full-size buttons for all of them.
+- **A finger's near miss on the whole map presses the nearest wing or room** (the browser's own help for small targets), so a tap on a narrow hallway or a wall can zoom to the wing beside it. Only the Heart refuses a press that went down outside it. Zoomed in, a tap near a wall of the wing's own hallway can pick the room beside it.
+- After a mouse click on a hallway or wall, Escape does nothing until focus is back in the section (one Tab). A keyboard-only user cannot cause this.
+- **For up to about 10 seconds after entering the Heart from the map, taps are ignored while the player keeps tapping without a half-second pause.** It keeps a player who taps on from ending a sprint. Keys are never blocked, and the first tap after a pause works.
+- A press that begins during that pause and is released after it still presses, as with every such guard.
+- From 1200 px wide there can be empty space under the map and a short view (about 190 px at 1280 x 800, 360 px at 1920 x 1080). If the page is scrolled far down a long wing view before a room is clicked, the map can still move; the next click is then ignored.
+- A mouse press dragged off the map can make one later click without a press of its own (an unusual assistive tool) be refused once on the Heart; a keyboard-style activation always works.
+- An old Banshee quest saved without a room number unlocks both rooms that have the Banshee (4 and 7). Quests saved with a room number do not.
+- The list shows names, not the old room and wing numbers.
 - Another tab's changes show on the map after the next change or reload in this tab, as today.
 - Not tested: Safari, Firefox, a real phone, a screen reader, sync against the real cloud.
