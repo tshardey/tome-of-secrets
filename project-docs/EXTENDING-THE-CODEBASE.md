@@ -650,6 +650,68 @@ A new *group* is more work: its entry in `DECOR_GROUPS`, its mask and an entry i
 (every group but `booth` shows the whole room), and a new schema version, since `roomDecor.inUse` gains
 a field.
 
+### The library map
+
+The `restoration` section shows the library from above. Rooms, hallways and the Heart change with the
+player's quests and repairs, and a list beside the map (below it under 1200 px) says the same in words.
+
+| File | What it does |
+|---|---|
+| `assets/data/libraryMap.json` | The outline and picture box of every room and hallway piece, in pixels of the 2048 x 1536 map, and `imageBase`, the folder of the pictures, which are not in the repository. Made by `scripts/heart-art/make_library_map_json.py`: do not edit it by hand. |
+| `scripts/validateLibraryMap.js` | Part of `npm run validate-data`. Checks that every dungeon room and the Heart is on the map, every wing has a hallway piece, every box lies on the map around its outline, and no two outlines overlap. It does not look at the pictures. |
+| `assets/js/restoration/mapLooks.js` | Pure: the one place that decides whether something is locked, in ruins or restored. |
+| `assets/js/viewModels/libraryMapViewModel.js` | Pure: from saved values and the place to a description of the map and the list. |
+| `assets/js/components/LibraryMap.js` | Draws the map in the element with the class `library-map-frame`: pictures, outlines, locks, the zoom, and going dark on the way into the Heart. Knows nothing about the save. Its header lists what `library-map.css` must provide. |
+| `assets/js/components/LibraryPanel.js` | Draws the list: the wings, one wing with its projects, or one room. |
+| `assets/js/page-renderers/libraryRenderer.js` | Mounts the section, reads the save, holds the place and handles every press. The markup is `_includes/character-sheet/tabs/restoration.html`. |
+| `assets/js/utils/mapGeometry.js`, `assets/js/ui/ignorePointerClicks.js` | How far to zoom for a wing; ignoring the second tap of a double tap. |
+
+**The place** is `{ wingId, roomNumber }`, both `null` for the whole library. Only `libraryRenderer.js`
+holds it. The map and the list report presses, and the renderer draws both again for the new place. It
+is not saved, so a reload starts at the whole library. On phones and touch tablets (`ZOOM_QUERY`) a
+picked wing fills the map. Elsewhere the map never zooms, and a press picks a room directly.
+
+**The three looks** come from what is already saved. The map stores nothing of its own.
+
+| | Locked (ruined art in gray) | In ruins | Restored |
+|---|---|---|---|
+| A room | None of its quests is in the tracker or finished | One of them is | The room is cleared |
+| The Heart | Never | Until then | Its room has shown every one of its repairs (`StateAdapter.getRepairsInRoom()`) |
+| A hallway piece | Every room of its wing is locked | Anything between | Every room of its wing is restored |
+| The entrance hall | Never | With the Heart | With the Heart |
+
+Only rooms have a lock drawn on them. A room's lock is not its wing's: a wing's projects open when all
+its rooms are cleared. A lock can come back, if the room's only quest is deleted from the tracker.
+
+**The stack.** `map-base` is the whole library in ruins. Over it lie the pieces of the rooms that are
+locked or restored (a room in ruins needs none), and then all six hallway pieces, whatever their look, in the
+order of `libraryMap.json`. The order matters: a hallway piece fades out over its neighbor. The stack always
+has the map's own size, 2048 x 1536 px, with every piece at whole pixels, and one `transform` scales
+it all. **Do not place pieces in percent:** Chrome rounds each one by itself, and they slide off the walls.
+Whatever keeps its size on screen, such as locks, lines and the word Enter, divides by `--map-scale`.
+
+**Presses:**
+
+- The map ignores presses while it moves, and those that began before it was still.
+- The Heart leads out of the section, so it also refuses a press that went down outside it. Browsers move
+  a tap to a button near the finger, which is welcome for the rooms but not here.
+- After entering the Heart, clicks are ignored for half a second, and each ignored tap starts that time
+  again (`ignorePointerClicks({ untilPause: true })`, about 10 seconds at most). Otherwise a quick second
+  tap would press something in the Heart's room. The keyboard always works.
+
+**It must work with no pictures at all.** The outlines and buttons never wait for one. A piece that fails
+leaves the base to be seen; if the base fails, the map shows its outlines and a message. Failed pictures are
+asked for again the next time the section opens. The section is inside the character sheet's form, so, as
+in the Heart's room, nothing in it may have an `id`, and every button needs `type="button"`.
+
+**A new dungeon room needs new map art.** Until `libraryMap.json` has the room, `npm run validate-data`
+fails. How to make the art, the data file and a new picture folder is in `scripts/heart-art/README.md`,
+under "From the map art to the page".
+
+The tests are `tests/libraryMap*.test.js`, `libraryPanel`, `restorationSection`, `mapGeometry` and
+`ignorePointerClicks`, and in `tests/e2e/` `library-map`, `restoration` and `heart-enter`. They draw plain
+stand-in pictures, so look at the real ones yourself after changing how the map is drawn.
+
 ### UI Rendering
 
 **Location:** `/assets/js/character-sheet/ui.js` and `/assets/js/character-sheet/renderComponents.js`
