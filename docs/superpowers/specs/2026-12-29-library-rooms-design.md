@@ -134,6 +134,17 @@ The game already has both ideas: equipped items, and the passive slots that rest
 - Every room has the same ladder: "clean, repair furniture, plus one specific thing that unlocks the slot."
 - "We might even be able to introduce items or familiars as rewards for ~1 room per wing, which you find while cleaning or repairing." For this wing that is the Neglected Archives: "a play off of the great mouse detective." Other ideas the maintainer listed: a snake, a gilded or painted skull, a suspense game "that looks awfully like clue but is not clue."
 
+## Decided by the maintainer after the builder check (2026-12-29)
+
+Where a line above says otherwise, this section wins.
+
+1. **A room's steps open with the room, not with the wing.** "When it was geared towards quarters it made sense to lock the whole wing. I like the idea of being able to clean and repair the room when you unlock it. It makes more narrative sense." Declutter and Repair can be started as soon as the room is unlocked (the map's rule: one of its quests is in the tracker or finished), and the room can be entered from then on *(my call on entering)*. The step that opens the slot waits until the room itself is cleared, no longer for the whole wing *(my call; the maintainer spoke only of cleaning and repairing)*. Wings whose rooms have no steps yet keep today's wing gate.
+2. **Atmospheres have places of the room's own, and may also use floor spots.** "Fireplace should take up wall space, I could see gramophones living on shelves, they don't have to compete but could leverage the spots as well. I think having a few custom situated things for each room will help it feel more dynamic." So each room names a fixed place for the atmospheres that suit it (the Heart keeps its fire in the fireplace, candles on the sill and tea on the table; the Cursed Tome gets its own, for example the gramophone on a shelf and a hearth or brazier against a wall). An atmosphere with no fixed place in a room can be put in a floor spot, and one that is neither is not shown there. Which atmospheres get a fixed place in the Cursed Tome is left to the builder, at least three *(my call on the number)*.
+3. **Equipped familiars are choices, not automatic.** "Equipped familiars are available as part of what to display." In any room, the list to pick from holds that room's slotted familiar, every equipped familiar, and the atmosphere props without a fixed place. An equipped familiar chosen in one room is not thereby shown in the next; each room remembers its own picks *(my call)*.
+4. **Nothing waits for a repair.** "Should show equipped equipment and familiars even if the room isn't repaired." Equipped items can be displayed too, on the wall, as well as the item in the room's slot. Until a slot's own room is built, what is in that slot stays available to show in the Heart, so nothing a player sees today disappears *(my call, from "nothing they own disappears")*.
+5. **The Heart gets a gallery wall.** "There is art on the walls in the Heart maybe it gets removed and turns into a sort of gallery wall for display stuff." The paintings painted into the Heart's walls come off, and that wall holds display pieces: the Heart keeps its four item slots and one familiar slot. "One slot per room" is for the new rooms.
+6. **Every step counts toward the wing, and finishing a wing pays much more.** "All steps should count. The payout for completing the wing should be like $100 and 500xp since it would be hard to do. It should feel really rewarding, kind of like a mid-level level up." The Shadow Quarter's reward becomes 500 XP and $100 with the first build, since the Cursed Tome's two new steps already raise its bar; the other wings change when their rooms get steps *(my call on the timing)*. A save that already completed a wing keeps it and is not paid again *(my call)*.
+
 ## Constraints
 
 - Everything in the first design's Constraints still holds: no art in the repository, uploads only after the maintainer's yes, the image generator's key never printed or written, Docker for tests and servers, feature branches and pull requests only.
@@ -187,4 +198,9 @@ The first design's list also named "redrawing the atmospheric buff cards, which 
 - On the day this ships, what the Heart shows today is placed for the player once.
 - The Cursed Tome's decorating starts with one alternative statue and one stained glass window, bought with sprint points.
 - The remaining drawings come in later batches.
+- A room can be entered once it is unlocked; its slot step opens when that room is cleared.
+- At least three atmospheres get a fixed place in the Cursed Tome.
+- Each room remembers its own picks; an equipped familiar is not carried into the next room's spots by itself.
+- Things in slots of rooms not built yet can still be shown in the Heart.
+- The Shadow Quarter's completion reward rises to 500 XP and $100 with the first build; a wing already completed is not paid again.
 - The Cursed Tome's painted stone is the free wall color; the four others are bought with sprint points at the Heart's price for a color, and none waits for a restoration step.
