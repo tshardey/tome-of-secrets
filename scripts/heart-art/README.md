@@ -31,8 +31,9 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
 | `export_map.py` | The map's pieces for the page, in `map/export/`, with a check. No AI. See [The chosen map](#round-16-the-chosen-map-restored-and-ruined). |
+| `make_library_map_json.py` | `assets/data/libraryMap.json`, from `map/export/`. No AI. Its test is `test_make_library_map_json.py`. See [From the map art to the page](#from-the-map-art-to-the-page). |
 
-The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`, `sketch_map.py` to `map/`. **Do not run `export_hall.py` or `export_figures.py` just to try them:** their pictures are already online.
+The scripts need Python 3 with `numpy` and `pillow`. Run them **from the main checkout's root** (they use paths relative to it), for example `python scripts/heart-art/export_hall.py`. The export scripts overwrite the files in `hall/`; `sketch_chair.py` writes to `source/`, `sketch_map.py` to `map/`. `make_library_map_json.py` is the exception: it writes to the checkout it lies in, so run your feature branch's copy. **Do not run `export_hall.py` or `export_figures.py` just to try them:** their pictures are already online.
 
 `prompts.py` only holds data: `prompt`, `reference_image`, `model` (`gemini-nano-banana-3`), size and shape. The maintainer's own image script reads it. Images cost about $0.05 each at 2K, so ask first.
 
@@ -74,7 +75,7 @@ The sill, the desk lamp and the floor are there in both the ruined and finished 
 
 ## The library map
 
-The map that was chosen is the Ring layout in candidate B's style, [finished in round 16](#round-16-the-chosen-map-restored-and-ruined). It is not online yet.
+The map that was chosen is the Ring layout in candidate B's style, [finished in round 16](#round-16-the-chosen-map-restored-and-ruined), with [hallways that change](#round-17-hallways-that-change). The Restoration section of the character sheet draws it. [From the map art to the page](#from-the-map-art-to-the-page) says how a changed picture gets there. The map took four rounds, 14 to 17.
 
 Round 14 made candidates for a new top-down map of the whole library: 11 pictures, about $0.55. **The maintainer liked B best.** The page shows each room as locked (the ruined art in grey, with a lock), ruined or restored, so every candidate keeps the same closed room shapes.
 
@@ -170,6 +171,46 @@ They also need `opencv-python-headless`. The pieces were exported with Pillow 13
 - **Fixed in code, not with another picture:** the dusty floor came out paler than the ruined rooms, warm patches were left where lamps had glowed, and one lamp too many was drawn. `quiet` in `ring_map.py` does this.
 - **Stacking:** the rooms in any order, then the hallway pieces in the JSON's order. A hallway piece is solid up to its cut and fades out over the next 7 px, on its neighbor's side. So two pieces in the same state show no line, and two in different states fade into each other.
 - **Doorways:** the hallway piece holds the floor on its side of a door, the room holds the other side, and the door leaf between them is the base's.
+
+### From the map art to the page
+
+The page reads two things: the pictures, from the folder in `imageBase`, and `assets/data/libraryMap.json`, which says where each one lies. **Never edit that file by hand:** `make_library_map_json.py` makes it from the art's `map-ring-rooms.json`, turning percent into pixels.
+
+To bring a changed picture to the page, start with the change in `map/` in the main checkout and a feature branch in `<checkout>`:
+
+1. **Make the pieces and check them,** with the commands under [Round 16](#round-16-the-chosen-map-restored-and-ruined). After a change to one picture, run only the steps that come after it.
+2. **Name a new folder.** Once a folder is online, never change a picture in it: browsers keep it for a year. Set `IMAGE_BASE` in `make_library_map_json.py` to `assets/images/library-map/v2/`, and change `library-map/v1` in the tests (`grep -rn "library-map/v1" tests scripts --include=*.js --include=*.py`).
+3. **Fill it** from the root of `<checkout>`. `assets/images/library-map/` is ignored by git. The whole set goes in, all 57 files, because the page has one folder for all of them:
+
+   ```bash
+   mkdir -p assets/images/library-map/v2
+   cp <main checkout>/.superpowers/heart-of-the-library/map/export/*.webp assets/images/library-map/v2/
+   ```
+
+4. **Make the data file,** even if only the folder's name changed. The script stops, and writes nothing, if a room's name or wing is not the game's, a picture is missing, or a picture's size is not its box:
+
+   ```bash
+   python scripts/heart-art/make_library_map_json.py <main checkout>/.superpowers/heart-of-the-library/map/export
+   python -B scripts/heart-art/test_make_library_map_json.py
+   docker compose run --rm dev node ../scripts/generate-data.js
+   docker compose run --rm dev npm run validate-data
+   ```
+
+5. **Look at it on the page,** at phone and computer width: all locked, all restored, and a mix. `validate-data` does not look at the pictures.
+6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `library-map/v2` where it says `heart/v1`. It is public, so it is the maintainer's to run or approve.
+
+The 57 files are:
+
+| Files | Number |
+|---|---|
+| `map-base` | 1 |
+| `room-1` to `room-21`, each `-ruined` and `-restored` | 42 |
+| `room-heart-ruined`, `room-heart-restored` | 2 |
+| `hall-north`, `hall-east`, `hall-west`, `hall-south-west`, `hall-south-east`, `hall-entrance`, each `-ruined` and `-restored` | 12 |
+
+The page never loads `room-heart-ruined`, since the base already shows the Heart in ruins, but the script that makes the data file asks for it. What the page does with the pictures is in `project-docs/EXTENDING-THE-CODEBASE.md`, under "The library map".
+
+**A new dungeon room needs new map art,** and so does a renamed one or one that changes wing. The rooms and their outlines are in `sketch_map.py` and `ring_map.py`, and a place for the room has to be drawn with the generator.
 
 ## Light must not carry its background
 
