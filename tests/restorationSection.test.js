@@ -8,6 +8,7 @@ import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { dungeonRooms, restorationProjects } from '../assets/js/character-sheet/data.js';
 import { DrawerManager } from '../assets/js/ui/DrawerManager.js';
 import { ignorePointerClicks } from '../assets/js/ui/ignorePointerClicks.js';
+import { getActiveTab, switchToTab } from '../assets/js/tabs.js';
 import { Sheet } from '../assets/js/ui/Sheet.js';
 import { toast } from '../assets/js/ui/toast.js';
 
@@ -684,6 +685,248 @@ describe('the map and the list together', () => {
         } finally {
             delete Element.prototype.scrollIntoView;
         }
+    });
+
+    describe('into the Heart, and back', () => {
+        const heart = () => frame().querySelector('[data-map-heart]');
+        const isDark = () => frame().classList.contains('library-map--entering');
+        /** The zoom's transition ends. */
+        const arrive = () => frame().querySelector('.library-map__stack')
+            .dispatchEvent(Object.assign(new Event('transitionend', { bubbles: true }), { propertyName: 'transform' }));
+        let log, moves;
+
+        /** Mount on a page with the other sections, with the zoom taking time unless `moves` is false. */
+        const mountInPage = (kind = 'phone') => {
+            const main = document.createElement('main');
+            main.id = 'main';
+            main.tabIndex = -1;
+            main.append(...document.body.childNodes);
+            main.insertAdjacentHTML('beforeend',
+                '<div data-tab-panel="heart"><a href="#restoration">Back</a></div><div data-tab-panel="today"><button>Read</button></div>');
+            document.body.append(main);
+            document.body.insertAdjacentHTML('beforeend', '<nav><a href="#restoration">Restoration</a></nav>');
+            mountOn(kind);
+        };
+
+        beforeEach(() => {
+            moves = true;
+            const media = window.matchMedia;
+            window.matchMedia = (query) => (query.includes('reduced-motion') ? { matches: !moves } : media(query));
+            window.history.replaceState(null, '', '#today');
+            log = [];
+            ignorePointerClicks.mockImplementation(({ untilPause } = {}) => log.push(`guard in ${getActiveTab()}${untilPause ? ' until a pause' : ''}`));
+            jest.spyOn(window, 'scrollTo').mockImplementation((options) => log.push(options));
+            mountInPage();
+            switchToTab('today');
+            switchToTab('restoration');
+            log.length = 0;
+        });
+
+        afterEach(() => ignorePointerClicks.mockReset());
+
+        test('the Heart opens the room after the zoom, not before', async () => {
+            pressMap(heart());
+            await flush();
+            expect(getActiveTab()).toBe('restoration');
+            expect(isDark()).toBe(true);
+            expect(log).toEqual(['guard in restoration']); // from the first moment of the zoom
+
+            arrive();
+            await flush();
+            expect(getActiveTab()).toBe('heart');
+            expect(window.location.hash).toBe('#heart');
+            // Guarded again before the room is there, and the page is at its top at once.
+            expect(log).toEqual(['guard in restoration', 'guard in restoration until a pause', { top: 0, behavior: 'instant' }]);
+            expect(document.activeElement.id).toBe('main');
+            expect(isDark()).toBe(false); // whole again, for the return
+        });
+
+        test('reduced motion: the room at once, guarded all the same', async () => {
+            moves = false;
+            pressMap(heart());
+            await flush();
+            expect(getActiveTab()).toBe('heart');
+            expect(log).toEqual(['guard in restoration', 'guard in restoration until a pause', { top: 0, behavior: 'instant' }]);
+        });
+
+        test('leaving during the zoom cancels it: the player stays where they went', async () => {
+            pressMap(heart());
+            await flush();
+            switchToTab('today');
+            expect(isDark()).toBe(false);
+            arrive();
+            await flush();
+            expect(getActiveTab()).toBe('today');
+            expect(window.location.hash).toBe('#today');
+
+            // The map is whole and can be pressed again. It was not the Heart that was left.
+            document.activeElement.blur();
+            switchToTab('restoration');
+            expect(shown()).toEqual(['The library', 6]);
+            expect(document.activeElement).toBe(heading());
+            pressMap(heart());
+            arrive();
+            await flush();
+            expect(getActiveTab()).toBe('heart');
+        });
+
+        test('only the entrance from the map opens the room without a fade', async () => {
+            const isAtOnce = () => $('[data-tab-panel="heart"]').classList.contains('tab-panel--at-once');
+            let atSwitch = null;
+            window.addEventListener('tos:tabChanged', () => { atSwitch = isAtOnce(); }, { once: true });
+            pressMap(heart());
+            await flush();
+            expect(isAtOnce()).toBe(false);
+            arrive();
+            await flush();
+            expect(atSwitch).toBe(true); // before the room was shown
+            switchToTab('heart'); // a link to where the player is
+            expect(isAtOnce()).toBe(true); // or it would fade in now
+
+            switchToTab('today');
+            expect(isAtOnce()).toBe(false);
+            switchToTab('heart');
+            expect(isAtOnce()).toBe(false);
+        });
+
+        test('Space still held down after entering scrolls nothing; a new press does', async () => {
+            const space = (repeat) => {
+                const event = new KeyboardEvent('keydown', { key: ' ', repeat, bubbles: true, cancelable: true });
+                document.activeElement.dispatchEvent(event);
+                return event.defaultPrevented;
+            };
+            heart().focus();
+            expect(space(false)).toBe(true);
+            arrive();
+            await flush();
+            expect(document.activeElement.id).toBe('main');
+            expect([space(true), space(true)]).toEqual([true, true]);
+            expect([space(false), space(true)]).toEqual([false, false]);
+        });
+
+        test('two presses on the Heart enter once', async () => {
+            const { length } = window.history;
+            const switches = [];
+            const onSwitch = (event) => switches.push(event.detail.tabId);
+            window.addEventListener('tos:tabChanged', onSwitch);
+            pressMap(heart());
+            pressMap(heart());
+            key(heart(), 'Enter');
+            arrive();
+            pressMap(heart());
+            await flush();
+            window.removeEventListener('tos:tabChanged', onSwitch);
+            expect(switches).toEqual(['heart']);
+            expect(window.history.length).toBe(length + 1);
+        });
+
+        test('a save change during the zoom does not cancel it', async () => {
+            pressMap(heart());
+            setQuests(clear('14'));
+            stateAdapter.addDustyBlueprints(5);
+            await flush();
+            expect(isDark()).toBe(true);
+            expect(getActiveTab()).toBe('restoration');
+            arrive();
+            await flush();
+            expect(getActiveTab()).toBe('heart');
+        });
+
+        test('a change of screen width during the zoom does not cancel it', async () => {
+            pressMap(heart());
+            for (const query of [ZOOM, BESIDE]) {
+                media[query].matches = !media[query].matches;
+                media[query].dispatchEvent(new Event('change'));
+            }
+            await flush();
+            expect(isDark()).toBe(true);
+            expect(getActiveTab()).toBe('restoration');
+            arrive();
+            await flush();
+            expect(getActiveTab()).toBe('heart');
+        });
+
+        const enter = async () => {
+            pressMap(heart());
+            arrive();
+            await flush();
+            expect(getActiveTab()).toBe('heart');
+        };
+
+        test('returning focuses the Heart after entering by the map, once', async () => {
+            await enter();
+            switchToTab('restoration'); // Back: focus is still on #main
+            expect(document.activeElement).toBe(heart());
+
+            switchToTab('today');
+            document.activeElement.blur(); // a browser does this to what is hidden
+            switchToTab('restoration');
+            expect(document.activeElement).toBe(heading());
+        });
+
+        test('returning keeps focus that is not lost, and forgets the Heart', async () => {
+            await enter();
+            const link = $('nav a');
+            link.focus();
+            switchToTab('restoration');
+            expect(document.activeElement).toBe(link);
+
+            switchToTab('today');
+            $('[data-tab-panel="today"] button').focus(); // hidden now, or about to be
+            switchToTab('restoration');
+            expect(document.activeElement).toBe(heading());
+        });
+
+        test('a link in the room to the section: focus is in a hidden section, so it counts as lost', async () => {
+            await enter();
+            $('[data-tab-panel="heart"] a').focus();
+            switchToTab('restoration');
+            expect(document.activeElement).toBe(heart());
+        });
+
+        test.each([
+            ['info-drawer', true], ['quest-edit-drawer', true], ['table-overlay-panel', true], ['sheet', false]
+        ])('focus in an open .%s counts as lost: %s', (className, isLost) => {
+            switchToTab('today');
+            document.body.insertAdjacentHTML('beforeend', `<div class="${className}"><button>Close</button></div>`);
+            const button = $(`.${className} button`);
+            button.focus();
+            switchToTab('restoration');
+            expect(document.activeElement).toBe(isLost ? heading() : button);
+        });
+
+        test('the Heart entered by its link: Back goes to the heading', () => {
+            switchToTab('heart');
+            document.activeElement.blur();
+            switchToTab('restoration');
+            expect(document.activeElement).toBe(heading());
+        });
+
+        test('a Heart that is out of sight when the player returns: the heading instead', async () => {
+            section.destroy();
+            mountOn('computer');
+            click(wingRow('3'));
+            await enter(); // from another wing, which a still map allows
+            media[ZOOM].matches = true; // the window got narrower meanwhile
+            media[ZOOM].dispatchEvent(new Event('change'));
+            switchToTab('restoration');
+            expect(document.activeElement).toBe(heading());
+        });
+
+        test('the place is kept: Back shows the wing that was picked', async () => {
+            click(wingRow('6'));
+            arrive();
+            await enter();
+            switchToTab('restoration');
+            expect(heading().textContent).toBe('Heart of the Library');
+        });
+
+        test('a page that loads on the section takes no focus', () => {
+            document.activeElement.blur();
+            mountOn('phone'); // the section is open already
+            expect(shown()).toEqual(['The library', 6]);
+            expect(document.activeElement).toBe(document.body);
+        });
     });
 
     test('destroy() stops everything', () => {

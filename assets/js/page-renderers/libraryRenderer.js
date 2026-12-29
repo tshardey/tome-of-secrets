@@ -12,6 +12,9 @@
  * minimum height, so the map stays under the finger. Wherever something else can come under it, a
  * second tap is ignored (ui/ignorePointerClicks.js); go() says when.
  *
+ * The Heart is entered from the map: it zooms in and goes dark, then the section changes. Whoever leaves
+ * before that stays where they went.
+ *
  * The map requests its pictures when it is first drawn, so it is drawn only while the section is open.
  */
 
@@ -28,11 +31,16 @@ import { toast } from '../ui/toast.js';
 import { createLibraryMapViewModel, WHOLE_LIBRARY } from '../viewModels/libraryMapViewModel.js';
 
 const SECTION = 'restoration';
+/** On a section: it opens without the usual fade (tabs.css). */
+const AT_ONCE = 'tab-panel--at-once';
 
 /** A picked wing fills the map on phones and touch tablets, where the rooms are too small to tap. */
 const ZOOM_QUERY = `${PHONE_QUERY}, (pointer: coarse)`;
 /** The panel stands beside the map, not below it. The same width as in library-map.css. */
 const BESIDE_QUERY = '(min-width: 1200px)';
+
+/** The panels of ui/DrawerManager.js. Not sheets and dialogs, which can stay open and keep focus. */
+const DRAWERS = '.info-drawer, .quest-edit-drawer, .table-overlay-panel';
 
 /** State changes that alter the map, the list or the progress lines. */
 const RERENDER_EVENTS = [
@@ -85,10 +93,12 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     const part = (name) => root.querySelector(`[data-library="${name}"]`);
     const frame = part('map');
     const wholeButton = part('whole');
+    const room = document.querySelector('[data-tab-panel="heart"]');
 
     let place = WHOLE_LIBRARY;
     let view = null;
     let isOpen = false;
+    let cameFromHeart = false; // the last way out of the section was through the Heart in the map
     let pointedAt = null; // the label of the wing or room under the mouse, or with focus
 
     const zooming = watchMedia(ZOOM_QUERY, () => draw({ animate: false }));
@@ -103,10 +113,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         frame,
         onWing: (wingId) => go({ wingId, roomNumber: null }, 'map'),
         onRoom: (roomNumber) => go({ wingId: wingOfRoom(roomNumber).id, roomNumber }, 'map'),
-        onHeart: () => {
-            switchToTab('heart');
-            document.getElementById('main')?.focus({ preventScroll: true });
-        },
+        onHeart: () => void enterHeart(),
         onPoint: (label) => {
             pointedAt = label;
             renderBar();
@@ -199,6 +206,47 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         if (from !== 'map' || isZoom || hasMoved) ignorePointerClicks();
     }
 
+    /* ---- Into the Heart, and back ---- */
+
+    async function enterHeart() {
+        if (map.isMoving()) return;
+        ignorePointerClicks();
+        if (!await map.enterHeart()) return; // the player went somewhere else meanwhile
+        cameFromHeart = true;
+        // Before the room is under the finger. Whoever is still tapping would end a sprint there.
+        ignorePointerClicks({ untilPause: true });
+        room?.classList.add(AT_ONCE); // the map is dark, and so is the room at first: no fade between them
+        switchToTab('heart', { scroll: false });
+        window.scrollTo({ top: 0, behavior: 'instant' }); // nothing may still move when the guard ends
+        document.getElementById('main')?.focus({ preventScroll: true });
+        document.addEventListener('keydown', stopHeldSpace);
+    }
+
+    /** Space that entered, and is still held down, would scroll the room. Any new press ends this. */
+    function stopHeldSpace(event) {
+        if (event.key === ' ' && event.repeat) event.preventDefault();
+        else document.removeEventListener('keydown', stopHeldSpace);
+    }
+
+    /**
+     * On nothing, on something another section has hidden, on the page's content as a whole, or in a
+     * drawer: that closes on this same event, and would give focus to its button in the hidden section.
+     */
+    function isFocusLost() {
+        const { activeElement } = document;
+        return !activeElement || activeElement === document.body || activeElement.id === 'main'
+            || activeElement.closest(`[data-tab-panel]:not(.active), ${DRAWERS}`) !== null;
+    }
+
+    /** After Back or Forward. A link to the section focuses #main right after this, and wins. */
+    function returnToSection() {
+        const wasInHeart = cameFromHeart;
+        cameFromHeart = false;
+        if (!isFocusLost()) return;
+        if (wasInHeart) map.focusHeart(); // does nothing while the map is zoomed in on another wing
+        if (isFocusLost()) panel.focusHeading();
+    }
+
     /* ---- Projects ---- */
 
     function startProject(projectId) {
@@ -225,13 +273,17 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     function onSection(tabId) {
         const wasOpen = isOpen;
         isOpen = tabId === SECTION;
+        if (wasOpen && !isOpen) map.reset(); // cancels an entrance; the map is never found zoomed in or dark
         if (!isOpen || wasOpen) return;
         map.open();
         draw({ animate: false });
     }
 
     function onTabChanged(event) {
+        const wasOpen = isOpen;
         onSection(event.detail?.tabId);
+        if (event.detail?.tabId !== 'heart') room?.classList.remove(AT_ONCE); // hidden by now, so nothing starts to fade
+        if (isOpen && !wasOpen) returnToSection();
     }
 
     function onWhole(event) {
@@ -263,6 +315,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
             wholeButton.removeEventListener('click', onWhole);
             root.removeEventListener('click', onClick);
             root.removeEventListener('keydown', onKeydown);
+            document.removeEventListener('keydown', stopHeldSpace);
             window.removeEventListener('tos:tabChanged', onTabChanged);
             unsubscribers.forEach((off) => off());
             zooming.stop();

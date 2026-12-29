@@ -740,7 +740,7 @@ test.describe('The map on a computer', () => {
         });
     }
 
-    for (const [width, height] of [[1280, 800], [1440, 900], [1920, 1080]]) {
+    for (const [width, height] of [[1280, 800], [1440, 900], [1920, 1080], [2560, 1440]]) {
         test(`${width} x ${height}: a room clicked from the Heart's long view leaves the map where it was`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await openMap(page);
