@@ -254,7 +254,7 @@
 
 /* ==========================================================================
    The Restoration section around the map (page-renderers/libraryRenderer.js): the bar above it, and
-   the list (components/LibraryPanel.js) below it or, from 1200px, beside it.
+   the list (components/LibraryPanel.js) below it.
    ========================================================================== */
 .library-panel {
     /* However short its text gets, the page stays long enough for the map to stay where it is. */
@@ -508,21 +508,109 @@
     border: 2px solid #e0ad4f;
 }
 
-@media (min-width: 1200px) {
-    .library-layout {
+@media (min-width: 769px) {
+    .library-panel {
+        /* 282px of the page are below the panel, and the site header covers 52px: with this, the page can be
+           scrolled until only the map's last pixels show, and the map stays put whatever the panel shows. */
+        min-height: calc(100vh - 340px);
+    }
+
+    /* As many columns as fit: a row as wide as the section is hard to read, and a long list is far to scroll. */
+    .library-panel :is(.library-rows, .projects-grid) {
         display: grid;
-        grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
-        gap: 20px;
-        align-items: start;
-        /* Less than the panel's below the map: a shorter list can still make the page too short to stay put,
-           but only when it is scrolled far down. 406px of the page are above the map; from 1280 x 800 to
-           2560 x 1440 the map holds still up to 480px of scroll, and moves at 540px. */
-        min-height: calc(100vh - 170px);
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    }
+
+    /* Cards in one row are equally high, with their buttons in line. */
+    .library-panel .project-card {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .library-panel .project-card > .project-reward {
+        margin-bottom: auto;
+    }
+}
+
+/* The whole map in the window, as large as that allows, with the panel's heading showing below it. */
+@media (min-width: 1200px) {
+    .library-page {
+        padding-top: 0;
+    }
+
+    /* The title, the progress and the way into the room in one row. */
+    .library-top {
+        display: flex;
+        align-items: center;
+        gap: 28px;
+        margin-bottom: 4px;
+        padding-bottom: 8px;
+        border-bottom: 2px solid rgba(139, 69, 19, 0.3);
+    }
+
+    .library-top .library-header {
+        display: contents;
+    }
+
+    .library-top .library-header h2 {
+        padding: 0;
+        font-size: 1.6rem;
+        white-space: nowrap;
+    }
+
+    .library-top .heart-room__link {
+        flex: 0 0 auto;
+        order: 1; /* after the progress, at the end of the row */
+    }
+
+    .library-top .restoration-progress {
+        flex: 1;
+        min-width: 0;
+        margin-bottom: 0;
+    }
+
+    .library-top .restoration-blueprints {
+        margin-bottom: 2px;
+        font-size: 1rem;
+        line-height: 1.3;
+    }
+
+    .library-top .progress-bar-container {
+        margin-bottom: 2px;
+    }
+
+    .library-top .progress-text {
+        font-size: 0.85rem;
+        line-height: 1.3;
+    }
+
+    .library-layout__top {
+        /* What of the window's height is not the map's: 264px above it, and 40px for the panel's heading below it. */
+        --map-around: 304px;
+        /* 640px in a low window: there the page has to be scrolled, but the rooms stay large enough. */
+        width: min(100%, max(640px, (100vh - var(--map-around)) * 4 / 3));
+        margin-inline: auto;
+    }
+
+    .library-layout__top .library-bar {
+        margin-bottom: 6px;
     }
 
     .library-panel {
-        min-height: 0;
-        margin-top: 0;
+        margin-top: 10px;
+    }
+
+    /* It just fits below the map: asking for more would move the page at every step in the list. */
+    .library-panel .library-panel__heading {
+        scroll-margin-bottom: 0;
+    }
+
+    /* Beside the room's text, which is short. */
+    .library-panel .library-panel__picture {
+        float: left;
+        width: 340px;
+        height: 260px;
+        margin-right: 24px;
     }
 }
 

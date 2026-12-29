@@ -1,5 +1,5 @@
 /**
- * LibraryPanel - the list beside the library map: the six wings, one wing with its rooms and
+ * LibraryPanel - the list below the library map: the six wings, one wing with its rooms and
  * projects, or one room, whichever the view's place names.
  *
  * It draws a LibraryView (viewModels/libraryMapViewModel.js) and never reads or writes the save.

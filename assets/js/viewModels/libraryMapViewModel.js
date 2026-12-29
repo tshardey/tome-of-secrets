@@ -1,5 +1,5 @@
 /**
- * libraryMapViewModel - what the library map and the list beside it show for a given save.
+ * libraryMapViewModel - what the library map and the list below it show for a given save.
  *
  * Pure: the caller passes in the saved values and gets a description back. It reads no state and
  * writes no DOM. Outlines and picture names come from libraryMap.json; whether something is locked,

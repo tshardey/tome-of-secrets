@@ -1,5 +1,5 @@
 /**
- * Library Restoration section (character sheet, section `restoration`): the map, the list beside it
+ * Library Restoration section (character sheet, section `restoration`): the map, the list below it
  * and the progress lines above them.
  *
  * It holds the place: which wing and which room are picked. A press in the map (components/
@@ -36,8 +36,8 @@ const AT_ONCE = 'tab-panel--at-once';
 
 /** A picked wing fills the map on phones and touch tablets, where the rooms are too small to tap. */
 const ZOOM_QUERY = `${PHONE_QUERY}, (pointer: coarse)`;
-/** The panel stands beside the map, not below it. The same width as in library-map.css. */
-const BESIDE_QUERY = '(min-width: 1200px)';
+/** Wide enough for a picked room's picture beside its text. The same width as in library-map.css. */
+const PICTURE_QUERY = '(min-width: 1200px)';
 
 /** The panels of ui/DrawerManager.js. Not sheets and dialogs, which can stay open and keep focus. */
 const DRAWERS = '.info-drawer, .quest-edit-drawer, .table-overlay-panel';
@@ -107,7 +107,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         // A map that starts to zoom has no buttons for single rooms while the whole library is shown.
         if (wasInMap && document.activeElement === document.body) panel.focusHeading();
     });
-    const beside = watchMedia(BESIDE_QUERY, () => draw({ animate: false }));
+    const showsPicture = watchMedia(PICTURE_QUERY, () => draw({ animate: false }));
 
     const panel = createLibraryPanel({
         root: part('panel'),
@@ -156,7 +156,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         if (wing) return wing.name;
         return zooming.matches()
             ? 'Tap a wing to zoom in, then tap a room.'
-            : 'Click a room, or choose a wing in the list.';
+            : 'Click a room, or choose a wing in the list below.';
     }
 
     /** The bar keeps its height: the button is only made invisible, and the text is one line. */
@@ -171,7 +171,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         view = createView(state);
         ({ place } = view);
         renderProgress(state);
-        panel.render(view, { showPicture: isOpen && beside.matches() });
+        panel.render(view, { showPicture: isOpen && showsPicture.matches() });
         if (isOpen) map.show(view, { zooms: zooming.matches(), animate });
         renderBar();
     }
@@ -326,7 +326,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
             window.removeEventListener('tos:tabChanged', onTabChanged);
             unsubscribers.forEach((off) => off());
             zooming.stop();
-            beside.stop();
+            showsPicture.stop();
             panel.destroy();
             map.destroy();
         }
