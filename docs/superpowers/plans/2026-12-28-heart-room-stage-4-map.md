@@ -137,7 +137,7 @@ A top-down map of one building: the Heart in the middle, a hallway around it, an
 - **While a piece is loading, or when it failed,** the base's ruined floor shows. The lock is drawn by the page, so it is there from the start. Names, list and presses do not depend on any picture.
 - **When a room changes look while the map is on screen,** the old look stays until the new piece has loaded, then it fades in over .5 s.
 
-**What loads, and when.** Nothing until the Restoration section is open. Then the base, and only the pieces the save needs: for a new player 22 files, 971 KB, and 5 or 6 gray hallway pieces; for a finished library 23 files, 892 KB, and 6 or 7 restored hallway pieces. A piece is requested the first time its look is needed. A failed one is requested once more each time the section is opened, and never on a redraw, so it cannot loop.
+**What loads, and when.** Nothing until the Restoration section is open. Then the base, and only the pieces the save needs: for a new player 28 files, 1.04 MB: the base, 21 ruined room pieces shown gray, and 6 hallway pieces (5 gray, the entrance ruined); for a finished library 23 files, 892 KB, and 6 or 7 restored hallway pieces. A piece is requested the first time its look is needed. A failed one is requested once more each time the section is opened, and never on a redraw, so it cannot loop.
 
 ### The hallways
 
@@ -751,5 +751,12 @@ The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). I
 - A mouse press dragged off the map can make one later click without a press of its own (an unusual assistive tool) be refused once on the Heart; a keyboard-style activation always works.
 - An old Banshee quest saved without a room number unlocks both rooms that have the Banshee (4 and 7). Quests saved with a room number do not.
 - The list shows names, not the old room and wing numbers.
+- The quest deck can still start a restoration project of a wing that has locked again (a completed dungeon quest was deleted); the map and its list refuse it. This is as on `main`; follow-up on issue #234.
+- Deleting the completed quest of a finished *project* does not undo the project, as on `main`. Only dungeon quests make the map step back.
+- A mouse press dragged off the map can also make one later click be refused on a room or wing, if the map zoomed in between.
+- When the Heart's room appears after the dark, two lamp glows show about 50 ms before the room (the room's own stage 1 drawing; follow-up).
+- Without pictures, ruined and restored rooms look the same on the map (only locks differ); the list says which is which.
+- Whole map at 320 px: 0.0138% of pixels differ from the bare base by more than 32 of 255 (the limit was 0.01%); scattered inside rooms, not at edges, not visible.
+- Flaky older tests, also on `main`: `sprint-entry.spec.js:416` on the phone project (1 of 20 here, 2 of 60 on `main`); `curriculum-focus.spec.js:378` (once).
 - Another tab's changes show on the map after the next change or reload in this tab, as today.
 - Not tested: Safari, Firefox, a real phone, a screen reader, sync against the real cloud.
