@@ -276,6 +276,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         if (wasOpen && !isOpen) map.reset(); // cancels an entrance; the map is never found zoomed in or dark
         if (!isOpen || wasOpen) return;
         map.open();
+        panel.open();
         draw({ animate: false });
     }
 
