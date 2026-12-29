@@ -6,6 +6,26 @@
    rounding pushes it off its walls.
    ========================================================================== */
 
+/* Registered as numbers, so that they can change gradually during a zoom. */
+@property --map-scale {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 1;
+}
+
+@property --map-lock-size {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 14;
+}
+
+/* Never set anywhere: 1 where the browser knows @property, and missing where it does not. */
+@property --map-knows-property {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 1;
+}
+
 .library-map-frame {
     position: relative;
     aspect-ratio: 4 / 3;
@@ -25,6 +45,11 @@
     width: 2048px;
     height: 1536px;
     transform-origin: 0 0;
+    --map-lock-size: 14;
+}
+
+.library-map--close .library-map__stack {
+    --map-lock-size: 22;
 }
 
 .library-map__stack > svg {
@@ -118,11 +143,7 @@
 
 /* 14 px on screen, 22 px when zoomed in. The lock is drawn 24 units wide. */
 .library-map__lock {
-    transform: scale(calc(14 / 24 / var(--map-scale, 1)));
-}
-
-.library-map--close .library-map__lock {
-    transform: scale(calc(22 / 24 / var(--map-scale, 1)));
+    transform: scale(calc(var(--map-lock-size, 14) / 24 / var(--map-scale, 1)));
 }
 
 .library-map__enter {
@@ -152,8 +173,21 @@
     opacity: 1;
 }
 
+/* The same time and curve for all three, or the locks, lines and Enter change size on the way. */
 .library-map-frame.is-moving .library-map__stack {
-    transition: transform 450ms cubic-bezier(.45, 0, .2, 1);
+    transition: 450ms cubic-bezier(.45, 0, .2, 1);
+    transition-property: transform, --map-scale, --map-lock-size;
+}
+
+/* Without @property they would jump to another size at once: gone during a zoom, and back after it.
+   On the way into the Heart they grow with the picture, in every browser. */
+.library-map-frame :is(.library-map__lock, .library-map__line, .library-map__enter) {
+    transition: opacity 0.2s;
+}
+
+.library-map-frame.is-moving:not(.library-map--entering) :is(.library-map__lock, .library-map__line, .library-map__enter) {
+    opacity: var(--map-knows-property, 0);
+    transition: none;
 }
 
 .library-map--entering.is-moving .library-map__veil {
