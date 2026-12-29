@@ -578,6 +578,25 @@ describe('the map and the list together', () => {
         expect(requested('room-21-restored')).toBe(1);
     });
 
+    test("a room's picture beside the map is asked for again when the section opens, not before", () => {
+        mountOn('computer');
+        goTo('restoration');
+        click(wingRow('2'));
+        click($('[data-go-room="14"]'));
+        const picture = () => panel().querySelector('img');
+        const failed = picture();
+        failed.dispatchEvent(new Event('error'));
+        stateAdapter.addDustyBlueprints(5); // a redraw does not ask
+        expect(picture()).toBe(failed);
+        expect(failed.hidden).toBe(true);
+
+        goTo('today');
+        goTo('restoration');
+        expect(heading().textContent).toBe(dungeonRooms['14'].name);
+        expect(picture()).not.toBe(failed); // a new element, so a new request
+        expect(picture().hidden).toBe(false);
+    });
+
     test('opening the section again asks once more for a picture that failed', async () => {
         mountOn('phone');
         const load = HTMLImageElement.prototype.decode;

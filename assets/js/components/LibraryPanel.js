@@ -10,6 +10,7 @@
  *   the button for the same wing, room or project, or else to the heading.
  * - Going to another place replaces everything under the heading. Where focus goes then is the
  *   caller's choice: focusHeading(), focusWing() or focusRoom(). The heading is always the same element.
+ * - A picture that failed stays hidden until the player goes to another place, or until open().
  * - A locked wing has `projects: null`, and only the two counts are shown.
  * - The panel is inside the sheet's form, which saves every field with an id: nothing here may have one.
  */
@@ -158,7 +159,7 @@ function patch(el, next) {
 export function createLibraryPanel({ root, onGo, onStart }) {
     let view = null;
     let shownPlace = null;
-    const failed = new Set(); // URLs of pictures that failed since the player came to this place
+    const failed = new Set(); // URLs of pictures that failed since the player came to this place, or to the section
 
     const heading = () => root.querySelector('[data-library="heading"]');
     const wingButton = (id) => root.querySelector(`[data-go-wing="${id}"]`);
@@ -228,6 +229,8 @@ export function createLibraryPanel({ root, onGo, onStart }) {
     root.addEventListener('error', onPictureError, true); // it does not bubble
 
     return {
+        /** The section was opened: the next render() asks once more for a picture that failed. */
+        open: () => failed.clear(),
         render,
         /** @param {{ scroll?: boolean }} [options] - scroll: bring it into view if it is not */
         focusHeading({ scroll = false } = {}) {

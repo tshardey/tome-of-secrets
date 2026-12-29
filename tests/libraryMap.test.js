@@ -96,6 +96,7 @@ afterEach(() => {
     delete global.ResizeObserver;
     delete window.matchMedia;
     delete document.elementFromPoint;
+    delete window.__IMAGES_CDN_BASE;
 });
 
 const presses = () => news.filter(([kind]) => kind !== 'point');
@@ -396,6 +397,15 @@ describe('pictures', () => {
         expect(all('img.on')).toHaveLength(requests.length);
     });
 
+    test('every picture comes from the configured image host', () => {
+        window.__IMAGES_CDN_BASE = 'https://cdn.example/images';
+        map.show(view(), STILL);
+        const sources = all('img').map(({ src }) => src);
+        expect(sources).toContain('https://cdn.example/images/library-map/v1/map-base.webp');
+        expect(sources).toContain('https://cdn.example/images/library-map/v1/hall-north-ruined.webp');
+        sources.forEach((src) => expect(src).toMatch(/^https:\/\/cdn\.example\/images\/library-map\/v1\/[\w-]+\.webp$/));
+    });
+
     test('each piece lies in its box, in whole pixels of the map; only locked ones have the filter', () => {
         map.show(view(), STILL);
         const boxOf = ({ style }) => [style.left, style.top, style.width, style.height];
@@ -631,6 +641,35 @@ describe('moving', () => {
         expect(zoomed()).toBeCloseTo(2.26, 2);
     });
 
+    test('the size of the locks changes together with the place, and not on the way into the Heart', async () => {
+        const isClose = () => frame.classList.contains('library-map--close');
+        const seen = [];
+        const observer = new MutationObserver(() => {});
+        observer.observe(frame, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+        /** The class came after .is-moving: before it, the locks would change size without a transition. */
+        const cameWhileMoving = () => {
+            seen.push(...observer.takeRecords().map(({ oldValue }) => oldValue));
+            return seen.pop().includes('is-moving');
+        };
+        map.show(view(), ZOOMS);
+        expect(isClose()).toBe(false);
+        map.show(view({ wingId: '5' }), ZOOMS);
+        expect(isClose()).toBe(true);
+        expect(cameWhileMoving()).toBe(true);
+        arrive();
+        observer.takeRecords();
+        map.show(view(), ZOOMS);
+        expect(isClose()).toBe(false);
+        expect(cameWhileMoving()).toBe(true);
+        arrive();
+        void map.enterHeart();
+        expect(isClose()).toBe(false);
+        map.reset();
+        map.show(view({ wingId: '5' }), STILL);
+        expect(isClose()).toBe(false);
+        observer.disconnect();
+    });
+
     test('presses during a zoom do nothing', () => {
         map.show(view(), ZOOMS);
         map.show(view({ wingId: '5' }), ZOOMS);
@@ -691,6 +730,8 @@ describe('moving', () => {
     test('only the end of the stack’s own transform ends a movement', () => {
         map.show(view(), ZOOMS);
         map.show(view({ wingId: '5' }), ZOOMS);
+        arrive('--map-scale'); // the stack's own too: it runs beside the transform
+        arrive('--map-lock-size');
         arrive('opacity');
         arrive('opacity', piece('map-base'));
         arrive('transform', room('7'));

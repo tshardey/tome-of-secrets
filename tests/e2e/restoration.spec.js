@@ -157,12 +157,20 @@ test('a project that costs too much looks different, and its button says what is
     await openWing(page, '6');
     const look = (id) => panel(page).locator(`.project-card[data-project-id="${id}"]`).evaluate((card) => {
         const { color } = getComputedStyle(card.querySelector('.project-cost'));
-        const { borderTopColor, borderTopStyle } = getComputedStyle(card);
-        return { color, borderTopColor, borderTopStyle };
+        const { borderTopColor, borderTopStyle, opacity } = getComputedStyle(card);
+        const button = getComputedStyle(card.querySelector('.add-to-quest-tracker-btn'));
+        return {
+            color, borderTopColor, borderTopStyle, opacity,
+            buttonColor: button.color, buttonBackground: `${button.backgroundColor} ${button.backgroundImage}`
+        };
     });
     const affordable = await look('create-cozy-nooks'); // 30
     const tooMuch = await look('restore-main-catalog'); // 35
     Object.keys(affordable).forEach((property) => expect(tooMuch[property], property).not.toBe(affordable[property]));
+    // Gold, and not faded: only what the player cannot afford is.
+    expect(affordable).toMatchObject({ opacity: '1', buttonBackground: 'rgb(184, 159, 98) none' });
+    expect(Number(tooMuch.opacity)).toBeLessThan(0.9);
+    expect(tooMuch.buttonBackground).not.toContain('rgb(184, 159, 98)');
     await panel(page).locator('.add-to-quest-tracker-btn[data-project-id="restore-main-catalog"]').click();
     await expect(page.locator('.toast').filter({ hasText: 'You need 5 more Dusty Blueprints' })).toBeVisible();
 });
@@ -686,6 +694,35 @@ test.describe('The map under a finger', () => {
         expect(lines.state).toBeLessThan(lines.bar);
     });
 
+    test('the title and the way into the room share one row, and the counts take one line', async ({ page }) => {
+        await openMap(page);
+        for (const width of [320, 360, 390]) {
+            await page.setViewportSize({ width, height: 740 });
+            const { title, link, counts } = await panel(page).evaluate((section) => {
+                const lines = (el) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    return Math.round(range.getBoundingClientRect().height / parseFloat(getComputedStyle(el).fontSize) / 1.4);
+                };
+                const boxOf = (el) => {
+                    const { left, right, top, bottom, height } = el.getBoundingClientRect();
+                    return { left, right, middle: (top + bottom) / 2, height, lines: lines(el) };
+                };
+                return {
+                    title: boxOf(section.querySelector('.library-header h2')),
+                    link: boxOf(section.querySelector('.library-header a')),
+                    counts: boxOf(section.querySelector('.progress-text')),
+                };
+            });
+            expect(title.lines, `title at ${width}`).toBe(1);
+            expect(Math.abs(title.middle - link.middle), `row at ${width}`).toBeLessThan(2);
+            expect(title.right, `gap at ${width}`).toBeLessThanOrEqual(link.left);
+            expect(link.right, `link at ${width}`).toBeLessThanOrEqual(width);
+            expect(link.height, `link at ${width}`).toBeGreaterThanOrEqual(44);
+            expect(counts.lines, `counts at ${width}`).toBe(1);
+        }
+    });
+
     test('320 x 568: the map from edge to edge, nothing too wide, everything at least 44 px', async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 568 });
         await openMap(page);
@@ -757,6 +794,59 @@ test.describe('The map on a computer', () => {
             }
         });
     }
+
+    test('a window made narrow with a room focused in the map keeps focus in the section', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await openMap(page);
+        const focused = page.locator(':focus');
+        await frame(page).locator('[data-map-room="14"]').focus();
+        await expect(focused).toHaveAttribute('data-map-room', '14');
+        await page.setViewportSize({ width: 600, height: 800 });
+        await expect(mapButtons(page)).toHaveCount(6); // now a press picks a wing
+        await expect(heading(page)).toBeFocused();
+
+        // A room that is still a button keeps focus itself.
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await expect(mapButtons(page)).toHaveCount(22); // the map has been drawn again: rooms are buttons
+        await frame(page).locator('[data-map-room="14"]').press('Enter');
+        await page.setViewportSize({ width: 600, height: 800 });
+        await expect(mapButtons(page)).toHaveCount(4);
+        await expect(focused).toHaveAttribute('data-map-room', '14');
+    });
+
+    test('a window made narrow takes focus from nothing outside the map', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await openMap(page);
+        /** Across the width where the map starts to zoom, and back. The map is drawn again both times. */
+        const resize = async () => {
+            await page.setViewportSize({ width: 600, height: 800 });
+            await expect(mapButtons(page)).toHaveCount(6);
+        };
+        const widen = async () => {
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await expect(mapButtons(page)).toHaveCount(22);
+        };
+        await page.evaluate(() => document.activeElement?.blur());
+        await resize();
+        await expect(page.locator(':focus')).toHaveCount(0); // nothing had it, nothing gets it
+
+        await widen();
+        await wingRow(page, '4').focus();
+        await resize();
+        await expect(wingRow(page, '4')).toBeFocused();
+
+        // From a room in the map to a field in another section: the map is no longer drawn there.
+        await widen();
+        await frame(page).locator('[data-map-room="14"]').focus();
+        await page.evaluate(() => { location.hash = '#character'; });
+        const field = page.locator('#keeperName');
+        await field.focus();
+        await page.setViewportSize({ width: 600, height: 800 });
+        await expect(bottomBar(page)).toBeVisible();
+        await expect(field).toBeFocused();
+        await page.keyboard.type('Ada');
+        await expect(field).toHaveValue(/Ada/);
+    });
 
     test('a room picked while the page gets shorter: a second click picks no other room', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 560 });

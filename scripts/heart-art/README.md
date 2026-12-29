@@ -134,11 +134,11 @@ python <checkout>/scripts/heart-art/ring_map.py walls --again   # 1. from map-ri
 python <checkout>/scripts/heart-art/ring_map.py gold --again    # 2. map-ring-4.png
 python <checkout>/scripts/heart-art/ring_map.py ruin --again    # 3. map-ring-ruined.png, with each room's wall shift
 python <checkout>/scripts/heart-art/ring_map.py halls --again   # 4. map-ring-ruined-2.png, with the hallways' wall shift
-python <checkout>/scripts/heart-art/export_map.py               # 5. map/export/, then the check
+python <checkout>/scripts/heart-art/export_map.py --again       # 5. map/export/, then the check
 python <checkout>/scripts/heart-art/export_map.py --check       # only the check; writes nothing
 ```
 
-They also need `opencv-python-headless`. The pieces were exported with Pillow 13.0.0; another version may write other bytes for the same picture. `ring_map.py` stops rather than replace a picture unless it is given `--again`.
+They also need `opencv-python-headless`. The pieces were exported with Pillow 13.0.0; another version may write other bytes for the same picture. `ring_map.py` stops rather than replace a picture, and `export_map.py` rather than replace an export, unless they are given `--again`.
 
 **The pieces** are 57 WebP files (1.52 MB) made for a map 2048 px wide, and `map-ring-rooms.json`:
 

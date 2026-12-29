@@ -39,12 +39,15 @@
  *   manipulation. overflow: clip, not only hidden: focusing a room at the edge would scroll it.
  *   .library-map--no-art      the base failed or timed out: show the message, fill the rooms
  *                             without .has-art, and give all of them a visible line.
- *   .library-map--close       zoomed in: larger locks.
+ *   .library-map--close       zoomed in: larger locks. It comes and goes with the transform, so that
+ *                             their size can change along with it.
  *   .library-map--wings       a press picks a wing: .library-map__hit takes a line 24 px wide, in the
  *                             map's pixels, so that the walls between a wing's rooms count.
  *   .library-map--entering    the veil is opaque.
  *   .is-moving                the only time the stack and the veil have a transition. The stack's:
- *                             transform, 450 ms. The veil's: opacity, from 40% of that time to its end.
+ *                             transform, 450 ms, and --map-scale and the locks' size with the same time
+ *                             and curve: any difference shows as locks that change size. The veil's:
+ *                             opacity, from 40% of that time to its end.
  * .library-map__skip          a button, first in the frame. Invisible, and takes no press, until focused.
  * .library-map__stack         position: absolute; the map's own size (2048 x 1536); transform-origin:
  *                             0 0. No will-change: Chrome would keep the zoomed map blurred.
@@ -318,7 +321,6 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         const { place: { wingId, roomNumber }, heart, halls, wings } = view;
         const isClose = zooms && wingId !== null;
         const picksWings = zooms && wingId === null;
-        frame.classList.toggle('library-map--close', isClose);
         frame.classList.toggle('library-map--wings', picksWings);
 
         halls.forEach((hall) => setLook(slots.get(hall.id), hall));
@@ -360,7 +362,9 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         const scale = (frameWidth / view.map.size[0]) * placed.scale;
         stack.style.transform = `translate(${placed.x * frameWidth}px, ${placed.y * frameWidth}px) scale(${scale})`;
         // On the way in, locks and lines grow with the picture. Otherwise they would shrink at the first step.
-        if (!entering) stack.style.setProperty('--map-scale', scale);
+        if (entering) return;
+        stack.style.setProperty('--map-scale', scale);
+        frame.classList.toggle('library-map--close', placed !== WHOLE_MAP);
     }
 
     function endMovement() {

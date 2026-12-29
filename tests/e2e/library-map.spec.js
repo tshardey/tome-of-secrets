@@ -730,6 +730,115 @@ test('locks and the word Enter keep their size on the screen; the map follows th
     expect((await word.boundingBox()).width).toBeCloseTo(small.width, 0);
 });
 
+test.describe('a zoom, frame by frame', () => {
+    test.beforeEach(({}, testInfo) => onlyOn(testInfo, 'phone'));
+
+    /** Go to a place, and note in every frame how far the zoom is and what a lock and Enter look like. */
+    const zoomTo = (page, wingId) => page.evaluate(async (view) => {
+        const stack = document.querySelector('#test-map .library-map__stack');
+        const [lock, enter, line] = ['[data-map-room="9"] .library-map__lock', '.library-map__enter', '[data-map-heart] .library-map__line']
+            .map((selector) => stack.querySelector(selector));
+        const look = () => {
+            const scale = new DOMMatrix(getComputedStyle(stack).transform).a;
+            return {
+                scale,
+                lock: lock.getBoundingClientRect().width,
+                enter: enter.getBoundingClientRect().width,
+                line: parseFloat(getComputedStyle(line).strokeWidth) * scale,
+                opacities: [lock, enter, line].map((el) => Number(getComputedStyle(el).opacity)),
+            };
+        };
+        const nextFrame = () => new Promise(requestAnimationFrame);
+        const before = look();
+        window.showMap(view);
+        const frames = [look()];
+        while (window.map.isMoving()) {
+            await nextFrame();
+            if (window.map.isMoving()) frames.push(look());
+        }
+        const atEnd = look();
+        await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {})));
+        return { before, frames, atEnd, after: look() };
+    }, createLibraryMapView({ wingId }));
+
+    const ZOOMS = [['into a wing', '4'], ['out of it', null], ["into the Heart's view", '6'], ['out of it', null]];
+
+    test('locks, the gold line and Enter keep their size', async ({ page }) => {
+        await serveArt(page, 'library-map/v1');
+        const map = await openMap(page);
+        await allLoaded(map);
+        for (const [name, wingId] of ZOOMS) {
+            const { before, frames, after } = await zoomTo(page, wingId);
+            expect(frames.length, name).toBeGreaterThan(8);
+            expect(Math.max(before.scale, after.scale) / Math.min(before.scale, after.scale), name).toBeGreaterThan(1.8);
+            expect([before.lock, after.lock].map(Math.round), name).toEqual(wingId ? [14, 22] : [22, 14]);
+            frames.forEach((frame, i) => {
+                // Between two steady sizes, as far along as the picture is. Only the lock's two differ.
+                const done = (frame.scale - before.scale) / (after.scale - before.scale);
+                ['lock', 'enter', 'line'].forEach((what) => {
+                    const steady = before[what] + (after[what] - before[what]) * done;
+                    expect(Math.abs(frame[what] / steady - 1), `${name}, ${what}, frame ${i} of ${frames.length}`).toBeLessThan(0.15);
+                });
+                expect(frame.opacities, name).toEqual([1, 1, 1]);
+            });
+        }
+    });
+
+    test('a zoom cut short by a resized window leaves them at their size at once', async ({ page }) => {
+        await serveArt(page, 'library-map/v1');
+        const map = await openMap(page);
+        await allLoaded(map);
+        const { steady, cutAt, frames } = await page.evaluate(async (view) => {
+            const stack = document.querySelector('#test-map .library-map__stack');
+            const sizes = () => ['[data-map-room="9"] .library-map__lock', '.library-map__enter']
+                .map((selector) => stack.querySelector(selector).getBoundingClientRect().width);
+            const nextFrame = () => new Promise(requestAnimationFrame);
+            const result = { steady: sizes(), cutAt: null, frames: [] };
+            window.showMap(view);
+            while (!(stack.getAnimations()[0]?.currentTime >= 100)) await nextFrame();
+            // As the section does when the window gets too wide for a map that zooms.
+            window.showMap(view, { zooms: false, animate: false });
+            result.cutAt = window.map.isMoving();
+            const end = performance.now() + 450;
+            while (performance.now() < end) {
+                result.frames.push(sizes());
+                await nextFrame();
+            }
+            return result;
+        }, createLibraryMapView({ wingId: '4' }));
+        expect(cutAt).toBe(false); // it is still, at once
+        expect(frames.length).toBeGreaterThan(8);
+        frames.forEach((sizes, i) => sizes.forEach((size, k) =>
+            expect(Math.abs(size / steady[k] - 1), `${['lock', 'Enter'][k]}, frame ${i} of ${frames.length}`).toBeLessThan(0.05)));
+    });
+
+    test('in a browser without @property they are gone during a zoom, and come back at their size', async ({ page }) => {
+        await serveArt(page, 'library-map/v1');
+        await page.route('**/library-map.css*', async (route) => {
+            const response = await route.fetch();
+            const css = await response.text();
+            const without = css.replace(/^@property --[^}]*\}/gm, '');
+            expect(without.length).toBeLessThan(css.length);
+            await route.fulfill({ response, body: without });
+        });
+        const map = await openMap(page);
+        await allLoaded(map);
+        for (const [name, wingId] of ZOOMS) {
+            const { frames, atEnd, after } = await zoomTo(page, wingId);
+            expect(frames.length, name).toBeGreaterThan(8);
+            frames.forEach(({ opacities }) => expect(opacities, name).toEqual([0, 0, 0]));
+            ['lock', 'enter', 'line'].forEach((what) => expect(atEnd[what], `${name}, ${what}`).toBeCloseTo(after[what], 0));
+            expect(after.opacities, name).toEqual([1, 1, 1]);
+        }
+        // On the way into the Heart they grow with the picture, here too.
+        const entering = await page.evaluate(() => {
+            void window.map.enterHeart();
+            return Number(getComputedStyle(document.querySelector('#test-map .library-map__enter')).opacity);
+        });
+        expect(entering).toBe(1);
+    });
+});
+
 test('Tab goes to Skip the map, the Heart, then the rooms, each with a visible line', async ({ page }, testInfo) => {
     onlyOn(testInfo, 'chrome');
     await serveArt(page, 'library-map/v1');

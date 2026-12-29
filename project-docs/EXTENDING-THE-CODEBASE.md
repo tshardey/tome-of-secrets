@@ -688,7 +688,8 @@ locked or restored (a room in ruins needs none), and then all six hallway pieces
 order of `libraryMap.json`. The order matters: a hallway piece fades out over its neighbor. The stack always
 has the map's own size, 2048 x 1536 px, with every piece at whole pixels, and one `transform` scales
 it all. **Do not place pieces in percent:** Chrome rounds each one by itself, and they slide off the walls.
-Whatever keeps its size on screen, such as locks, lines and the word Enter, divides by `--map-scale`.
+Whatever keeps its size on screen, such as locks, lines and the word Enter, divides by `--map-scale`, which
+moves with the transform during a zoom (same time and curve).
 
 **Presses:**
 
