@@ -96,6 +96,7 @@ afterEach(() => {
     delete global.ResizeObserver;
     delete window.matchMedia;
     delete document.elementFromPoint;
+    delete window.__IMAGES_CDN_BASE;
 });
 
 const presses = () => news.filter(([kind]) => kind !== 'point');
@@ -394,6 +395,15 @@ describe('pictures', () => {
             'hall-east-restored', 'hall-north-ruined', 'hall-west-ruined'
         ].sort());
         expect(all('img.on')).toHaveLength(requests.length);
+    });
+
+    test('every picture comes from the configured image host', () => {
+        window.__IMAGES_CDN_BASE = 'https://cdn.example/images';
+        map.show(view(), STILL);
+        const sources = all('img').map(({ src }) => src);
+        expect(sources).toContain('https://cdn.example/images/library-map/v1/map-base.webp');
+        expect(sources).toContain('https://cdn.example/images/library-map/v1/hall-north-ruined.webp');
+        sources.forEach((src) => expect(src).toMatch(/^https:\/\/cdn\.example\/images\/library-map\/v1\/[\w-]+\.webp$/));
     });
 
     test('each piece lies in its box, in whole pixels of the map; only locked ones have the filter', () => {

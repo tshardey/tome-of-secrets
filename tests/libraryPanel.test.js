@@ -67,7 +67,10 @@ beforeEach(() => {
     panel = createLibraryPanel({ root, onGo, onStart });
 });
 
-afterEach(() => panel.destroy());
+afterEach(() => {
+    panel.destroy();
+    delete window.__IMAGES_CDN_BASE;
+});
 
 test('no control has an id, and every button has type="button"', () => {
     const save = { ...OPEN_GALLERY, active: [projectQuest(GALLERY_PROJECTS[0])] };
@@ -249,6 +252,12 @@ describe('a room', () => {
             show(save, place, true);
             expect(all('img')).toEqual([]);
         });
+    });
+
+    test('the picture comes from the configured image host', () => {
+        window.__IMAGES_CDN_BASE = 'https://cdn.example/images';
+        show({}, room('2', '14'), true);
+        expect($('img').src).toBe('https://cdn.example/images/library-map/v1/room-14-ruined.webp');
     });
 
     test('a picture that fails to load keeps its space', () => {
