@@ -166,6 +166,26 @@ test('the six hallways, in the order of the art, each with its own wing', () => 
     ]);
 });
 
+// A straight cut there shows as a line across the floor. Both pieces need the same tear, or it leaves a gap.
+test.each([
+    ['hall-north', 'hall-west'], ['hall-north', 'hall-east'], ['hall-west', 'hall-south-west'],
+    ['hall-east', 'hall-south-east'], ['hall-south-west', 'hall-entrance'], ['hall-south-east', 'hall-entrance']
+])('%s and %s meet in one torn line', (one, other) => {
+    const { halls } = read('libraryMap.json');
+    const [mine, theirs] = [one, other].map((name) => halls[name].outline.map(String));
+    const tear = mine.filter((point) => theirs.includes(point));
+    expect(tear.length).toBeGreaterThanOrEqual(10);
+    // The same points one after another, in the opposite direction round the other piece.
+    const at = (points, point) => points.indexOf(point);
+    const step = (points) => tear.slice(1).map((point, i) => Math.abs(at(points, point) - at(points, tear[i])));
+    [mine, theirs].forEach((points) => step(points).forEach((distance) => expect([1, points.length - 1]).toContain(distance)));
+    // Across the line from wall to wall, the points lie on both sides of it.
+    const [[x0, y0], ...rest] = tear.map((point) => point.split(',').map(Number));
+    const [x1, y1] = rest.at(-1);
+    const sides = rest.slice(0, -1).map(([x, y]) => ((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)) / Math.hypot(x1 - x0, y1 - y0));
+    expect(Math.max(...sides) - Math.min(...sides)).toBeGreaterThan(15);
+});
+
 test('the page gets the file as it is', () => {
     expect(libraryMap).toEqual(read('libraryMap.json'));
 });

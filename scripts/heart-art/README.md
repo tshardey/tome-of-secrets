@@ -140,7 +140,7 @@ python <checkout>/scripts/heart-art/export_map.py --check       # only the check
 
 They also need `opencv-python-headless`. The pieces were exported with Pillow 13.0.0; another version may write other bytes for the same picture. `ring_map.py` stops rather than replace a picture, and `export_map.py` rather than replace an export, unless they are given `--again`.
 
-**The pieces** are 57 WebP files (1.52 MB) made for a map 2048 px wide, and `map-ring-rooms.json`:
+**The pieces** are 57 WebP files (1.54 MB) made for a map 2048 px wide, and `map-ring-rooms.json`:
 
 - `map-base.webp` is the whole map with every room and hallway ruined. It lies at the bottom, and is all a player sees if a piece fails to load.
 - `room-<number>-restored.webp` and `room-<number>-ruined.webp`, with the numbers of `dungeonRooms.json`, and `room-heart-...`. Lay a piece over the base at its `box`. Its edge is soft, and it holds its own half of every doorway, up to the door leaf.
@@ -158,7 +158,7 @@ They also need `opencv-python-headless`. The pieces were exported with Pillow 13
 
 | Piece | Where | Wing |
 |---|---|---|
-| `hall-north` | The ring's top side with both corners, down to the first stone joint below the corner lamps | `scholarly-archives` |
+| `hall-north` | The ring's top side with both corners, down to a tear below the corner lamps | `scholarly-archives` |
 | `hall-east` | The ring's right side | `hearts-gallery` |
 | `hall-west` | The ring's left side and the side hall to the Spire | `innovation-spire` |
 | `hall-south-west` | The bottom side with its left corner, up to the entrance hall | `enchanted-realm` |
@@ -167,9 +167,11 @@ They also need `opencv-python-headless`. The pieces were exported with Pillow 13
 
 `HALLS` in `ring_map.py` holds the outlines. The outdoor steps belong to no piece and never change.
 
+**The joints are torn** (2026-12-29, in code: no new picture). Where two pieces meet, `TEARS` in `ring_map.py` holds one ragged line from wall to wall, and both outlines use it. So there is no gap and no overlap, whatever the two states. To change a tear, move its points and run steps 5 and 6 under [Round 16](#round-16-the-chosen-map-restored-and-ruined): the 12 hallway pictures and their outlines and boxes in `libraryMap.json` change, the base and the rooms do not. Keep the points inside the hallway and away from the lamps.
+
 - **All hallways in one picture:** `ring_map.py hallcut` cuts them out, `map-ring-halls-ruined` ruins them, and `ring_map.py halls` pastes only the floor back. The walls had not moved (0.12 px or less).
 - **Fixed in code, not with another picture:** the dusty floor came out paler than the ruined rooms, warm patches were left where lamps had glowed, and one lamp too many was drawn. `quiet` in `ring_map.py` does this.
-- **Stacking:** the rooms in any order, then the hallway pieces in the JSON's order. A hallway piece is solid up to its cut and fades out over the next 7 px, on its neighbor's side. So two pieces in the same state show no line, and two in different states fade into each other.
+- **Stacking:** the rooms in any order, then the hallway pieces in the JSON's order. A hallway piece is solid up to the tear and fades out over the next 2 px, on its neighbor's side. So two pieces in the same state show no line, and two in different states meet in a sharp, torn edge. (Until 2026-12-29 the cuts were straight, with a fade of 7 px.)
 - **Doorways:** the hallway piece holds the floor on its side of a door, the room holds the other side, and the door leaf between them is the base's.
 
 ### From the map art to the page
