@@ -26,6 +26,11 @@
 - The map starts at the whole library after a reload, and keeps your wing while you visit other sections. Nothing new is saved.
 - On a computer the map stays still when you click a room. **On a touch tablet it zooms to the wing first,** as on the phone, because the smallest rooms would be about 26 px high there.
 - **On a computer a picked room shows an enlarged view of its own piece of the map,** not its dungeon card, so no cards are uploaded. On the phone the zoomed map already shows it large.
+- **Round 2, changed by the maintainer after seeing the page (coordinator, 2026-12-29). Where this plan says otherwise below, this is what was built:**
+  - **The list and details go below the map at every width,** not beside it ("it's making the image too small with it on the side"). From 1200 px the map is `min(100%, max(600px, (100vh - 304px) * 4 / 3))` wide: as large as fits with the whole map and the panel's heading in the window, never under 600 px. That gives 661 x 496 at 1280 x 800 (was 518 x 389), 795 x 596 at 1440 x 900, 1035 x 776 at 1920 x 1080. The title, the progress and "Enter the room" share one row from 1200 px. The panel uses two or three columns, and its minimum height (`100vh - 340px`) keeps the map still. 769 to 1199 px and phones are unchanged. The lowest rooms are about 42 px high at 1280 x 800.
+  - **A project you cannot afford says so on its button:** "Not enough blueprints", "You need N more", dashed and flat, `aria-disabled` (not `disabled`), and a press still brings the message.
+  - **Hallway pieces meet in torn edges,** made in the export's masks (`TEARS` in `ring_map.py`, one ragged line per joint used by both pieces, fade 2.5 px instead of 8). No generated art. 12 hallway pictures and the data file changed; the upload is 57 pictures, 1,538,682 bytes.
+  - **The list shows names only;** the old room and wing numbers are not wanted.
 - **The map has no names painted on it.** The name shows in the line above when you point at or pick a room, and the list has every name.
 - A locked room's picture is shown grayed out.
 - Only a tap on the Heart in the picture plays the zoom and fade. The "Enter the room" links go at once.
@@ -118,7 +123,7 @@ A top-down map of one building: the Heart in the middle, a hallway around it, an
 | `room-<number>-restored.webp`, `room-<number>-ruined.webp`, for 1 to 21 | One room's floor, transparent outside, soft at the edge. Restored: 294,394 bytes together; ruined: 440,182. |
 | `room-heart-restored.webp`, `room-heart-ruined.webp` | The same for the Heart: 67,174 and 81,208 bytes |
 | `map-ring-rooms.json` | Per room: id, name, wing, outline, box and center in percent; plus hallways and 30 doors |
-| `hall-<name>-restored.webp`, `hall-<name>-ruined.webp` | **Art round 4, not finished yet:** 6 or 7 pieces of hallway. It also replaces `map-base.webp`, whose hallways will then be ruined too, and the `halls` part of the JSON. |
+| `hall-<name>-restored.webp`, `hall-<name>-ruined.webp` | **Art round 4, finished 2026-12-28:** six pieces of hallway (no `hall-spire`), 96,530 bytes together. It replaced `map-base.webp` (now 541,642 bytes, hallways ruined too) and the `halls` part of the JSON (`id`, `wing`, `polygon`, `box`, `images`). The 44 room pieces are unchanged, byte for byte. Report: `…/map-art-round4/REPORT.md`. The round 3 export is kept in `map-backup-2026-12-28/export/`. |
 
 45 pictures, 1,413,770 bytes; the hallway pieces come on top. Checked for this plan on 2026-12-28 against `dungeonRooms.json` and `wings.json`: every room is there once, with the right name and wing; no two outlines and no two boxes overlap; no outline reaches into a hallway; every outline lies inside its box; every center lies inside its outline. (The art report says boxes overlap. In this export they do not, but still use outlines for presses.)
 
@@ -137,7 +142,7 @@ A top-down map of one building: the Heart in the middle, a hallway around it, an
 - **While a piece is loading, or when it failed,** the base's ruined floor shows. The lock is drawn by the page, so it is there from the start. Names, list and presses do not depend on any picture.
 - **When a room changes look while the map is on screen,** the old look stays until the new piece has loaded, then it fades in over .5 s.
 
-**What loads, and when.** Nothing until the Restoration section is open. Then the base, and only the pieces the save needs: for a new player 22 files, 971 KB, and 5 or 6 gray hallway pieces; for a finished library 23 files, 892 KB, and 6 or 7 restored hallway pieces. A piece is requested the first time its look is needed. A failed one is requested once more each time the section is opened, and never on a redraw, so it cannot loop.
+**What loads, and when.** Nothing until the Restoration section is open. Then the base, and only the pieces the save needs: for a new player 28 files, 1.04 MB: the base, 21 ruined room pieces shown gray, and 6 hallway pieces (5 gray, the entrance ruined); for a finished library 23 files, 892 KB, and 6 or 7 restored hallway pieces. A piece is requested the first time its look is needed. A failed one is requested once more each time the section is opened, and never on a redraw, so it cannot loop.
 
 ### The hallways
 
@@ -159,7 +164,8 @@ Brief of art round 4, with the reasons for its cuts: `C:/Users/tierr/AppData/Roa
 | Ruined | At least one of its rooms is unlocked or cleared, not all cleared | The Heart is ruined on the map | Nothing: the base shows it |
 | Restored | All its rooms are cleared | The Heart is restored on the map | The restored piece over the base |
 
-- They are drawn exactly like room pieces: under them and over the base, loaded only when needed, with the same fade, and showing the ruined base when a piece fails.
+- They are drawn like room pieces, with the same fade, and the ruined base shows when a piece fails. **Corrected after art round 4 (coordinator, 2026-12-28):** the stack is the base, then the room pieces, then the hallway pieces **in the data file's order**, because each hallway piece reaches about 7 px over its neighbor and fades out there. **Every hallway always lays a piece**, the ruined one too (ruined piece for ruined and locked, with the gray filter on the piece itself when locked; restored piece when restored); otherwise the fade at a joint is one-sided. That is 6 small files more for every player. The outdoor steps belong to no piece.
+- The hallway piece owns the doorway floor on its side of a door, the room piece the other side; the door leaf is the base's.
 - They have no name the player sees, take no presses, never get a lock, and are unknown to screen readers.
 - Nothing new is saved: the looks follow from the rooms' looks.
 
@@ -208,7 +214,7 @@ In the whole map at 320 px the wing blocks are 83 to 171 px wide and at least 49
 | A wing or room in the whole map | Zooms to the wing; the panel shows the wing | Picks that room; the map does not move |
 | A room of the zoomed wing | Picks the room | (no zoom) |
 | Another wing's rooms while zoomed | Nothing: they are not buttons then | (no zoom) |
-| A hallway, a wall, the night outside | Nothing, always | Nothing |
+| A hallway, a wall, the night outside | Nothing with a mouse. With a finger on the whole map the browser moves a near miss (about 10 to 20 px) to the nearest button, so a tap on a narrow hallway can zoom to the wing beside it. **It never enters the Heart:** a press that went down outside the Heart is refused. | Nothing |
 | The Heart | Enters. Not while zoomed on another wing. | Enters |
 | A wing in the list | Zooms, shows the wing | Highlights its rooms, shows the wing |
 | A room in the list | Zooms if needed, shows the room | Shows the room |
@@ -674,7 +680,7 @@ The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). I
 - [ ] **Step 1: Write the failing test** in `libraryMapData.test.js`: the real file has the pieces of the report, each wing has at least one, and only `hall-entrance` belongs to the Heart. Run `npm test -- libraryMapData`. Expected: FAIL.
 - [ ] **Step 2: Run the script** on the new `map-ring-rooms.json`. Compare the `rooms` and `heart` parts with the old file: they must be the same, or the report must say why not.
 - [ ] **Step 3: Run `export_map.py --check`** from the main checkout's root, as in Task 1. Expected: `PASSED`, now with hallways in the mixes.
-- [ ] **Step 4: Add to `restoration.spec.js`:** with an empty save the Spire's hallway requests its ruined piece and has the gray filter; adding one of the wing's rooms from the dungeon deck removes it; clearing the fourth room requests the restored piece. The entrance requests nothing until the Heart is restored. A tap on each piece does nothing in any look.
+- [ ] **Step 4: Add to `restoration.spec.js`:** with an empty save the Spire's hallway requests its ruined piece and has the gray filter; adding one of the wing's rooms from the dungeon deck removes the filter; clearing the fourth room requests the restored piece. The entrance has its ruined piece, never gray, until the Heart is restored *(corrected after art round 4: every hallway always lays a piece)*. A click on each piece does nothing in any look.
 - [ ] **Step 5: Run** `npm test -- libraryMap restorationSection`, `npm run validate-data`, and `npx playwright test e2e/restoration.spec.js e2e/library-map.spec.js`. Expected: PASS.
 - [ ] **Step 6: Commit:** `feat: the map's hallways change with their wings`
 
@@ -724,6 +730,7 @@ The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). I
 ## Follow-ups on issue #234
 
 - **Fixed here:** the Heart wing is named in two places (Task 1).
+- **New, found while building, for the coordinator to add:** the Escape check and the list-press guard are tested in Jest only; `curriculum-focus.spec.js:378` failed once in a whole run and passed 735 of 735 repeats; an older loose encounter prompt is counted by the dungeon deck but not by `wingProgress.js`; `overflow-anchor` in the panel is an untested precaution.
 - **New, for the coordinator to add:** the quest cards and the dungeon deck still load dungeon pictures of 7 to 15 MB each; small copies would help there.
 - **Left, on purpose:** everything else on the list. The items about Decorate, sprints, masks, quest editing and the deck controller do not touch the files of this stage. "Not tested" stays open: no task here can cover a real phone, Safari, Firefox, a screen reader or the real cloud.
 
@@ -734,12 +741,30 @@ The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). I
 - The map has no names on it. The bar and the list name what is pointed at or picked; on a phone a name appears after the first tap.
 - Removing a room's only quest from the tracker locks the room again on the map.
 - The doors are drawn closed, also on open rooms.
-- Two hallway pieces in different looks meet without a wall or door between them, so the change from one to the other shows as a cut across the floor.
+- Two hallway pieces in different looks meet without a wall or door between them, so the change from one to the other shows as a torn edge across the floor (round 2; close up, gray against pale looks like torn paper more than broken stone).
+- **Round 2:** on most computers a picked room shows only its heading below the map; its details need a scroll (at 2560 x 1440 everything shows). On pages lower than about 750 px (1280 x 720, a 1280 x 800 screen with browser bars) even the heading is below the window's edge, so a click on a room changes only its outline and the bar above the map. The page does not scroll by itself, so that the map holds still.
+- **Round 2:** the empty space under a short view is larger than before (library list 165 / 353 / 533 / 893 px, a restored room 304 / 404 / 584 / 944 px at 1280 x 800 / 1440 x 900 / 1920 x 1080 / 2560 x 1440), but lies below the window's edge. The map no longer moves at any scroll position. This replaces the two limits on empty space below.
+- **Round 2:** the 264 px above the map is a fixed number: browser text at 125% or more, or the tidy banner, pushes the panel's heading or part of the map out of view. Under 1200 px the map is larger than the window, as before (342 px of 602 show at 1199 x 800). Nothing guards the tears' fade against going back to 8 px. With two or three columns a wing's last room or project can stand alone in its row, and the centered map's left edge differs from the panel's by up to about 125 px.
 - On the phone, Back from a zoomed wing leaves the map. After a reload the map starts at the whole library.
 - While the map is zoomed in, rooms of other wings at the edge do nothing when tapped.
 - If a wing locks again (a completed dungeon quest was deleted), its projects and their "Completed with" lines are hidden until it is cleared again, as today. A project already in Quests can still be finished there.
 - For half a second after a press that changes the screen, taps and clicks are ignored, also on desktop. Keys are not.
 - When the panel is below the map there can be empty space under a short room view. It is what keeps the map from jumping.
 - With a mouse, the smallest rooms in the picture are under 44 px (about 32 px high in a 1280 px window), and a browser window narrowed to about 320 px with a visible scroll bar falls 1 px short when zoomed. The list has full-size buttons for all of them.
+- **A finger's near miss on the whole map presses the nearest wing or room** (the browser's own help for small targets), so a tap on a narrow hallway or a wall can zoom to the wing beside it. Only the Heart refuses a press that went down outside it. Zoomed in, a tap near a wall of the wing's own hallway can pick the room beside it.
+- After a mouse click on a hallway or wall, Escape does nothing until focus is back in the section (one Tab). A keyboard-only user cannot cause this.
+- **For up to about 10 seconds after entering the Heart from the map, taps are ignored while the player keeps tapping without a half-second pause.** It keeps a player who taps on from ending a sprint. Keys are never blocked, and the first tap after a pause works.
+- A press that begins during that pause and is released after it still presses, as with every such guard.
+- From 1200 px wide there can be empty space under the map and a short view (about 190 px at 1280 x 800, 360 px at 1920 x 1080). If the page is scrolled far down a long wing view before a room is clicked, the map can still move; the next click is then ignored.
+- A mouse press dragged off the map can make one later click without a press of its own (an unusual assistive tool) be refused once on the Heart; a keyboard-style activation always works.
+- An old Banshee quest saved without a room number unlocks both rooms that have the Banshee (4 and 7). Quests saved with a room number do not.
+- The list shows names, not the old room and wing numbers.
+- The quest deck can still start a restoration project of a wing that has locked again (a completed dungeon quest was deleted); the map and its list refuse it. This is as on `main`; follow-up on issue #234.
+- Deleting the completed quest of a finished *project* does not undo the project, as on `main`. Only dungeon quests make the map step back.
+- A mouse press dragged off the map can also make one later click be refused on a room or wing, if the map zoomed in between.
+- When the Heart's room appears after the dark, two lamp glows show about 50 ms before the room (the room's own stage 1 drawing; follow-up).
+- Without pictures, ruined and restored rooms look the same on the map (only locks differ); the list says which is which.
+- Whole map at 320 px: 0.0138% of pixels differ from the bare base by more than 32 of 255 (the limit was 0.01%); scattered inside rooms, not at edges, not visible.
+- Flaky older tests, also on `main`: `sprint-entry.spec.js:416` on the phone project (1 of 20 here, 2 of 60 on `main`); `curriculum-focus.spec.js:378` (once).
 - Another tab's changes show on the map after the next change or reload in this tab, as today.
 - Not tested: Safari, Firefox, a real phone, a screen reader, sync against the real cloud.

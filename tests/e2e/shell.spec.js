@@ -53,8 +53,8 @@ test.describe('phone shell', () => {
         for (let i = 0; i < 5; i += 1) {
             const box = await items.nth(i).boundingBox();
             expect(box, `bar item ${i}`).not.toBeNull();
-            expect(box.height, `bar item ${i} height`).toBeGreaterThanOrEqual(44);
-            expect(box.width, `bar item ${i} width`).toBeGreaterThanOrEqual(44);
+            expect(box.height, `bar item ${i} height`).toBeGreaterThanOrEqual(43.5); // 44, less Chrome's rounding
+            expect(box.width, `bar item ${i} width`).toBeGreaterThanOrEqual(43.5); // 44, less Chrome's rounding
         }
 
         await expect(page.locator('.shell-sidebar')).toBeHidden();
@@ -245,7 +245,7 @@ test.describe('desktop shell', () => {
         await page.goto(`${SHEET}#character`);
         const quick = page.locator('.shell-sidebar').getByRole('button', { name: 'Quick actions' });
         const box = await quick.boundingBox();
-        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(43.5); // 44, less Chrome's rounding
         await quick.click();
 
         const sheet = page.getByRole('dialog', { name: 'Quick actions' });

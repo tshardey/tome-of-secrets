@@ -3,10 +3,8 @@
  * are on show. Buying is StateAdapter.buyDecoration; prices and names are in decorConfig.js.
  */
 
-import { restorationProjects, wings } from '../character-sheet/data.js';
 import { DECOR_GROUPS } from '../config/decorConfig.js';
-
-const isHeartProject = (projectId) => wings[restorationProjects[projectId]?.wingId]?.id === 'heart-of-library';
+import { isHeartProject } from '../restoration/heartWing.js';
 
 /**
  * @param {string} itemId

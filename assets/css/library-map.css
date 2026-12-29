@@ -1,0 +1,637 @@
+/* ==========================================================================
+   The library map (components/LibraryMap.js): the painted building, the pieces laid over it, the
+   outlines to press, and the zoom. The component puts .library-map-frame on its frame, and its
+   header comment lists what these rules must provide. Everything in the stack is laid out in the
+   map's own pixels, 2048 x 1536, and scaled as a whole: never place a piece in percent, or Chrome's
+   rounding pushes it off its walls.
+   ========================================================================== */
+
+/* Registered as numbers, so that they can change gradually during a zoom. */
+@property --map-scale {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 1;
+}
+
+@property --map-lock-size {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 14;
+}
+
+/* Never set anywhere: 1 where the browser knows @property, and missing where it does not. */
+@property --map-knows-property {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 1;
+}
+
+.library-map-frame {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    overflow: clip; /* a hidden one still scrolls when a room at its edge gets focus */
+    background: #131824; /* the night in the picture's corners */
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.library-map__stack {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2048px;
+    height: 1536px;
+    transform-origin: 0 0;
+    --map-lock-size: 14;
+    /* Not the default, "all 0s": with that, Chrome lets a zoom that was cut short go on for the two
+       numbers, and the locks and Enter have a wrong size meanwhile. */
+    transition: none;
+}
+
+.library-map--close .library-map__stack {
+    --map-lock-size: 22;
+}
+
+.library-map__stack > svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    width: 2048px;
+    height: 1536px;
+}
+
+/* --------------------------------------------------------------------------
+   Pictures
+   -------------------------------------------------------------------------- */
+.library-map-frame .library-map__piece {
+    position: absolute;
+    display: block;
+    max-width: none;
+    margin: 0;
+    border: 0;
+    box-shadow: none;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s, filter 0.5s;
+}
+
+.library-map-frame .library-map__piece.on {
+    opacity: 1;
+}
+
+.library-map__piece--locked {
+    filter: grayscale(1) brightness(.5);
+}
+
+/* --------------------------------------------------------------------------
+   Outlines, locks and the word Enter
+   -------------------------------------------------------------------------- */
+.library-map-frame [role="button"] {
+    cursor: pointer;
+    outline: none; /* the line shows focus */
+}
+
+.library-map__hit {
+    fill: transparent;
+}
+
+/* The walls between a wing's rooms belong to the wing. In the map's pixels. */
+.library-map--wings .library-map__wing .library-map__hit {
+    stroke: transparent;
+    stroke-width: 24px;
+    stroke-linejoin: round;
+}
+
+.library-map__line {
+    fill: none;
+    stroke: transparent;
+    stroke-width: calc(2px / var(--map-scale, 1));
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.library-map__heart .library-map__line {
+    stroke: #e0ad4f;
+}
+
+.library-map--no-art :is(.library-map__room, .library-map__heart):not(.has-art) .library-map__hit {
+    fill: #3a2a20;
+}
+
+.library-map--no-art .library-map__room .library-map__line {
+    stroke: #8a7a61;
+}
+
+.library-map-frame .library-map__wing.is-picked .library-map__line {
+    stroke: #cdb27a;
+}
+
+.library-map-frame :is(.library-map__room, .library-map__heart).is-picked .library-map__line,
+.library-map-frame [role="button"]:focus-visible .library-map__line {
+    stroke: #ffe9b0;
+    stroke-width: calc(3px / var(--map-scale, 1));
+}
+
+/* On a touch screen :hover would stay on whatever was tapped last. */
+@media (hover: hover) {
+    .library-map-frame [role="button"]:hover .library-map__line {
+        stroke: #ffe9b0;
+        stroke-width: calc(3px / var(--map-scale, 1));
+    }
+}
+
+/* 14 px on screen, 22 px when zoomed in. The lock is drawn 24 units wide. */
+.library-map__lock {
+    transform: scale(calc(var(--map-lock-size, 14) / 24 / var(--map-scale, 1)));
+}
+
+.library-map__enter {
+    fill: #ffe9b0;
+    stroke: #1a1210;
+    stroke-width: calc(4px / var(--map-scale, 1));
+    stroke-linejoin: round;
+    paint-order: stroke;
+    font-family: 'Lora', serif;
+    font-size: calc(14px / var(--map-scale, 1));
+    font-weight: 700;
+    pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Moving
+   -------------------------------------------------------------------------- */
+.library-map__veil {
+    position: absolute;
+    inset: 0;
+    background: #17202b; /* the Heart room's own dark, which its section fades in from */
+    opacity: 0;
+    pointer-events: none;
+}
+
+.library-map--entering .library-map__veil {
+    opacity: 1;
+}
+
+/* The same time and curve for all three, or the locks, lines and Enter change size on the way. */
+.library-map-frame.is-moving .library-map__stack {
+    transition: 450ms cubic-bezier(.45, 0, .2, 1);
+    transition-property: transform, --map-scale, --map-lock-size;
+}
+
+/* Without @property they would jump to another size at once: gone during a zoom, and back after it.
+   On the way into the Heart they grow with the picture, in every browser. */
+.library-map-frame :is(.library-map__lock, .library-map__line, .library-map__enter) {
+    transition: opacity 0.2s;
+}
+
+.library-map-frame.is-moving:not(.library-map--entering) :is(.library-map__lock, .library-map__line, .library-map__enter) {
+    opacity: var(--map-knows-property, 0);
+    transition: none;
+}
+
+.library-map--entering.is-moving .library-map__veil {
+    transition: opacity 270ms linear 180ms;
+}
+
+/* --------------------------------------------------------------------------
+   Skip the map, and the message without a picture
+   -------------------------------------------------------------------------- */
+.library-map__skip {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 1;
+    min-height: 44px;
+    padding: 0 16px;
+    background: #2a231d;
+    border: 1px solid #b89f62;
+    border-radius: 4px;
+    color: #e8dcc0;
+    font: inherit;
+    font-size: 0.9rem;
+}
+
+.library-map__skip:not(:focus) {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.library-map__skip:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
+.library-map__message {
+    display: none;
+    position: absolute;
+    inset: auto 0 0;
+    margin: 0;
+    padding: 4px 8px;
+    background: rgba(42, 35, 29, 0.94);
+    border-top: 1px solid #54483b;
+    color: #e8dcc0;
+    font-size: 0.72rem; /* one line on most phones: it covers the lowest rooms */
+    line-height: 1.35;
+    text-align: center;
+    pointer-events: none;
+}
+
+.library-map--no-art .library-map__message {
+    display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .library-map-frame .library-map__piece,
+    .library-map-frame.is-moving .library-map__stack,
+    .library-map--entering.is-moving .library-map__veil {
+        transition: none;
+    }
+}
+
+/* ==========================================================================
+   The Restoration section around the map (page-renderers/libraryRenderer.js): the bar above it, and
+   the list (components/LibraryPanel.js) below it.
+   ========================================================================== */
+.library-panel {
+    /* However short its text gets, the page stays long enough for the map to stay where it is. */
+    min-height: 100vh;
+    margin-top: 14px;
+    /* A precaution, not known to be needed: the browser must not scroll to follow a text that was replaced. */
+    overflow-anchor: none;
+    color: #d4c8b0;
+    line-height: 1.5;
+}
+
+.library-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 44px;
+    margin-bottom: 8px;
+}
+
+.library-bar__button {
+    flex: 0 0 auto;
+    height: 44px;
+    padding: 0 14px;
+    box-sizing: border-box;
+    background: rgba(42, 35, 29, 0.88);
+    border: 1px solid #b89f62;
+    border-radius: 6px;
+    color: #e8dcc0;
+    font-family: 'Lora', serif;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+/* Nothing to go back to. Out of the row, so that the text has all of it. */
+.library-bar--whole .library-bar__button {
+    position: absolute;
+    visibility: hidden;
+}
+
+.library-bar__text {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: #e8dcc0;
+    font-size: 0.9rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.library-panel :is(p, ul) {
+    margin: 0 0 12px;
+}
+
+.library-panel ul {
+    padding: 0;
+    list-style: none;
+}
+
+.library-panel .library-panel__heading,
+.library-panel .library-panel__subheading {
+    margin: 0 0 8px;
+    padding: 0; /* no room for anchor links */
+    line-height: 1.3;
+}
+
+.library-panel .library-panel__heading {
+    font-size: 1.35rem;
+}
+
+.library-panel .library-panel__subheading {
+    margin-top: 20px;
+    font-size: 1.1rem;
+}
+
+/* Focused by the script after a tap: no ring unless the keyboard is in use. */
+.library-panel__heading:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.library-bar__button:focus-visible,
+.library-panel :is(.library-panel__heading, .library-row, .library-link, .rpg-btn, .add-to-quest-tracker-btn):focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
+/* Brought into view, they land clear of the site header. */
+.library-panel :is(.library-panel__heading, .library-row) {
+    scroll-margin: calc(var(--shell-header-h) + 12px) 0 12px;
+}
+
+.library-panel__state {
+    color: #e8dcc0;
+}
+
+.library-panel__theme {
+    font-style: italic;
+}
+
+.library-panel__genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.library-panel__projects-state {
+    color: #cca352;
+}
+
+/* A room's own piece of the map. */
+.library-panel__picture {
+    height: 200px;
+    margin-bottom: 12px;
+    padding: 8px;
+    box-sizing: border-box;
+    background: #131824;
+    border: 1px solid #54483b;
+    border-radius: 8px;
+}
+
+.library-panel__picture img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    margin: 0;
+    border: 0;
+    box-shadow: none;
+    object-fit: scale-down; /* contain, and never larger than the file */
+}
+
+.library-panel__picture img[hidden] {
+    display: none;
+}
+
+.library-panel__to-wing {
+    min-height: 44px;
+    font-size: 0.85em;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.library-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    border-bottom: none;
+    color: #cca352;
+    text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   Rows, and the signs for what the map shows
+   -------------------------------------------------------------------------- */
+.library-panel .library-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.library-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    align-items: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 12px;
+    box-sizing: border-box;
+    background: rgba(42, 35, 29, 0.6);
+    border: 1px solid #54483b;
+    border-left: 4px solid var(--wing-accent, #54483b);
+    border-radius: 8px;
+    color: #d4c8b0;
+    font-family: 'Lora', serif;
+    font-size: 0.95rem;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    .library-row:hover {
+        background: rgba(184, 159, 98, 0.14);
+    }
+}
+
+.library-row__name {
+    color: #e8dcc0;
+    font-weight: 700;
+}
+
+.library-row__state {
+    color: #cca352;
+    font-size: 0.9em;
+    white-space: nowrap;
+}
+
+.library-row__note {
+    grid-column: 1 / -1;
+    font-size: 0.88em;
+}
+
+.library-done {
+    margin-right: 8px;
+    color: #a9c98f;
+}
+
+.library-panel .library-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: 0.9rem;
+}
+
+.library-sign {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    margin-right: 2px;
+    box-sizing: border-box;
+    border: 1px solid #8a7a61;
+    border-radius: 4px;
+    vertical-align: -4px;
+}
+
+.library-sign--locked {
+    background: #14100d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-9 -9 18 18'%3E%3Cpath d='M-3.6 -1v-2.6a3.6 3.6 0 0 1 7.2 0v2.6' fill='none' stroke='%23e0ad4f' stroke-width='2'/%3E%3Crect x='-5.6' y='-1.4' width='11.2' height='8.6' rx='1.4' fill='%23e0ad4f'/%3E%3C/svg%3E");
+}
+
+/* A crack across the floor */
+.library-sign--ruined {
+    background: linear-gradient(115deg, #6b5a48 46%, #14100d 46% 56%, #6b5a48 56%);
+}
+
+.library-sign--restored {
+    background: #3f6246 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M4.5 9.5l3 3 6-7' fill='none' stroke='%23e8dcc0' stroke-width='2'/%3E%3C/svg%3E");
+    border-color: #a9c98f;
+}
+
+/* A wing with projects to start: nothing of it is on the map, so it is like none of the others. */
+.library-sign--open {
+    background: radial-gradient(circle, #e0ad4f 0 3px, transparent 3.5px);
+    border-radius: 50%;
+}
+
+/* The Heart's gold outline */
+.library-sign--enter {
+    background: #7a4a1e;
+    border: 2px solid #e0ad4f;
+}
+
+@media (min-width: 769px) {
+    .library-panel {
+        /* 282px of the page are below the panel, and the site header covers 52px: with this, the page can be
+           scrolled until only the map's last pixels show, and the map stays put whatever the panel shows. */
+        min-height: calc(100vh - 340px);
+    }
+
+    /* As many columns as fit: a row as wide as the section is hard to read, and a long list is far to scroll. */
+    .library-panel :is(.library-rows, .projects-grid) {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    }
+
+    /* Cards in one row are equally high, with their buttons in line. */
+    .library-panel .project-card {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .library-panel .project-card > .project-reward {
+        margin-bottom: auto;
+    }
+}
+
+/* The whole map in the window, as large as that allows, with the panel's heading showing below it. */
+@media (min-width: 1200px) {
+    .library-page {
+        padding-top: 0;
+    }
+
+    /* The title, the progress and the way into the room in one row. */
+    .library-top {
+        display: flex;
+        align-items: center;
+        gap: 28px;
+        margin-bottom: 4px;
+        padding-bottom: 8px;
+        border-bottom: 2px solid rgba(139, 69, 19, 0.3);
+    }
+
+    .library-top .library-header {
+        display: contents;
+    }
+
+    .library-top .library-header h2 {
+        padding: 0;
+        font-size: 1.6rem;
+        white-space: nowrap;
+    }
+
+    .library-top .heart-room__link {
+        flex: 0 0 auto;
+        order: 1; /* after the progress, at the end of the row */
+    }
+
+    .library-top .restoration-progress {
+        flex: 1;
+        min-width: 0;
+        margin-bottom: 0;
+    }
+
+    .library-top .restoration-blueprints {
+        margin-bottom: 2px;
+        font-size: 1rem;
+        line-height: 1.3;
+    }
+
+    .library-top .progress-bar-container {
+        margin-bottom: 2px;
+    }
+
+    .library-top .progress-text {
+        font-size: 0.85rem;
+        line-height: 1.3;
+    }
+
+    .library-layout__top {
+        /* What of the window's height is not the map's: 264px above it, and 40px for the panel's heading below it. */
+        --map-around: 304px;
+        /* 600px in a low window: there the page has to be scrolled, but the rooms stay large enough. */
+        width: min(100%, max(600px, (100vh - var(--map-around)) * 4 / 3));
+        margin-inline: auto;
+    }
+
+    .library-layout__top .library-bar {
+        margin-bottom: 6px;
+    }
+
+    .library-panel {
+        margin-top: 10px;
+    }
+
+    /* It just fits below the map: asking for more would move the page at every step in the list. */
+    .library-panel .library-panel__heading {
+        scroll-margin-bottom: 0;
+    }
+
+    /* Beside the room's text, which is short. */
+    .library-panel .library-panel__picture {
+        float: left;
+        width: 340px;
+        height: 260px;
+        margin-right: 24px;
+    }
+}
+
+@media (max-width: 768px) {
+    /* From edge to edge, or a zoomed wing's rooms would be under 44px: 29px of page margin and 16px
+       of .library-page. Not 100vw, which counts a scroll bar. */
+    .library-layout__map {
+        margin-inline: -45px;
+    }
+
+    .library-bar {
+        margin-inline: -25px;
+    }
+
+    .library-panel :is(.library-panel__heading, .library-row) {
+        scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
+    }
+}
+
+@media (max-width: 360px) {
+    .library-bar__text {
+        font-size: 0.82rem;
+    }
+}
