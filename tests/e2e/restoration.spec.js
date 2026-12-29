@@ -790,6 +790,20 @@ test.describe('The map on a computer', () => {
         });
     }
 
+    test('1200 x 800: the size rule starts here, with the whole map in view', async ({ page }) => {
+        await page.setViewportSize({ width: 1200, height: 800 });
+        await openMap(page);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        const map = await frame(page).boundingBox();
+        expect(map.y + map.height).toBeLessThanOrEqual(800);
+    });
+
+    test('1280 x 600: in a low window the map is still at least 600 px wide', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 600 });
+        await openMap(page);
+        expect((await frame(page).boundingBox()).width).toBeGreaterThanOrEqual(600);
+    });
+
     // The last number is how wide the map was with the panel beside it: it may never be that small again.
     for (const [width, height, before] of [[1280, 800, 518], [1440, 900, 614], [1920, 1080, 662], [2560, 1440, 662]]) {
         test(`${width} x ${height}: the whole map and the panel's heading are in view, and stay there`, async ({ page }) => {

@@ -587,8 +587,8 @@
     .library-layout__top {
         /* What of the window's height is not the map's: 264px above it, and 40px for the panel's heading below it. */
         --map-around: 304px;
-        /* 640px in a low window: there the page has to be scrolled, but the rooms stay large enough. */
-        width: min(100%, max(640px, (100vh - var(--map-around)) * 4 / 3));
+        /* 600px in a low window: there the page has to be scrolled, but the rooms stay large enough. */
+        width: min(100%, max(600px, (100vh - var(--map-around)) * 4 / 3));
         margin-inline: auto;
     }
 

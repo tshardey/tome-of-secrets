@@ -108,6 +108,8 @@ describe('startFailureMessage', () => {
     test.each([
         [{ reason: 'blueprints', missing: 15 }, 'error',
             'You need 15 more Dusty Blueprints to start this project. (Cost: 20, You have: 5)'],
+        [{ reason: 'blueprints', missing: 1 }, 'error',
+            'You need 1 more Dusty Blueprint to start this project. (Cost: 20, You have: 19)'],
         [{ reason: 'in-progress' }, 'warning', '"Restore the Grand Entrance" is already in your quest log.'],
         [{ reason: 'completed' }, 'warning', '"Restore the Grand Entrance" is already restored.']
     ])('%o', (result, level, text) => {
