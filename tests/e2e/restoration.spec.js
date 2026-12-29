@@ -807,10 +807,45 @@ test.describe('The map on a computer', () => {
 
         // A room that is still a button keeps focus itself.
         await page.setViewportSize({ width: 1280, height: 800 });
+        await expect(mapButtons(page)).toHaveCount(22); // the map has been drawn again: rooms are buttons
         await frame(page).locator('[data-map-room="14"]').press('Enter');
         await page.setViewportSize({ width: 600, height: 800 });
         await expect(mapButtons(page)).toHaveCount(4);
         await expect(focused).toHaveAttribute('data-map-room', '14');
+    });
+
+    test('a window made narrow takes focus from nothing outside the map', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await openMap(page);
+        /** Across the width where the map starts to zoom, and back. The map is drawn again both times. */
+        const resize = async () => {
+            await page.setViewportSize({ width: 600, height: 800 });
+            await expect(mapButtons(page)).toHaveCount(6);
+        };
+        const widen = async () => {
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await expect(mapButtons(page)).toHaveCount(22);
+        };
+        await page.evaluate(() => document.activeElement?.blur());
+        await resize();
+        await expect(page.locator(':focus')).toHaveCount(0); // nothing had it, nothing gets it
+
+        await widen();
+        await wingRow(page, '4').focus();
+        await resize();
+        await expect(wingRow(page, '4')).toBeFocused();
+
+        // From a room in the map to a field in another section: the map is no longer drawn there.
+        await widen();
+        await frame(page).locator('[data-map-room="14"]').focus();
+        await page.evaluate(() => { location.hash = '#character'; });
+        const field = page.locator('#keeperName');
+        await field.focus();
+        await page.setViewportSize({ width: 600, height: 800 });
+        await expect(bottomBar(page)).toBeVisible();
+        await expect(field).toBeFocused();
+        await page.keyboard.type('Ada');
+        await expect(field).toHaveValue(/Ada/);
     });
 
     test('a room picked while the page gets shorter: a second click picks no other room', async ({ page }) => {

@@ -784,6 +784,34 @@ test.describe('a zoom, frame by frame', () => {
         }
     });
 
+    test('a zoom cut short by a resized window leaves them at their size at once', async ({ page }) => {
+        await serveArt(page, 'library-map/v1');
+        const map = await openMap(page);
+        await allLoaded(map);
+        const { steady, cutAt, frames } = await page.evaluate(async (view) => {
+            const stack = document.querySelector('#test-map .library-map__stack');
+            const sizes = () => ['[data-map-room="9"] .library-map__lock', '.library-map__enter']
+                .map((selector) => stack.querySelector(selector).getBoundingClientRect().width);
+            const nextFrame = () => new Promise(requestAnimationFrame);
+            const result = { steady: sizes(), cutAt: null, frames: [] };
+            window.showMap(view);
+            while (!(stack.getAnimations()[0]?.currentTime >= 100)) await nextFrame();
+            // As the section does when the window gets too wide for a map that zooms.
+            window.showMap(view, { zooms: false, animate: false });
+            result.cutAt = window.map.isMoving();
+            const end = performance.now() + 450;
+            while (performance.now() < end) {
+                result.frames.push(sizes());
+                await nextFrame();
+            }
+            return result;
+        }, createLibraryMapView({ wingId: '4' }));
+        expect(cutAt).toBe(false); // it is still, at once
+        expect(frames.length).toBeGreaterThan(8);
+        frames.forEach((sizes, i) => sizes.forEach((size, k) =>
+            expect(Math.abs(size / steady[k] - 1), `${['lock', 'Enter'][k]}, frame ${i} of ${frames.length}`).toBeLessThan(0.05)));
+    });
+
     test('in a browser without @property they are gone during a zoom, and come back at their size', async ({ page }) => {
         await serveArt(page, 'library-map/v1');
         await page.route('**/library-map.css*', async (route) => {

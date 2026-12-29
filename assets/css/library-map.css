@@ -46,6 +46,9 @@
     height: 1536px;
     transform-origin: 0 0;
     --map-lock-size: 14;
+    /* Not the default, "all 0s": with that, Chrome lets a zoom that was cut short go on for the two
+       numbers, and the locks and Enter have a wrong size meanwhile. */
+    transition: none;
 }
 
 .library-map--close .library-map__stack {
