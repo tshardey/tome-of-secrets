@@ -3,6 +3,7 @@
 Run from the main checkout's root. Reads map-ring-4.png (restored), map-ring-ruined-2.png and map-ring-rooms-2.json in
 .superpowers/heart-of-the-library/map/, all made by ring_map.py, and writes only to export/ in that folder:
   python <checkout>/scripts/heart-art/export_map.py           # write the pieces and the JSON, then check them, about 1 minute
+  python <checkout>/scripts/heart-art/export_map.py --again   # the same, and replace an export that is there
   python <checkout>/scripts/heart-art/export_map.py --check   # check the pieces on disk; writes nothing
 
 map-base.webp           walls, doors and the outside, with every room and hallway ruined: whole, no transparency
@@ -79,6 +80,8 @@ def save_pieces(name, full, mask):
 
 
 def export(data, full, mask):
+    if OUT.exists() and any(OUT.iterdir()) and "--again" not in sys.argv:
+        sys.exit(f"{OUT.name}/ has files in it; add --again to replace them")
     OUT.mkdir(exist_ok=True)
     Image.fromarray(full["ruined"]).save(OUT / "map-base.webp", quality=QUALITY, method=6)
     rooms = []
