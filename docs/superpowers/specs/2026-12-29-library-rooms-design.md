@@ -161,6 +161,8 @@ Where a line above says otherwise, this section wins.
 
 ## Suggested order
 
+**Changed by the maintainer, 2026-12-29:** the sound is postponed ("the sound plan can be done at a later date"). Placing things and the Cursed Tome are built first; the sound follows, still starting with its device test.
+
 1. **The sound:** the device test, then the build for the Heart. Small, and independent of the rest.
 2. **Placing things, in the Heart,** with the ten pieces. This proves the spots, the choosing and the old saves before a second room exists.
 3. **The Cursed Tome:** final art (layers, masks, reader, alternatives for decorating), then the room.
