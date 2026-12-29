@@ -267,7 +267,7 @@ test.describe('In by the map, and back', () => {
         });
         await mapHeart(page).scrollIntoViewIfNeeded();
         await tap(page, await middleOfHeart(page));
-        await page.setViewportSize({ width: isPhone() ? 800 : 1000, height: 800 }); // another layout of the section
+        await page.setViewportSize({ width: isPhone() ? 800 : 700, height: 800 }); // another layout of the section
         await expect(room(page)).toBeVisible();
         await expect(page).toHaveURL(/#heart$/);
         expect(await page.evaluate(() => window.wasMoving)).toBe(true);
@@ -488,10 +488,12 @@ test.describe('A double tap on the Heart', () => {
 
 /** Where the page itself puts the Heart, for a player who keeps tapping it. */
 test.describe('Tapping on for 3 seconds', () => {
+    // `button` opens `screen` afterwards. `tablet`: on a page scrolled this far, Start reading, End early
+    // and Spend points lie under the finger at 820 px, where nothing does at the top of the page.
     const AFTERWARDS = {
-        'nothing going on': { button: 'start', screen: 'Reading' },
-        'a sprint running': { button: 'end', screen: /^You read for/ },
-        'a finished sprint waiting': { button: 'again', screen: 'Read here' }
+        'nothing going on': { button: 'start', screen: 'Reading', tablet: ['middle', 60] },
+        'a sprint running': { button: 'end', screen: /^You read for/, tablet: ['lower edge', 300] },
+        'a finished sprint waiting': { button: 'again', screen: 'Read here', tablet: ['middle', 180] }
     };
 
     for (const [name, afterwards] of Object.entries(AFTERWARDS)) {
@@ -499,7 +501,7 @@ test.describe('Tapping on for 3 seconds', () => {
         for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
             test(`${name}, ${width} x ${height}: only enters`, async ({ page }, testInfo) => {
                 onlyOn(testInfo, 'phone');
-                test.setTimeout(120_000);
+                test.setTimeout(180_000);
                 await page.setViewportSize({ width, height });
                 await setUp(page);
                 await open(page, prepare ? 'heart' : 'restoration');
@@ -510,8 +512,9 @@ test.describe('Tapping on for 3 seconds', () => {
                 });
 
                 let isFirst = true;
-                for (const place of ['middle', 'lower edge']) for (const every of [100, 250, 400]) {
-                    const round = `${place}, every ${every} ms`;
+                const places = [['middle', 0], ['lower edge', 0], ...(width === 820 ? [afterwards.tablet] : [])];
+                for (const [place, scrolled] of places) for (const every of [100, 250, 400]) {
+                    const round = `${place}, scrolled ${scrolled} px, every ${every} ms`;
                     if (!isFirst) {
                         await passClickGuard(page);
                         await page.evaluate(() => { window.location.hash = 'restoration'; });
@@ -524,12 +527,19 @@ test.describe('Tapping on for 3 seconds', () => {
                     }
                     isFirst = false;
                     await sectionIsStill(page, 'restoration');
-                    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+                    await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), scrolled);
                     await expectWholeMap(page);
                     await passClickGuard(page);
-                    const box = await mapHeart(page).locator('.library-map__hit').boundingBox();
-                    const spot = [box.x + box.width / 2, box.y + (place === 'middle' ? box.height / 2 : box.height - 6)];
-                    expect(await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[data-map-heart]')), spot), round).toBe(true);
+                    // The clock of a finished sprint can cover the lowest part of the Heart on a small phone.
+                    const spot = await mapHeart(page).locator('.library-map__hit').evaluate((el, isMiddle) => {
+                        const { left, width, top, height, bottom } = el.getBoundingClientRect();
+                        const [x, middle] = [left + width / 2, top + height / 2];
+                        const isOnHeart = (y) => Boolean(document.elementFromPoint(x, y)?.closest('[data-map-heart]'));
+                        let y = isMiddle ? middle : bottom - 6;
+                        while (y > middle && !isOnHeart(y)) y -= 2;
+                        return isOnHeart(y) && [x, y];
+                    }, place === 'middle');
+                    expect(spot, round).toBeTruthy();
                     await page.evaluate(() => { window.heartSaid = []; window.taps = []; });
                     const before = {
                         sprint: await stored(page, 'runningSprint'),
