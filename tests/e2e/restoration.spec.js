@@ -123,7 +123,7 @@ test.describe('Starting a project from the wing panel', () => {
         await seedBlueprints(page, 5);
         await page.goto(`${SHEET}#restoration`);
         await openWing(page, '6');
-        await doorsButton(page).click();
+        await doorsButton(page).click({ force: true }); // it is marked as disabled, and Playwright would wait
         await expect(page.locator('.toast').filter({
             hasText: 'You need 15 more Dusty Blueprints to start this project. (Cost: 20, You have: 5)'
         })).toBeVisible();
@@ -151,7 +151,6 @@ test.describe('The Heart of the Library', () => {
 });
 
 test('a project that costs too much looks different, and its button says what is missing', async ({ page }, testInfo) => {
-    onlyOn(testInfo, 'chrome');
     await seedBlueprints(page, 30);
     await page.goto(`${SHEET}#restoration`);
     await openWing(page, '6');
@@ -160,7 +159,7 @@ test('a project that costs too much looks different, and its button says what is
         const { borderTopColor, borderTopStyle, opacity } = getComputedStyle(card);
         const button = getComputedStyle(card.querySelector('.add-to-quest-tracker-btn'));
         return {
-            color, borderTopColor, borderTopStyle, opacity,
+            color, borderTopColor, borderTopStyle, opacity, cursor: button.cursor,
             buttonColor: button.color, buttonBackground: `${button.backgroundColor} ${button.backgroundImage}`
         };
     });
@@ -171,7 +170,19 @@ test('a project that costs too much looks different, and its button says what is
     expect(affordable).toMatchObject({ opacity: '1', buttonBackground: 'rgb(184, 159, 98) none' });
     expect(Number(tooMuch.opacity)).toBeLessThan(0.9);
     expect(tooMuch.buttonBackground).not.toContain('rgb(184, 159, 98)');
-    await panel(page).locator('.add-to-quest-tracker-btn[data-project-id="restore-main-catalog"]').click();
+    // What a screen reader hears, and the keyboard still gets there.
+    const button = panel(page).getByRole('button', { name: 'Not enough blueprints You need 5 more', exact: true });
+    await expect(button).toHaveAttribute('data-project-id', 'restore-main-catalog');
+    await expect(button).toBeDisabled(); // by aria-disabled
+    await expect(button.locator('.add-to-quest-tracker-btn__missing')).toBeVisible();
+    expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    if (testInfo.project.name === 'phone') await page.setViewportSize({ width: 320, height: 568 });
+    expect((await button.boundingBox()).height).toBeLessThan(65); // two lines, also on the narrowest phone
+    await panel(page).locator('.add-to-quest-tracker-btn[data-project-id="create-cozy-nooks"]').focus();
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#restoration$/);
     await expect(page.locator('.toast').filter({ hasText: 'You need 5 more Dusty Blueprints' })).toBeVisible();
 });
 

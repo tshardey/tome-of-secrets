@@ -293,7 +293,8 @@ describe('projects', () => {
     ])('a project that is %s', (state, save) => {
         const { name, cost, description, completionPrompt, reward } = restorationProjects[ENTRANCE];
         expect(project(save)).toEqual({
-            id: ENTRANCE, name, cost, description, completionPrompt, rewardText: getRewardText(reward), state, completedWith: null
+            id: ENTRANCE, name, cost, description, completionPrompt, rewardText: getRewardText(reward), state,
+            missingBlueprints: state === 'short' ? 1 : 0, completedWith: null
         });
     });
 
