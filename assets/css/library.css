@@ -346,22 +346,25 @@
         padding: 1rem;
     }
 
-    /* One row, so that a picked room's name fits on the screen below the map. */
+    /* One row, so that a picked room's name fits on the screen below the map. As wide as the bar
+       above the map (library-map.css). */
     .library-header {
-        gap: 0.75rem;
-        margin-bottom: 1rem;
-        padding-bottom: 0.75rem;
+        gap: 8px;
+        margin: 0 -25px 0.75rem;
+        padding-bottom: 0.5rem;
     }
 
+    /* One line from 320px: 172px of the screen are the margins, the gap and the link, and the title is
+       11.4 times as wide as its letters are high. */
     .library-header h2 {
         padding: 0;
-        font-size: 1.15rem;
+        font-size: min(1.15rem, calc((100vw - 172px) / 11.4));
         line-height: 1.25;
     }
 
     .library-header .heart-room__link {
         flex: 0 0 auto;
-        padding-inline: 12px;
+        padding: 8px;
         letter-spacing: 0;
         text-transform: none;
     }
@@ -370,8 +373,18 @@
         margin-bottom: 0.75rem;
     }
 
+    .library-page .progress-text {
+        margin-inline: -25px; /* one line */
+    }
+
     .passive-slots-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 340px) {
+    .library-page .progress-text {
+        font-size: 0.85rem;
     }
 }
 

@@ -686,6 +686,35 @@ test.describe('The map under a finger', () => {
         expect(lines.state).toBeLessThan(lines.bar);
     });
 
+    test('the title and the way into the room share one row, and the counts take one line', async ({ page }) => {
+        await openMap(page);
+        for (const width of [320, 360, 390]) {
+            await page.setViewportSize({ width, height: 740 });
+            const { title, link, counts } = await panel(page).evaluate((section) => {
+                const lines = (el) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    return Math.round(range.getBoundingClientRect().height / parseFloat(getComputedStyle(el).fontSize) / 1.4);
+                };
+                const boxOf = (el) => {
+                    const { left, right, top, bottom, height } = el.getBoundingClientRect();
+                    return { left, right, middle: (top + bottom) / 2, height, lines: lines(el) };
+                };
+                return {
+                    title: boxOf(section.querySelector('.library-header h2')),
+                    link: boxOf(section.querySelector('.library-header a')),
+                    counts: boxOf(section.querySelector('.progress-text')),
+                };
+            });
+            expect(title.lines, `title at ${width}`).toBe(1);
+            expect(Math.abs(title.middle - link.middle), `row at ${width}`).toBeLessThan(2);
+            expect(title.right, `gap at ${width}`).toBeLessThanOrEqual(link.left);
+            expect(link.right, `link at ${width}`).toBeLessThanOrEqual(width);
+            expect(link.height, `link at ${width}`).toBeGreaterThanOrEqual(44);
+            expect(counts.lines, `counts at ${width}`).toBe(1);
+        }
+    });
+
     test('320 x 568: the map from edge to edge, nothing too wide, everything at least 44 px', async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 568 });
         await openMap(page);
