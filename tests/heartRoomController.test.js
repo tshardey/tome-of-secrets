@@ -2742,8 +2742,9 @@ describe('decorating', () => {
             await openDecorate();
             click(itemButton(BURGUNDY));
             itemButton(BURGUNDY).focus();
+            const startedAt = new Date().toISOString();
             writeRunningSprint({
-                id: 'other-tab', startedAt: new Date().toISOString(), date: '2026-12-27', plannedMinutes: 25,
+                id: 'other-tab', startedAt, date: startedAt.slice(0, 10), plannedMinutes: 25,
                 atmospheres: [], bookId: null, bookTitle: null, endedAt: null, result: null
             });
             decorFromAnotherTab(STORAGE_KEYS.RUNNING_SPRINT);
