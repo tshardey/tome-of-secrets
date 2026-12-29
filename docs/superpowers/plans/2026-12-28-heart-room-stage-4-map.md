@@ -26,6 +26,11 @@
 - The map starts at the whole library after a reload, and keeps your wing while you visit other sections. Nothing new is saved.
 - On a computer the map stays still when you click a room. **On a touch tablet it zooms to the wing first,** as on the phone, because the smallest rooms would be about 26 px high there.
 - **On a computer a picked room shows an enlarged view of its own piece of the map,** not its dungeon card, so no cards are uploaded. On the phone the zoomed map already shows it large.
+- **Round 2, changed by the maintainer after seeing the page (coordinator, 2026-12-29). Where this plan says otherwise below, this is what was built:**
+  - **The list and details go below the map at every width,** not beside it ("it's making the image too small with it on the side"). From 1200 px the map is `min(100%, max(600px, (100vh - 304px) * 4 / 3))` wide: as large as fits with the whole map and the panel's heading in the window, never under 600 px. That gives 661 x 496 at 1280 x 800 (was 518 x 389), 795 x 596 at 1440 x 900, 1035 x 776 at 1920 x 1080. The title, the progress and "Enter the room" share one row from 1200 px. The panel uses two or three columns, and its minimum height (`100vh - 340px`) keeps the map still. 769 to 1199 px and phones are unchanged. The lowest rooms are about 42 px high at 1280 x 800.
+  - **A project you cannot afford says so on its button:** "Not enough blueprints", "You need N more", dashed and flat, `aria-disabled` (not `disabled`), and a press still brings the message.
+  - **Hallway pieces meet in torn edges,** made in the export's masks (`TEARS` in `ring_map.py`, one ragged line per joint used by both pieces, fade 2.5 px instead of 8). No generated art. 12 hallway pictures and the data file changed; the upload is 57 pictures, 1,538,682 bytes.
+  - **The list shows names only;** the old room and wing numbers are not wanted.
 - **The map has no names painted on it.** The name shows in the line above when you point at or pick a room, and the list has every name.
 - A locked room's picture is shown grayed out.
 - Only a tap on the Heart in the picture plays the zoom and fade. The "Enter the room" links go at once.
@@ -736,7 +741,10 @@ The rule is already built (`hallLook`, Task 1) and so is the drawing (Task 2). I
 - The map has no names on it. The bar and the list name what is pointed at or picked; on a phone a name appears after the first tap.
 - Removing a room's only quest from the tracker locks the room again on the map.
 - The doors are drawn closed, also on open rooms.
-- Two hallway pieces in different looks meet without a wall or door between them, so the change from one to the other shows as a cut across the floor.
+- Two hallway pieces in different looks meet without a wall or door between them, so the change from one to the other shows as a torn edge across the floor (round 2; close up, gray against pale looks like torn paper more than broken stone).
+- **Round 2:** on most computers a picked room shows only its heading below the map; its details need a scroll (at 2560 x 1440 everything shows). On pages lower than about 750 px (1280 x 720, a 1280 x 800 screen with browser bars) even the heading is below the window's edge, so a click on a room changes only its outline and the bar above the map. The page does not scroll by itself, so that the map holds still.
+- **Round 2:** the empty space under a short view is larger than before (library list 165 / 353 / 533 / 893 px, a restored room 304 / 404 / 584 / 944 px at 1280 x 800 / 1440 x 900 / 1920 x 1080 / 2560 x 1440), but lies below the window's edge. The map no longer moves at any scroll position. This replaces the two limits on empty space below.
+- **Round 2:** the 264 px above the map is a fixed number: browser text at 125% or more, or the tidy banner, pushes the panel's heading or part of the map out of view. Under 1200 px the map is larger than the window, as before (342 px of 602 show at 1199 x 800). Nothing guards the tears' fade against going back to 8 px. With two or three columns a wing's last room or project can stand alone in its row, and the centered map's left edge differs from the panel's by up to about 125 px.
 - On the phone, Back from a zoomed wing leaves the map. After a reload the map starts at the whole library.
 - While the map is zoomed in, rooms of other wings at the edge do nothing when tapped.
 - If a wing locks again (a completed dungeon quest was deleted), its projects and their "Completed with" lines are hidden until it is cleared again, as today. A project already in Quests can still be finished there.
