@@ -178,12 +178,35 @@ describe('a wing', () => {
         expect(card(glass).querySelector('button')).toBeNull();
         expect(card(floor).className).toBe('project-card unaffordable'); // 35
         expect(card(tea).className).toBe('project-card available'); // 30
-        [floor, tea].forEach((id) => expect(card(id).querySelector('button').textContent).toBe('Add to Quest Tracker'));
+        expect(card(tea).querySelector('button').textContent).toBe('Add to Quest Tracker');
+        expect(card(tea).querySelector('button').hasAttribute('aria-disabled')).toBe(false);
 
         click(card(tea).querySelector('button'));
         expect(onStart.mock.calls).toEqual([[tea]]);
         click(roomRow('14'));
         expect(onGo.mock.calls).toEqual([[room('2', '14')]]);
+    });
+
+    test('a project the player cannot afford says so on its button, which can still be reached and pressed', () => {
+        const [, floor] = GALLERY_PROJECTS; // 35
+        const button = () => card(floor).querySelector('button');
+        show({ ...OPEN_GALLERY, blueprints: 30 }, wing('2'));
+        expect(text(button())).toBe('Not enough blueprints You need 5 more');
+        expect(button().getAttribute('aria-disabled')).toBe('true');
+        expect(button().disabled).toBe(false);
+        const before = button();
+        before.focus();
+        show({ ...OPEN_GALLERY, blueprints: 34 }, wing('2'));
+        expect(text(button())).toBe('Not enough blueprints You need 1 more');
+        expect(button()).toBe(before);
+        expect(document.activeElement).toBe(before);
+        click(button());
+        expect(onStart.mock.calls).toEqual([[floor]]); // the section refuses, and says why
+
+        show({ ...OPEN_GALLERY, blueprints: 35 }, wing('2'));
+        expect(text(button())).toBe('Add to Quest Tracker');
+        expect(button().hasAttribute('aria-disabled')).toBe(false);
+        expect(document.activeElement).toBe(button());
     });
 
     test('a project in progress links to Quests and has no Add button', () => {

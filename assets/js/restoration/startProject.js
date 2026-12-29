@@ -89,7 +89,7 @@ export function startFailureMessage({ reason, missing }, project) {
         case 'blueprints':
             return {
                 level: 'error',
-                text: `You need ${missing} more Dusty Blueprints to start this project. (Cost: ${project.cost}, You have: ${project.cost - missing})`
+                text: `You need ${missing} more Dusty Blueprint${missing === 1 ? '' : 's'} to start this project. (Cost: ${project.cost}, You have: ${project.cost - missing})`
             };
         case 'in-progress':
             return { level: 'warning', text: `"${project.name}" is already in your quest log.` };

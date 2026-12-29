@@ -50,19 +50,36 @@ TRACED = {
          (150, 1680), (184, 1678), (208, 1690), (228, 1699), (262, 1700), (292, 1685), (312, 1671), (346, 1660), (372, 1655), (390, 1639), (395, 1626), (401, 1613),
          (397, 1601)],
 }
-# The hallway in six pieces, each with the wing it follows, in px. Pieces that touch share the line of the cut:
-# y 592 is the first stone joint below the light of the two corner lamps; y 1157 and x 1099 and 1237 run on from the walls beside them.
-# The entrance ends around the outdoor steps, which look the same in every state.
+# Where two pieces of hallway meet: a torn line from wall to wall, in px, placed by hand. The first two stay below the light of the
+# corner lamps. The teeth are large, up to 40 px, because on a phone the whole map shows a sixth of that.
+TEARS = {
+    "north-west": [(713.6, 600), (722, 606), (729, 598), (737, 613), (742, 609), (751, 624), (758, 607), (765, 612), (772, 594), (778, 598), (786, 581), (793, 590), (799, 583), (804.8, 588)],
+    "north-east": [(1531.2, 586), (1538, 579), (1546, 592), (1552, 588), (1560, 607), (1567, 600), (1575, 621), (1581, 611), (1589, 617), (1597, 601), (1603, 608), (1611, 597), (1622.4, 603)],
+    "west-south": [(713.6, 1168), (719, 1159), (727, 1164), (733, 1178), (741, 1182), (747, 1173), (755, 1175), (763, 1158), (768, 1161), (776, 1143), (785, 1146), (791, 1134), (804.8, 1139)],
+    "east-south": [(1531.2, 1139), (1538, 1147), (1547, 1135), (1553, 1151), (1561, 1146), (1569, 1169), (1576, 1160), (1584, 1178), (1591, 1167), (1598, 1172), (1606, 1156), (1613, 1163), (1622.4, 1154)],
+    "south-west-entrance": [(1088, 1157.5), (1093, 1166), (1101, 1169), (1097, 1176), (1118, 1187), (1121, 1194), (1110, 1199), (1113, 1206), (1104, 1213), (1084, 1220), (1089, 1228), (1079, 1235), (1085, 1243), (1083, 1248.6)],
+    "south-east-entrance": [(1246, 1157.5), (1237, 1164), (1250, 1173), (1241, 1180), (1229, 1188), (1236, 1195), (1219, 1204), (1230, 1212), (1225, 1219), (1243, 1227), (1236, 1233), (1251, 1241), (1245, 1248.6)],
+}
+
+
+def torn(name, back=False):
+    """A tear's points, from left to right or from top to bottom; `back`: the other way."""
+    return TEARS[name][::-1] if back else TEARS[name]
+
+
+# The hallway in six pieces, each with the wing it follows, in px. Two pieces that touch have the same tear in their outlines, so there
+# is no gap between them and nothing belongs to both. The entrance ends around the outdoor steps, which look the same in every state.
 HALLS = {
-    "hall-north": ("scholarly-archives", [(713.6, 480), (1622.4, 480), (1622.4, 592), (1531.2, 592), (1531.2, 571), (804.8, 571), (804.8, 592), (713.6, 592)]),
-    "hall-east": ("hearts-gallery", [(1531.2, 592), (1622.4, 592), (1622.4, 1157.5), (1531.2, 1157.5)]),
-    "hall-west": ("innovation-spire", [(713.6, 592), (804.8, 592), (804.8, 1157.5), (713.6, 1157.5), (713.6, 933.3), (176.4, 933.3), (176.4, 853.7), (713.6, 853.7)]),
-    "hall-south-west": ("enchanted-realm", [(713.6, 1157.5), (1099, 1157.5), (1099, 1248.6), (713.6, 1248.6)]),
-    "hall-south-east": ("shadow-quarter", [(1237, 1157.5), (1622.4, 1157.5), (1622.4, 1248.6), (1237, 1248.6)]),
-    "hall-entrance": ("heart-of-library", [(1099, 1157.5), (1237, 1157.5), (1237, 1669), (1224.5, 1669), (1224.5, 1655), (1111.5, 1655), (1111.5, 1669), (1099, 1669)]),
+    "hall-north": ("scholarly-archives", [(713.6, 480), (1622.4, 480), *torn("north-east", back=True), (1531.2, 571), (804.8, 571), *torn("north-west", back=True)]),
+    "hall-east": ("hearts-gallery", [*torn("north-east"), *torn("east-south", back=True)]),
+    "hall-west": ("innovation-spire", [*torn("north-west"), *torn("west-south", back=True), (713.6, 933.3), (176.4, 933.3), (176.4, 853.7), (713.6, 853.7)]),
+    "hall-south-west": ("enchanted-realm", [*torn("west-south"), (804.8, 1157.5), *torn("south-west-entrance"), (713.6, 1248.6)]),
+    "hall-south-east": ("shadow-quarter", [(1531.2, 1157.5), *torn("east-south"), (1622.4, 1248.6), *torn("south-east-entrance", back=True)]),
+    "hall-entrance": ("heart-of-library", [*torn("south-east-entrance"), (1237, 1248.6), (1237, 1669), (1224.5, 1669), (1224.5, 1655), (1111.5, 1655), (1111.5, 1669), (1099, 1669),
+                                           (1099, 1248.6), *torn("south-west-entrance", back=True)]),
 }
 LAMPS = [(863, 492), (1341, 556), (725, 559), (725, 820), (725, 1081), (1610, 559), (1610, 929), (1015, 1167), (1319, 1167), (1110, 1412), (1225, 1412)]
-FADE = 8     # px a hallway piece reaches past a cut, fading out over its neighbor
+FADE = 2.5   # px a hallway piece reaches past a tear, fading out over its neighbor: more would blur the teeth
 
 
 def read(name):

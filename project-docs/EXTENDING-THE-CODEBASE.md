@@ -653,7 +653,7 @@ a field.
 ### The library map
 
 The `restoration` section shows the library from above. Rooms, hallways and the Heart change with the
-player's quests and repairs, and a list beside the map (below it under 1200 px) says the same in words.
+player's quests and repairs, and a list below the map says the same in words.
 
 | File | What it does |
 |---|---|
@@ -679,6 +679,13 @@ picked wing fills the map. Elsewhere the map never zooms, and a press picks a ro
 | The Heart | Never | Until then | Its room has shown every one of its repairs (`StateAdapter.getRepairsInRoom()`) |
 | A hallway piece | Every room of its wing is locked | Anything between | Every room of its wing is restored |
 | The entrance hall | Never | With the Heart | With the Heart |
+
+**The map's size.** Up to 1199 px wide it takes the section's full width (on phones, the screen's). From
+1200 px it is as large as the window's height allows with the whole map and the panel's heading in view:
+`--map-around` in `library-map.css` is what the page needs above and below it, so change that number when a row above
+the map changes its height. It is never under 600 px wide, so in a window lower than about 750 px the heading is
+below the window's edge, and under 714 px part of the map too. The panel's `min-height` keeps the page long enough
+for the map to stay put, however short the panel's text gets. `restoration.spec.js` checks all three.
 
 Only rooms have a lock drawn on them. A room's lock is not its wing's: a wing's projects open when all
 its rooms are cleared. A lock can come back, if the room's only quest is deleted from the tracker.

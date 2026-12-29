@@ -9,7 +9,7 @@ const wings = require('../../assets/data/wings.json');
  * Library Restoration as a character-sheet section (layout overhaul stage 5): phone
  * (390x844, `phone` project) and desktop (`chrome` project). State is seeded into
  * localStorage before the page loads. The map itself is tested in library-map.spec.js; here it is
- * the real save, the list beside it, and what holds still under the finger.
+ * the real save, the list below it, and what holds still under the finger.
  */
 
 const SHEET = 'character-sheet.html';
@@ -123,7 +123,7 @@ test.describe('Starting a project from the wing panel', () => {
         await seedBlueprints(page, 5);
         await page.goto(`${SHEET}#restoration`);
         await openWing(page, '6');
-        await doorsButton(page).click();
+        await doorsButton(page).click({ force: true }); // it is marked as disabled, and Playwright would wait
         await expect(page.locator('.toast').filter({
             hasText: 'You need 15 more Dusty Blueprints to start this project. (Cost: 20, You have: 5)'
         })).toBeVisible();
@@ -151,7 +151,6 @@ test.describe('The Heart of the Library', () => {
 });
 
 test('a project that costs too much looks different, and its button says what is missing', async ({ page }, testInfo) => {
-    onlyOn(testInfo, 'chrome');
     await seedBlueprints(page, 30);
     await page.goto(`${SHEET}#restoration`);
     await openWing(page, '6');
@@ -160,7 +159,7 @@ test('a project that costs too much looks different, and its button says what is
         const { borderTopColor, borderTopStyle, opacity } = getComputedStyle(card);
         const button = getComputedStyle(card.querySelector('.add-to-quest-tracker-btn'));
         return {
-            color, borderTopColor, borderTopStyle, opacity,
+            color, borderTopColor, borderTopStyle, opacity, cursor: button.cursor,
             buttonColor: button.color, buttonBackground: `${button.backgroundColor} ${button.backgroundImage}`
         };
     });
@@ -171,7 +170,19 @@ test('a project that costs too much looks different, and its button says what is
     expect(affordable).toMatchObject({ opacity: '1', buttonBackground: 'rgb(184, 159, 98) none' });
     expect(Number(tooMuch.opacity)).toBeLessThan(0.9);
     expect(tooMuch.buttonBackground).not.toContain('rgb(184, 159, 98)');
-    await panel(page).locator('.add-to-quest-tracker-btn[data-project-id="restore-main-catalog"]').click();
+    // What a screen reader hears, and the keyboard still gets there.
+    const button = panel(page).getByRole('button', { name: 'Not enough blueprints You need 5 more', exact: true });
+    await expect(button).toHaveAttribute('data-project-id', 'restore-main-catalog');
+    await expect(button).toBeDisabled(); // by aria-disabled
+    await expect(button.locator('.add-to-quest-tracker-btn__missing')).toBeVisible();
+    expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    if (testInfo.project.name === 'phone') await page.setViewportSize({ width: 320, height: 568 });
+    expect((await button.boundingBox()).height).toBeLessThan(65); // two lines, also on the narrowest phone
+    await panel(page).locator('.add-to-quest-tracker-btn[data-project-id="create-cozy-nooks"]').focus();
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#restoration$/);
     await expect(page.locator('.toast').filter({ hasText: 'You need 5 more Dusty Blueprints' })).toBeVisible();
 });
 
@@ -464,7 +475,7 @@ test.describe('The map and its list', () => {
         await expect(heading(page)).toHaveText(dungeonRooms['14'].name);
         if (testInfo.project.name === 'chrome') {
             await expect(part(page, 'panel').locator('img')).toBeHidden();
-            expect((await part(page, 'panel').locator('.library-panel__picture').boundingBox()).height).toBe(200);
+            expect((await part(page, 'panel').locator('.library-panel__picture').boundingBox()).height).toBe(260);
         }
         await waitUntilClicksWork(page);
         await part(page, 'panel').getByRole('button', { name: "See this wing's restoration projects" }).click();
@@ -754,15 +765,16 @@ test.describe('The map under a finger', () => {
 test.describe('The map on a computer', () => {
     test.beforeEach(({}, testInfo) => onlyOn(testInfo, 'chrome'));
 
-    for (const width of [1280, 1024, 820]) {
-        test(`${width} px wide: the panel is ${width === 1280 ? 'beside' : 'below'} the map, and nothing is too wide`, async ({ page }) => {
+    for (const width of [1280, 1200, 1024, 820]) {
+        test(`${width} px wide: the panel is below the map, and nothing is too wide`, async ({ page }) => {
             await page.setViewportSize({ width, height: 800 });
             await openMap(page);
-            const isBeside = async () => {
+            const expectBelow = async () => {
                 const [map, list] = [await frame(page).boundingBox(), await part(page, 'panel').boundingBox()];
-                return list.x >= map.x + map.width && list.y < map.y + map.height;
+                expect(list.y).toBeGreaterThanOrEqual(map.y + map.height);
+                expect(list.y - map.y - map.height).toBeLessThan(20);
             };
-            expect(await isBeside()).toBe(width === 1280);
+            await expectBelow();
             expect(await overflows(page)).toEqual([]);
             expect(await smallControls(page)).toEqual([]);
             for (const wingId of ['6', '1', '2']) {
@@ -772,23 +784,71 @@ test.describe('The map on a computer', () => {
                 expect(await smallControls(page), wingId).toEqual([]);
             }
             await roomRow(page, '14').press('Enter');
+            await expectBelow();
             expect(await overflows(page)).toEqual([]);
             await expect(mapButtons(page)).toHaveCount(22); // it does not zoom
         });
     }
 
-    for (const [width, height] of [[1280, 800], [1440, 900], [1920, 1080], [2560, 1440]]) {
+    test('1200 x 800: the size rule starts here, with the whole map in view', async ({ page }) => {
+        await page.setViewportSize({ width: 1200, height: 800 });
+        await openMap(page);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        const map = await frame(page).boundingBox();
+        expect(map.y + map.height).toBeLessThanOrEqual(800);
+    });
+
+    test('1280 x 600: in a low window the map is still at least 600 px wide', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 600 });
+        await openMap(page);
+        expect((await frame(page).boundingBox()).width).toBeGreaterThanOrEqual(600);
+    });
+
+    // The last number is how wide the map was with the panel beside it: it may never be that small again.
+    for (const [width, height, before] of [[1280, 800, 518], [1440, 900, 614], [1920, 1080, 662], [2560, 1440, 662]]) {
+        test(`${width} x ${height}: the whole map and the panel's heading are in view, and stay there`, async ({ page }) => {
+            await page.setViewportSize({ width, height });
+            await openMap(page);
+            const map = await frame(page).boundingBox();
+            expect(map.width).toBeGreaterThan(before * 1.2);
+            expect(map.width / map.height).toBeCloseTo(4 / 3, 2);
+            const expectInView = async () => {
+                expect(await page.evaluate(() => window.scrollY)).toBe(0);
+                expect(await frame(page).boundingBox()).toEqual(map);
+                const { y, height: tall } = await heading(page).boundingBox();
+                expect(y).toBeGreaterThan(map.y + map.height);
+                expect(y + tall).toBeLessThanOrEqual(height);
+            };
+            await expectInView();
+            // A room with a short text, one of a locked wing, a wing with projects, and back.
+            for (const number of ['14', '1']) {
+                await page.mouse.click(...await middleOf(page, number));
+                await expect(heading(page)).toHaveText(dungeonRooms[number].name);
+                await expectInView();
+            }
+            await part(page, 'whole').click();
+            await expect(heading(page)).toHaveText('The library');
+            await waitUntilClicksWork(page);
+            await page.evaluate(() => window.scrollTo(0, 0)); // the row that has focus now may be below the window
+            await expectInView();
+            await page.evaluate(() => document.querySelector('[data-library="panel"] [data-go-wing="6"]').click());
+            await expect(heading(page)).toHaveText(wings['6'].name);
+            await expectInView();
+        });
+
         test(`${width} x ${height}: a room clicked from the Heart's long view leaves the map where it was`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await openMap(page);
-            for (const top of [60, 0]) {
+            // The last: so far down that only the lowest rooms show below the site header.
+            const lowest = 80 - ((await middleOf(page, '12'))[1] - await mapTop(page));
+            for (const [top, number] of [[60, '14'], [0, '14'], [lowest, '12']]) {
                 await wingRow(page, '6').press('Enter');
                 await waitUntilClicksWork(page);
                 await putMapAt(page, top);
                 const before = await mapTop(page);
                 expect(Math.abs(before - top)).toBeLessThanOrEqual(1);
-                await page.mouse.click(...await middleOf(page, '14'));
-                await expect(heading(page)).toHaveText(dungeonRooms['14'].name);
+                await page.mouse.click(...await middleOf(page, number));
+                await expect(heading(page)).toHaveText(dungeonRooms[number].name);
                 expect(Math.abs(await mapTop(page) - before)).toBeLessThanOrEqual(0.5);
                 await goToWhole(page);
             }
@@ -849,12 +909,14 @@ test.describe('The map on a computer', () => {
     });
 
     test('a room picked while the page gets shorter: a second click picks no other room', async ({ page }) => {
-        await page.setViewportSize({ width: 1280, height: 560 });
+        await page.setViewportSize({ width: 1280, height: 700 });
         await openMap(page);
+        // The panel's minimum height keeps the page long enough. Without it, and with a short text, it is not.
+        await page.addStyleTag({ content: '.library-panel { min-height: 0 !important; } .library-panel__picture { display: none; }' });
         await wingRow(page, '6').press('Enter'); // five projects: far longer than the map
         await waitUntilClicksWork(page);
         // So far down that only the lowest rooms show below the site header: farther than the page
-        // can stay once the panel is short, in spite of its minimum height.
+        // can stay once the panel is short.
         const { height } = await frame(page).boundingBox();
         await putMapAt(page, 107 - height);
         const before = await mapTop(page);

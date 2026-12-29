@@ -1,26 +1,29 @@
-<!-- RESTORATION: the library map and its list (page-renderers/libraryRenderer.js initializeRestorationSection) -->
+<!-- RESTORATION: the library map and the list below it (page-renderers/libraryRenderer.js initializeRestorationSection) -->
 <div class="tab-panel" data-tab-panel="restoration">
 <div class="library-page">
-    <div class="library-header">
-        <h2>🔨 Library Restoration</h2>
-        <a class="rpg-btn rpg-btn-primary heart-room__link" data-nav-section="heart" href="{{ site.baseurl }}/character-sheet.html#heart">Enter the room</a>
-    </div>
-
-    <div class="restoration-progress">
-        <!-- The phone header hides the blueprint count, so the section shows it (libraryRenderer.js). -->
-        <p class="restoration-blueprints" data-restoration="blueprints">📜 0 Dusty Blueprints</p>
-        <div class="progress-bar-container">
-            <div class="progress-bar" data-restoration="progress-bar"></div>
+    <!-- One row from 1200px, to leave the window's height to the map (library-map.css). -->
+    <div class="library-top">
+        <div class="library-header">
+            <h2>🔨 Library Restoration</h2>
+            <a class="rpg-btn rpg-btn-primary heart-room__link" data-nav-section="heart" href="{{ site.baseurl }}/character-sheet.html#heart">Enter the room</a>
         </div>
-        <div class="progress-text">
-            <span data-restoration="progress-projects">0/0</span> Projects Complete •
-            <span data-restoration="progress-wings">0/6</span> Wings Restored
+
+        <div class="restoration-progress">
+            <!-- The phone header hides the blueprint count, so the section shows it (libraryRenderer.js). -->
+            <p class="restoration-blueprints" data-restoration="blueprints">📜 0 Dusty Blueprints</p>
+            <div class="progress-bar-container">
+                <div class="progress-bar" data-restoration="progress-bar"></div>
+            </div>
+            <div class="progress-text">
+                <span data-restoration="progress-projects">0/0</span> Projects Complete •
+                <span data-restoration="progress-wings">0/6</span> Wings Restored
+            </div>
         </div>
     </div>
 
     <!-- Nothing in here may have an id: the sheet's form saves every element with one. -->
     <div class="library-layout">
-        <div>
+        <div class="library-layout__top">
             <div class="library-bar library-bar--whole" data-library="bar">
                 <button type="button" class="library-bar__button" data-library="whole">Whole library</button>
                 <p class="library-bar__text" data-library="bar-text"></p>

@@ -341,7 +341,7 @@ describe('the map and the list together', () => {
     const clear = (...rooms) => rooms.flatMap((n) => [challenge(n), encounter(n)]);
 
     const ZOOM = '(max-width: 768px), (pointer: coarse)';
-    const BESIDE = '(min-width: 1200px)';
+    const PICTURE = '(min-width: 1200px)';
     let media, requests, frameTops;
 
     const frame = () => $('[data-library="map"]');
@@ -365,17 +365,17 @@ describe('the map and the list together', () => {
         stateAdapter.emit('completedQuestsChanged', completed);
     };
 
-    /** Mount again as a phone (zooming map, panel below) or a computer (still map, panel beside it). */
+    /** Mount again as a phone (zooming map) or a computer (still map, a picture with each room). */
     const mountOn = (kind) => {
         section.destroy();
         media[ZOOM].matches = kind === 'phone';
-        media[BESIDE].matches = kind === 'computer';
+        media[PICTURE].matches = kind === 'computer';
         section = mount();
     };
 
     beforeEach(() => {
         media = {};
-        [ZOOM, BESIDE].forEach((query) => { media[query] = Object.assign(new EventTarget(), { matches: false }); });
+        [ZOOM, PICTURE].forEach((query) => { media[query] = Object.assign(new EventTarget(), { matches: false }); });
         // Reduced motion: a zoom has ended when go() returns, so the next press counts.
         window.matchMedia = (query) => media[query] || { matches: query.includes('reduced-motion') };
         requests = [];
@@ -451,7 +451,7 @@ describe('the map and the list together', () => {
     test('still map: a room is picked at once, and everything stays a button', () => {
         mountOn('computer');
         goTo('restoration');
-        expect(barText()).toBe('Click a room, or choose a wing in the list.');
+        expect(barText()).toBe('Click a room, or choose a wing in the list below.');
         expect(mapButtons()).toHaveLength(22);
         const before = frame().querySelector('.library-map__stack').style.transform;
         pressMap(mapRoom('14'));
@@ -487,7 +487,7 @@ describe('the map and the list together', () => {
         mapRoom('5').querySelector('.library-map__hit').dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
         expect(barText()).toBe("The Archivist's Riddle, The Scholarly Archives, locked");
         frame().querySelector('svg').dispatchEvent(new MouseEvent('pointerleave'));
-        expect(barText()).toBe('Click a room, or choose a wing in the list.');
+        expect(barText()).toBe('Click a room, or choose a wing in the list below.');
         click(wingRow('1'));
         expect(bar.classList.contains('library-bar--whole')).toBe(false);
     });
@@ -578,7 +578,7 @@ describe('the map and the list together', () => {
         expect(requested('room-21-restored')).toBe(1);
     });
 
-    test("a room's picture beside the map is asked for again when the section opens, not before", () => {
+    test("a room's picture in the panel is asked for again when the section opens, not before", () => {
         mountOn('computer');
         goTo('restoration');
         click(wingRow('2'));
@@ -637,8 +637,8 @@ describe('the map and the list together', () => {
         media[ZOOM].dispatchEvent(new Event('change'));
         expect(shown()).toEqual(['The Ballroom', 22]);
         expect(panel().querySelector('img')).toBeNull();
-        media[BESIDE].matches = true;
-        media[BESIDE].dispatchEvent(new Event('change'));
+        media[PICTURE].matches = true;
+        media[PICTURE].dispatchEvent(new Event('change'));
         expect(panel().querySelector('img')).not.toBeNull();
         media[ZOOM].matches = true;
         media[ZOOM].dispatchEvent(new Event('change'));
@@ -857,7 +857,7 @@ describe('the map and the list together', () => {
 
         test('a change of screen width during the zoom does not cancel it', async () => {
             pressMap(heart());
-            for (const query of [ZOOM, BESIDE]) {
+            for (const query of [ZOOM, PICTURE]) {
                 media[query].matches = !media[query].matches;
                 media[query].dispatchEvent(new Event('change'));
             }

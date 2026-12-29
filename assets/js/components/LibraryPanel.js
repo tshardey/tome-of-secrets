@@ -1,5 +1,5 @@
 /**
- * LibraryPanel - the list beside the library map: the six wings, one wing with its rooms and
+ * LibraryPanel - the list below the library map: the six wings, one wing with its rooms and
  * projects, or one room, whichever the view's place names.
  *
  * It draws a LibraryView (viewModels/libraryMapViewModel.js) and never reads or writes the save.
@@ -11,6 +11,8 @@
  * - Going to another place replaces everything under the heading. Where focus goes then is the
  *   caller's choice: focusHeading(), focusWing() or focusRoom(). The heading is always the same element.
  * - A picture that failed stays hidden until the player goes to another place, or until open().
+ * - A project the player cannot afford has a button too, which says what is missing. It reports a press
+ *   like any other: the caller refuses it and says why.
  * - A locked wing has `projects: null`, and only the two counts are shown.
  * - The panel is inside the sheet's form, which saves every field with an id: nothing here may have one.
  */
@@ -58,6 +60,17 @@ function libraryHtml({ wings }) {
         <ul class="library-rows">${rows}</ul>`;
 }
 
+/**
+ * Not `disabled`, which would take the button from the Tab key and drop its focus when blueprints are spent.
+ * What is missing is part of its name: a description would need an id, and nothing in the form may have one.
+ */
+function startButtonHtml({ state, missingBlueprints }, id) {
+    const [attributes, text] = state === 'short'
+        ? [' aria-disabled="true"', `Not enough blueprints <span class="add-to-quest-tracker-btn__missing">You need ${missingBlueprints} more</span>`]
+        : ['', 'Add to Quest Tracker'];
+    return `<button type="button" class="add-to-quest-tracker-btn" data-project-id="${id}"${attributes}>${text}</button>`;
+}
+
 function projectHtml(project) {
     const id = escapeHtml(project.id);
     const book = project.completedWith;
@@ -68,8 +81,7 @@ function projectHtml(project) {
         'in-progress': `<div class="in-progress-badge">In progress</div>
             <a class="library-link" href="#quests" data-nav-section="quests" data-project-id="${id}">See it in Quests</a>`
     };
-    const ending = endings[project.state]
-        ?? `<button type="button" class="add-to-quest-tracker-btn" data-project-id="${id}">Add to Quest Tracker</button>`;
+    const ending = endings[project.state] ?? startButtonHtml(project, id);
     return `
         <div class="project-card ${PROJECT_CLASSES[project.state]}" data-project-id="${id}">
             <div class="project-header">

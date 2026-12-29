@@ -1,5 +1,5 @@
 /**
- * libraryMapViewModel - what the library map and the list beside it show for a given save.
+ * libraryMapViewModel - what the library map and the list below it show for a given save.
  *
  * Pure: the caller passes in the saved values and gets a description back. It reads no state and
  * writes no DOM. Outlines and picture names come from libraryMap.json; whether something is locked,
@@ -41,7 +41,7 @@ function roomStateText({ look, hasEncounters, challengeDone, encountersDone, isW
 
 function describeProject(project, { blueprints, activeQuests, completedQuests, getBook }) {
     const { id, name, cost, description, completionPrompt, reward, isCompleted } = project;
-    const state = () => {
+    const stateOf = () => {
         if (isCompleted) return 'completed';
         if (findRestorationQuest(activeQuests, id)) return 'in-progress';
         return blueprints >= cost ? 'ready' : 'short';
@@ -51,10 +51,12 @@ function describeProject(project, { blueprints, activeQuests, completedQuests, g
         const title = questBookName(quest, getBook);
         return title ? { title, author: quest.bookAuthor || '' } : null;
     };
+    const state = stateOf();
     return {
         id, name, cost, description, completionPrompt,
         rewardText: getRewardText(reward),
-        state: state(),
+        state,
+        missingBlueprints: state === 'short' ? cost - blueprints : 0,
         completedWith: completedWith()
     };
 }
@@ -138,7 +140,7 @@ function cleanPlace(place, wings) {
  *   Room: { ...Shape, number, name, wingId, look: 'locked'|'ruined'|'restored', challengeDone,
  *     encountersDone, stateText, label }  // encountersDone is a number
  *   Project: { id, name, cost, description, completionPrompt, rewardText,
- *     state: 'completed'|'in-progress'|'ready'|'short',
+ *     state: 'completed'|'in-progress'|'ready'|'short', missingBlueprints,  // 0 unless short
  *     completedWith: { title, author }|null }  // author is '' when unknown
  */
 export function createLibraryMapViewModel({
