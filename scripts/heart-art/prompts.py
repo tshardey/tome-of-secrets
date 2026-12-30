@@ -1202,3 +1202,152 @@ cursed_tome_round_22 = {
         "model": "gemini-nano-banana-3", "aspect_ratio": "1:1", "image_size": "2K",
     },
 }
+
+
+# Round 23: the Cursed Tome broken but swept, the two things to buy, the fixed atmospheres, the reader in this chair and two quest cards.
+# ruin_cursed_tome.py makes the plan-*, ref-gramophone and style-tome pictures. Clutter is drawn over the finished ruin, later in this round.
+_tome = lambda prompt, *refs, shape="1:1", size="2K": {
+    "prompt": prompt, "reference_image": [_TOME + r + ".png" for r in refs],
+    "model": "gemini-nano-banana-3", "aspect_ratio": shape, "image_size": size}
+_TOME_ADD = (
+    "Edit the image, a close-up of a game room in which flat, rough shapes were sketched. Finish only the sketched parts so that they look originally drawn; everything else, "
+    "camera, framing, and the position, size, outline and color of every other object, stays exactly as it is. "
+    "Same art style: confident near-black ink outlines of the same weight, crisp two-tone shadows, muted, softly textured color. No text, letters or symbols. "
+)
+_TOME_ALONE = (
+    "Draw what is described below alone on a completely flat, even, pure magenta (#FF00FF) background. No floor, no wall, no shadow on the background, no frame. "
+    "The magenta is only the background: none of it reflects in the objects, and it shows cleanly through every gap in them. "
+)
+
+cursed_tome_round_23 = {
+    "ruined-1": _tome(
+        "Edit the image. This is one frame of a before-and-after game: the camera, framing, room shape, outer border and the position, size and outline of everything that remains must match the image exactly. "
+        "Same art style, ink outlines and line weight. Show the same room BROKEN, before its restoration, but SWEPT: the floor is bare and tidy between the furniture. "
+        "There are NO cobwebs, NO rubble, NO stones, NO splinters, NO loose books, NO papers on the floor or anywhere. What is broken is plainly broken, so that each repair shows even on a phone: "
+        "EVERY CANDLE stays where it is but is OUT: a shorter, burnt-down stub with a black wick. NO flame, no glow and no warm light anywhere: not on the furniture, the shelves, the wall sconces, the alcove step, the plinth or the floor. "
+        "WALLS: the same neutral mid-gray stone blocks in the same courses, dull and dusty, with a few long cracks. On the left wall, high above the glass cabinet, ONE whole block has fallen out and leaves a dark hole; on the right wall, above the bookcase and right of the window, ANOTHER leaves a dark hole. "
+        "FLOOR: the same flagstones, dull, several of them cracked across; two tiles near the front corner are broken with a dark chipped gap. "
+        "THE GLASS CABINET at the left: both doors' glass is shattered with only jagged shards left in the frames; its right door hangs OPEN and crooked from one hinge; one shelf inside has slipped down at one end and its things have slid together. The skulls on its top stay. "
+        "THE BOOKCASE at the right: two shelves have snapped in the middle and sag, a third of its books are gone and leave dark gaps, the others lean; the carved crest on top is broken with a piece missing; one cupboard door below hangs crooked from one hinge. The skulls on its top stay. "
+        "THE SMALL POINTED WINDOW: several of its diamond panes are missing and show the black night, the lead is bent. "
+        "THE STATUE still stands on its plinth, which has one deep crack. Its raised right palm is broken off at the wrist and lies on the floor directly in front of the plinth. Half of its branch crown is snapped off. "
+        "Its iron staff has SNAPPED: the hand holds only a short upright stump that ends just above the fist and below it nothing; the upper part with the ring lies flat on the floor in the open space between the plinth and the alcove step. The wall where the staff stood is plain stone. "
+        "THE ARMCHAIR stands where it is, faded and badly torn, with pale stuffing and one spring bursting from the seat and the back; there is no cushion and no blanket; its left arm, at the viewer's right, is broken off and lies on the rug in front of the chair. "
+        "THE SMALL ROUND TABLE has fallen over: it lies on its side on the left part of the rug, exactly where it stood, its round top toward the viewer, one of its feet broken. It stays close to the chair. "
+        "THE ROUND RUG keeps its place and its round shape but is faded gray-red, threadbare, with a torn, ragged edge and one long rip. The rug at the right of the chair is bare. "
+        "THE TWO STACKS OF BLACK BOOKS at the front left with the skull stay exactly as they are, only their black candles are out. "
+        "THE SCONCES on the two wooden pilasters hang crooked. THE DOOR stays, weathered, with one split board. "
+        "THE ALCOVE: its stone is cracked and the lower right part of its tracery has broken out, leaving a jagged gap. The deep red color behind the case is gone: the niche is cold dark gray stone. "
+        "The glass case is SMASHED: big jagged shards in a bent, tarnished brass frame, its peaked top broken open. Two of the chains have snapped and hang down from their wall rings. "
+        "The two low iron gates hang OPEN, swung outward to the left and right, bent; the brass padlock lies open on the alcove step. "
+        "The tome itself is whole, upright, red and easy to see. From it leaks its curse: a sickly pale green glow close to the book and a few thin curls of pale green mist inside the alcove and just above its step. It does not color the walls. "
+        "Nothing floats in the air. The light is cold, dim and blue-gray. Melancholy, not frightening: no blood, bodies, monsters or faces. No people, no animals, no bottles or flasks, no text or symbols. "
+        "Plain dark navy background outside the border.",
+        "restored"),
+    "keeper-1": _tome(
+        _TOME_ADD +
+        "THE STATUE on the plinth becomes 'the raven keeper', a hooded keeper of pale gray carved stone, in the same place and just as large. Finish the flat gray and dark shapes: "
+        "1. THE RAVEN is the most striking thing: one big, heavy raven of nearly BLACK polished stone, twice as large as the keeper's head, perched on the keeper's raised forearm at the right. It is seen from the side, facing LEFT toward the hood, with a strong pointed beak, shaggy throat, folded wing and long tail hanging behind the arm. "
+        "Its whole silhouette stands dark and clear in front of the plain, evenly lit, light gray wall, with a thin light edge along its back, so that anyone recognizes a raven even in a tiny picture. Exactly where the dark shape is sketched. It does not touch the bookcase. "
+        "2. THE FOREARM: the wide stone sleeve is lifted sideways to the right, its hand holding the raven's feet. The palm of the old statue is gone. "
+        "3. THE CROWN: a tall, closed crown of upright broad stone feathers standing on the hood, side by side without gaps, exactly where it is sketched. No branches. "
+        "4. THE STAFF: a straight, thick wooden staff from its head down to the plinth, held by the stone fist. Its head is a closed round disk of pale stone, carved with one crescent moon, solid, without any hole. "
+        "5. The face stays an empty dark hood. The robe falls in the same long folds. "
+        "The plinth and its two lit candles, the wall, the window, the pilaster and the bookcase stay exactly as they are; on the wall lies one soft shadow of the statue.",
+        "plan-keeper"),
+    "glass-1": _tome(
+        "Edit the image, a close-up of a game room. Change ONLY the glass inside the small pointed window; its stone frame, its sill, its stone tracery and its exact outline stay, and everything else in the picture stays exactly as it is, in the same position, size and color. "
+        "Same art style: confident near-black ink outlines, crisp shadows, muted, softly textured color. "
+        "The two tall panes and the small quatrefoil become STAINED GLASS with thick dark lead lines and big, simple, clear shapes that can be read even in a tiny picture: "
+        "at the top, in the quatrefoil, a full golden moon. In the two tall panes together, one picture: a black raven with spread wings before a deep blood-red sky in the upper half; below it bare, thorny black branches against deep violet and midnight blue; a band of warm amber glass at the bottom. "
+        "The colors are deep and glow softly from the night light behind them; the inner side of the window's stone catches a faint red and amber shine. No light falls on the wall outside the frame. "
+        "No people, no text, letters or symbols.",
+        "plan-glass"),
+    "reader-1": _tome(
+        _TOME_ADD +
+        "THE READER was pasted into the armchair. Draw them as really SITTING in this chair: one adult with light brown skin, in a soft, roomy cream wool cloak with a draped dusty-blue collar and one wooden button, hood up, face lowered and shaded, no hair visible, absorbed in the open brown book held in both hands. "
+        "Keep their size, their place and their pose. They sit deep in the seat, leaning back against the red leather; the cloak spreads over the seat's front edge with a soft shadow on the chair. The knees bend over the seat's front edge, the lower legs in dark trousers come down in front of the chair, "
+        "and BOTH brown lace-up boots stand FLAT AND FIRMLY ON THE RUG, side by side, soles on the carpet, a little in front of the chair's front feet, each with a small dark contact shadow on the rug right under the sole. Finish the flat brown shapes as these boots. Realistic human proportions. "
+        "The chair's carved frame, arms, blanket and feet stay exactly as they are and show around the reader. The table is empty. The rug and the floor stay exactly as they are.",
+        "plan-reader"),
+    "brazier-1": _tome(
+        _TOME_ALONE +
+        "The object, exactly one, in the middle, filling about 85 percent of the picture's height: an old standing IRON BRAZIER for a dark stone library. "
+        "A wide, shallow, round bowl of black wrought iron with a riveted rim, on three slender, slightly curved iron legs joined by one ring near the floor, each ending in a small claw foot. The bowl is heaped with glowing coals, and a lively, warm orange and yellow FIRE burns in it, about as tall as the bowl is wide, with a few flame tips. "
+        "The flames are solid painted shapes with clear edges; no smoke, no sparks, no glow on the background. The whole brazier is about as tall as the armchair in the image. "
+        "The camera looks down from above at a high three-quarter angle, as in the image: the bowl's rim is a wide ellipse. "
+        "The image shows ONLY the art style, line weight, muted color and camera angle: do not draw its furniture. Confident near-black ink outlines, thickest around the silhouette; crisp two-tone shadows. No text or symbols.",
+        "style-tome"),
+    "gramophone-1": _tome(
+        "Finish the first image, a rough plan of a small wall shelf on a flat magenta background, as a real painted object. Keep the shelf's position, size and angle exactly: a thick dark walnut board, clean on top, on small black iron scroll brackets. "
+        "On the shelf stands the GRAMOPHONE from the second image, WITHOUT its round table and table legs: only the square wooden box with the black record, the crank and the big brass horn. The box stands firmly on the middle of the board, turned like the board, with a small dark contact shadow on the board only. "
+        "It is big for the shelf: the horn opens to the LEFT and toward the viewer and reaches up nearly to the top of the picture. "
+        "The background stays completely flat, even, pure magenta (#FF00FF): no wall, no shadow on it; it shows cleanly through every gap, also between horn and box. "
+        "The third image shows ONLY the art style, line weight and camera angle: do not draw its furniture. Confident near-black ink outlines, crisp two-tone shadows, muted, dusty color. No text, letters or symbols; the brass plate is blank.",
+        "plan-gramophone", "ref-gramophone", "style-tome"),
+    "candle-cup-1": _tome(
+        _TOME_ALONE +
+        "Exactly TWO small objects, side by side with a wide magenta gap between them, on the same height: "
+        "LEFT, a CANDLE: one thick, half burnt cream candle with a clear, bright orange-yellow flame and a little wax, all of it on the candle and in the dish, in a low, aged brass chamberstick with a round dish and one ring handle. "
+        "RIGHT, a CUP: one wide, dark red glazed tea cup on a small saucer, full of golden herbal tea, one short sprig of lavender lying on the saucer, two small, solid, pale curls of steam rising from it. "
+        "The candle is twice as tall as the cup. Both are drawn big, simple and sturdy, with few details, so that they can be read when very small. "
+        "The camera looks down from above at a high three-quarter angle, as at the round table in the image: dish, saucer and cup rim are wide ellipses. "
+        "The image shows ONLY the art style, line weight, muted color and camera angle: do not draw its furniture. Confident, thick near-black ink outlines around each object; crisp two-tone shadows; no glow on the background. No text or symbols.",
+        "style-tome"),
+    "card-declutter-1": _tome(
+        "Draw one tall poster card in exactly the style of the first image: a flat, bold, screen-printed poster in charcoal black, dark grey, mid grey and pale grey with ONE accent color, deep blood red; strong shapes, thick black shadows, worn print texture, the same thin border and the same framing. "
+        "At the top, in large worn slab capitals like the first image's, pale grey fading into red at the foot, exactly these words: THE SHADOW QUARTER. "
+        "At the bottom, in the same capitals, plain pale grey, on two lines, exactly these words: CLEAR THE TOME'S CHAMBER. "
+        "No other text, letters, runes or numbers anywhere. "
+        "Between them a new picture: a dark stone chamber with a pointed gothic arch, thick with cobwebs. In front a big old broom sweeps a heap of rubble, fallen books, a human skull and loose blank pages aside; behind the broom the swept floor is clean and pale. The dust that it whirls up rises as one curling RED cloud, like the red smoke of the first image. Behind, small, under the arch, a closed red book in a glass case. "
+        "The second image shows what the chamber looks like; take only its arch, case and skulls, not its style. No people, no hands. Eerie, never gory.",
+        "card-seal-cursed-vault", "restored", shape="2:3", size="1K"),
+    "card-repair-1": _tome(
+        "Draw one tall poster card in exactly the style of the first image: a flat, bold, screen-printed poster in charcoal black, dark grey, mid grey and pale grey with ONE accent color, deep blood red; strong shapes, thick black shadows, worn print texture, the same thin border and the same framing. "
+        "At the top, in large worn slab capitals like the first image's, pale grey fading into red at the foot, exactly these words: THE SHADOW QUARTER. "
+        "At the bottom, in the same capitals, plain pale grey, on two lines, exactly these words: MEND THE CHAMBER'S FURNITURE. "
+        "No other text, letters, runes or numbers anywhere. "
+        "Between them a new picture: in a dark stone chamber stands a big, torn, tufted wingback armchair in red, seen from the front, stuffing bursting from its seat. A huge curved upholstery needle with a long RED thread is sewing the tear shut by itself, the thread curling through the air across the picture. On the floor before the chair lie a hammer, a few nails and the broken stone hand of a statue. Behind the chair, in grey, the hooded stone statue with its snapped staff and a cabinet with shattered glass. "
+        "The second image shows what the chamber and its furniture look like, not the style. No people. Eerie, never gory.",
+        "card-seal-cursed-vault", "restored", shape="2:3", size="1K"),
+    "chair-ruined-1": _tome(
+        "Edit the image, a close-up of a ruined game room. Change ONLY the torn red armchair in the middle; the round rug, the fallen table, the broken red arm piece on the rug and the floor stay exactly as they are, in the same position, size and color. "
+        "Same art style: confident near-black ink outlines of the same weight, crisp two-tone shadows, muted, softly textured color. "
+        "THE CHAIR'S ARM AT THE VIEWER'S RIGHT IS MISSING: it has broken off and is the piece that lies on the rug. Where it was there is nothing but open air, and one sees the rug behind it. "
+        "Left of it are only a short, splintered stump of pale raw wood at the side of the seat and a ragged tear with stuffing at the edge of the backrest. The side of the seat cushion is now visible. The front leg below stays. "
+        "The arm at the viewer's left, the backrest, the wooden frame, the spring and the seat stay exactly as they are. Nothing floats. No text or symbols.",
+        "plan-chair-ruined"),
+    # Over the finished ruin. What it adds is cut out afterwards, so nothing else may move.
+    "cluttered-1": _tome(
+        "Edit the image, a ruined game room in which heaps of rubble, books, pages and cobwebs were sketched roughly as flat shapes and thin lines. Finish ONLY these sketched things so that they look originally drawn; do not move them and add nothing elsewhere. "
+        "The camera, framing, border, walls, holes and cracks, floor, furniture, statue, alcove, mist, rug, chair, table and every other thing stay exactly as they are, same position, size, outline and color. Same art style, ink outlines and line weight. "
+        "1. FLAT GRAY SHAPES on the floor: heaps of broken gray stone blocks and smaller chunks, fallen from the walls, with dust and small chips close around them. "
+        "2. FLAT BROWN, RED, GREEN AND BLUE SHAPES on the floor: fallen, closed old books with cream page edges, lying flat or leaning on each other in an untidy heap. "
+        "3. FLAT CREAM SHAPES on the floor: loose, blank, yellowed pages with curled corners, lying flat on the tiles. "
+        "4. THIN WHITE LINES: big, thick, dusty cobwebs, clearly visible pale gray-white webs with torn holes and hanging threads, fastened at their ends to the wall, wood or stone exactly where they are sketched. "
+        "The floor between the sketched heaps stays empty and clean. Each heap has a dark contact shadow. Nothing floats. No flames, no people, no animals, no spiders. No text, letters or symbols; the pages are blank. Plain dark navy background outside the border.",
+        "plan-clutter"),
+    # The first one kept the sketch's ruled webs and drew the stones like cut gems.
+    "cluttered-2": _tome(
+        "Edit the image, a ruined, cluttered game room. The camera, framing, border, walls, holes and cracks, floor, furniture, statue, alcove, mist, rug, chair, table, books and every other thing stay exactly as they are, same position, size, outline and color. Same art style, ink outlines and line weight. "
+        "Redraw ONLY these three kinds of things, each in the place where it is now: "
+        "1. EVERY COBWEB: now they are stiff, ruled grids with straight outer edges. Make each a natural, old, dusty spider's web: many fine threads fanning out from its corner to uneven points on the stone or wood, joined by rows of small arcs that SAG in curves; torn holes, a few loose threads hanging straight down, thicker and paler gray-white dust where the threads meet in the corner. "
+        "No straight vertical or horizontal border line, no square shape. The webs in the room's upper corners are big and thick and can be seen at once. "
+        "2. EVERY HEAP OF STONES: now they are separate, neat, six-sided gems. Make each a jumbled HEAP of broken wall stone: rough, irregular, sharp-edged lumps and squared corner pieces of gray blocks, of very different sizes, touching and lying on each other, with crumbs, mortar dust and small splinters around. The heaps are as wide as the group of stones is now, and a little higher. "
+        "3. EVERY LOOSE PAGE: completely BLANK, plain yellowed paper without any lines or marks, some torn at the edge, some curled, lying at different angles. "
+        "Add nothing elsewhere; the floor between the heaps stays empty. Nothing floats. No flames, no people, no animals, no spiders. No text, letters or symbols. Plain dark navy background outside the border.",
+        "cluttered-1"),
+    # Sketched webs stay ruled, so the webs come from words alone, on the bare ruin. cluttered-2 gives the rest.
+    "webs-1": _tome(
+        "Edit the image, a ruined game room. Add ONLY old COBWEBS. The camera, framing, border, walls, floor, furniture, statue, alcove, mist, rug, chair, table and every other thing stay exactly as they are, same position, size, outline and color. Same art style. "
+        "The cobwebs are natural spider's webs drawn in thin, pale gray-white lines: threads fanning out from a corner, joined by many small arcs that sag in curves, torn holes, loose threads hanging down. They are dusty, large and clearly visible against the stone. No solid outlines, no square shapes. "
+        "Put them ONLY here: "
+        "1. at the far left end of the left wall, in the corner under the carved cornice, a big one; "
+        "2. at the far right end of the right wall, in the corner under the carved cornice, a big one; "
+        "3. on both sides of the back wall, in the corners where each dark wooden pilaster meets the cornice, a big one each, and a smaller one right of the right pilaster, above the pointed window; "
+        "4. inside the alcove's pointed arch, in its left and right upper sides, one each; "
+        "5. between the skulls on top of the glass cabinet and between the skulls on top of the bookcase, thin webs draped over them; "
+        "6. low down, between the door frame and the glass cabinet's foot, between the statue's robe and the bookcase, and at the bookcase's right foot, a small one each. "
+        "Nowhere else: nothing on the floor, the chair, the table, the rug, the window or the tome's case. No rubble, no pages, no books added. No spiders, no flames, no people, no animals, no text. Plain dark navy background outside the border.",
+        "ruined"),
+}

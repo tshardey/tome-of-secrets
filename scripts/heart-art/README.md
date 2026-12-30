@@ -33,6 +33,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `export_pieces.py` | The 12 display pieces and their shadows, in `pieces/export/`, with their sizes and feet. See [Display pieces](#display-pieces). |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 | `finish_cursed_tome.py` | The Cursed Tome's finished room, from the concept and two close-ups, and its outline against the Heart's. No AI. See [The Cursed Tome](#the-cursed-tome). |
+| `ruin_cursed_tome.py`, `try_cursed_tome.py` | The Cursed Tome's ruin, clutter and quest cards, and its choices and fixed things tried on their places. No AI. See [Ruin, clutter and choices](#ruin-clutter-and-choices-round-23). |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
 | `export_map.py` | The map's pieces for the page, in `map/export/`, with a check. No AI. See [The chosen map](#round-16-the-chosen-map-restored-and-ruined). |
@@ -131,6 +132,22 @@ python <checkout>/scripts/heart-art/finish_cursed_tome.py measure   # the room's
 - **"Nearly black" was not enough:** the staff came out as gray as the wall. `join` darkens it, and also removes a gold mark that looked like a digit and two smudges on the floor.
 - **Lay back the old places too,** not only the new ones: the statue moved, so a tight cut-out left its old crown and ring on the wall.
 - **Measure the outline by its corners.** Comparing pieces of a straight edge is no use: they match anywhere along it.
+
+### Ruin, clutter and choices (round 23)
+
+`ruin_cursed_tome.py` runs in this order, with the pictures of round 23 in between: `plans`, `mend`, `ruin`, `clutter`, `cards`. `try_cursed_tome.py` then checks that nothing moved and that no clutter lies on a spot, and writes try-ons to `source/cursed-tome/tries/`.
+
+| Picture | What it is |
+|---|---|
+| `ruined.png` | Broken but swept: `ruined-1`, mended in code, with the armless chair of `chair-ruined-1` |
+| `cluttered.png` | `ruined.png` with the rubble, books and pages of `cluttered-2` and the webs of `webs-1` |
+| `keeper-1`, `glass-1`, `reader-1` | Close-ups of the finished room, at `KEEPER`, `GLASS` and `CHAIR` |
+| `brazier-1`, `gramophone-1`, `candle-cup-1` | On magenta, since they stand in the ruin and in the finished room |
+| `card-face-restoration-*.png` | The two quest cards, 848 x 1264, 256 colors |
+
+- **Do not sketch cobwebs.** The model keeps ruled lines ruled. Drawn from words alone they hang well.
+- The keeper's crown is widened in code so that it covers the warden's branches.
+- The candles in `ruined.png` stand exactly where the finished ones do: they are the unlit version.
 
 ## Hanging plants
 
