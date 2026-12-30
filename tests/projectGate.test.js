@@ -372,20 +372,6 @@ describe('a step selected in the deck', () => {
     });
 });
 
-// Task 2 of the Cursed Tome plan replaces this one: until then the new reward is only data.
-test.each([SWEEP, MEND])('finishing %s spends its blueprints and pays nothing by itself yet', (id) => {
-    play({ blueprints: 50 });
-    const controller = new QuestController(stateAdapter, document.createElement('form'), {});
-    controller.updateCurrency = jest.fn();
-    controller.showRewardNotification = jest.fn();
-    expect(controller.handleRestorationProjectCompletion(projectQuest(id))).toBe(true);
-    expect(stateAdapter.getCompletedRestorationProjects()).toEqual([id]);
-    expect(stateAdapter.getDustyBlueprints()).toBe(50 - restorationProjects[id].cost);
-    expect([...stateAdapter.getPassiveItemSlots(), ...stateAdapter.getPassiveFamiliarSlots()]).toEqual([]);
-    expect(controller.updateCurrency).not.toHaveBeenCalled();
-    expect(controller.showRewardNotification.mock.calls).toEqual([['Restoration Project Complete! Reward unlocked']]);
-});
-
 describe('validate-data', () => {
     test.each([
         ['an unknown word', (p) => { p[SWEEP].opens = 'room-cleared'; }, `"${SWEEP}" has unknown opens "room-cleared"`],
