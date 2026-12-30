@@ -13,7 +13,8 @@
  * second tap is ignored (ui/ignorePointerClicks.js); go() says when.
  *
  * The Heart is entered from the map: it zooms in and goes dark, then the section changes. Whoever leaves
- * before that stays where they went.
+ * before that stays where they went. A dungeon room is only picked in the map; it is entered by the
+ * links in the list, which work for every built room, the Heart too.
  *
  * The map requests its pictures when it is first drawn, so it is drawn only while the section is open.
  */
@@ -136,6 +137,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
             blueprints: state.blueprints,
             activeQuests: stateAdapter.getActiveAssignments() || [],
             completedQuests: stateAdapter.getCompletedQuests() || [],
+            completedWings: state.completedWings,
             repairsInRoom: stateAdapter.getRepairsInRoom(),
             getBook: (id) => stateAdapter.getBook(id)
         });
@@ -256,15 +258,9 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     /* ---- Projects ---- */
 
     function startProject(projectId) {
-        // This button may be a stale one: what the page no longer offers is redrawn, not explained.
-        const isOffered = createView(controller.getLibraryState()).wings
-            .some(({ projects }) => projects?.some(({ id }) => id === projectId));
-        if (!isOffered) {
-            draw();
-            return;
-        }
         const result = startRestorationProject({ projectId, stateAdapter });
         if (!result.ok) {
+            if (result.reason === 'closed') draw(); // a stale button: the page does not offer it any more
             const { level, text } = startFailureMessage(result, restorationProjects[projectId]);
             toast[level](text);
             return;

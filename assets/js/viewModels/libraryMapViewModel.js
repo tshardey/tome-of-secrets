@@ -3,13 +3,16 @@
  *
  * Pure: the caller passes in the saved values and gets a description back. It reads no state and
  * writes no DOM. Outlines and picture names come from libraryMap.json; whether something is locked,
- * in ruins or restored is decided in restoration/mapLooks.js.
+ * in ruins or restored is decided in restoration/mapLooks.js, whether a project may start and a room
+ * may be entered in restoration/projectGate.js, and which rooms are built in restoration/rooms.js.
  */
 
 import { libraryMap } from '../character-sheet/data.js';
 import { HEART_WING_ID } from '../restoration/heartWing.js';
 import { hallLook, heartLook, roomLook } from '../restoration/mapLooks.js';
+import { closedText, isRoomOpen, openProjectIds } from '../restoration/projectGate.js';
 import { getRewardText } from '../restoration/rewardText.js';
+import { getRoom, HEART, projectsOfRoom } from '../restoration/rooms.js';
 import { findRestorationQuest } from '../restoration/startProject.js';
 import { questBookName } from '../utils/questLinkRules.js';
 
@@ -25,13 +28,22 @@ function shapeOf(key, { outline, box, center }) {
     return { outline, box, center, pieces: piecesOf(`room-${key}`) };
 }
 
+/** The way into a room, or null while it is locked and for one that is not built. */
+function enterOf(roomKey, save) {
+    const room = getRoom(roomKey);
+    return room && isRoomOpen(roomKey, save) ? { section: room.section, name: room.name } : null;
+}
+
 /** What the player reads about a room: its state and what to do next. */
-function roomStateText({ look, hasEncounters, challengeDone, encountersDone, isWingLocked }) {
-    if (look === 'locked') return 'Locked. Draw this room from the dungeon deck to unlock it.';
+function roomStateText({ look, hasEncounters, challengeDone, encountersDone, isWingLocked, hasSteps }) {
+    if (look === 'locked') {
+        return hasSteps
+            ? 'Locked on the map, but still open to you: its restoration has begun.' // its dungeon quest was deleted
+            : 'Locked. Draw this room from the dungeon deck to unlock it.';
+    }
     if (look === 'restored') {
-        return isWingLocked
-            ? 'Restored. Clear the rest of the wing to start its restoration projects.'
-            : "Restored. This wing's restoration projects are open.";
+        if (!isWingLocked) return "Restored. This wing's restoration projects are open.";
+        return `Restored. Clear the rest of the wing to start ${hasSteps ? "the wing's other" : 'its'} restoration projects.`;
     }
     if (!hasEncounters) return "In ruins. Finish the room's challenge to restore it.";
     if (challengeDone) return 'In ruins. The challenge is done. Finish one encounter here to restore the room.';
@@ -39,11 +51,14 @@ function roomStateText({ look, hasEncounters, challengeDone, encountersDone, isW
     return "In ruins. Finish the room's challenge and one encounter to restore it.";
 }
 
-function describeProject(project, { blueprints, activeQuests, completedQuests, getBook }) {
+function describeProject(project, save) {
+    const { blueprints, activeQuests, completedQuests, getBook } = save;
     const { id, name, cost, description, completionPrompt, reward, isCompleted } = project;
+    const closed = closedText(id, save);
     const stateOf = () => {
         if (isCompleted) return 'completed';
         if (findRestorationQuest(activeQuests, id)) return 'in-progress';
+        if (closed !== null) return 'closed';
         return blueprints >= cost ? 'ready' : 'short';
     };
     const completedWith = () => {
@@ -57,6 +72,8 @@ function describeProject(project, { blueprints, activeQuests, completedQuests, g
         rewardText: getRewardText(reward),
         state,
         missingBlueprints: state === 'short' ? cost - blueprints : 0,
+        closedText: state === 'closed' ? closed : null,
+        enter: enterOf(project.room, save),
         completedWith: completedWith()
     };
 }
@@ -66,11 +83,22 @@ function describeWing(wingId, wingData, save) {
     const isHeart = wingId === HEART_WING_ID;
     const isLocked = !alwaysAccessible && !isReadyForRestoration;
     const projectsDone = projects.filter(({ isCompleted }) => isCompleted).length;
-    const isRestored = !isLocked && projectsDone === projects.length;
+    // A wing that was completed stays restored when it gets new projects later.
+    const isRestored = !isLocked && (projectsDone === projects.length || save.completedWings.includes(wingId));
+    const described = projects.map((project) => describeProject(project, save));
+    const only = (ids) => {
+        const some = described.filter(({ id }) => ids.includes(id));
+        return some.length > 0 ? some : null;
+    };
+    /** The room's own projects that have a rule of their own. Those without one wait for the wing, and are listed there. */
+    const stepsOf = (roomNumber) => (isRoomOpen(roomNumber, save)
+        ? only(projectsOfRoom(roomNumber).filter(({ opens }) => opens).map(({ id }) => id))
+        : null);
 
     const rooms = progress.rooms.map(({ roomNumber, roomData, completion }) => {
         const { isCompleted, challengeCompleted, encountersCompleted } = completion;
         const look = roomLook(roomNumber, { ...save, isCleared: isCompleted });
+        const steps = stepsOf(roomNumber);
         return {
             ...shapeOf(roomNumber, libraryMap.rooms[roomNumber]),
             number: roomNumber,
@@ -84,8 +112,11 @@ function describeWing(wingId, wingData, save) {
                 hasEncounters: roomData.encountersDetailed.length > 0,
                 challengeDone: challengeCompleted,
                 encountersDone: encountersCompleted,
-                isWingLocked: isLocked
+                isWingLocked: isLocked,
+                hasSteps: steps !== null
             }),
+            steps,
+            enter: enterOf(roomNumber, save),
             label: `${roomData.name}, ${name}, ${LOOK_WORDS[look]}`
         };
     });
@@ -104,8 +135,9 @@ function describeWing(wingId, wingData, save) {
         projectsDone,
         projectsTotal: projects.length,
         label: `${name}, ${stateWord}, ${count}`,
+        enter: isHeart ? enterOf(HEART, save) : null,
         rooms,
-        projects: isLocked ? null : projects.map((project) => describeProject(project, save))
+        projects: isLocked ? only(openProjectIds(wingId, save)) : described
     };
 }
 
@@ -124,6 +156,7 @@ function cleanPlace(place, wings) {
  * @param {number} save.blueprints
  * @param {Array<Object>} save.activeQuests
  * @param {Array<Object>} save.completedQuests
+ * @param {string[]} save.completedWings - Wings whose completion was recorded and paid
  * @param {string[]} save.repairsInRoom - StateAdapter.getRepairsInRoom()
  * @param {(id: string) => Object|null} save.getBook
  * @returns {Object} A LibraryView:
@@ -136,17 +169,26 @@ function cleanPlace(place, wings) {
  *     pieces: { ruined, restored } }
  *   Wing: { id, name, genres, theme, colors: { primary, accent }, isHeart, isLocked,
  *     isRestored, cleared, totalRooms, projectsDone, projectsTotal, label, rooms: [Room],
- *     projects: [Project]|null }  // `id` is the key in wings.json; projects are null while locked
+ *     enter: Enter|null,          // the Heart's room; a dungeon wing has none of its own
+ *     projects: [Project]|null }  // `id` is the key in wings.json. While the wing is locked, only
+ *                                 // the unfinished projects that may start already, or null
  *   Room: { ...Shape, number, name, wingId, look: 'locked'|'ruined'|'restored', challengeDone,
- *     encountersDone, stateText, label }  // encountersDone is a number
+ *     encountersDone, stateText, label,  // encountersDone is a number
+ *     steps: [Project]|null,    // its projects that have `opens`; null for none, or while locked
+ *     enter: Enter|null }
+ *   Enter: { section, name }    // null while the room is locked, and when it is not built
  *   Project: { id, name, cost, description, completionPrompt, rewardText,
- *     state: 'completed'|'in-progress'|'ready'|'short', missingBlueprints,  // 0 unless short
+ *     state: 'completed'|'in-progress'|'closed'|'ready'|'short', missingBlueprints,  // 0 unless short
+ *     closedText,               // what is still to do; null unless closed
+ *     enter: Enter|null,        // the way into its room
  *     completedWith: { title, author }|null }  // author is '' when unknown
  */
 export function createLibraryMapViewModel({
-    wingsData, place, blueprints, activeQuests, completedQuests, repairsInRoom, getBook
+    wingsData, place, blueprints, activeQuests, completedQuests, completedWings, repairsInRoom, getBook
 }) {
-    const save = { blueprints, activeQuests, completedQuests, getBook };
+    const completedProjects = Object.values(wingsData)
+        .flatMap(({ projects }) => projects.filter(({ isCompleted }) => isCompleted).map(({ id }) => id));
+    const save = { blueprints, activeQuests, completedQuests, completedProjects, completedWings, getBook };
     const wingIds = [HEART_WING_ID, ...Object.keys(wingsData).filter((id) => id !== HEART_WING_ID)];
     const wings = wingIds.map((id) => describeWing(id, wingsData[id], save));
 
