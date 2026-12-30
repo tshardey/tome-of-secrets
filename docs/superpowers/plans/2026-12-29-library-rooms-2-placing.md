@@ -473,15 +473,28 @@ placeOnce(roomKey, picks)             // → roomDecor; writes nothing if the st
 
 The other 33 drawings. Removing `heart/v1` from the storage once no cached page asks for it. Moving the older Environment picture to the same pieces.
 
+Found while building; the full list is in the report of Task 9:
+
+- "Equip" with every slot of that type full says nothing, and on a slot card it leaves a hidden second copy in the inventory.
+- In the reading view on a phone, the button "Whole room" covers most of the high wall spots.
+- In the light theme there are bluish patches around the unrepaired lamp, and around the tea table before the nooks are repaired. Both need new pictures, so a `heart/v3`.
+- The green streak above the card catalog with a colored wallpaper and few repairs, which needs a new mask.
+- Decorate does not say so when the browser cannot show a bought color.
+
 ## Known limits
 
-- Four floor spots: with the cat, gnome, moth, gramophone and suitcase all in use on the first day, the suitcase stays in the list and is not placed.
+- Seven drawn things can stand on the floor and there are five floor spots, so all seven show only when at least two of them are in own places.
 - A new player who already has one of the six old things when they first open the Heart gets it placed once too: the save cannot tell them from an old player who never changed anything in the room.
 - Someone who first uses the gramophone's or the suitcase's atmosphere after the first day sees nothing new in the Heart until they place it on Decorate.
-- The curled cat on the booth's blanket and the cat that wakes are gone; the cat sits on its tomes.
+- The sleeping cat and the cat that wakes are drawn only on the booth's blanket. On a floor spot the cat sits on its tomes.
+- A repair moves the cat to its blanket once, as it plays. If the player does not have the cat then, it does not move later by itself. If the repair could not be recorded and plays again, the cat moves then, also from a spot chosen meanwhile.
+- A gramophone or suitcase in a spot shows while its atmosphere is active, also when it is not ticked for the sprint. Before, only a ticked one showed.
 - Two devices changing the room while offline: the last one synced wins for the whole of `roomDecor`, as today.
 - A first Heart visit made offline writes `roomDecor`. If another device changed its places meanwhile, the two clash, and all of this device's offline work, not only the room, moves into a cloud backup named "Clash", with no question asked. A repair's playback can already do this on `main`.
-- In the reading view only two floor spots are visible.
+- In the reading view floor 1, 2 and 5 are visible, floor 3 and 4 are not, and only a little of the hanging plants is.
+- Until the repairs are done, their pins cover some of the hanging plants.
+- In browsers without `color-mix()` (Safari before 16.2, Chrome before 111, Firefox before 113) the see-through panels have no background.
+- The small clock is hidden in every room, also in a locked one, so during a sprint elsewhere only the page's title shows the time there.
 - The sound is not here. `RunningSprint.room` is what a sound per room will need.
 
 ## Left for plan B

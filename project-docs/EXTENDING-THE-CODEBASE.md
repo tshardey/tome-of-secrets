@@ -489,7 +489,7 @@ The character sheet now uses a **controller-based architecture** for better main
 - `QuestController` - Quest management (adding, editing, completing, discarding)
 - `FundController` - Fund balance, deduct form, and deduction receipt log
 - `BuffController` - Temporary and atmospheric buffs
-- `RoomController` - A room of the library, one controller for each built room (see [below](#the-heart-of-the-library-room))
+- `RoomController` - A room of the library, one controller for each built room (see [below](#rooms))
 - `EndOfMonthController` - End of month processing
 - `DungeonDeckController` - Dungeon room/encounter card draw
 - `AtmosphericBuffDeckController` - Atmospheric buff card draw
@@ -608,24 +608,138 @@ if (simpleFeatureButton) {
 - **Populate dynamic dropdowns/tables** from JSON data (avoid hardcoding options)
 - **Add delegated click handlers** to the main form click handler if you need to handle clicks on dynamically generated elements
 
-### The Heart of the Library room
+### Rooms
 
-The `heart` section draws a room that improves with each repair. Its parts:
+A room of the library is a picture that improves with each repair, and in which the player reads and places
+things. The Heart (`#heart`) is the only one built so far. All rooms share the JavaScript, the CSS and the markup.
+What differs is in the room's data file and in `decorConfig.js`: **no shared file may ask which room it is in.**
+A room's **key** is the one in `libraryMap.json`: `heart`, or the dungeon room's number as a string (`"4"`).
 
 | File | What it does |
 |---|---|
-| `assets/data/heartRoom.json` | Where everything lies: boxes of the picture layers, figures and masks in percent of the room (`[left, top, width, height]`), which atmosphere or item brings which object, cameras, pins and outlines. `imageBase` is the folder of the pictures, which are not in the repository. A figure is a picture in one place; `sameFile: { "candle-floor": "candle" }` lets one file lie in two. |
-| `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json`. Checks that every name in that file leads somewhere, every layer is painted once, no mask is left over, and every box and spot lies inside the room. It does not look at the pictures. |
+| `assets/data/heartRoom.json` | One room: layers, objects, spots, colors, cameras, pins. See [the data file](#a-rooms-data-file). |
+| `assets/data/displayPieces.json` | Every drawn thing that may stand in a room. See [Adding a piece](#adding-a-piece). |
+| `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json` and on the pieces. Checks that every name leads somewhere, everything is painted once, no atmosphere is forgotten, and every box and spot lies inside the room. It does not look at the pictures. |
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
+| `assets/js/restoration/showRule.js` | The one rule for when a layer, an object or an own place shows. |
 | `assets/js/restoration/slotPlace.js` | Where a passive slot is, in words for its card: its project's room, or else its wing. |
-| `assets/js/viewModels/roomViewModel.js` | Pure: from a room and saved values to a description of what it shows, with its layers, objects, colors and projects. |
-| `assets/js/components/RoomScene.js` | Draws any room from its data and that description, loads the pictures and moves the camera. Knows nothing about the save. Its header lists what `heart-room.css` must provide. |
-| `assets/js/controllers/RoomController.js`, `_includes/character-sheet/room.html` | One controller and one markup file for every room; `character-sheet.js` builds a controller for each of `builtRooms()`. Reads the save, plays finished repairs, and decides whether the sprint, Decorate or playback has the room, in that order. `SprintPanel.js` and `DecoratePanel.js` draw the two screens beside the picture. |
+| `assets/js/services/placeRules.js` | Pure: what may stand where, which picks show, the first day, and what a repair moves. |
+| `assets/js/viewModels/roomViewModel.js` | Pure: from a room and saved values to a description of what it shows, with its layers, objects, places, colors and projects. |
+| `assets/js/components/RoomScene.js` | Draws any room from its data and that description, loads the pictures and moves the camera. Knows nothing about the save. Its header lists what `heart-room.css` must provide. The class names start with `heart-` in every room. |
+| `assets/js/controllers/RoomController.js`, `_includes/character-sheet/room.html` | One controller and one markup file for every room; `character-sheet.js` builds a controller for each of `builtRooms()`. Reads the save, plays finished repairs, and decides whether the sprint, Decorate or playback has the room, in that order. |
+| `SprintPanel.js`, `DecoratePanel.js`, `PlacePanel.js` in `components/` | The screens beside the picture: reading, colors, and what stands here. |
 
-The room must work with no pictures at all: a layer that fails shows a message, and an object or a color
+**The room must work with no pictures at all:** a layer that fails shows a message, and an object, a piece or a color
 that fails is left out. The panels are inside the character sheet's form, which saves every field that
-has an `id` (it skips buttons), so nothing in them may have one, and every button needs `type="button"`. How the pictures
-and masks are made and uploaded is in `scripts/heart-art/README.md`.
+has an `id` (it skips buttons), so nothing in them may have one, and every button needs `type="button"`. How the
+pictures and masks are made and uploaded is in `scripts/heart-art/README.md`.
+
+#### A room's data file
+
+Boxes in `layers`, `figures` and `masks` are `[left, top, width, height]` in percent of the room. Spots and pieces are
+in px of a room 2048 px wide. Cameras, pins, outlines, `effects` and `glows` are in units of 640.
+
+| Field | Meaning |
+|---|---|
+| `key`, `section`, `name` | The room's key; its section's id and hash; the picture's label |
+| `themes` | The first is the default. With only one there is no theme button |
+| `imageBase` | The folder of its pictures, ending in a slash. They are not in the repository |
+| `stack`, `over` | The layers' paint order, bottom to top. `over` lies above the bought colors. A layer is in one of them |
+| `shows` | When a layer shows. Without a rule, always |
+| `figures`, `sameFile` | A figure is a picture in one place. `sameFile: { "candle-floor": "candle" }` lets one file lie in two; list the shadow as well |
+| `objects` | What lies over the room, back to front: atmospheres (`buff`), the room's own drawing of an item (`item`), the reader, and `{ "id": "floor-1", "spot": true }` where a spot is painted. An object may have `shows` |
+| `spots` | Where the player may place things. See below |
+| `without` | Atmospheres that this room neither shows nor offers |
+| `tints`, `masks` | The bought colors. `blend` is `color`, or `stone` for gray walls: a `color-dodge` and a `multiply` layer |
+| `cameras`, `readingCamera` | `[x, y, zoom]`; the one for sprints and "Look closer" |
+| `lights`, `flames` | The project whose repair lights the candles one by one, or null |
+| `palette` | The eight colors below |
+| `projects` | Camera, pin and outline of each of the room's repairs |
+
+**`shows`** is `{ "all": [projects], "none": [projects], "atLeast": n, "choice": [group, item] }`. Every part given must
+hold. `atLeast` counts this room's repairs only. `choice` names a group with `swaps`, and `original` is an item too.
+
+**The eight colors.** `palette` has `accent`, `edge`, `panel`, `border`, `text`, `bright`, `muted` and `back`. The controller
+sets them on the room's own section as `--room-accent`, `--room-edge` and so on. `edge` is for focus rings and the border of
+what is chosen, so it needs a contrast of 3 : 1 with `panel`. The defaults on `:root` in `heart-room.css` are the Heart's.
+Use the variables in any new rule there and in `place-panel.css`, never a color. Buttons and headings keep the site's.
+
+**Effects lie over the pieces.** Keep `effects` and `glows` off the spots, or what stands there looks washed out.
+
+#### Spots, own places and the picks
+
+A spot is `{ id, kind, name, foot, scale, flip, free }`. `kind` is `floor` or `wall`; `foot` is where a thing stands, or the
+middle of a wall spot. `free` is the space a thing has, and the size of the ring or frame that marks the spot. The name
+is used inside sentences ("now stands in front of the rug"). `flip` mirrors the picture but not its shadow: use it only for a
+wall that slants the other way.
+
+- **Floor:** familiars in this room's slots, every equipped familiar, and this month's active atmospheres that have a
+  piece and no fixed place in the room. **Wall:** the other items. What a thing *is* decides, not its slot.
+- The Heart also offers what is in slots of rooms not built, or of no room.
+- Each thing stands in one spot per room. Choosing it elsewhere moves it.
+- An atmosphere in a spot shows while it is active this month, ticked for the sprint or not. One with a fixed place
+  shows when it is ticked.
+
+**An own place** is a spot for one thing, drawn as the room's own object: `"only": ["tome-bound-cat"], "object": "cat"`. It needs no
+entry with `spot` in `objects`. The Heart has three: the cat on the blanket, the gnome on the window sill, the moth at the desk
+lamp. If the object has a `shows` rule, the place is offered only once the rule holds. When a repair opens it, it takes its thing as the
+repair plays, if the player has it then (`takeOwnPlaces`). That happens once.
+
+**The save (schema 26).** `roomDecor.placed` is `{ [roomKey]: { [spotId]: pieceId } }`. A missing room was never placed; an empty one was
+emptied by the player.
+
+- Only three methods of `StateAdapter` write it: `setPlaced()`, `placeOnce()` for the first visit, and
+  `markRepairsShown()`, which saves a repair and what it moves in one write.
+- The migration adds `placed: {}` to a `roomDecor` that is there, and leaves a missing one missing.
+- A pick stays saved when its thing is not available, and shows nothing. `shownPlaces()` decides what is drawn.
+- Unknown rooms, spots, pieces and groups survive a write, so a device with older code deletes nothing, and a new room or piece
+  needs no migration. **Never rename a room's key, a spot's id or a piece's id.**
+
+#### Rooms and projects that are not open yet
+
+`RoomController` takes two optional functions beside `room` and knows none of the reasons behind them:
+
+- `isRoomOpen(roomKey)`: when it returns false, the room shows only its name, "This room is still locked." and the way back, and requests
+  no picture. An open room stays open until the player leaves, and a room is open while a sprint that started in it is
+  not closed.
+- `closedText(projectId)`: why a project may not start yet, or null. Such a project has no start button and shows this text.
+
+Both are asked again at every state change. Pass them where `character-sheet.js` builds the controllers. The Heart uses neither.
+
+#### Adding a room
+
+1. **Data:** `assets/data/<name>Room.json`, with all the fields above (`sameFile`, `lights` and `flames` may be left out). `tests/helpers/testRoom.js` is a small
+   example that uses what the Heart does not.
+2. **Register it:** one line in `scripts/generate-data.js`, the import and the export in `assets/js/character-sheet/data.js`, and
+   `ROOMS` in `rooms.js`. Then run the generator.
+3. **Projects:** `"room": "<key>"` on each of its projects in `restorationProjects.json`. What is in their slots then
+   belongs to this room and leaves the Heart's lists by itself.
+4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if
+   the way back is not "Back to Restoration", `back`. Include that file in `character-sheet.md`.
+5. **Things to buy:** its groups in `DECOR_GROUPS`, each with the room's key. See the next part.
+6. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
+7. **Tests:** a table of the layers for every mix of repairs, as for the Heart in `roomViewModel.test.js`. `rooms.test.js`, `roomData.test.js` and
+   `decorRules.test.js` expect only the Heart, so they change too.
+8. **Look at it** in each theme, with no, some and all repairs, every spot filled, at 1280, 390 and 320 px.
+
+#### Adding a piece
+
+A piece is the drawing of one item or atmosphere, for any room. Until it has one, a thing can be slotted, and the list says
+"No picture yet. Its bonus still works."
+
+1. **Two pictures:** `<id>.webp` and `<id>-shadow.webp`, in the same box, both exactly twice `size`. The id is the item's in
+   `allItems.json` or the atmosphere's in `atmosphericBuffs.json`.
+2. **An entry in `displayPieces.json`:** `item` (its name) or `buff` (its id); `kind`, `floor` for a familiar or an atmosphere and `wall` for any
+   other item; `size` and `foot` in room px. For a wall piece the foot is the middle of what is seen. An optional
+   `effect: { notes: [x, y], scale }`, measured from the foot, draws music notes.
+3. Run the generator and `validate-data`. No code, room file or migration changes.
+4. **Look at it** on every spot of its kind, in both themes, at 390 px and in the reading view.
+
+An atmosphere needs either a fixed object in a built room, a piece, or a mention in that room's `without`; `validate-data` reports
+one that has none. An atmosphere with a fixed place in a room is never offered in that room's spots.
+
+A file that is online is never changed, because browsers keep it for a year. A changed piece needs a new folder and a new `imageBase`, like a
+changed room.
 
 #### Adding something to buy in Decorate
 
@@ -648,7 +762,8 @@ If an item is removed, players keep their purchase record and its points stay sp
 the original look.
 
 A new *group* is more work: its entry in `DECOR_GROUPS`, with the key of its `room`, its mask and an entry in `tints` and `masks` in
-`heartRoom.json`. With `needs` it also has a `lockedText`, where `{have}` becomes the number of repairs shown,
+the room's file. Where the tint's `blend` is `stone`, its items have `stone: { dodge, multiply }` instead of `tint`. A group with
+`swaps: true` lays no color and has no mask: its items change which layer shows, through `choice` in the room's `shows`. With `needs` it also has a `lockedText`, where `{have}` becomes the number of repairs shown,
 and `camera` names the camera to choose it with (without one, the whole room shows). No migration is needed:
 the save keeps the choice of any group.
 
