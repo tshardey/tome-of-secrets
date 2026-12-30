@@ -67,7 +67,6 @@ export class InventoryController extends BaseController {
      */
     handleClick(target) {
         const { stateAdapter } = this;
-        const { ui: uiModule } = this.dependencies;
         const { renderLoadout, slotInputs } = this;
 
         // Handle remove passive item button (doesn't have index)
@@ -97,9 +96,6 @@ export class InventoryController extends BaseController {
             }
             
             renderLoadout();
-            if (uiModule.renderPassiveEquipment) {
-                uiModule.renderPassiveEquipment();
-            }
             this.saveState();
             return true;
         }
@@ -178,9 +174,6 @@ export class InventoryController extends BaseController {
                 
                 if (finalItemIndex !== -1 && stateAdapter.moveInventoryItemToEquipped(finalItemIndex)) {
                     renderLoadout();
-                    if (uiModule.renderPassiveEquipment) {
-                        uiModule.renderPassiveEquipment();
-                    }
                     this.saveState();
                 }
             } else {
@@ -191,6 +184,11 @@ export class InventoryController extends BaseController {
                 }
             }
             
+            return true;
+        }
+
+        if (target.classList.contains('fill-slot-btn')) {
+            this.fillChosenSlot(target);
             return true;
         }
 
@@ -231,10 +229,6 @@ export class InventoryController extends BaseController {
                 // StateAdapter automatically enforces invariant: removes item from passive slots
                 if (stateAdapter.moveInventoryItemToEquipped(index)) {
                     renderLoadout();
-                    // Refresh passive equipment if it exists
-                    if (uiModule.renderPassiveEquipment) {
-                        uiModule.renderPassiveEquipment();
-                    }
                     this.saveState();
                 }
             } else {
@@ -278,16 +272,7 @@ export class InventoryController extends BaseController {
             if (emptySlot) {
                 // StateAdapter automatically enforces invariant: unequips item if equipped
                 // Assign to passive slot
-                stateAdapter.setPassiveSlotItem(emptySlot.slotId, itemToDisplay.name);
-
-                // Remove from inventory while displayed
-                stateAdapter.removeInventoryItem(index);
-                
-                renderLoadout();
-                if (uiModule.renderPassiveEquipment) {
-                    uiModule.renderPassiveEquipment();
-                }
-                this.saveState();
+                this.moveToSlot(index, 'item', emptySlot.slotId);
             } else {
                 const container = document.querySelector('.inventory-container');
                 if (container) {
@@ -310,16 +295,7 @@ export class InventoryController extends BaseController {
             if (emptySlot) {
                 // StateAdapter automatically enforces invariant: unequips familiar if equipped
                 // Assign to passive slot
-                stateAdapter.setPassiveFamiliarSlotItem(emptySlot.slotId, familiarToAdopt.name);
-
-                // Remove from inventory while adopted
-                stateAdapter.removeInventoryItem(index);
-                
-                renderLoadout();
-                if (uiModule.renderPassiveEquipment) {
-                    uiModule.renderPassiveEquipment();
-                }
-                this.saveState();
+                this.moveToSlot(index, 'familiar', emptySlot.slotId);
             } else {
                 const container = document.querySelector('.inventory-container');
                 if (container) {
@@ -334,8 +310,73 @@ export class InventoryController extends BaseController {
     }
 
     /**
-     * Clear an item from all passive slots (when it's equipped)
-     * @param {string} itemName - Name of the item to clear
+     * Move a thing from the inventory into an empty passive slot, then save and redraw.
+     * StateAdapter keeps it from being equipped and in a slot at once.
+     * @param {number} index - Its index in the inventory
+     * @param {'item'|'familiar'} slotType
+     * @param {string} slotId
      */
+    moveToSlot(index, slotType, slotId) {
+        const { stateAdapter } = this;
+        const { name } = stateAdapter.getInventoryItems()[index];
+        if (slotType === 'item') {
+            stateAdapter.setPassiveSlotItem(slotId, name);
+        } else {
+            stateAdapter.setPassiveFamiliarSlotItem(slotId, name);
+        }
+        stateAdapter.removeInventoryItem(index);
+
+        this.renderLoadout();
+        this.saveState();
+    }
+
+    /**
+     * "Put it here" on an empty slot's card: fill that slot with what its list has chosen.
+     * @param {HTMLElement} button
+     */
+    fillChosenSlot(button) {
+        const { stateAdapter } = this;
+        const card = button.closest('.passive-slot-card');
+        const { slotId, slotType } = card.dataset;
+        const name = card.querySelector('select').value;
+        if (!name) {
+            showFormError(card, `Choose ${slotType === 'item' ? 'an item' : 'a familiar'} first.`);
+            return;
+        }
+
+        const slots = slotType === 'item' ? stateAdapter.getPassiveItemSlots() : stateAdapter.getPassiveFamiliarSlots();
+        const isEmpty = slots.some((slot) => slot.slotId === slotId && !slot.itemName);
+        const index = stateAdapter.getInventoryItems().findIndex((item) => item.name === name);
+        if (!isEmpty || index === -1) {
+            this.renderLoadout(); // the card was out of date
+            return;
+        }
+        // The thing's card leaves the list above, which moves this one up. Safari has no scroll
+        // anchoring, so the page is scrolled here; where there is some, it must not do so as well.
+        const { top } = card.getBoundingClientRect();
+        const page = document.documentElement;
+        page.style.setProperty('overflow-anchor', 'none');
+        this.moveToSlot(index, slotType, slotId);
+        this.showFilledSlot(slotId, slotType, top);
+        page.style.removeProperty('overflow-anchor');
+    }
+
+    /**
+     * Focus a slot's new card, and put it where the old one was, or below the site header.
+     * @param {string} slotId
+     * @param {'item'|'familiar'} slotType
+     * @param {number} top - Where the old card's top was on the screen
+     */
+    showFilledSlot(slotId, slotType, top) {
+        const filled = [...document.querySelectorAll('.passive-slot-card')]
+            .find(({ dataset }) => dataset.slotId === slotId && dataset.slotType === slotType);
+        if (!filled) return;
+        // The button is gone. Not to a button of the new card: a held Enter would press it.
+        filled.tabIndex = -1;
+        filled.focus({ preventScroll: true });
+        const highest = parseFloat(getComputedStyle(filled).scrollMarginTop) || 0;
+        const moved = filled.getBoundingClientRect().top - Math.max(top, highest);
+        if (moved) window.scrollBy({ top: moved, behavior: 'instant' });
+    }
 }
 

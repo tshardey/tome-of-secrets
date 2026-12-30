@@ -91,17 +91,33 @@ function initSidebar() {
 
 // --- Quick actions (＋ sheet) ----------------------------------------------
 
+/** Where a reading sprint opens: in a room, that room; from anywhere else, or a locked room, where the link leads. */
+function sprintSection(link) {
+    const here = document.querySelector('[data-tab-panel].active[data-room]:not([data-room-locked])');
+    return here?.dataset.tabPanel ?? link.hash.slice(1);
+}
+
+/** The line below ＋ → Start a reading sprint names the link's own room: not the one a sprint would open in here. */
+function updateSprintHint() {
+    const link = document.querySelector('#plus-sheet [data-quick-action="reading-sprint"]');
+    const hint = link?.querySelector('.quick-action__hint');
+    if (!hint) return;
+    hint.dataset.elsewhere ??= hint.textContent;
+    hint.textContent = sprintSection(link) === link.hash.slice(1) ? hint.dataset.elsewhere : 'Read in this room';
+}
+
 const QUICK_ACTIONS = {
-    'reading-sprint': () => {
+    'reading-sprint': (link) => {
         // Opens the setup (or the sprint in progress); it never starts one.
-        if (!switchToTab('heart', { scroll: false })) return false;
+        if (!switchToTab(sprintSection(link), { scroll: false })) return false;
         window.dispatchEvent(new CustomEvent(READING_SPRINT_EVENT));
         // The panel comes first in the room, right below the picture that the phone pins over the
         // scrolling part, so the top of the page is where it can be seen. At once: focus() then
         // scrolls only if a very low window still hides it.
         window.scrollTo({ top: 0, behavior: 'instant' });
-        const heading = document.querySelector('[data-tab-panel="heart"] [data-sprint="heading"]')
-            || document.getElementById('heart-title');
+        const panel = document.querySelector('[data-tab-panel].active');
+        const heading = panel.querySelector('[data-sprint="heading"]')
+            || document.getElementById(panel.getAttribute('aria-labelledby'));
         if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1;
         // A heading, not a button: a held Enter must not press anything.
         heading?.focus();
@@ -170,7 +186,7 @@ function onQuickAction(event, link) {
     event.preventDefault();
     closeSheet('plus-sheet');
     // A section that isn't on this page also falls back to navigating.
-    if (!action()) window.location.href = link.href;
+    if (!action(link)) window.location.href = link.href;
 }
 
 // --- Wiring ----------------------------------------------------------------
@@ -184,6 +200,7 @@ function onDocumentClick(event) {
 
     const opener = target.closest('[data-sheet-open]');
     if (opener) {
+        if (opener.dataset.sheetOpen === 'plus-sheet') updateSprintHint();
         getSheet(opener.dataset.sheetOpen)?.open(opener);
         return;
     }

@@ -43,8 +43,9 @@ import { isIsoDate } from '../services/FundLedgerService.js';
  * Version 23: The Heart room (roomDecor: { theme, shownRepairs })
  * Version 24: Reading sprints (readingSprints; atmosphericBuffs entries gain loggedOn: 'YYYY-MM-DD'[])
  * Version 25: Decorating the Heart room (roomPurchases; roomDecor gains inUse and skinTone)
+ * Version 26: Placing things in rooms (roomDecor gains placed: { [roomKey]: { [spotId]: pieceId } })
  */
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 /**
  * Schema version key in localStorage
@@ -625,14 +626,46 @@ export function validateBookTidy(raw) {
 
 const ROOM_THEMES = ['dark', 'light'];
 
+const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isFilledString = (value) => typeof value === 'string' && value.trim() !== '';
+
 /**
- * Validate the Heart room state (schema v23; inUse and skinTone since v25).
+ * The picks of each room, whether this version knows the room, its spots and its pieces or not.
+ * A room that is there but empty was emptied by the player, so it stays. One that is not an object
+ * goes, and counts as never placed.
+ * @param {*} raw
+ * @returns {Object<string, Object<string, string>>}
+ */
+function validatePlaced(raw) {
+    if (!isRecord(raw)) return {};
+    return Object.fromEntries(Object.entries(raw)
+        .filter(([roomKey, picks]) => isFilledString(roomKey) && isRecord(picks))
+        .map(([roomKey, picks]) => [
+            roomKey,
+            Object.fromEntries(Object.entries(picks).filter((pick) => pick.every(isFilledString)))
+        ]));
+}
+
+/** The item on show in each decor group. Groups of a newer version's rooms are kept unchecked. */
+function validateInUse(raw) {
+    const inUse = isRecord(raw) ? raw : {};
+    const isKnown = (group) => DECOR_GROUPS.some(({ id }) => id === group);
+    return Object.fromEntries([
+        ...DECOR_GROUPS.map(({ id, items }) => [id, items.some((item) => item.id === inUse[id]) ? inUse[id] : ORIGINAL]),
+        ...Object.entries(inUse).filter(([group, itemId]) => !isKnown(group) && isFilledString(group) && isFilledString(itemId))
+    ]);
+}
+
+/**
+ * Validate the rooms' state (schema v23; inUse and skinTone since v25, placed since v26).
  * shownRepairs holds the restoration project ids whose repair has been played back, each once.
  * inUse holds the item on show in each decor group. Purchases are not visible here, so an item
  * that is not owned stays, and lookOf (decorRules.js) shows the original instead.
+ * placed holds what the player picked for each room's spots; shownPlaces (placeRules.js) shows
+ * what of it is available. A room missing from it was never placed.
  * @param {*} raw
  * @returns {{ theme: 'dark'|'light', shownRepairs: string[],
- *   inUse: { walls: string, rug: string, booth: string }, skinTone: string }}
+ *   inUse: Object<string, string>, skinTone: string, placed: Object<string, Object<string, string>> }}
  */
 export function validateRoomDecor(raw) {
     const fallback = createDefaultRoomDecor();
@@ -642,11 +675,9 @@ export function validateRoomDecor(raw) {
     return {
         theme: ROOM_THEMES.includes(raw.theme) ? raw.theme : fallback.theme,
         shownRepairs: [...new Set(validateStringArray(raw.shownRepairs, 'roomDecor.shownRepairs'))],
-        inUse: Object.fromEntries(DECOR_GROUPS.map(({ id: group, items }) => {
-            const itemId = raw.inUse?.[group];
-            return [group, items.some(({ id }) => id === itemId) ? itemId : ORIGINAL];
-        })),
-        skinTone: SKIN_TONES.some(([id]) => id === raw.skinTone) ? raw.skinTone : fallback.skinTone
+        inUse: validateInUse(raw.inUse),
+        skinTone: SKIN_TONES.some(([id]) => id === raw.skinTone) ? raw.skinTone : fallback.skinTone,
+        placed: validatePlaced(raw.placed)
     };
 }
 
@@ -706,7 +737,7 @@ export function validateReadingSprints(raw) {
 }
 
 /**
- * A decoration bought for the Heart room (schema v25). The record is both the payment and the
+ * A decoration bought for a room (schema v25). The record is both the payment and the
  * proof of ownership.
  * @typedef {Object} RoomPurchase
  * @property {string} id - the item's id in decorConfig.js

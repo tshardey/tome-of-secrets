@@ -1,16 +1,17 @@
 /**
- * SprintClock - the reading sprint outside its panel: the small clock on every other section, the
- * page title, and the only live region for sprints (_includes/character-sheet/sprint-clock.html).
+ * SprintClock - the reading sprint outside its panel: the small clock on every section that is not a
+ * room (it leads to the room the sprint started in), the page title, and the only live region for
+ * sprints (_includes/character-sheet/sprint-clock.html).
  *
  * It only shows what the session says. It never counts, so a reload, another tab or a locked phone
  * needs nothing special here.
  */
 
 import { count, formatClock, outcomeText } from '../services/sprintRules.js';
-import { getActiveTab } from '../tabs.js';
+import { roomOfSection, sectionOrHeart } from '../restoration/rooms.js';
+import { getActiveTab, pointLinkAt } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
 
-const ROOM = 'heart';
 /** On <body> while the clock shows: sprint-clock.css then keeps the page's end clear of it. */
 const BODY_CLASS = 'has-sprint-clock';
 
@@ -67,9 +68,10 @@ export function createSprintClock({ root, session }) {
     function render(snapshot) {
         const now = clockText(snapshot);
         document.title = snapshot.phase === 'running' ? `${now} · Reading` : now ?? pageTitle;
-        show(now !== null && getActiveTab() !== ROOM);
+        show(now !== null && !roomOfSection(getActiveTab()));
         if (now === null) return;
 
+        pointLinkAt(link, sectionOrHeart(snapshot.running.room));
         text.textContent = now;
         const spoken = snapshot.phase === 'running'
             ? `Reading sprint, ${count(Math.ceil(snapshot.secondsLeft / 60), 'minute')} left`

@@ -111,9 +111,17 @@ describe('start', () => {
         const record = stored('runningSprint');
         expect(record).toEqual({
             id: expect.any(String), startedAt: EVENING.toISOString(), date: DAY, plannedMinutes: 25,
-            atmospheres: [HEARTH, CANDLES], bookId: 'b1', bookTitle: 'The Star Garden', endedAt: null, result: null
+            atmospheres: [HEARTH, CANDLES], bookId: 'b1', bookTitle: 'The Star Garden', room: null, endedAt: null, result: null
         });
         expect(tab.session.snapshot()).toMatchObject({ phase: 'running', running: record, secondsLeft: 1500 });
+    });
+
+    test('remembers the room it started in, to its end', async () => {
+        const tab = openTab();
+        tab.session.start({ plannedMinutes: 25, atmospheres: [], room: '4' });
+        expect(stored('runningSprint').room).toBe('4');
+        await advance(25 * MINUTE);
+        expect(tab.session.snapshot()).toMatchObject({ phase: 'finished', running: { room: '4' } });
     });
 
     test('a length that is not offered becomes 25 minutes', () => {
@@ -928,7 +936,7 @@ describe('the book', () => {
 describe('the records on this device', () => {
     const RECORD = {
         id: 'r1', startedAt: '2026-12-26T18:00:00.000Z', date: DAY, plannedMinutes: 25, atmospheres: [HEARTH],
-        bookId: null, bookTitle: null, endedAt: null, result: null
+        bookId: null, bookTitle: null, room: '4', endedAt: null, result: null
     };
     const RESULT = { minutes: 25, finished: true, points: 30, logged: null, already: [], full: [], inactive: [] };
 
@@ -937,6 +945,17 @@ describe('the records on this device', () => {
         expect(readRunningSprint()).toEqual(RECORD);
         put('runningSprint', { ...RECORD, result: RESULT });
         expect(readRunningSprint().result).toEqual(RESULT);
+    });
+
+    test.each([
+        ['without one, from before the update', { room: undefined }], ['with one that is no text', { room: 7 }], ['with an empty one', { room: ' ' }]
+    ])('a record without a room still loads: %s', async (_name, room) => {
+        put('runningSprint', { ...RECORD, ...room });
+        expect(readRunningSprint()).toEqual({ ...RECORD, room: null });
+        const tab = openTab(); // it ran out hours ago
+        await settle();
+        expect(phase(tab)).toBe('finished');
+        expect(stored('readingSprints')).toHaveLength(1);
     });
 
     test.each(['2026-12-25', '2026-12-27'])('a local date one day from the UTC date is read: %s', (date) => {

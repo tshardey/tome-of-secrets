@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  *
  * The sprint's screens, drawn from a hand-made session: what each shows, what each control asks the
- * session for, and what keeps its element and focus. heartRoomController.test.js runs the panel
+ * session for, and what keeps its element and focus. roomController.test.js runs the panel
  * with the real session.
  */
 import { chosenAtmospheres, createSprintPanel } from '../assets/js/components/SprintPanel.js';
@@ -43,7 +43,7 @@ const finish = (resultChange, runningChange) =>
 function mount(change = {}) {
     state = { ...state, ...change };
     panel = createSprintPanel({
-        root, session, getAtmospheres, getBooks: () => books, getBalance: () => balance, onSpend
+        root, session, room: 'heart', getAtmospheres, getBooks: () => books, getBalance: () => balance, onSpend
     });
     panel.render();
 }
@@ -125,7 +125,7 @@ describe('setting up', () => {
         choose('b1');
         $('start').click();
         expect(session.start).toHaveBeenCalledWith({
-            plannedMinutes: 45, atmospheres: [HEARTH.id], book: { id: 'b1', title: 'The Star Garden' }
+            plannedMinutes: 45, atmospheres: [HEARTH.id], book: { id: 'b1', title: 'The Star Garden' }, room: 'heart'
         });
     });
 
@@ -136,7 +136,7 @@ describe('setting up', () => {
         expect($('book').value).toBe('');
         expect($('book').selectedOptions[0].textContent).toBe('No book');
         $('start').click();
-        expect(session.start).toHaveBeenCalledWith({ plannedMinutes: 60, atmospheres: [HEARTH.id], book: null });
+        expect(session.start).toHaveBeenCalledWith({ plannedMinutes: 60, atmospheres: [HEARTH.id], book: null, room: 'heart' });
     });
 
     test('the last book returns while it is unfinished', () => {

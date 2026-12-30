@@ -738,6 +738,20 @@ export function migrateToVersion25(state) {
 }
 
 /**
+ * Migration from schema version 25 to version 26: things placed in the library's rooms. Adds an
+ * empty `placed` to roomDecor, which means that no room was placed yet: the first day is placed by
+ * the room itself, never here. Picks already there are kept, and an absent roomDecor stays absent
+ * (sync migrates incoming parts on their own). Idempotent; never mutates its input.
+ * @param {Object} state
+ * @returns {Object}
+ */
+export function migrateToVersion26(state) {
+    const decor = state[STORAGE_KEYS.ROOM_DECOR];
+    if (!decor || typeof decor !== 'object' || Array.isArray(decor)) return { ...state };
+    return { ...state, [STORAGE_KEYS.ROOM_DECOR]: { ...decor, placed: decor.placed ?? {} } };
+}
+
+/**
  * Delete the retired state keys from every store (IndexedDB and localStorage).
  * activeCurses/completedCurses used to be IndexedDB-backed, so old copies may be
  * orphaned there as well as in localStorage.
@@ -1078,6 +1092,9 @@ export function migrateState(state, { fromVersion } = {}) {
                 break;
             case 25:
                 migratedState = migrateToVersion25(migratedState);
+                break;
+            case 26:
+                migratedState = migrateToVersion26(migratedState);
                 break;
             default:
                 console.warn(`No migration defined for version ${nextVersion}`);

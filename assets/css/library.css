@@ -318,37 +318,6 @@
     font-style: italic;
 }
 
-.passive-slot-card {
-    background: #f5e6d3;
-    border-radius: 8px;
-    padding: 1rem;
-    border: 2px solid #8B4513;
-}
-
-.slot-source {
-    font-size: 0.75rem;
-    color: #5a3d2b;
-    margin-bottom: 0.5rem;
-    font-style: italic;
-}
-
-.slot-item-select {
-    width: 100%;
-    padding: 0.5rem;
-    border: 1px solid #8B4513;
-    border-radius: 4px;
-    background-color: #5a3d2b;
-    font-family: 'Crimson Text', Georgia, serif;
-    font-size: 1rem;
-    margin-bottom: 0.5rem;
-    color: #2c1810;
-}
-
-.slot-item-select:focus {
-    outline: 2px solid #8B4513;
-    outline-offset: 2px;
-}
-
 .passive-bonus-preview {
     font-size: 0.85rem;
     color: #5a3d2b;

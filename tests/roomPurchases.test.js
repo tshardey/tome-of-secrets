@@ -17,6 +17,7 @@ import { characterState, loadState, saveState } from '../assets/js/character-she
 import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAdapter.js';
 import { snapshotToParts, partsToSnapshot } from '../assets/js/services/saveParts.js';
 import { buildLocalSnapshot, writeSnapshotLocally } from '../assets/js/services/saveSnapshot.js';
+import { PLAIN_LOOK } from './helpers/plainLook.js';
 
 const VERSION_KEY = 'tomeOfSecrets_schemaVersion';
 const BLUE = 'walls-midnight-blue'; // 60 each
@@ -25,7 +26,7 @@ const NAVY = 'booth-navy'; // needs the nook
 /** Enough repairs for wallpaper and rugs, but not for leather. */
 const REPAIRS = ['restore-grand-entrance', 'repair-front-desk', 'restore-main-catalog'];
 const NOW = '2026-12-27T20:00:00.000Z';
-const PLAIN = { inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown' };
+const PLAIN = { inUse: PLAIN_LOOK, skinTone: 'brown' };
 
 const sprint = (id, points) => ({
     id, startedAt: '2026-12-27T18:00:00.000Z', plannedMinutes: 60, minutes: 60,
@@ -358,8 +359,8 @@ describe('save and load', () => {
         withPoints(90);
         store('roomDecor', { theme: 'light', shownRepairs: ['repair-front-desk'] });
         await loadState();
-        expect(localStorage.getItem(VERSION_KEY)).toBe('25');
-        expect(stored('roomDecor')).toEqual({ theme: 'light', shownRepairs: ['repair-front-desk'], ...PLAIN });
+        expect(localStorage.getItem(VERSION_KEY)).toBe('26');
+        expect(stored('roomDecor')).toEqual({ theme: 'light', shownRepairs: ['repair-front-desk'], ...PLAIN, placed: {} });
         expect(stored('readingSprints')).toEqual([sprint('s1', 90)]);
         expect(characterState.roomPurchases).toEqual([]);
     });
@@ -400,7 +401,7 @@ describe('version 25 migration', () => {
 });
 
 test('both keys survive a cloud round trip', async () => {
-    const decor = { theme: 'light', shownRepairs: [], inUse: { ...PLAIN.inUse, walls: BLUE }, skinTone: 'deep' };
+    const decor = { theme: 'light', shownRepairs: [], inUse: { ...PLAIN.inUse, walls: BLUE }, skinTone: 'deep', placed: {} };
     store('roomPurchases', [bought(BLUE)]);
     store('roomDecor', decor);
     const parts = snapshotToParts(await buildLocalSnapshot());

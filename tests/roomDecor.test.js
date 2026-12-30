@@ -23,12 +23,13 @@ import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAd
 import { characterState, loadState, saveState } from '../assets/js/character-sheet/state.js';
 import { snapshotToParts, partsToSnapshot } from '../assets/js/services/saveParts.js';
 import { buildLocalSnapshot, writeSnapshotLocally } from '../assets/js/services/saveSnapshot.js';
+import { PLAIN_LOOK } from './helpers/plainLook.js';
 
 const VERSION_KEY = 'tomeOfSecrets_schemaVersion';
 const DESK = 'repair-front-desk';
 const LAMPS = 'repair-lamps';
-/** The v25 fields of a room nothing was chosen for. */
-const PLAIN = { inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown' };
+/** The v25 and v26 fields of a room nothing was chosen for. */
+const PLAIN = { inUse: PLAIN_LOOK, skinTone: 'brown', placed: {} };
 const DEFAULT = { theme: 'dark', shownRepairs: [], ...PLAIN };
 const LIGHT_WITH_DESK = { theme: 'light', shownRepairs: [DESK], ...PLAIN };
 
@@ -76,7 +77,7 @@ describe('validateRoomDecor', () => {
     });
 
     test('a chosen look and skin tone are kept', () => {
-        const chosen = { ...LIGHT_WITH_DESK, inUse: { walls: 'walls-plum', rug: 'rug-emerald', booth: 'booth-navy' }, skinTone: 'deep' };
+        const chosen = { ...LIGHT_WITH_DESK, inUse: { ...PLAIN.inUse, walls: 'walls-plum', rug: 'rug-emerald', booth: 'booth-navy' }, skinTone: 'deep', placed: {} };
         expect(validateRoomDecor(chosen)).toEqual(chosen);
     });
 
@@ -113,6 +114,21 @@ describe('StateAdapter', () => {
         expect(stored()).toEqual({ theme: 'light', shownRepairs: [], ...PLAIN });
         expect(onChange).toHaveBeenCalledTimes(1);
         expect(onChange).toHaveBeenCalledWith({ theme: 'light', shownRepairs: [], ...PLAIN });
+    });
+
+    test('markRepairsShown takes the places the repairs changed into the same write, and keeps the other rooms', () => {
+        const adapter = new StateAdapter(createEmptyCharacterState());
+        adapter.placeOnce('4', { 'floor-1': 'raven-familiar' });
+        adapter.placeOnce('heart', { 'floor-1': 'tome-bound-cat' });
+        const write = jest.spyOn(Storage.prototype, 'setItem');
+        adapter.markRepairsShown(['create-cozy-nooks'], { heart: { 'own-cat': 'tome-bound-cat' } });
+        expect(write.mock.calls.filter(([key]) => key === STORAGE_KEYS.ROOM_DECOR)).toHaveLength(1);
+        write.mockRestore();
+        expect(adapter.getRoomDecor()).toMatchObject({
+            shownRepairs: ['create-cozy-nooks'],
+            placed: { 4: { 'floor-1': 'raven-familiar' }, heart: { 'own-cat': 'tome-bound-cat' } }
+        });
+        expect(adapter.getPlaced('heart')).toEqual({ 'own-cat': 'tome-bound-cat' });
     });
 
     test('markRepairsShown adds to the list, once per id, and emits', () => {
@@ -158,7 +174,7 @@ describe('StateAdapter', () => {
         const onChange = jest.fn();
         tabA.on(STATE_EVENTS.ROOM_DECOR_CHANGED, onChange);
 
-        const expected = { ...LIGHT_WITH_DESK, inUse: { walls: 'original', rug: 'rug-emerald', booth: 'booth-navy' } };
+        const expected = { ...LIGHT_WITH_DESK, inUse: { ...PLAIN.inUse, rug: 'rug-emerald', booth: 'booth-navy' } };
         expect(tabA.setDecorInUse('rug', 'rug-emerald')).toEqual(expected);
         expect(stored()).toEqual(expected);
         expect(onChange).toHaveBeenCalledWith(expected);
@@ -228,7 +244,7 @@ describe('two tabs over one save', () => {
         tabA.setDecorInUse('rug', 'rug-sapphire');
         expect(stored()).toEqual({
             theme: 'light', shownRepairs: [DESK], skinTone: 'fair',
-            inUse: { walls: 'walls-plum', rug: 'rug-sapphire', booth: 'original' }
+            inUse: { ...PLAIN.inUse, walls: 'walls-plum', rug: 'rug-sapphire' }, placed: {}
         });
     });
 });

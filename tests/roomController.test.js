@@ -4,7 +4,7 @@
 import fs from 'fs';
 import path from 'path';
 import { displayCalculationReceipt } from '../assets/js/character-sheet/ui.js';
-import { HeartRoomController } from '../assets/js/controllers/HeartRoomController.js';
+import { RoomController } from '../assets/js/controllers/RoomController.js';
 import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { dungeonRooms, heartRoom, restorationProjects, wings } from '../assets/js/character-sheet/data.js';
@@ -85,8 +85,8 @@ const buildAtmosphereRows = () => createAtmosphericBuffViewModel(stateAdapter.st
 function mount() {
     session?.destroy();
     session = createSprintSession({ stateAdapter, getForcedBuffIds: () => [] });
-    controller = new HeartRoomController(stateAdapter, document.querySelector('form'), {
-        createScene, saveState, onQuestStarted, sprintSession: session, ui: { buildAtmosphereRows }
+    controller = new RoomController(stateAdapter, document.querySelector('form'), {
+        createScene, saveState, onQuestStarted, sprintSession: session, ui: { buildAtmosphereRows }, room: heartRoom
     });
     controller.initialize();
 }
@@ -276,6 +276,7 @@ describe('playback', () => {
     });
 
     test('a change that arrives as the last repair fades is drawn at the end', async () => {
+        stateAdapter.setPlaced('heart', 'own-cat', 'tome-bound-cat');
         complete(NOOK);
         await openAtRest();
         await advance(2000);
@@ -1697,6 +1698,7 @@ describe('reading in the room', () => {
         });
 
         test('a change during a sprint is still drawn with a repair waiting', async () => {
+            stateAdapter.setPlaced('heart', 'own-cat', 'tome-bound-cat');
             complete(NOOK);
             stateAdapter.markRepairsShown([NOOK]);
             open();
@@ -2011,7 +2013,7 @@ describe('decorating', () => {
     const buyButton = (groupId = 'walls') => inGroup(groupId, 'buy');
     const isVisible = (el) => !el.closest('[hidden]');
     const isOpen = () => !decorate().hidden;
-    const colorOf = (groupId, view = lastView()) => view.tints.find((tint) => tint.group === groupId)?.color ?? null;
+    const colorOf = (groupId, view = lastView()) => view.tints.find((tint) => tint.group === groupId)?.paint[0].color ?? null;
     const sprintPart = (name) => part('sprint').querySelector(`[data-sprint="${name}"]`);
     /** Each button has a place of its own, as on a screen: the panel compares where taps land. */
     const tap = (el) => el.dispatchEvent(new MouseEvent('click', {

@@ -184,6 +184,18 @@ describe('the small clock', () => {
         expect(layout).toContain('/assets/css/sprint-clock.css');
     });
 
+    test.each([
+        ['the Heart', 'heart'], ['a room that is not built', '99'], ['no room, from before the update', null], ['nothing at all', undefined]
+    ])('a sprint from %s leads to the Heart', (_name, room) => {
+        const { session } = open();
+        link().dataset.navSection = 'elsewhere';
+        link().setAttribute('href', '/character-sheet.html#elsewhere');
+        const now = running(600);
+        session.say({ ...now, running: { ...now.running, room } });
+        expect(link().dataset.navSection).toBe('heart');
+        expect(link().getAttribute('href')).toBe('/character-sheet.html#heart');
+    });
+
     test('the second tap of a double tap presses nothing in the room; the keyboard still works', () => {
         jest.useFakeTimers();
         open(running(600));

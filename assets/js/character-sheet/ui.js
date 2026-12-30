@@ -20,7 +20,8 @@ import {
 import { buildQuestDrawHelperList } from './questDrawHelperDiscovery.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 import { createInventoryViewModel } from '../viewModels/inventoryViewModel.js';
-import { hydrateItem } from '../services/InventoryService.js';
+import { filterInventoryItems, getItemsInPassiveSlots, hydrateItem } from '../services/InventoryService.js';
+import { slotPlace } from '../restoration/slotPlace.js';
 import { getSlotLimits as slotServiceGetSlotLimits } from '../services/SlotService.js';
 import { createQuestListViewModel } from '../viewModels/questViewModel.js';
 import { previewActiveQuestReceipts } from '../services/finishPreview.js';
@@ -357,6 +358,7 @@ export function renderLoadout(wearableSlotsInput, nonWearableSlotsInput, familia
     const formData = safeGetJSON(STORAGE_KEYS.CHARACTER_SHEET_FORM, {});
     const viewModel = createInventoryViewModel(characterState, formData, wearableSlotsInput, nonWearableSlotsInput, familiarSlotsInput);
     renderLoadoutPure(viewModel);
+    renderPassiveEquipment(); // empty slots list what is in the inventory
     renderActivatedAbilities();
 }
 
@@ -1407,7 +1409,6 @@ export function renderAll(levelInput, xpNeededInput, wizardSchoolSelect, library
     renderBenefits(wizardSchoolSelect, librarySanctumSelect, keeperBackgroundSelect);
     renderMasteryAbilities(smpInput);
     renderLoadout(wearableSlotsInput, nonWearableSlotsInput, familiarSlotsInput);
-    renderPassiveEquipment();
     renderAtmosphericBuffs(librarySanctumSelect);
     renderTemporaryBuffs();
     populateTemporaryBuffDropdown();
@@ -1435,7 +1436,8 @@ function renderPassiveItemSlots() {
     if (!container) return;
 
     const passiveSlots = characterState[STORAGE_KEYS.PASSIVE_ITEM_SLOTS] || [];
-    
+    const chosen = chosenInSlots(container);
+
     clearElement(container);
 
     if (passiveSlots.length === 0) {
@@ -1447,7 +1449,7 @@ function renderPassiveItemSlots() {
     }
 
     passiveSlots.forEach(slot => {
-        const card = createPassiveSlotCard(slot, [], 'item');
+        const card = createPassiveSlotCard(slot, 'item', chosen[slot.slotId]);
         container.appendChild(card);
     });
 }
@@ -1460,7 +1462,8 @@ function renderPassiveFamiliarSlots() {
     if (!container) return;
 
     const passiveSlots = characterState[STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS] || [];
-    
+    const chosen = chosenInSlots(container);
+
     clearElement(container);
 
     if (passiveSlots.length === 0) {
@@ -1472,17 +1475,75 @@ function renderPassiveFamiliarSlots() {
     }
 
     passiveSlots.forEach(slot => {
-        const card = createPassiveSlotCard(slot, [], 'familiar');
+        const card = createPassiveSlotCard(slot, 'familiar', chosen[slot.slotId]);
         container.appendChild(card);
     });
 }
 
+/** What the empty slots' lists have chosen but not put in yet, by slot id: a redraw keeps it. */
+function chosenInSlots(container) {
+    return Object.fromEntries([...container.querySelectorAll('.passive-slot-card select')]
+        .map((select) => [select.closest('.passive-slot-card').dataset.slotId, select.value]));
+}
+
+/**
+ * Names of what lies in the inventory and fits a kind of passive slot, each once.
+ * @param {'item'|'familiar'} slotType
+ */
+function thingsForSlot(slotType) {
+    const inventory = characterState[STORAGE_KEYS.INVENTORY_ITEMS] || [];
+    const equipped = (characterState[STORAGE_KEYS.EQUIPPED_ITEMS] || []).map(({ name }) => name);
+    const slotted = getItemsInPassiveSlots(
+        characterState[STORAGE_KEYS.PASSIVE_ITEM_SLOTS],
+        characterState[STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS]
+    );
+    const types = slotType === 'item' ? ['Wearable', 'Non-Wearable'] : ['Familiar'];
+    const names = filterInventoryItems(inventory, slotted)
+        .map(hydrateItem)
+        .filter(({ name, type }) => types.includes(type) && !equipped.includes(name))
+        .map(({ name }) => name);
+    return [...new Set(names)];
+}
+
+/**
+ * The list and button that fill an empty slot. They stand inside the character sheet's form, so the
+ * list has no id and no name: with an id it would be saved and synced.
+ * @param {'item'|'familiar'} slotType
+ * @param {string} [chosen] - Name to choose, if it is still in the list
+ */
+function createSlotFiller(slotType, chosen) {
+    const filler = createElement('div', { class: 'slot-fill' });
+    const names = thingsForSlot(slotType);
+    if (names.length === 0) {
+        filler.textContent = `No ${slotType} in your inventory to put here.`;
+        return filler;
+    }
+
+    const label = createElement('label', { class: 'slot-fill__label' });
+    label.textContent = `Choose ${slotType === 'item' ? 'an item' : 'a familiar'}`;
+    const select = createElement('select', { class: 'rpg-select slot-fill__list' });
+    select.append(new Option('-- Not chosen --', ''), ...names.map((name) => new Option(name, name)));
+    if (names.includes(chosen)) select.value = chosen;
+    label.appendChild(select);
+
+    const button = createElement('button', { type: 'button', class: 'rpg-btn rpg-btn-primary fill-slot-btn' });
+    button.textContent = 'Put it here';
+    filler.append(label, button);
+    return filler;
+}
+
 /**
  * Create a passive slot card element
+ * @param {Object} slot
+ * @param {'item'|'familiar'} slotType
+ * @param {string} [chosen] - What the list of an empty slot had chosen
  */
-function createPassiveSlotCard(slot, availableItems, slotType) {
+function createPassiveSlotCard(slot, slotType, chosen) {
+    const place = slotPlace(slot);
     const card = document.createElement('div');
     card.className = 'passive-slot-card';
+    card.setAttribute('role', 'group');
+    card.setAttribute('aria-label', place.text);
     card.setAttribute('data-slot-id', slot.slotId);
     card.setAttribute('data-slot-type', slotType);
 
@@ -1501,8 +1562,13 @@ function createPassiveSlotCard(slot, availableItems, slotType) {
 
     const source = document.createElement('div');
     source.className = 'slot-source';
-    source.textContent = `From: ${slot.unlockedFrom || 'Unknown'}`;
+    source.textContent = place.text;
     card.appendChild(source);
+    if (place.note) {
+        const note = createElement('p', { class: 'slot-note' });
+        note.textContent = place.note;
+        card.appendChild(note);
+    }
 
     if (currentItem) {
         if (itemData) {
@@ -1564,6 +1630,7 @@ function createPassiveSlotCard(slot, availableItems, slotType) {
         emptySlot.className = 'empty-passive-slot';
         emptySlot.textContent = `Empty ${slotType === 'item' ? 'item' : 'familiar'} slot`;
         card.appendChild(emptySlot);
+        card.appendChild(createSlotFiller(slotType, chosen));
     }
 
     return card;

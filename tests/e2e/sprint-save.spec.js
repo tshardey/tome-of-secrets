@@ -43,19 +43,19 @@ const storeSprints = (page, sprints) => page.evaluate(async (list) => {
 
 test.beforeEach(({ page }) => seed(page));
 
-test('a version 23 save is stored as version 25 and keeps its days and Active flags', async ({ page }) => {
+test('a version 23 save is stored as version 26 and keeps its days and Active flags', async ({ page }) => {
     await open(page);
     const upgraded = {
         [HEARTH]: { daysUsed: 4, isActive: true, loggedOn: [] },
         [CANDLES]: { daysUsed: 2, isActive: false, loggedOn: [] }
     };
     const version = () => page.evaluate(() => localStorage.getItem('tomeOfSecrets_schemaVersion'));
-    expect(await version()).toBe('25');
+    expect(await version()).toBe('26');
     expect(await inDatabase(page, 'atmosphericBuffs')).toEqual(upgraded);
 
     await page.reload();
     await waitForAppReady(page);
-    expect(await version()).toBe('25');
+    expect(await version()).toBe('26');
     expect(await inDatabase(page, 'atmosphericBuffs')).toEqual(upgraded);
     const row = page.locator(`#today-atmosphere .atmo-row[data-atmo-row="${HEARTH}"]`);
     await expect(row.locator('.stepper__value')).toHaveText('4');

@@ -467,6 +467,18 @@ describe('Today section', () => {
             expect(link()).toBe(anchor);
         });
 
+        it('leads to the room of the sprint, and to the Heart without one', () => {
+            const at = (room) => {
+                todayController.renderSprint({ phase: 'running', secondsLeft: 60, setup: {}, running: { id: 's', room } });
+                return link().getAttribute('href');
+            };
+            link().setAttribute('href', '/character-sheet.html#elsewhere');
+            for (const room of ['heart', '99', null, undefined]) expect(at(room)).toBe('/character-sheet.html#heart');
+            link().setAttribute('href', '/character-sheet.html#elsewhere');
+            todayRender(); // no sprint
+            expect(link().getAttribute('href')).toBe('/character-sheet.html#heart');
+        });
+
         it('finished, then closed: the way to the result, then the new balance', async () => {
             begin();
             jest.setSystemTime(Date.now() + 25 * 60_000);

@@ -31,6 +31,8 @@ import { sprintPoints } from './sprintRules.js';
  * @property {string[]} atmospheres
  * @property {string|null} bookId
  * @property {string|null} bookTitle
+ * @property {string|null} room - key of the room it started in (restoration/rooms.js), which may not
+ *   be built in this version; null in a record from before rooms had one
  * @property {string|null} endedAt - set when it was ended early
  * @property {SprintResult|null} result - set once it is credited
  */
@@ -73,6 +75,7 @@ export function readRunningSprint() {
         atmospheres: uniqueIds(atmospheres),
         bookId: textOrNull(raw.bookId),
         bookTitle: textOrNull(raw.bookTitle),
+        room: textOrNull(raw.room),
         endedAt, result
     };
 }

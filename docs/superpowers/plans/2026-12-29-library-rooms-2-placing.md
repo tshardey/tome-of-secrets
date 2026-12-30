@@ -156,6 +156,19 @@ Absent means always. `atLeast` counts this room's repairs. Examples from the Hea
 - The save keeps the pick when the thing is not available, and the picture shows nothing. Rooms never change slots or equipment, so "never equipped and slotted at once" stays with `StateAdapter`, which already ensures it.
 - A thing without a drawing is listed last, cannot be chosen, and reads "No picture yet. Its bonus still works."
 
+### A room's own places (added 2026-12-29, after the first pieces)
+
+The maintainer likes the cat on the booth's blanket, the moth at the desk lamp and the gnome where it stands today, so the Heart keeps all three. The gnome and the moth change atmospheres, so a place of their own in the room fits them. Floor spots are in every room; own places only in rooms that suit them, and the player may always move the thing to a floor spot instead. **Where this section and a line elsewhere in this plan disagree, this section holds.**
+
+- An **own place** is a spot with two more fields: `only: [pieceId]` and `object: <id of an object of this room>`. Its list holds only those things, and it draws the room's own object (today's `cat` with `cat-awake`, `moth` and `gnome`), not the piece from `pieces/v1/`. Its `kind` is the kind of its thing.
+- The Heart gains `own-cat` ("On the booth's blanket", only `tome-bound-cat`, object `cat`) `own-moth` ("At the desk lamp", only `mystical-moth`, object `moth`) and `own-gnome` (named after where the gnome stands today, only `garden-gnome`, object `gnome`). So the Heart has four floor spots, four wall spots and three own places.
+- An own place whose object has a `shows` rule that is not met is not offered and shows nothing: there is no blanket before `create-cozy-nooks`. This is the one exception to "nothing waits for a repair"; the cat can stand on a floor spot meanwhile.
+- "Each thing stands in one spot per room" still holds: the cat lies on its blanket **or** sits on its tomes in a floor spot, as the player picks. The asleep and awake cats stay as they are, on the blanket only.
+- **First day:** the cat goes to `own-cat` if it is offered, else floor 1, 3; the moth to `own-moth`; the gnome to `own-gnome`; the rest as in "The save". Now all six things fit, and the suitcase takes floor 4.
+- **When a repair opens an own place** (added after Task 7; the maintainer wants the cat to start on the floor and move to the nook when it is repaired): as the repair plays, the own place takes its thing if it is available then, from a floor spot or from nowhere, in the same write that records the repair as shown. So it happens once; if the thing is not available then, nothing moves later by itself.
+- **Art:** `heart/v2/` keeps `cat`, `cat-awake`, `moth`, `gnome` and their shadows; only `painting`, `music` and `wanderer` go. The cat's, the moth's and the gnome's pieces are still made, for floor spots and other rooms.
+- `validateRoom`: a spot with `object` has `only`; `object` names an object of the room that has an `item`; every id in `only` is a piece. Task 4 builds the rules and the check with the test room; Task 7 adds the three places to the Heart.
+
 ### The save
 
 `roomDecor` gains `placed: { [roomKey]: { [spotId]: pieceId } }`. A piece id is an item's `id` in `allItems.json` or an atmosphere's `id`; the two sets do not overlap (checked, and `validate-data` will check it).
@@ -175,7 +188,7 @@ In 2048 px room units, from `display2/REPORT.md`. **In the zoomed reading view y
 | `floor-1` | Beside the tea table | (1185, 1288) | 165 × 237 | 1 |
 | `floor-2` | By the hearth | (708, 1348) | 131 × 253 | 1 |
 | `floor-3` | By the entrance | (530, 1652) | 187 × 200 | 1 |
-| `floor-4` | Front of the rug | (1208, 1791) | 223 × 243 | 1 |
+| `floor-4` | On the corner of the rug | (1208, 1791) | 223 × 243 | 1 |
 | `wall-1` | Above the mantel, high | about (590, 606) | 180 × 240 | .82 |
 | `wall-2` | Above the mantel, low (the mirror's place) | about (597, 820) | 180 × 230 | .80 |
 | `wall-3` | Beside the window, high | about (798, 580) | 135 × 190 | .60 |
@@ -460,14 +473,28 @@ placeOnce(roomKey, picks)             // → roomDecor; writes nothing if the st
 
 The other 33 drawings. Removing `heart/v1` from the storage once no cached page asks for it. Moving the older Environment picture to the same pieces.
 
+Found while building; the full list is in the report of Task 9:
+
+- "Equip" with every slot of that type full says nothing, and on a slot card it leaves a hidden second copy in the inventory.
+- In the reading view on a phone, the button "Whole room" covers most of the high wall spots.
+- In the light theme there are bluish patches around the unrepaired lamp, and around the tea table before the nooks are repaired. Both need new pictures, so a `heart/v3`.
+- The green streak above the card catalog with a colored wallpaper and few repairs, which needs a new mask.
+- Decorate does not say so when the browser cannot show a bought color.
+
 ## Known limits
 
-- Four floor spots: with the cat, gnome, moth, gramophone and suitcase all in use on the first day, the suitcase stays in the list and is not placed.
+- Seven drawn things can stand on the floor and there are five floor spots, so all seven show only when at least two of them are in own places.
 - A new player who already has one of the six old things when they first open the Heart gets it placed once too: the save cannot tell them from an old player who never changed anything in the room.
 - Someone who first uses the gramophone's or the suitcase's atmosphere after the first day sees nothing new in the Heart until they place it on Decorate.
-- The curled cat on the booth's blanket and the cat that wakes are gone; the cat sits on its tomes.
+- The sleeping cat and the cat that wakes are drawn only on the booth's blanket. On a floor spot the cat sits on its tomes.
+- A repair moves the cat to its blanket once, as it plays. If the player does not have the cat then, it does not move later by itself. If the repair could not be recorded and plays again, the cat moves then, also from a spot chosen meanwhile.
+- A gramophone or suitcase in a spot shows while its atmosphere is active, also when it is not ticked for the sprint. Before, only a ticked one showed.
 - Two devices changing the room while offline: the last one synced wins for the whole of `roomDecor`, as today.
-- In the reading view only two floor spots are visible.
+- A first Heart visit made offline writes `roomDecor`. If another device changed its places meanwhile, the two clash, and all of this device's offline work, not only the room, moves into a cloud backup named "Clash", with no question asked. A repair's playback can already do this on `main`.
+- In the reading view floor 1, 2 and 5 are visible, floor 3 and 4 are not, and only a little of the hanging plants is.
+- Until the repairs are done, their pins cover some of the hanging plants.
+- In browsers without `color-mix()` (Safari before 16.2, Chrome before 111, Firefox before 113) the see-through panels have no background.
+- The small clock is hidden in every room, also in a locked one, so during a sprint elsewhere only the page's title shows the time there.
 - The sound is not here. `RunningSprint.room` is what a sound per room will need.
 
 ## Left for plan B

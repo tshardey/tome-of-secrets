@@ -140,6 +140,8 @@ test('validate-data fails, naming the problem, when only the library map is brok
         fs.mkdirSync(path.join(copy, 'scripts'));
         fs.readdirSync(path.join(root, 'scripts')).filter((name) => name.endsWith('.js'))
             .forEach((name) => fs.copyFileSync(path.join(root, 'scripts', name), path.join(copy, 'scripts', name)));
+        fs.mkdirSync(path.join(copy, 'assets/js/config'), { recursive: true });
+        fs.copyFileSync(path.join(root, 'assets/js/config/decorConfig.js'), path.join(copy, 'assets/js/config/decorConfig.js'));
         fs.cpSync(path.join(root, 'assets/data'), path.join(copy, 'assets/data'), { recursive: true });
         const map = read('libraryMap.json');
         delete map.rooms['7'];

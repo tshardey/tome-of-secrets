@@ -53,11 +53,11 @@ export const STORAGE_KEYS = Object.freeze({
     EFFECT_COOLDOWNS: 'effectCooldowns',
     /** Schema v20: the review that sorts Unsorted books ({ status, postponedAt, completedAt, removedBooks }). localStorage-backed. */
     BOOK_TIDY: 'bookTidy',
-    /** Schema v23: the Heart room ({ theme, shownRepairs }, and since v25 { inUse, skinTone }). localStorage-backed; see createDefaultRoomDecor. */
+    /** Schema v23: the rooms of the library ({ theme, shownRepairs }, since v25 { inUse, skinTone }, since v26 { placed }). localStorage-backed; see createDefaultRoomDecor. */
     ROOM_DECOR: 'roomDecor',
     /** Schema v24: finished reading sprints (ReadingSprint[], see validateReadingSprints). Written only through updateStateKeys. */
     READING_SPRINTS: 'readingSprints',
-    /** Schema v25: decorations bought for the Heart room (RoomPurchase[], see validateRoomPurchases). Written only through updateStateKeys. */
+    /** Schema v25: decorations bought for the rooms (RoomPurchase[], see validateRoomPurchases). Written only through updateStateKeys. */
     ROOM_PURCHASES: 'roomPurchases',
     /** The sprint in progress. This device only: in no state list, so never synced. */
     RUNNING_SPRINT: 'runningSprint',
@@ -177,13 +177,14 @@ export function createDefaultBookTidy() {
     return { status: 'done', postponedAt: null, completedAt: null, removedBooks: {} };
 }
 
-/** The roomDecor of a new save: the dark theme, no repair played back yet, and every original look. */
+/** The roomDecor of a new save: the dark theme, no repair played back yet, every original look, and no room placed yet. */
 export function createDefaultRoomDecor() {
     return {
         theme: 'dark',
         shownRepairs: [],
         inUse: Object.fromEntries(DECOR_GROUPS.map(({ id }) => [id, ORIGINAL])),
-        skinTone: DEFAULT_SKIN_TONE
+        skinTone: DEFAULT_SKIN_TONE,
+        placed: {}
     };
 }
 

@@ -869,3 +869,296 @@ heart_round_17 = {
         "model": "gemini-nano-banana-3", "aspect_ratio": "5:4", "image_size": "2K",
     },
 }
+
+
+# Rounds 18 and 19: display pieces, each alone on flat magenta. export_pieces.py cuts them. See "Display pieces" in README.md.
+# Round 18 was the concept round. Its raven, cat, candle and painting are used; the others are where round 19 starts.
+_PIECES = ".superpowers/heart-of-the-library/source/pieces/"
+_card = lambda name: _PIECES + f"cards/{name}.png"
+
+
+def _piece(prompt, *refs):
+    return {"prompt": prompt, "reference_image": [r if "/" in r else _PIECES + r + ".png" for r in refs],
+            "model": "gemini-nano-banana-3", "aspect_ratio": "1:1", "image_size": "2K"}
+
+
+_HAND = (
+    "Draw it in the hand of the room picture: confident near-black ink outlines, thickest around the silhouette and thinner inside, exactly as heavy as the outlines of the red armchair; "
+    "flat, muted, slightly dusty color with soft paper texture and crisp two-tone shadows; the light falls softly from the upper left. "
+    "The camera looks down from above at a high three-quarter angle, as at the round table in the room picture: the tops of flat things are seen as wide ellipses or diamonds. "
+    "It is a painted game-room object, matte and solid. Not anime, not glossy, no thin gray lines, no pale rim light, no big sparkling eyes, no glow. No text or letters. "
+)
+_ALONE = (
+    "Draw exactly ONE object, described below, alone in the middle of a completely flat, even, pure magenta (#FF00FF) background, filling about 85 percent of the picture's height. "
+    "No floor, no wall, no shadow on the background, no frame, no other objects. The magenta is only the background: none of it reflects in the object, and it shows cleanly through every gap in the object. "
+    "The first image shows WHO or WHAT to draw: keep its character, but not its drawing style. "
+    "The second image shows ONLY the art style, the line weight and the camera angle to use: do not draw its furniture. "
+)
+
+# Round 18. glass-1 is only the start of candle-1, mask-1 and plan-glass. plan-*.png are block models drawn in code.
+display_round_18 = {
+    "raven-1": _piece(
+        _ALONE +
+        "The object: "
+        "the raven from the character picture, perched on a slim, aged BRASS bird stand. "
+        "Keep what makes it this raven: "
+        "a large, hunched, brooding blue-black raven, body turned to the right with the head turned back over its shoulder to look left, a heavy pale bone-colored beak, one stern pale eye, shaggy throat feathers, ragged feathers sticking up from the crown, and long loose slate-blue wing and tail feathers. "
+        "It grips the short brass crossbar with both gray feet. "
+        "The stand is a low T-shaped perch: "
+        "a round, stepped brass foot, a slim post and a crossbar with small ball ends. "
+        "The raven is the larger half of the height, the stand the smaller half. "
+        "The top of the raven's head is only slightly higher than the top of the armchair's back would be. "
+        + _HAND, _card("raven-familiar"), "style-floor"),
+    "cat-1": _piece(
+        _ALONE +
+        "The object: "
+        "the charcoal gray cat, SITTING upright on a small stack of three old tomes. "
+        "From the character picture keep the pose and the idea: "
+        "the cat sits upright on the books with its front paws together, its tail hanging down over the edge of the books, wearing a thin collar with one small round brass-set stone; "
+        "the three thick books have worn covers in tan, cream and brown with plain cream page edges. "
+        "From the LAST image keep the cat itself, it must be recognizably the same animal: "
+        "a natural, realistically proportioned adult cat with a short charcoal gray coat, a small head, a defined muzzle, pinkish inner ears, white whiskers and small, half-closed amber eyes, dignified and a little aloof. "
+        "Cat and books together are about two thirds as tall as the armchair. "
+        + _HAND, _card("tome-bound-cat"), "style-floor", "ref-heart-cat"),
+    "dragon-1": _piece(
+        _ALONE +
+        "The object: "
+        "the small dragon from the character picture, sitting on its telescope. "
+        "Keep what makes it this dragon: "
+        "a stocky young dragon, dusty teal-gray with darker spots, a pale cream throat and belly, a rounded snout, stubby tan horns and frill, wings half open whose dark violet-blue skin is speckled with tiny pale stars, head raised, looking left. "
+        "Its eyes are dark blue and calm, smaller than in the character picture. "
+        "It sits like a dog on top of the telescope's tube with its front claws on the tube. "
+        "The telescope: "
+        "a short, thick, cream-enameled tube with aged brass bands and fittings, pointing up to the left and down to the right, on a stout, low brass and iron column with a round, stepped foot that stands flat on the floor, seen from above as a wide ellipse. "
+        "The dragon is as big as a medium dog. "
+        "No scattered lines under the foot. "
+        + _HAND, _card("pocket-dragon"), "style-floor"),
+    "glass-1": _piece(
+        "Finish the first image, a rough block plan of a small wall shelf on a flat magenta background, as a real painted object. "
+        "Keep the shelf's position, size and angle exactly. "
+        "The brown block becomes a thick, dark walnut board with a simple molded edge; "
+        "the two tan blocks under it become two small, aged brass scroll brackets. "
+        "On the shelf: "
+        "the magnifying glass from the character picture, standing upright on its heavy round handle end, which is set in a small, round, stepped brass base like a trophy; "
+        "the handle is vertical and the big lens is at the top, turned toward the viewer. "
+        "Keep what makes it this one: "
+        "a big round lens in a thick bronze-brass ring over dark teal enamel, a small second lens at its left side, scrolled brass fittings at the neck, and a stout teal handle with brass bands and a heavy round end. "
+        "The curling silver clouds around the lens become a few small, solid, pale pewter cloud scrolls fixed to the ring. "
+        "The glass is clear pale blue-gray, opaque. "
+        "The object is BIG for the shelf: "
+        "it reaches up about 900 pixels above the board, nearly to the top of the picture, and stands firmly on the middle of the board, with a small dark contact shadow on the board only. "
+        "Nothing else is on the shelf. "
+        "The background stays completely flat, even, pure magenta (#FF00FF): "
+        "no wall, no shadow on it, no reflection of it; "
+        "it shows cleanly through every gap. "
+        "The LAST image shows ONLY the art style, the line weight and the camera angle: "
+        "do not draw its furniture. "
+        "The other image shows WHAT stands on the shelf: "
+        "keep its character, but not its drawing style. "
+        "It hangs on the room's LEFT wall, which recedes to the upper right: "
+        "every horizontal line of it that runs along the wall rises to the right at 30 degrees, and every vertical line stays vertical. "
+        "The wall itself is not drawn. "
+        + _HAND, "plan-shelf", _card("detectives-magnifying-glass"), "style-wall"),
+    "cloak-1": _piece(
+        _ALONE +
+        "The object: "
+        "the hooded cloak from the character picture, hung up for display from a short, dark walnut wall rail with two brass pegs and a brass hook in the middle. "
+        "Keep what makes it this cloak: "
+        "heavy cream cloth, a deep slate-teal hood and crossed collar with a dark lining, one round clasp at the breast, and a wide woven band of pictures along the hem (brown pines, blue waves, a small teal dragon, a golden beast) edged with teal stripes. "
+        "It hangs empty, from its hood and shoulders, in long, heavy, straight folds, closer to the wall and narrower than in the character picture, not as if someone wears it. "
+        "It hangs on the room's LEFT wall, which recedes to the upper right: "
+        "every horizontal line of it that runs along the wall rises to the right at 30 degrees, and every vertical line stays vertical. "
+        "The wall itself is not drawn. "
+        "The LAST image shows a picture hanging on that same wall: "
+        "slant the rail and the cloak exactly as it is slanted. "
+        "Do not draw the picture. "
+        + _HAND, _card("cloak-of-the-story-weaver"), "style-wall", "ref-heart-painting"),
+    "candle-1": _piece(
+        "Edit the first image, a small wall shelf on a flat magenta background. "
+        "Keep the shelf and its brackets exactly as they are: "
+        "same position, size, angle, wood, outlines. "
+        "Remove the magnifying glass and its base, and put the object below in its place. "
+        "The object: "
+        "the candle from the character picture, thick and tall, standing in the middle of the board. "
+        "Keep what makes it this candle: "
+        "a dusty violet wax pillar painted with one vertical chain of teal warding ornaments (rings, crescents, small diamonds and curls, no letters), cream wax melted over the top and dripping down the sides, one calm small flame, and a dark navy, ringed metal foot. "
+        "The flame is a plain, solid cream and amber shape without any glow around it. "
+        "The object is BIG for the shelf: "
+        "it reaches up about 900 pixels above the board, nearly to the top of the picture, and stands firmly on the middle of the board, with a small dark contact shadow on the board only. "
+        "Nothing else is on the shelf. "
+        "The background stays completely flat, even, pure magenta (#FF00FF): "
+        "no wall, no shadow on it, no reflection of it; "
+        "it shows cleanly through every gap. "
+        "The LAST image shows ONLY the art style, the line weight and the camera angle: "
+        "do not draw its furniture. "
+        "The other image shows WHAT stands on the shelf: "
+        "keep its character, but not its drawing style. "
+        + _HAND, "glass-1", _card("warding-candle"), "style-wall"),
+    "mask-1": _piece(
+        "Edit the first image, a small wall shelf on a flat magenta background. "
+        "Keep the shelf and its brackets exactly as they are: "
+        "same position, size, angle, wood, outlines. "
+        "Remove the magnifying glass and its base, and put the object below in its place. "
+        "The object: "
+        "the mask from the character picture, worn by a plain, dark walnut display bust: "
+        "a smooth, featureless egg-shaped head on a short neck and a small round stepped foot, like a hat maker's stand, only as large as it must be to carry the mask. "
+        "It faces the viewer, turned slightly to the lower right. "
+        "Keep what makes it this mask: "
+        "a bone-white beast face with short pointed ears, empty black eye holes, a broad snout with two nostrils, small fangs along the lower edge, slate-blue inner ears and eye corners, a bronze ornament on the forehead, and black cords: "
+        "the cords are tied around the back of the bust, and one knotted black tassel hangs at each side of the face. "
+        "The object is BIG for the shelf: "
+        "it reaches up about 900 pixels above the board, nearly to the top of the picture, and stands firmly on the middle of the board, with a small dark contact shadow on the board only. "
+        "Nothing else is on the shelf. "
+        "The background stays completely flat, even, pure magenta (#FF00FF): "
+        "no wall, no shadow on it, no reflection of it; "
+        "it shows cleanly through every gap. "
+        "The LAST image shows ONLY the art style, the line weight and the camera angle: "
+        "do not draw its furniture. "
+        "The other image shows WHAT stands on the shelf: "
+        "keep its character, but not its drawing style. "
+        + _HAND, "glass-1", _card("the-revelers-mask"), "style-wall"),
+    "painting-1": _piece(
+        "Edit the first image, a gilded picture frame with a landscape painting in it, on a flat pure magenta background. "
+        "Keep the frame, its carving, its dark side, its outlines, its size, position and slant, and the magenta background EXACTLY as they are. "
+        "Repaint ONLY the landscape inside the frame, as one finished, calm, old oil painting. "
+        "The smeared bands in it are damage: "
+        "paint over them completely. "
+        "The scene keeps its layout: "
+        "a pointed, snow-capped blue mountain with rugged, natural ridges in the distance, left of the middle, with a lower peak beside it; "
+        "a tall, weathered pale gray rock cliff at the right with a few dark green trees; "
+        "a steep dark blue-gray cliff at the left edge; "
+        "a green valley with one river that winds toward the viewer in soft, round S-curves; "
+        "round dark green bushes along the bottom; "
+        "a pale blue sky with one cream cloud. "
+        "All edges in the landscape are natural and irregular: "
+        "no straight lines, no zigzags, no hard geometric shapes, no thick black outlines inside the scene. "
+        "Separate the shapes by color and tone, with only a few thin, dark, broken ink lines on rocks and bushes. "
+        "Flat, muted, slightly dusty color with soft paper texture and crisp two-tone shadows. "
+        "The second image shows the same landscape on the item's card: "
+        "take the character of its rocks, mountain and river, but simpler, because the painting is seen small. "
+        "No text, no letters, no people, no glass, no shine. ", "plan-painting3", _card("gilded-painting")),
+}
+
+_BLOCKS = (
+    "Finish the FIRST image, a rough block model on a flat magenta background, as one real, richly drawn object. Keep the position, size, proportions and angle of every block EXACTLY; the flat shapes are only placeholders for the real things described below. "
+    "The background stays completely flat, even, pure magenta (#FF00FF): no wall, no floor, no shadow on it, and none of it reflects in the object. "
+    "The second image shows WHO or WHAT it is: take its character and its ornament from there, but not its drawing style. The third image shows ONLY the art style, the line weight and the camera angle: do not draw its furniture. "
+)
+
+display_round_19 = {
+    "moth-2": _piece(
+        _BLOCKS +
+        "The object: a very large, dark moth in front of a lit table lamp on a small round side table. It is seen very small in the game, so the moth must be the first thing one sees: a big, dark, wide-winged shape against a bright shade. "
+        "The moth: seen from its back, wings spread wide, far wider than the lampshade. The forewings are dark, dusty slate blue with a few fine cream veins, a narrow cream outer border and ONE large round cream eyespot with a dark blue center on each; "
+        "the smaller hindwings are deep navy blue with pale crescent marks. A thick, furry cream body and two big feathery cream antennae. A real, quiet moth: small dark eyes, no face. A heavy ink outline runs around the whole moth. "
+        "The lampshade: smooth parchment, lit from inside, a strong warm amber that is palest in the middle, with a thin dark brass rim at the top and the bottom; no pattern, no rays, and no glow outside the shade. "
+        "The lamp has a short, aged brass stem and a round brass foot. The table: dark walnut, a round top seen as a wide ellipse, one turned leg and three curved feet. "
+        + _HAND, "plan-moth", _card("mystical-moth"), "style-floor"),
+    "glass-2": _piece(
+        _BLOCKS.replace("a rough block model", "a rough block model standing on a finished wooden wall shelf") +
+        "The shelf stays as it is: same wood, brackets, outlines and angle; only paint the wood grain over the flat brown patch in its middle. "
+        "The object: a big detective's magnifying glass that leans back against the wall behind the shelf, its handle slanting down to the lower left with the round end of the handle on the board. It is seen very small in the game, so its plain, dark shape must be clear at a glance: one big thick ring and one stout slanting handle. "
+        "The ring is thick, DARK teal enamel, nearly black-green, with one narrow bronze-brass band along its inner edge. The handle is the same dark teal with bronze-brass bands and a heavy, round bronze-brass end; two small brass scrolls at the neck. "
+        "The small dark ring at the left is a second, smaller lens fixed to the big ring. The gray lumps are small, solid, pale pewter cloud scrolls fixed close to the ring. "
+        "The big lens is one clear, even, very pale blue-gray with only two short curved white highlights at the upper left, no reflections of things: it is glass, not a mirror. "
+        "A small dark contact shadow lies on the board under the handle's end. "
+        + _HAND, "plan-glass", _card("detectives-magnifying-glass"), "style-wall"),
+    # moth-2 kept the straight edges of the block model.
+    "moth-3": _piece(
+        "Edit this image. Keep everything exactly as it is, the lamp, the glowing amber shade, the moth's body, antennae, colors, veins and eyespots, the ink, the position and the size, and the flat pure magenta (#FF00FF) background. Change only two shapes. "
+        "1. The outline of the moth's wings: now it is made of straight lines with hard corners. Redraw it as a real moth's: the front edge of each forewing is a long, gently arched curve to a softly pointed tip, the outer edge is softly scalloped, and the hindwings are full and round with a wavy edge. The wings stay as large, as wide and as dark, with the same cream border and heavy ink outline. "
+        "2. The three feet of the table: now they are straight boards. Redraw them as graceful, curved, turned-out feet with small rounded toes, like the feet of an old tripod table, equally long and standing on the same level floor. "
+        "No glow outside the shade, no shadow on the background, no text.", "moth-2"),
+    "dragon-2": _piece(
+        "Edit the FIRST image, a small dragon sitting on a telescope, on a flat magenta background. Keep the dragon, its pose, face, wings and ink, and the telescope's position, size and angle exactly as they are. Change only two things. "
+        "1. The telescope's foot: the plain stepped ellipses at the bottom are placeholders. Finish them as one stout, low column on a round, stepped foot of dark, aged brass and iron that lies FLAT on the floor and is seen from high above: wide, round ellipses, exactly as wide and as tall as the placeholders. The column joins the tube above it and stands in the middle of the foot. "
+        "2. The white tube is too bright. Paint it as old, matte, dusty enamel, a dull, darkish parchment tan, clearly darker than the dragon's cream belly, with a darker brown shadow along its lower half and no white shine. The brass bands are dark, aged brass. "
+        "The background stays completely flat, even, pure magenta (#FF00FF): no shadow on it, no stray lines under the foot. The second image shows ONLY the art style and the high camera angle, as at the round table in it: do not draw its furniture. "
+        + _HAND, "plan-dragon", "style-floor"),
+    "cloak-2": _piece(
+        _BLOCKS +
+        "The object: a hooded cloak that hangs FLAT against a wall like a tapestry, on display, from TWO brass hooks on a short, dark walnut rail. One hook holds each shoulder. Nobody is in it: no body, no shoulders, no roundness, no wide skirt; the cloth is a flat, heavy, empty panel with long, straight, vertical folds. "
+        "Keep from the second image: heavy cream cloth, a deep slate-teal hood and crossed collar, one round clasp at the breast, the front edge with a teal stripe, and along the hem a wide woven band of pictures (brown pines, blue waves, a small teal dragon, a golden beast) between teal stripes; the pictures are few, large and dark enough to be seen from afar. "
+        "The empty hood is limp and pressed flat, its point resting on the rail between the hooks, with only a narrow dark opening. "
+        "It hangs on the room's LEFT wall, which recedes to the upper right: the rail, the shoulders and the hem all rise to the right at 30 degrees, exactly as in the block model, and every fold hangs straight down. The wall itself is not drawn. "
+        + _HAND, "plan-cloak", _card("cloak-of-the-story-weaver"), "style-wall"),
+    "mask-2": _piece(
+        "Edit the first image, a mask on a wooden head on a small wall shelf, on a flat magenta background. Keep the mask, its angle, size, colors and ink, its two black tassels, the shelf and its brackets exactly as they are. "
+        "Remove the round wooden head, its neck and its foot completely. In their place the mask is carried by a plain, slim display stand, almost black iron: one thin, straight post that rises from a small, flat, round iron foot in the middle of the board and ends hidden behind the mask. Nothing of the stand shows above or beside the mask. "
+        "Where the head was, there is now only the flat magenta background, right up to the outline of the mask. Behind the mask's two eye holes it is dark, nearly black. The cord at the side of the mask hangs down loosely with the tassel. A small dark contact shadow lies on the board only. "
+        "The mask has a heavy ink outline all around. The background stays completely flat, even, pure magenta (#FF00FF). No text.", "mask-1", _card("the-revelers-mask")),
+    # cloak-2 hangs flat, but reads as a curtain: the hood is lost. So this one starts from round 18's cloak again.
+    "cloak-3": _piece(
+        "Edit the FIRST image, a hooded cloak hanging from a wall rail, on a flat pure magenta (#FF00FF) background. It must stay plainly the same hooded cloak: same colors, same big slate-teal hood with its point and dark opening, same crossed collar and round clasp, same teal front edge, same picture hem, same ink. "
+        "The problem: it looks as if an invisible person wears it. Make it an EMPTY cloak that hangs on display from TWO brass hooks: "
+        "1. The rail is a little longer and slants up to the right at 30 degrees as now. The middle hook is gone. The cloak hangs from the two outer brass hooks, one at each shoulder: the teal collar is pulled up into a small peak at each hook, and between the two hooks its edge sags a little. "
+        "2. The hood is empty and limp: it lies flat against the wall between the hooks, its soft point just over the rail, its opening collapsed to a narrow, soft, dark fold. "
+        "3. Below, the cloth hangs flat and straight down from the two hooks like a heavy curtain, in long parallel vertical folds, with no rounded shoulders, no body and no bell shape: the hem is only a little wider than the shoulders, and it rises to the right at the same 30 degree slant as the rail. "
+        "4. The band of pictures along the hem is a little taller, and its trees, waves, teal dragon and golden beast are larger and darker. "
+        "The whole thing, rail and hem included, lies well inside the picture with magenta all around. The second image shows the same cloak on its card. The third image shows ONLY the line weight and style: do not draw its furniture. "
+        "No wall, no shadow on the background, no glow, no text.", "cloak-1", _card("cloak-of-the-story-weaver"), "style-wall"),
+}
+
+# Round 20: the maintainer's answers to round 19. The glass is smaller, has no clouds and stands in a holder; the moth is seen
+# at an angle, at an old lamp instead of a modern shade.
+display_round_20 = {
+    "glass-3": _piece(
+        _BLOCKS.replace("a rough block model", "a rough block model standing on a finished wooden wall shelf") +
+        "The shelf stays as it is: same wood, brackets, outlines and angle; only paint the wood grain over the flat brown patch in its middle. "
+        "The object: a detective's magnifying glass held upright on display by a small, plain stand. It is seen very small in the game, so its plain, dark shape must be clear at a glance: one thick round ring and one stout handle that slants down to the lower left and ends free in the air above the board. "
+        "The stand is almost black iron, slim and simple: a small, flat, round foot lying on the middle of the board, seen from above as an ellipse, one thin, straight post, and at its top a small open cradle, a two-pronged fork that grips the neck of the glass between ring and handle. Nothing else of the stand shows. "
+        "The ring is thick, DARK teal enamel, nearly black-green, with one narrow bronze-brass band along its inner edge. The handle is the same dark teal with a bronze-brass neck and a heavy, round bronze-brass end. "
+        "The small dark ring at the left is a second, smaller lens fixed to the big ring. "
+        "There are NO clouds, no scrolls, no swirls and no ornaments around the ring, although the second image has them. "
+        "The big lens is one clear, even, very pale blue-gray with only two short curved white highlights at the upper left, no reflections of things: it is glass, not a mirror. "
+        "A small dark contact shadow lies on the board around the stand's foot. "
+        + _HAND, "plan-glass3", _card("detectives-magnifying-glass"), "style-wall"),
+    "moth-4": _piece(
+        "Draw exactly ONE object alone in the middle of a completely flat, even, pure magenta (#FF00FF) background, filling about 88 percent of the picture's height. No floor, no wall, no shadow on the background, no frame. "
+        "The object: a big moth that has settled on an old brass oil lamp, which stands on a small, round, turned-wood stand. It is seen very small in the game, so the moth is the first thing one sees: large, dark wings against the lit glass. "
+        "THE MOTH is the one in the first image: the same dark, dusty slate-blue forewings with fine cream veins, a narrow cream border and one large round cream eyespot with a dark blue center on each; the same smaller, deep navy hindwings with pale crescent marks; the same thick, furry cream body and two feathery cream antennae. "
+        "But it is turned: NOT flat, NOT symmetrical, NOT facing us. It is seen at a clear three-quarter angle from above. It clings to the upper right side of the lamp's glass chimney; its body points diagonally up to the left, toward the flame. "
+        "Its wings are half raised and open: the near wing pair, on the right, is spread wide toward us and shows its whole broad face; the far pair, on the left, is strongly foreshortened, narrower, and partly behind the body and the chimney. The wings are almost as wide as the stand's table top is, about twice as wide as the lamp. "
+        "THE LAMP is Victorian: a round, squat, aged brass oil font on a stepped brass foot, a brass burner collar with a small wick wheel, and a tall, clear glass chimney with a soft bulge, open at the top, with one warm orange flame inside; the glass is pale amber from the flame. NO lampshade of any kind. "
+        "THE STAND is dark walnut: a small, round top seen from above as a wide ellipse, one turned leg and three graceful, curved feet with rounded toes on one level floor, like the round table in the second image. "
+        "From top to bottom: chimney and moth take the upper half, the lamp's brass font and foot a little, the stand the lower two fifths. "
+        "The second image shows ONLY the art style, the line weight and the high camera angle: do not draw its furniture. The third image is the moth's card, for its character only: not its white wings, not its big eyes. "
+        + _HAND, "moth-3", "style-floor", _card("mystical-moth")),
+    # The same moth at the second old lamp, so that only the lamp is chosen.
+    "moth-5": _piece(
+        "Edit the FIRST image, a moth on an oil lamp on a small round table, on a flat pure magenta (#FF00FF) background. Keep the moth exactly as it is: its place, size, angle, wings, colors, eyespots, body, legs, antennae and ink. Keep the table exactly as it is. "
+        "Change only the lamp: remove the oil lamp completely, with its glass chimney, burner, wheel, brass bowl and foot. In its place stands an old candle lantern. "
+        "THE LANTERN: a sturdy, square, upright hand lantern of dark, aged brass and black iron, about as tall as the oil lamp was and clearly wider than its chimney, about as wide as its brass bowl. It is turned so that one corner points toward us and two of its sides are seen, from above. "
+        "It has a square, stepped base that stands flat on the middle of the table, four slim corner posts, plain, clear panes, a small, pierced, pyramid-shaped roof with a round vent cap, and a ring handle on top that leans to the left. Inside stands one short, thick cream candle with one warm orange flame; the panes are pale amber from the flame, brightest in the middle, and not pink. "
+        "The moth clings with its front legs to the lantern's right front corner post, before the lit panes. "
+        "The second image shows ONLY the art style and the line weight: do not draw its furniture. "
+        "The background stays completely flat, even, pure magenta (#FF00FF): no glow outside the lantern, no shadow on the background, no text. "
+        + _HAND, "moth-4", "style-floor"),
+}
+
+
+# After round 20 the raven, the moth and the dragon got new sizes. That is done in export_pieces.py; no picture was made for it.
+
+# Round 21: hanging plants for The Soaking in Nature, in place of the pots on the floor. export_plants.py cuts and hangs them.
+# The style pictures are crops of the finished room.
+_PLANTS = ".superpowers/heart-of-the-library/source/plants/"
+plants_round_21 = {
+    "plants-1": {
+        "prompt": (
+            "Draw exactly FOUR separate hanging plants side by side in one row on a completely flat, even, pure magenta (#FF00FF) background. Wide, clean magenta gaps lie between them: no leaf, chain or shadow of one touches another. "
+            "Nothing else: no wall, no ceiling, no hook, no bracket, no shelf, no shadow on the background, no frame. The magenta shows cleanly through every gap between leaves and chains, and none of it reflects in the plants. "
+            "Each plant hangs perfectly still and straight. Its three chains or cords rise from the rim of the pot and meet in one small iron ring; from that ring ONE single vertical chain or cord goes straight up and ends, cut off, at the same height near the top of the picture. "
+            "They are seen very small in a game, so each has a simple, bold silhouette: FEW, LARGE leaves in clear clumps, not hundreds of tiny ones. The pots are clearly visible, not buried in leaves. "
+            "From left to right: "
+            "1. A big, full Boston fern in a round, shallow basket of dark woven willow with a black iron rim, on black iron chains. Its long fronds arch out to all sides and hang down below the basket. The widest of the four. "
+            "2. English ivy in a plain, aged terracotta pot that sits in a net of knotted, tan hemp cord. Dark green, lobed leaves; four strands of different lengths trail far below the pot. "
+            "3. A heartleaf vine in a round, tarnished brass bowl on thin brass chains. Large, plain, heart-shaped leaves in a lighter, yellowish olive green; three long strands trail far down, one much longer than the others. "
+            "4. A small, light fern with a few drooping fronds and one trailing strand of ivy, in a small, dark slate-blue glazed clay pot on black iron chains. The narrowest of the four. "
+            "The greens are natural and a little warm and light on their upper sides, so that they stand out from a dark green wall; the undersides are deep, dark green. No flowers. Old, Victorian, nothing modern, no plastic, no macrame patterns. "
+            "The first image shows the art style, the line weight, the greens and the high camera angle: draw the leaves like the potted fern and ivy in it, but do not draw its furniture. The second image shows how the room draws chains and metal: do not draw its chandelier or wall. "
+            + _HAND.replace("the red armchair", "the armchair").replace("the round table in the room picture", "the potted plants in the first image: one looks down into each pot, whose rim is a wide ellipse")
+        ),
+        "reference_image": [_PLANTS + "style-plants.png", _PLANTS + "style-ceiling.png"],
+        "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+    },
+}

@@ -5,7 +5,8 @@
  * - Finished (`.finish-quest-btn`, opens the Finished sheet) and Link book (`.edit-quest-btn`)
  *   are routed by the delegated click handler to QuestController.
  * - Atmosphere steppers are the shared atmosphere rows; BuffController handles their clicks.
- * - The reading sprint's box only shows the session; its link is a quick action (ui/shellNav.js).
+ * - The reading sprint's box only shows the session; its link is a quick action (ui/shellNav.js), to
+ *   the room of the sprint in progress.
  * - The month-end line is computeAtmosphericPayout, the same function End of Month pays with.
  * It re-renders on the state events and form fields it reads.
  */
@@ -19,7 +20,8 @@ import { buildTodayViewModel } from '../viewModels/todayViewModel.js';
 import { createInventoryViewModel } from '../viewModels/inventoryViewModel.js';
 import { computeAtmosphericPayout } from '../services/atmosphericPayout.js';
 import { renderAtmosphereRows } from '../ui/atmosphereRows.js';
-import { getActiveTab } from '../tabs.js';
+import { sectionOrHeart } from '../restoration/rooms.js';
+import { getActiveTab, pointLinkAt } from '../tabs.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 import { questLine, renderFinishedCard } from '../ui/finishedCard.js';
 import { count, formatClock, outcomeText } from '../services/sprintRules.js';
@@ -164,12 +166,14 @@ export class TodayController extends BaseController {
 
     renderSprint(snapshot = this.dependencies.sprintSession.snapshot()) {
         const { status, link } = this.sprintText(snapshot);
+        const partOf = (part) => this.panel.querySelector(`[data-today-sprint="${part}"]`);
         const write = (part, text) => {
-            const node = this.panel.querySelector(`[data-today-sprint="${part}"]`);
+            const node = partOf(part);
             if (node && node.textContent !== text) node.textContent = text;
         };
         write('status', status);
         write('link', link);
+        if (partOf('link')) pointLinkAt(partOf('link'), sectionOrHeart(snapshot.running?.room));
     }
 
     sprintText({ phase, running, secondsLeft }) {

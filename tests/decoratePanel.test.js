@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  *
  * The Decorate screen drawn from hand-made views: what each shows, which choice each control passes
- * on, and what keeps its element, its row and focus. heartRoomController.test.js runs the panel
+ * on, and what keeps its element, its row and focus. roomController.test.js runs the panel
  * with the real save.
  */
 import { createDecoratePanel, shortText } from '../assets/js/components/DecoratePanel.js';

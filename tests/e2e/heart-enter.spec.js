@@ -503,7 +503,8 @@ test.describe('Tapping on for 3 seconds', () => {
                 onlyOn(testInfo, 'phone');
                 test.setTimeout(180_000);
                 await page.setViewportSize({ width, height });
-                await setUp(page);
+                // Not the first visit, which saves what the room starts with.
+                await setUp(page, { extra: { roomDecor: { theme: 'dark', shownRepairs: [], placed: { heart: {} } } } });
                 await open(page, prepare ? 'heart' : 'restoration');
                 await prepare?.(page);
                 await page.evaluate(() => {

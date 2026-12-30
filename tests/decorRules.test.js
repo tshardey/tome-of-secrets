@@ -2,37 +2,48 @@
  * decorConfig and decorRules: what can be bought, what is unlocked and which colors show.
  */
 import { DECOR_GROUPS, DEFAULT_SKIN_TONE, ORIGINAL, SKIN_TONES } from '../assets/js/config/decorConfig.js';
-import { findItem, isGroupUnlocked, lookOf, repairsInRoom } from '../assets/js/services/decorRules.js';
+import { findItem, groupsOf, isGroupUnlocked, lookOf, repairsInRoom } from '../assets/js/services/decorRules.js';
 import { restorationProjects } from '../assets/js/character-sheet/data.js';
+import { getRoom } from '../assets/js/restoration/rooms.js';
 
 const NOOK = 'create-cozy-nooks';
 const WITHOUT_NOOK = ['restore-grand-entrance', 'repair-front-desk', 'restore-main-catalog', 'polish-grand-chandelier'];
 const ALL = [...WITHOUT_NOOK, NOOK];
 const items = DECOR_GROUPS.flatMap((group) => group.items);
+const HEARTS = DECOR_GROUPS.filter(({ room }) => room === 'heart');
 const HEX = /^#[0-9a-f]{6}$/;
 
 const PLAIN = { walls: ORIGINAL, rug: ORIGINAL, booth: ORIGINAL };
 const NOTHING = { walls: null, rug: null, booth: null };
-const look = (options) => lookOf({ inUse: PLAIN, ownedIds: [], preview: null, repairedIds: ALL, ...options });
+/** The color of each group's look; null is the original. */
+const look = (options) => {
+    const shown = lookOf('heart', { inUse: PLAIN, ownedIds: [], preview: null, repairedIds: ALL, ...options });
+    return Object.fromEntries(Object.entries(shown).map(([group, item]) => [group, item && item.tint]));
+};
 
 describe('the shop', () => {
-    test('the eight items cost 410 and every id is unique', () => {
-        expect(items).toHaveLength(8);
-        expect(items.reduce((sum, { price }) => sum + price, 0)).toBe(410);
-        expect(new Set([...items.map(({ id }) => id), ORIGINAL]).size).toBe(9);
+    test("the Heart's eight items cost 410, and every id in the shop is unique", () => {
+        const hearts = HEARTS.flatMap((group) => group.items);
+        expect(hearts).toHaveLength(8);
+        expect(hearts.reduce((sum, { price }) => sum + price, 0)).toBe(410);
+        const ids = [...DECOR_GROUPS, ...items].map(({ id }) => id).concat(ORIGINAL);
+        expect(new Set(ids).size).toBe(ids.length);
     });
 
     test('wallpaper costs 60, rugs 40 and leather 50', () => {
-        expect(DECOR_GROUPS.map(({ id, items: list }) => [id, list.map(({ price }) => price)]))
+        expect(HEARTS.map(({ id, items: list }) => [id, list.map(({ price }) => price)]))
             .toEqual([['walls', [60, 60, 60]], ['rug', [40, 40]], ['booth', [50, 50, 50]]]);
     });
 
     test('every color is a full hex color', () => {
-        for (const { swatch, tint } of items) {
-            expect(swatch).toMatch(HEX);
-            expect(tint).toMatch(HEX);
+        for (const { swaps, original, items: list } of DECOR_GROUPS) {
+            expect(original.swatch).toMatch(HEX);
+            for (const { swatch, tint, stone } of list) {
+                expect(swatch).toMatch(HEX);
+                // A group that swaps pictures lays no color.
+                if (!swaps) (stone ? [stone.dodge, stone.multiply] : [tint]).forEach((color) => expect(color).toMatch(HEX));
+            }
         }
-        DECOR_GROUPS.forEach(({ original }) => expect(original.swatch).toMatch(HEX));
         SKIN_TONES.forEach(([, , swatch]) => expect(swatch).toMatch(HEX));
     });
 
@@ -46,6 +57,22 @@ describe('the shop', () => {
         expect(findItem('rug-emerald'))
             .toEqual({ group: 'rug', id: 'rug-emerald', name: 'Emerald', price: 40, swatch: '#1f5a40', tint: '#40705a' });
         for (const id of [ORIGINAL, 'rug-gold', 'rug', '', undefined, null]) expect(findItem(id)).toBeNull();
+    });
+});
+
+describe('what the Decorate screen reads of a group', () => {
+    test('its camera is one of its room, and the leather is seen from the nook', () => {
+        DECOR_GROUPS.forEach(({ room, camera = 'room' }) => expect(getRoom(room).cameras).toHaveProperty(camera));
+        expect(HEARTS.filter(({ camera }) => camera).map(({ id, camera }) => [id, camera])).toEqual([['booth', 'nook']]);
+    });
+
+    test('one that has to be opened says how, with the right number', () => {
+        DECOR_GROUPS.filter(({ needs }) => needs).forEach(({ needs, lockedText }) => {
+            expect(lockedText).toEqual(expect.any(String));
+            if (!needs.repairs) return;
+            expect(lockedText).toContain(`Finish ${needs.repairs} repairs `);
+            expect(lockedText).toContain('{have}');
+        });
     });
 });
 
@@ -74,6 +101,13 @@ describe('unlocking', () => {
         expect(isGroupUnlocked('walls', [...elsewhere, 'no-such-project'])).toBe(false);
     });
 
+    test('groupsOf gives the groups of one built room', () => {
+        expect(groupsOf('heart')).toEqual(HEARTS);
+        DECOR_GROUPS.forEach((group) => expect(groupsOf(getRoom(group.room).key)).toContain(group));
+        expect(groupsOf('99')).toEqual([]);
+        expect(groupsOf(undefined)).toEqual([]);
+    });
+
     test('an unknown group and no repairs are locked', () => {
         expect(isGroupUnlocked('ceiling', ALL)).toBe(false);
         expect(isGroupUnlocked('rug', undefined)).toBe(false);
@@ -87,6 +121,10 @@ describe('lookOf', () => {
     test('owned items in use show their tint; the original look is null', () => {
         expect(look({ inUse: IN_USE, ownedIds: OWNED })).toEqual({ walls: '#67506f', rug: '#40705a', booth: '#465a80' });
         expect(look({ ownedIds: OWNED })).toEqual(NOTHING);
+    });
+
+    test('a look is the whole item, as findItem gives it', () => {
+        expect(lookOf('heart', { inUse: IN_USE, ownedIds: OWNED, preview: null, repairedIds: ALL }).rug).toEqual(findItem('rug-emerald'));
     });
 
     test('a preview wins, owned or not, and only in its own group', () => {

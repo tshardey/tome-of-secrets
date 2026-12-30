@@ -1,5 +1,5 @@
-import { createHeartRoomScene } from '../assets/js/components/HeartRoomScene.js';
-import { createHeartRoomViewModel } from '../assets/js/viewModels/heartRoomViewModel.js';
+import { createRoomScene } from '../assets/js/components/RoomScene.js';
+import { createRoomViewModel } from '../assets/js/viewModels/roomViewModel.js';
 import { heartRoom } from '../assets/js/character-sheet/data.js';
 import { RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
 
@@ -10,13 +10,16 @@ const FLAMES = heartRoom.flames.map((_flame, i) => `flame${i}`);
 
 let frame, scene, onSelect, onTint, decodes, decodePicture;
 
+/** Colors by group → the items the view model takes. */
+const itemsOf = (look) => look && Object.fromEntries(Object.entries(look).map(([group, tint]) => [group, tint && { tint }]));
+
 /** What the controller passes in: the view model's output for these finished and shown repairs. */
-const view = ({ repaired = [], theme = 'dark', cat = false, items = [], atmospheres, reader, look, skinTone, active = [], ...rest } = {}) => ({
-    ...createHeartRoomViewModel({
+const view = ({ repaired = [], theme = 'dark', cat = false, atmospheres, reader, look, skinTone, active = [], ...rest } = {}) => ({
+    ...createRoomViewModel(heartRoom, {
         completed: repaired, shown: repaired, blueprints: 0, theme,
         activeQuests: active.map((projectId) => ({ type: RESTORATION_QUEST_TYPE, restorationData: { projectId } })),
-        itemNames: cat ? ['Tome-Bound Cat', ...items] : items,
-        atmospheres, reader, look, skinTone
+        itemNames: [], places: cat ? { 'own-cat': 'tome-bound-cat' } : {},
+        atmospheres, reader, look: itemsOf(look), skinTone
     }),
     selectedId: null,
     ...rest
@@ -73,7 +76,7 @@ beforeEach(() => {
         decodes.push(this.src);
         return decodePicture(this);
     };
-    scene = createHeartRoomScene({ frame, onSelect, onTint });
+    scene = createRoomScene({ room: heartRoom, frame, onSelect, onTint });
 });
 
 afterEach(() => {
@@ -97,6 +100,7 @@ describe('pictures', () => {
         await scene.show(view());
         const order = [...themeEl('dark').children].map((i) => i.dataset.layer);
         expect([...order].sort()).toEqual(['rundown', 'full', ...Object.keys(heartRoom.layers), ...FLAMES].sort());
+        expect(order).toEqual(heartRoom.stack);
         expect(order.slice(0, 3)).toEqual(['rundown', 'floor', 'walls']);
         expect(order[order.length - 1]).toBe('full');
         ['desk', 'nook', 'hearth'].forEach((piece) =>
@@ -129,15 +133,15 @@ describe('pictures', () => {
     test('pictures are decorative and come from the configured image host', async () => {
         scene.destroy();
         window.__IMAGES_CDN_BASE = 'https://cdn.example/images';
-        scene = createHeartRoomScene({ frame, onSelect });
+        scene = createRoomScene({ room: heartRoom, frame, onSelect });
         await scene.show(view({ cat: true }));
         expect(all('img').every((i) => i.getAttribute('alt') === '')).toBe(true);
-        expect(layer('desk').src).toBe('https://cdn.example/images/heart/v1/dark-desk.webp');
+        expect(layer('desk').src).toBe('https://cdn.example/images/heart/v2/dark-desk.webp');
         expect(object('cat-awake').src).toBe('');          // no nook, no cat
         await scene.show(view({ repaired: [NOOK], cat: true }));
         expect(all('.heart-object[src]').map((i) => i.src)).toEqual([
-            'https://cdn.example/images/heart/v1/cat-awake-shadow.webp',
-            'https://cdn.example/images/heart/v1/cat-awake.webp'
+            'https://cdn.example/images/heart/v2/cat-awake-shadow.webp',
+            'https://cdn.example/images/heart/v2/cat-awake.webp'
         ]);
     });
 
@@ -162,12 +166,11 @@ describe('objects in the room', () => {
     const HEARTH = 'the-cozy-hearth';
     const TEA = 'the-herbalists-nook';
     const CANDLE = 'the-candlight-study';
-    const MUSIC = 'the-soundscape-spire';
 
     test('shadows are painted before every picture, and pictures in data order', async () => {
         await scene.show(view());
         await scene.show(view({ theme: 'light' }));
-        const files = heartRoom.objects.flatMap((o) => o.files);
+        const files = heartRoom.objects.flatMap((o) => o.files ?? []);
         const isShadow = (file) => file.endsWith('-shadow');
         expect(all('.heart-object').map((i) => i.dataset.object))
             .toEqual([...files.filter(isShadow), ...files.filter((file) => !isShadow(file))]);
@@ -251,7 +254,7 @@ describe('objects in the room', () => {
             expect(decodes.some((src) => src.includes('cat-awake'))).toBe(false);
 
             scene.destroy();
-            scene = createHeartRoomScene({ frame, onSelect });
+            scene = createRoomScene({ room: heartRoom, frame, onSelect });
             failing('cat');
             await scene.show(save('reading'));
             await flush();
@@ -366,16 +369,15 @@ describe('objects in the room', () => {
     });
 
     test('effects are placed from the data, under the outlines and hidden from screen readers', async () => {
-        await scene.show(view({ repaired: [DESK], atmospheres: [HEARTH, CANDLE, TEA, MUSIC] }));
+        await scene.show(view({ repaired: [DESK], atmospheres: [HEARTH, CANDLE, TEA] }));
         const effect = (id) => frame.querySelector(`.heart-effect[data-effect="${id}"]`);
         const embers = (id) => [...effect(id).querySelectorAll('.heart-ember')]
             .map((el) => ['cx', 'cy', 'rx', 'ry'].map((key) => Number(el.getAttribute(key))));
-        expect(embers('fire')).toEqual([[196, 368, 24, 24], [212, 392, 52, 24]]);
+        expect(embers('fire')).toEqual([[196, 368, 24, 24], [194, 392, 22, 15]]);
         expect(embers('candle')).toEqual([[295, 247, 20, 20], [344, 247, 20, 20]]);
         // The place is on a parent: the animation's own transform would replace it.
         const place = (id) => effect(id).querySelector('.heart-steam').parentElement.getAttribute('transform');
         expect(place('tea')).toBe('translate(318 376)');
-        expect(place('music')).toBe('translate(377 338) scale(0.42)');
         all('.heart-steam').forEach((el) => expect(el.hasAttribute('transform')).toBe(false));
 
         all('.heart-effect').forEach((el) => {
@@ -383,7 +385,7 @@ describe('objects in the room', () => {
             expect(el.getAttribute('pointer-events')).toBe('none');
             ALL.forEach((id) => expect(el.compareDocumentPosition(outline(id))).toBe(Node.DOCUMENT_POSITION_FOLLOWING));
         });
-        expect(frame.querySelector('defs #heart-ember-light')).not.toBeNull();
+        expect(frame.querySelector('defs #heart-ember-light-heart')).not.toBeNull();
     });
 
     test('an object arriving after destroy() is left alone', async () => {
@@ -748,7 +750,7 @@ describe('tints', () => {
 
     test('a scene without onTint still shows its colors', async () => {
         scene.destroy();
-        scene = createHeartRoomScene({ frame, onSelect });
+        scene = createRoomScene({ room: heartRoom, frame, onSelect });
         await scene.show(papered());
         await flush();
         expect(isOn()).toBe(true);
@@ -1010,7 +1012,7 @@ describe('outlines and pins', () => {
         expect(outline(DESK).getAttribute('aria-label')).toBe('Repair the Front Desk, needs repair');
         expect(outline(NOOK).getAttribute('aria-label')).toMatch(/, in progress$/);
         expect(outline(DOORS).getAttribute('aria-label')).toMatch(/, repaired$/);
-        const waiting = createHeartRoomViewModel({ completed: [DESK], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark' });
+        const waiting = createRoomViewModel(heartRoom, { completed: [DESK], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark' });
         await scene.show(waiting);
         expect(outline(DESK).getAttribute('aria-label')).toBe('Repair the Front Desk, finished');
         expect(outline(DESK).querySelector('.heart-pin')).not.toBeNull();   // the picture is still broken
@@ -1135,7 +1137,7 @@ describe('camera', () => {
     });
 
     test('an unknown camera is named in the error', () => {
-        expect(() => scene.lookAt('attic')).toThrow('Unknown Heart room camera: attic');
+        expect(() => scene.lookAt('attic')).toThrow('Heart of the Library has no camera "attic"');
     });
 
     test('the camera never shows past the edge of the picture', () => {

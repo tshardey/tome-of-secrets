@@ -1,5 +1,8 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { seed, serveArt } = require('./helpers/heartRoom');
+const { SEAL, testRoom } = require('../helpers/testRoom');
+const heartRoom = require('../../assets/data/heartRoom.json');
+const { pieces: PIECES } = require('../../assets/data/displayPieces.json');
 
 /**
  * The Heart of the Library room (#heart) in a real browser: playback of finished repairs, missing
@@ -55,6 +58,7 @@ const part = (page, name) => panel(page).locator(`[data-heart="${name}"]`);
 const frame = (page, theme = 'dark') => panel(page).locator(`.heart-frame[data-theme="${theme}"]`);
 const layer = (page, name, theme = 'dark') => panel(page).locator(`.heart-theme[data-theme="${theme}"] img[data-layer="${name}"]`);
 const object = (page, file) => panel(page).locator(`.heart-object[data-object="${file}"]`);
+const piece = (page, file) => panel(page).locator(`.heart-piece[data-piece="${file}"]`);
 const project = (page, id) => panel(page).locator(`.heart-project[data-project-id="${id}"]`);
 const row = (page, id) => panel(page).locator(`[data-heart-row="${id}"]`);
 const outline = (page, id) => panel(page).locator(`.heart-outline[data-project-id="${id}"]`);
@@ -352,13 +356,12 @@ test.describe('Objects in the room', () => {
         await seed(page, { extra: PROPS });
         await openRoom(page);
         await expectNothingPlays(page);
-        for (const file of ['gnome', 'gnome-shadow', 'painting', 'painting-shadow']) {
-            await expect(object(page, file)).toHaveCSS('opacity', '1');
-        }
+        for (const file of ['gnome', 'gnome-shadow']) await expect(object(page, file)).toHaveCSS('opacity', '1');
+        for (const file of ['gilded-painting', 'gilded-painting-shadow']) await expect(piece(page, file)).toHaveCSS('opacity', '1');
         await expect(object(page, 'moth')).toHaveCSS('opacity', '0');
         await expect(message(page)).toBeHidden();
         const props = art.urls.map((url) => url.split('/').pop()).filter((file) => !/^(dark|light)-/.test(file));
-        expect(props.sort()).toEqual(['gnome-shadow.webp', 'gnome.webp', 'painting-shadow.webp', 'painting.webp']);
+        expect(props.sort()).toEqual(['gilded-painting-shadow.webp', 'gilded-painting.webp', 'gnome-shadow.webp', 'gnome.webp']);
     });
 
     test('a missing gnome holds up nothing', async ({ page }) => {
@@ -369,7 +372,7 @@ test.describe('Objects in the room', () => {
         await expect(part(page, 'progress')).toHaveText('1 of 5 projects repaired', { timeout: 10_000 });
         await expectPlaybackOver(page, { timeout: 10_000 });
         await expect(message(page)).toBeHidden();
-        await expect(object(page, 'painting')).toHaveCSS('opacity', '1');
+        await expect(piece(page, 'gilded-painting')).toHaveCSS('opacity', '1');
         expect(art.urls.filter((url) => url.endsWith('/gnome.webp'))).not.toEqual([]);
         await expect(object(page, 'gnome')).toBeHidden();
         await expect(object(page, 'gnome-shadow')).toHaveCSS('opacity', '0');
@@ -379,16 +382,17 @@ test.describe('Objects in the room', () => {
 
     /**
      * Nothing in the room chooses atmospheres yet, so these draw the real scene in a frame of
-     * their own, over the page, with the site's modules and styles.
+     * their own, over the page, with the site's modules and styles. `room` replaces the Heart.
      */
-    async function openScene(page) {
+    async function openScene(page, room = null) {
         await page.goto(SHEET);
         await waitForAppReady(page);
-        await page.evaluate(async () => {
+        await page.evaluate(async (otherRoom) => {
             const load = (path) => import(new URL(`assets/js/${path}`, document.baseURI).href);
-            const [{ createHeartRoomScene }, { createHeartRoomViewModel }] = await Promise.all([
-                load('components/HeartRoomScene.js'), load('viewModels/heartRoomViewModel.js')
+            const [{ createRoomScene }, { createRoomViewModel }, { getRoom, HEART }] = await Promise.all([
+                load('components/RoomScene.js'), load('viewModels/roomViewModel.js'), load('restoration/rooms.js')
             ]);
+            const shownRoom = otherRoom ?? getRoom(HEART);
             const el = document.createElement('div');
             el.id = 'test-frame';
             el.className = 'heart-frame';
@@ -396,18 +400,20 @@ test.describe('Objects in the room', () => {
             document.body.append(el);
             window.picked = [];
             window.tinted = [];
-            const scene = createHeartRoomScene({
+            const scene = createRoomScene({
+                room: shownRoom,
                 frame: el,
                 onSelect: (id) => window.picked.push(id),
                 onTint: (...news) => window.tinted.push(news)
             });
+            window.lookAt = scene.lookAt;
             window.showRoom = ({ selectable, ...save }) => scene.show({
-                ...createHeartRoomViewModel({
+                ...createRoomViewModel(shownRoom, {
                     completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...save
                 }),
                 selectable
             });
-        });
+        }, room);
         const root = page.locator('#test-frame');
         return {
             root,
@@ -433,13 +439,12 @@ test.describe('Objects in the room', () => {
         await expect(prop('fire')).toHaveCSS('filter', 'none');
         await expect(root).not.toHaveClass(/heart-frame--no-art/);
 
-        // Two others take their place, by day: every object is warmed, not only the cat.
-        await show({ theme: 'light', atmospheres: ['the-soundscape-spire', 'head-in-the-clouds'] });
-        for (const file of ['music', 'music-shadow', 'clouds', 'clouds-shadow']) await expect(prop(file)).toHaveCSS('opacity', '1');
-        for (const file of ['fire', 'tea', 'candle', 'reader']) await expect(prop(file)).toHaveCSS('opacity', '0');
+        // Another joins the tea, by day: every object is warmed, not only the cat.
+        await show({ theme: 'light', atmospheres: ['the-herbalists-nook', 'head-in-the-clouds'] });
+        for (const file of ['tea', 'tea-shadow', 'clouds', 'clouds-shadow']) await expect(prop(file)).toHaveCSS('opacity', '1');
+        for (const file of ['fire', 'candle', 'reader']) await expect(prop(file)).toHaveCSS('opacity', '0');
         await expect(prop('clouds')).toHaveCSS('filter', /sepia/);
         await expect(root.locator('.heart-effect')).toHaveCount(1);
-        expect(await animation(effect('music').locator('.heart-steam'))).toBe('heart-steam-rise');
     });
 
     test('objects that load before the room stay hidden until it is visible', async ({ page }) => {
@@ -448,7 +453,7 @@ test.describe('Objects in the room', () => {
         const release = art.hold('/dark-rundown');
         const { root, startShowing, object: prop, effect } = await openScene(page);
         const repairs = [DESK, CHANDELIER];
-        await startShowing({ completed: repairs, shown: repairs, itemNames: ['Garden Gnome'], atmospheres: ['the-herbalists-nook'] });
+        await startShowing({ completed: repairs, shown: repairs, places: { 'own-gnome': 'garden-gnome' }, atmospheres: ['the-herbalists-nook'] });
         const glow = (name) => root.locator(`.heart-glow[data-glow="${name}"]`);
         const early = [prop('gnome'), prop('gnome-shadow'), prop('tea'), effect('tea'), glow('desk'), glow('chandelier')];
         for (const file of ['gnome', 'gnome-shadow', 'tea']) await expect(prop(file)).toHaveClass(/\bon\b/); // loaded
@@ -515,19 +520,198 @@ test.describe('Objects in the room', () => {
         expect(await picked()).toEqual([DESK, DESK]);
     });
 
+    test.describe('pieces in the spots', () => {
+        const [CAT, RAVEN, MOTH, DRAGON, GRAMOPHONE, PAINTING, CANDLE] = ['tome-bound-cat', 'raven-familiar', 'mystical-moth',
+            'pocket-dragon', 'the-soundscape-spire', 'gilded-painting', 'warding-candle'];
+
+        /** The scene with the pieces' own pictures answered too. */
+        async function openPieces(page, room = null) {
+            await serveArt(page, room ? 'test-room/v1' : 'heart/v2');
+            const art = await serveArt(page, 'pieces/v1');
+            const opened = await openScene(page, room);
+            return { art, ...opened, piece: (file) => opened.root.locator(`.heart-piece[data-piece="${file}"]`) };
+        }
+
+        for (const [name, room, places] of [
+            ['the Heart', null, { 'floor-1': RAVEN, 'floor-2': GRAMOPHONE, 'floor-3': CAT, 'floor-4': MOTH, 'floor-5': DRAGON, 'wall-1': PAINTING, 'wall-4': CANDLE }],
+            ['a room with a flipped spot', testRoom, { 'floor-1': RAVEN, 'floor-2': MOTH, 'wall-1': CANDLE }],
+        ]) {
+            test(`the foot of a piece is on its spot, at every size, whole and zoomed: ${name}`, async ({ page }) => {
+                await page.emulateMedia({ reducedMotion: 'reduce' }); // the camera arrives at once
+                const { root, show } = await openPieces(page, room);
+                await show({ places });
+                await expect(root.locator('.heart-piece.on')).toHaveCount(2 * Object.keys(places).length);
+                const { spots, cameras } = room ?? heartRoom;
+                for (const width of [1280, 390, 320]) {
+                    await page.setViewportSize({ width, height: 800 });
+                    // As wide as the room's own frame is there (heart-room.css).
+                    await root.evaluate((el, px) => { el.style.width = `${px}px`; }, width === 1280 ? 700 : width - 58);
+                    for (const camera of Object.keys(cameras)) {
+                        await page.evaluate((to) => window.lookAt(to), camera);
+                        const boxes = await root.evaluate((el) => {
+                            const rect = (node) => { const { left, top, width: w, height: h } = node.getBoundingClientRect(); return { left, top, w, h }; };
+                            return { cam: rect(el.querySelector('.heart-cam')),
+                                pictures: [...el.querySelectorAll('.heart-piece')].map((img) => ({ ...img.dataset, ...rect(img) })) };
+                        });
+                        for (const { spot, piece, left, top, w, h } of boxes.pictures) {
+                            const { foot: [x, y], flip } = spots.find(({ id }) => id === spot);
+                            const isShadow = piece.endsWith('-shadow');
+                            const { size, foot } = PIECES[piece.replace('-shadow', '')];
+                            const across = foot[0] / size[0];
+                            const where = `${piece} at ${width}, ${camera}`;
+                            const isAt = left + (flip && !isShadow ? 1 - across : across) * w;
+                            expect(Math.abs(isAt - (boxes.cam.left + (x / 2048) * boxes.cam.w)), where).toBeLessThan(1);
+                            expect(Math.abs(top + (foot[1] / size[1]) * h - (boxes.cam.top + (y / 2048) * boxes.cam.h)), where).toBeLessThan(1);
+                        }
+                    }
+                }
+            });
+        }
+
+        test('three quick choices with slow pictures: the old piece stays, then the last one is there, and never two', async ({ page }) => {
+            const { art, root, show, startShowing, piece } = await openPieces(page);
+            await show({ places: { 'floor-1': PAINTING, 'floor-3': RAVEN } });
+            await expect(piece(RAVEN)).toHaveCSS('opacity', '1');
+            const [cat, gramophone, moth] = [CAT, GRAMOPHONE, MOTH].map((id) => art.hold(`/${id}`));
+            for (const id of [CAT, GRAMOPHONE, MOTH]) await startShowing({ places: { 'floor-3': id } });
+            await expect.poll(() => art.urls.filter((url) => url.includes(MOTH)).length).toBe(2);
+            await expect(piece(RAVEN)).toHaveCSS('opacity', '1');
+            cat();
+            // How many things there are in the spot, in every frame until the last one is there.
+            await page.evaluate((last) => {
+                window.seen = new Set();
+                const look = () => {
+                    const on = [...document.querySelectorAll('#test-frame .heart-piece[data-spot="floor-3"]')]
+                        .filter((el) => !el.dataset.piece.endsWith('-shadow') && Number(getComputedStyle(el).opacity) > 0);
+                    window.seen.add(on.map((el) => el.dataset.piece).join('+'));
+                    if (!window.seen.has(last)) requestAnimationFrame(look);
+                };
+                look();
+            }, MOTH);
+            gramophone();
+            await page.waitForTimeout(300); // they arrive, and nothing changes
+            moth();
+            await expect(piece(MOTH)).toHaveCSS('opacity', '1');
+            await expect.poll(() => page.evaluate(() => [...window.seen])).toEqual([RAVEN, MOTH]);
+            await expect(root.locator('.heart-piece[data-spot="floor-3"]')).toHaveCount(2);
+        });
+
+        /** Show each of `saves` in turn; for every frame, the opacity of each of `files` that is on the page. */
+        const watch = (page, saves, files) => page.evaluate(async ([steps, names]) => {
+            const seen = [];
+            for (const save of steps) {
+                void window.showRoom(save);
+                const until = performance.now() + 1500; // longer than any fade
+                do {
+                    await new Promise(requestAnimationFrame);
+                    seen.push(names.map((name) => [...document.querySelectorAll(`#test-frame :is([data-piece="${name}"], [data-object="${name}"])`)]
+                        .map((el) => Number(getComputedStyle(el).opacity))));
+                } while (performance.now() < until);
+            }
+            return seen;
+        }, [saves, files]);
+
+        for (const [name, ...stops] of [
+            ['from spot to spot and back', 'floor-1', 'floor-3', 'floor-1'],
+            ['from a spot to its own place and back', 'floor-1', 'own-raven', 'floor-1', 'own-raven'],
+        ]) {
+            test(`a moved thing is never visible in two places: ${name}`, async ({ page }) => {
+                await serveArt(page, 'pieces/v1');
+                await serveArt(page, 'test-room/v1');
+                const { root, show } = await openScene(page, testRoom);
+                const at = (spot) => ({ completed: [SEAL], shown: [SEAL], places: { [spot]: 'raven-familiar' } });
+                await show(at(stops[0]));
+                await expect(root.locator(':is([data-piece="raven-familiar"], [data-object="raven"]).on')).toHaveCSS('opacity', '1');
+                const frames = await watch(page, stops.slice(1).map(at), ['raven-familiar', 'raven', 'raven-familiar-shadow', 'raven-shadow']);
+                const visible = (opacities) => opacities.flat().filter((n) => n > 0);
+                for (const [piece, object, pieceShadow, shadow] of frames) {
+                    expect(visible([piece, object]).length).toBeLessThanOrEqual(1);
+                    expect(visible([pieceShadow, shadow]).length).toBeLessThanOrEqual(1);
+                }
+                expect(visible(frames.at(-1).slice(0, 2))).toEqual([1]);
+                // With no fade at all this would prove little.
+                expect(frames.some((frame) => visible(frame).some((n) => n < 1))).toBe(true);
+            });
+        }
+
+        test('on their own place the two cats still fade into each other, without a gap', async ({ page }) => {
+            await serveArt(page);
+            const { show, object: prop } = await openScene(page);
+            const save = (reader) => ({ completed: [NOOKS], shown: [NOOKS], places: { 'own-cat': 'tome-bound-cat' }, reader });
+            await show(save('reading'));
+            await expect(prop('cat')).toHaveCSS('opacity', '1');
+            const frames = await watch(page, [save(null), save('reading')], ['cat', 'cat-awake']);
+            for (const [[asleep], [awake]] of frames) expect(asleep + awake).toBeGreaterThan(0.5);
+            expect(frames.at(-1)).toEqual([[1], [0]]);
+        });
+
+        test('a piece fades in where nothing stood, and is gone at once when its spot is emptied', async ({ page }) => {
+            const { show, piece } = await openPieces(page);
+            await show({});
+            const opacities = (places) => page.evaluate(async ([wanted, file]) => {
+                void window.showRoom({ places: wanted });
+                const target = Object.keys(wanted).length ? 1 : 0;
+                const seen = [];
+                const until = performance.now() + 5000;
+                do {
+                    await new Promise(requestAnimationFrame);
+                    const el = document.querySelector(`#test-frame .heart-piece[data-piece="${file}"]`);
+                    if (el) seen.push(Number(getComputedStyle(el).opacity));
+                } while (seen.at(-1) !== target && performance.now() < until);
+                return seen;
+            }, [places, CAT]);
+            const shown = await opacities({ 'floor-3': CAT });
+            expect(shown.at(-1)).toBe(1);
+            expect(shown.some((n) => n > 0 && n < 1), shown.join()).toBe(true);
+            expect(await opacities({})).toEqual([0]); // in the first frame
+            await expect(piece(CAT)).not.toHaveClass(/\bon\b/);
+        });
+
+        test('pictures that fail leave the spot empty and the room as it is; the next show() has them', async ({ page }) => {
+            const { art, root, show, piece } = await openPieces(page);
+            art.fail = true;
+            await show({ places: { 'floor-3': CAT, 'wall-1': PAINTING } });
+            await expect.poll(() => art.urls.length).toBe(4);
+            await expect(root).toHaveAttribute('data-theme', 'dark');
+            await expect(root).not.toHaveClass(/heart-frame--no-art/);
+            await expect(root.locator('.heart-piece')).toHaveCount(0); // so no broken-picture icon
+            art.fail = false;
+            await show({ places: { 'floor-3': CAT, 'wall-1': PAINTING } });
+            await expect(piece(CAT)).toHaveCSS('opacity', '1');
+            await expect(piece(PAINTING)).toHaveCSS('opacity', '1');
+        });
+
+        test('the light theme warms them, the notes rise from the gramophone, and the marked spot is seen in both themes', async ({ page }) => {
+            const { root, show, startShowing, piece, effect } = await openPieces(page);
+            const mark = root.locator('.heart-spot-mark');
+            await startShowing({ places: { 'floor-2': GRAMOPHONE }, markedSpot: 'floor-3' });
+            await expect(root).toHaveAttribute('data-theme', 'dark');
+            await expect(piece(GRAMOPHONE)).toHaveCSS('filter', 'none');
+            expect(await animation(effect(GRAMOPHONE).locator('.heart-steam'))).toBe('heart-steam-rise');
+            await expect(mark).toHaveCSS('opacity', '1');
+            await expect(mark.locator('ellipse').last()).toHaveCSS('stroke', 'rgb(255, 225, 154)');
+            await expect(mark.locator('ellipse').first()).toHaveCSS('stroke', 'rgb(26, 18, 16)');
+
+            await show({ places: { 'floor-2': GRAMOPHONE }, markedSpot: 'wall-3', theme: 'light' });
+            await expect(piece(GRAMOPHONE)).toHaveCSS('filter', /sepia/);
+            await expect(mark.locator('rect')).toHaveCount(2);
+            await expect(mark.locator('rect').first()).toHaveCSS('fill', 'none');
+        });
+    });
+
     test.describe('colors', () => {
-        const BURGUNDY = { walls: '#7a2430', rug: null, booth: null };
+        const BURGUNDY = { walls: { tint: '#7a2430' }, rug: null, booth: null };
         const REPAIRS = { completed: [DOORS], shown: [DOORS] };
         // In percent of the room, on both sides of two edges of the wallpaper's box (heartRoom.json).
         const ON_WALL = [[8, 20], [50, 71]];
         const OFF_WALL = [[5, 20], [50, 74.5]];
 
         /** The room in grey, without fades. */
-        async function openGreyScene(page) {
+        async function openGreyScene(page, room = null) {
             await page.emulateMedia({ reducedMotion: 'reduce' });
-            const art = await serveArt(page);
+            const art = await serveArt(page, ...(room ? ['test-room/v1'] : []));
             art.picture = GREY;
-            return { art, ...await openScene(page) };
+            return { art, ...await openScene(page, room) };
         }
 
         /** Resolves once the scene has reported `count` tints, with all of them. */
@@ -563,10 +747,10 @@ test.describe('Objects in the room', () => {
         });
 
         test('wallpaper colors the wall and nothing beside it, in both themes', async ({ page }) => {
-            const { root, show, object: prop } = await openGreyScene(page);
+            const { root, show } = await openGreyScene(page);
             // Hangs on the wall: an object keeps its own color.
-            const ON_PAINTING = [[28.5, 32]];
-            const withPainting = { ...REPAIRS, itemNames: ['Gilded Painting'] };
+            const ON_PAINTING = [[28.3, 27.6]]; // the middle of wall-1
+            const withPainting = { ...REPAIRS, places: { 'wall-1': 'gilded-painting' } };
             await show(REPAIRS);
             expectGrey(await colorsAt(page, root, [...ON_WALL, ...OFF_WALL]));
 
@@ -577,7 +761,7 @@ test.describe('Objects in the room', () => {
 
             expectBurgundyOverGrey(await colorsAt(page, root, ON_PAINTING));
             await show({ ...withPainting, look: BURGUNDY });
-            await expect(prop('painting')).toHaveCSS('opacity', '1');
+            await expect(root.locator('.heart-piece[data-piece="gilded-painting"]')).toHaveCSS('opacity', '1');
             expectGrey(await colorsAt(page, root, ON_PAINTING));
 
             await show({ ...REPAIRS, look: BURGUNDY, theme: 'light' }); // loads after the tint
@@ -618,6 +802,70 @@ test.describe('Objects in the room', () => {
             await expect(root).toHaveClass(/heart-frame--no-art/);
             // As dark as the empty frame behind it (43); solid burgundy is 63.
             for (const color of await colorsAt(page, root, ON_WALL)) expect(lightness(color)).toBeLessThan(50);
+        });
+
+        test('stone brightens and darkens the wall below it by exactly its two colors', async ({ page }) => {
+            const { root, show } = await openGreyScene(page, testRoom);
+            const [ON_STONE, OFF_STONE, UNDER_CLUTTER] = [[50, 30], [2, 30], [50, 62.5]]; // see testRoom.js
+            const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+            const paints = [
+                { dodge: '#0a0000', multiply: '#ff7364' },
+                { dodge: '#664d33', multiply: '#ffffff' },
+                { dodge: '#c0c0c0', multiply: '#867d74' }, // as bright as it gets, then darker
+            ];
+            for (const stone of paints) {
+                await show({ look: { 'test-walls': { stone } } });
+                await expect(root.locator('.heart-tint.on')).toHaveCount(2);
+                const [wall, beside, clutter] = await colorsAt(page, root, [ON_STONE, OFF_STONE, UNDER_CLUTTER]);
+                const [dodge, multiply] = [channels(stone.dodge), channels(stone.multiply)];
+                wall.forEach((n, i) => {
+                    const expected = Math.min(255, 128 / (1 - dodge[i])) * multiply[i];
+                    expect(Math.abs(n - expected), `${JSON.stringify(stone)}: ${wall}`).toBeLessThanOrEqual(2);
+                });
+                expectGrey([beside, clutter]);
+            }
+            await show({});
+            expectGrey(await colorsAt(page, root, [ON_STONE]));
+        });
+
+        test('the first stone color fades in with both its layers together', async ({ page }) => {
+            await serveArt(page, 'test-room/v1');
+            const { root, show } = await openScene(page, testRoom);
+            await show({});
+            await expect(root.locator('.heart-theme').first()).toHaveCSS('opacity', '1');
+            const frames = await page.evaluate(async () => {
+                void window.showRoom({ look: { 'test-walls': { stone: { dodge: '#664d33', multiply: '#867d74' } } } });
+                const seen = [];
+                const until = performance.now() + 5000;
+                do {
+                    await new Promise(requestAnimationFrame);
+                    seen.push([...document.querySelectorAll('#test-frame .heart-tint')].map((el) => Number(getComputedStyle(el).opacity)));
+                } while (!seen.at(-1).every((n) => n === 1) && performance.now() < until);
+                return seen;
+            });
+            expect(frames.at(-1)).toEqual([1, 1]);
+            for (const [dodge, multiply] of frames) expect(multiply, JSON.stringify(frames)).toBeCloseTo(dodge, 2);
+        });
+
+        test('in a browser without masks no color covers the room', async ({ page }) => {
+            // Chrome with every mask property renamed to one it does not know, in the rules and the script.
+            const withoutMasks = (pattern, change) => page.route(pattern, async (route) => {
+                const response = await route.fetch();
+                await route.fulfill({ response, body: change(await response.text()) });
+            });
+            await withoutMasks('**/heart-room.css*', (css) => css.replaceAll('mask-', 'nomask-'));
+            await withoutMasks('**/RoomScene.js*', (js) => js.replaceAll('webkitMask', 'noMask')
+                .replaceAll('`mask${', '`noMask${').replaceAll('.maskImage', '.noMaskImage'));
+            await serveArt(page, 'test-room/v1');
+            for (const [room, look] of [[null, BURGUNDY], [testRoom, { 'test-walls': { stone: { dodge: '#664d33', multiply: '#867d74' } } }]]) {
+                const { root, show } = await openGreyScene(page, room);
+                await show({ look });
+                expect(await tinted(page)).toHaveLength(1);
+                const tint = root.locator('.heart-tint.on');
+                await expect(tint).toHaveCount(room ? 2 : 1);
+                await expect(tint.first()).toHaveCSS('mask-image', 'none'); // or this tests nothing
+                expectGrey(await colorsAt(page, root, [...ON_WALL, ...OFF_WALL]));
+            }
         });
 
         test('colors fade, except with reduced motion', async ({ page }) => {

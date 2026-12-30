@@ -213,7 +213,8 @@ export function createSprintSession({ stateAdapter, getForcedBuffIds, now = () =
         unstoredSetup = writeSprintSetup(next) ? null : next;
     }
 
-    function start({ plannedMinutes, atmospheres, book = null }) {
+    /** `room`: the key of the room it starts in. */
+    function start({ plannedMinutes, atmospheres, book = null, room = null }) {
         const existing = current();
         if (existing && !existing.result) {
             publish(); // this tab may not have known
@@ -229,6 +230,7 @@ export function createSprintSession({ stateAdapter, getForcedBuffIds, now = () =
             atmospheres: setup.atmospheres,
             bookId: setup.bookId,
             bookTitle: setup.bookId ? book.title ?? null : null,
+            room,
             endedAt: null,
             result: null
         });
