@@ -1135,3 +1135,28 @@ display_round_20 = {
         "The background stays completely flat, even, pure magenta (#FF00FF): no glow outside the lantern, no shadow on the background, no text. "
         + _HAND, "moth-4", "style-floor"),
 }
+
+
+# Round 21: hanging plants for The Soaking in Nature, in place of the pots on the floor. export_plants.py cuts and hangs them.
+# The style pictures are crops of the finished room.
+_PLANTS = ".superpowers/heart-of-the-library/source/plants/"
+plants_round_21 = {
+    "plants-1": {
+        "prompt": (
+            "Draw exactly FOUR separate hanging plants side by side in one row on a completely flat, even, pure magenta (#FF00FF) background. Wide, clean magenta gaps lie between them: no leaf, chain or shadow of one touches another. "
+            "Nothing else: no wall, no ceiling, no hook, no bracket, no shelf, no shadow on the background, no frame. The magenta shows cleanly through every gap between leaves and chains, and none of it reflects in the plants. "
+            "Each plant hangs perfectly still and straight. Its three chains or cords rise from the rim of the pot and meet in one small iron ring; from that ring ONE single vertical chain or cord goes straight up and ends, cut off, at the same height near the top of the picture. "
+            "They are seen very small in a game, so each has a simple, bold silhouette: FEW, LARGE leaves in clear clumps, not hundreds of tiny ones. The pots are clearly visible, not buried in leaves. "
+            "From left to right: "
+            "1. A big, full Boston fern in a round, shallow basket of dark woven willow with a black iron rim, on black iron chains. Its long fronds arch out to all sides and hang down below the basket. The widest of the four. "
+            "2. English ivy in a plain, aged terracotta pot that sits in a net of knotted, tan hemp cord. Dark green, lobed leaves; four strands of different lengths trail far below the pot. "
+            "3. A heartleaf vine in a round, tarnished brass bowl on thin brass chains. Large, plain, heart-shaped leaves in a lighter, yellowish olive green; three long strands trail far down, one much longer than the others. "
+            "4. A small, light fern with a few drooping fronds and one trailing strand of ivy, in a small, dark slate-blue glazed clay pot on black iron chains. The narrowest of the four. "
+            "The greens are natural and a little warm and light on their upper sides, so that they stand out from a dark green wall; the undersides are deep, dark green. No flowers. Old, Victorian, nothing modern, no plastic, no macrame patterns. "
+            "The first image shows the art style, the line weight, the greens and the high camera angle: draw the leaves like the potted fern and ivy in it, but do not draw its furniture. The second image shows how the room draws chains and metal: do not draw its chandelier or wall. "
+            + _HAND.replace("the red armchair", "the armchair").replace("the round table in the room picture", "the potted plants in the first image: one looks down into each pot, whose rim is a wide ellipse")
+        ),
+        "reference_image": [_PLANTS + "style-plants.png", _PLANTS + "style-ceiling.png"],
+        "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
+    },
+}

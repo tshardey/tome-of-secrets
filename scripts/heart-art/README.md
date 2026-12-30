@@ -108,9 +108,24 @@ It also needs `opencv-python-headless`. It prints each piece's `size` and `foot`
 - **For two choices, edit the first picture.** `moth-5` is `moth-4` with another lamp. Because the moth is the same in both, `larger_moth` can tell it from the lamp and draw it 22 percent larger.
 - **Glass on magenta turns pink inside,** where the key does not reach. `"amber"` takes it out.
 
-The moth has two choices: `mystical-moth` (oil lamp) and `mystical-moth-lantern`, which is made only when named. When the maintainer has chosen, put the chosen line in `PIECES` and empty `CHOICES`. In `pieces/export/`, `old-*.webp` and `old-pieces.json` are round 19's glass and moth: **do not upload them**, nor the choice that was not taken.
+The maintainer chose the oil lamp, which is `mystical-moth`. `mystical-moth-lantern` is made only when named, and is not used. In `pieces/export/`, `old-*.webp` and `old-pieces.json` are round 19's glass and moth: **do not upload them**, nor the choice that was not taken.
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
+
+## Hanging plants
+
+The Soaking in Nature moves from two pots on the floor to three hanging plants near the ceiling, so that the floor by the hearth is free. `export_plants.py` makes them from one picture, `source/plants/plants-1.png` (round 21, about $0.05).
+
+```bash
+python <checkout>/scripts/heart-art/export_plants.py             # both proposals, about 25 seconds; from the main checkout's root
+python <checkout>/scripts/heart-art/export_plants.py --take a    # the chosen place into hall-v2/, as nature and nature-shadow
+```
+
+- **Four separate plants in one picture,** each on a straight chain. The script tells them apart, shortens the chains and hangs them where `PROPOSALS` says, so a plant can move without a new picture.
+- **The iron brackets are drawn in code,** because the arm points the other way on the right wall, and a mirrored picture would have its light on the wrong side.
+- **The leaves are 17 percent lighter than the pieces' tone** (`LIFT`). With the usual tone they sink into the green wallpaper on a phone.
+- `--take` keeps the potted plants as `source/plants/old-nature*.webp`. The new boxes are in `proposal-<a or b>/boxes.json` and belong in `heartRoom.json`.
+- **Run `export_gallery_wall.py` before `--take`, never after:** it copies the potted plants from `hall/` into `hall-v2/` again.
 
 ## The gallery wall
 
