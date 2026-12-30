@@ -10,7 +10,7 @@
 
 import { BaseController } from './BaseController.js';
 import { restorationProjects, wings } from '../character-sheet/data.js';
-import { GAME_CONFIG } from '../config/gameConfig.js';
+import { projectPayout, wingPayout } from '../restoration/restorationRewards.js';
 import { 
     getWingProgress, 
     getAllWingsProgress, 
@@ -59,7 +59,9 @@ export class RestorationController extends BaseController {
     }
 
     /**
-     * Attempt to complete a restoration project
+     * Attempt to complete a restoration project. Nothing calls this: the sheet finishes projects through
+     * QuestController. A caller must pass `updateCurrency` in the dependencies (libraryRenderer.js does
+     * not), or the project and its wing are marked as done and pay no XP or dollars.
      * @param {string} projectId - Project ID to complete
      * @returns {Object} { success: boolean, error?: string, reward?: Object }
      */
@@ -95,6 +97,7 @@ export class RestorationController extends BaseController {
 
         // Process reward
         const reward = this.processProjectReward(projectId, project.reward);
+        this.pay(projectPayout(project.reward));
 
         // Check if this completes the wing
         this.checkWingCompletion(project.wingId);
@@ -131,6 +134,10 @@ export class RestorationController extends BaseController {
                 result.suggestedItems = reward.suggestedItems;
                 break;
 
+            case 'resources':
+                Object.assign(result, projectPayout(reward));
+                break;
+
             case 'special':
                 result.description = reward.description;
                 result.bonusMultiplier = reward.bonusMultiplier;
@@ -156,27 +163,19 @@ export class RestorationController extends BaseController {
         
         if (allCompleted && !this.stateAdapter.isWingCompleted(wingId)) {
             this.stateAdapter.completeWing(wingId);
-            this.awardWingCompletionRewards(wingId);
+            this.pay(wingPayout(wingId));
         }
     }
 
     /**
-     * Award rewards for completing a wing
-     * @param {string} wingId - Completed wing ID
+     * Pay what a finished project or a restored wing brings
+     * @param {{ xp: number, dollars: number }} payout - from restorationRewards.js
      */
-    awardWingCompletionRewards(wingId) {
-        const { ui: uiModule } = this.dependencies;
-        const rewards = GAME_CONFIG.restoration.wingCompletionRewards;
-
-        // Update currency in the UI if available
-        if (uiModule && typeof uiModule.updateCurrency === 'function') {
-            uiModule.updateCurrency({
-                xp: rewards.xp,
-                dollars: rewards.dollars
-            });
+    pay({ xp, dollars }) {
+        const { updateCurrency } = this.dependencies;
+        if (updateCurrency && (xp > 0 || dollars > 0)) {
+            updateCurrency({ xp, dollars, items: [] });
         }
-
-        // Note: Permanent wing bonuses are handled in the reward calculator
     }
 
     /**

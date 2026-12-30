@@ -145,7 +145,7 @@ export class RestorationQuestHandler extends BaseQuestHandler {
         const prompt = `${project.name}: ${project.completionPrompt}`;
 
         // Restoration projects pay the flat dollar quest base like every other quest type;
-        // their main reward is the passive slot they unlock.
+        // the project's own reward (a slot, XP or dollars) comes when the quest is finished.
         const rewards = RewardCalculator.getBaseRewards(this.type, prompt);
 
         const quest = {

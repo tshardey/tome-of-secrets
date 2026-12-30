@@ -15,6 +15,8 @@ export function createUpdateCurrency(stateAdapter, ui, dataModule) {
         if (xpCurrent && rewards.xp > 0) {
             const currentXP = parseIntOr(xpCurrent.value, 0);
             xpCurrent.value = currentXP + rewards.xp;
+            // Setting a field fires no event, so the bar and Level Up are told here.
+            ui.updateXpProgressBar();
         }
 
         // Dollars go straight into the Fund (character state); addFunds ignores values <= 0.

@@ -19,6 +19,7 @@ import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
 import { characterState } from '../character-sheet/state.js';
 import { safeGetJSON, safeSetJSON } from '../utils/storage.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
+import { payoutParts, projectPayout, wingPayout } from '../restoration/restorationRewards.js';
 import * as data from '../character-sheet/data.js';
 import { gateSaveOf, openProjectIds } from '../restoration/projectGate.js';
 import { applyBlueprintRewardToQuest } from '../services/QuestRewardService.js';
@@ -1377,7 +1378,7 @@ export class QuestController extends BaseController {
 
     /**
      * Handle restoration project completion
-     * Spends blueprints and marks the project as completed
+     * Spends blueprints, marks the project as completed and pays it, and its wing if this was the last
      * @param {Object} quest - The completed quest
      */
     handleRestorationProjectCompletion(quest) {
@@ -1418,11 +1419,17 @@ export class QuestController extends BaseController {
             }
         }
         
+        // Asked before marking it: a second quest for the same project (copied by a sync) pays nothing
+        // more. In memory, like the Fund and the XP it is paid into: a tab left behind that found the
+        // project finished in storage would skip the pay and then save its old Fund over it.
+        const alreadyCompleted = stateAdapter.isRestorationProjectCompleted(projectId);
+
         // Mark project as completed in restoration state
         stateAdapter.completeRestorationProject(projectId);
-        
+
         // Process reward (create passive slot, etc.)
         const reward = this.processRestorationProjectReward(projectId, project.reward);
+        if (!alreadyCompleted) this.payRestoration(projectPayout(project.reward));
 
         // Check wing completion (Quest completion path previously didn't trigger wing completion)
         // Determine wingId (prefer project data, fall back to quest restorationData)
@@ -1438,24 +1445,35 @@ export class QuestController extends BaseController {
             if (allWingProjectsComplete) {
                 stateAdapter.completeWing(wingId);
 
-                // Award wing completion rewards (currency) if hook available
-                const { xp, dollars } = GAME_CONFIG.restoration.wingCompletionRewards;
-                if (this.updateCurrency) {
-                    this.updateCurrency({ xp, dollars, items: [] });
-                }
+                const payout = wingPayout(wingId);
+                this.payRestoration(payout);
 
                 // Notify
-                this.showRewardNotification(`Wing Restored! +${xp} XP, +$${dollars}`);
+                this.showRewardNotification(`Wing Restored! ${this.payoutMessage(payout)}`);
             }
         }
         
         // Show reward notification
         if (reward) {
-            const rewardText = this.getRestorationRewardText(reward);
+            const rewardText = alreadyCompleted
+                ? 'Its reward was already claimed.'
+                : this.getRestorationRewardText(reward);
             this.showRewardNotification(`Restoration Project Complete! ${rewardText}`);
         }
 
         return true;
+    }
+
+    /** @param {{ xp: number, dollars: number }} payout - from restorationRewards.js */
+    payRestoration({ xp, dollars }) {
+        if (this.updateCurrency && (xp > 0 || dollars > 0)) {
+            this.updateCurrency({ xp, dollars, items: [] });
+        }
+    }
+
+    /** "+60 XP, +$30" */
+    payoutMessage(payout) {
+        return payoutParts(payout).map((part) => `+${part}`).join(', ');
     }
 
     /**
@@ -1484,6 +1502,10 @@ export class QuestController extends BaseController {
                 result.suggestedItems = reward.suggestedItems;
                 break;
 
+            case 'resources':
+                Object.assign(result, projectPayout(reward));
+                break;
+
             case 'special':
                 result.description = reward.description;
                 result.bonusMultiplier = reward.bonusMultiplier;
@@ -1509,6 +1531,8 @@ export class QuestController extends BaseController {
                 return 'Unlocked a display slot';
             case 'passiveFamiliarSlot':
                 return 'Unlocked an adoption slot';
+            case 'resources':
+                return this.payoutMessage(reward);
             case 'special':
                 return reward.description || 'Special reward';
             default:

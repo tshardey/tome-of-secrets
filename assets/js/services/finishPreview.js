@@ -14,7 +14,7 @@
  */
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
 import * as data from '../character-sheet/data.js';
-import { GAME_CONFIG } from '../config/gameConfig.js';
+import { projectPayout, wingPayout } from '../restoration/restorationRewards.js';
 import { MAX_REWARDED_BOOKS_PER_MONTH } from '../character-sheet/bookCompletion.js';
 import { createStateView } from './stateView.js';
 import {
@@ -91,7 +91,7 @@ export function previewActiveQuestReceipts(stateAdapter, inputs = {}) {
  * @property {Array<{ questId: string, summary: Object, rewards: Object, receipt: Object, blocked: Object|null }>} quests
  * @property {{ id: string|null, title: string, reward: Object|null, isNewBook: boolean, capped: boolean, alreadyCompleted: boolean }|null} book
  * @property {{ xp: number, dollars: number, blueprints: number, blueprintCost: number, items: string[] }} totals
- * @property {Array<{ label: string, xp: number, dollars: number }>} extras - wing rewards
+ * @property {Array<{ label: string, xp: number, dollars: number }>} extras - what restored projects and wings pay
  * @property {Array<{ kind: string, text: string }>} warnings
  * @property {boolean} marksHouseholdRead
  * @property {boolean} canComplete
@@ -167,6 +167,12 @@ export function previewFinish(stateAdapter, questId, edits = {}, inputs = {}) {
         if (rewards?.dollars > 0) result.totals.dollars += rewards.dollars;
     };
 
+    const addExtra = (label, { xp, dollars }) => {
+        if (!(xp > 0 || dollars > 0)) return;
+        result.extras.push({ label, xp, dollars });
+        addToTotals({ xp, dollars });
+    };
+
     /** handleRestorationProjectCompletion's writes once the quest is not blocked. */
     const applyRestoration = (quest) => {
         if (quest.type !== RESTORATION_QUEST_TYPE) return;
@@ -178,15 +184,17 @@ export function previewFinish(stateAdapter, questId, edits = {}, inputs = {}) {
             result.totals.blueprintCost += cost;
         }
         const projects = list(state, K.COMPLETED_RESTORATION_PROJECTS);
-        if (!projects.includes(projectId)) projects.push(projectId);
+        if (!projects.includes(projectId)) {
+            projects.push(projectId);
+            const { name, reward } = data.restorationProjects[projectId];
+            addExtra(`Project restored: ${name}`, projectPayout(reward));
+        }
         const wingId = wingCompletedBy(projectId, projects, quest.restorationData?.wingId);
         const wings = list(state, K.COMPLETED_WINGS);
         if (wingId && !wings.includes(wingId)) {
             wings.push(wingId);
-            const { xp, dollars } = GAME_CONFIG.restoration.wingCompletionRewards;
             const name = data.wingsById?.get?.(wingId)?.name || quest.restorationData?.wingName || `Wing ${wingId}`;
-            result.extras.push({ label: `Wing restored: ${name}`, xp, dollars });
-            addToTotals({ xp, dollars });
+            addExtra(`Wing restored: ${name}`, wingPayout(wingId));
         }
     };
 
