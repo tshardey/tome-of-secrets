@@ -110,9 +110,9 @@ It also needs `opencv-python-headless`. It prints each piece's `size` and `foot`
 
 The maintainer chose the oil lamp (`moth-4`); the lantern (`moth-5`) is only used to tell the moth from its lamp.
 
-**New sizes on 2026-12-29,** in code only: the raven at 50 percent of its first size (was 60), the moth with its lamp at 85 percent of round 20's, and the dragon 12 percent larger on a telescope 12 percent smaller. `larger_dragon` cuts the dragon off along its claws and lets it grow from a point on the line where it meets the tube, so its claws stay on the tube. `raven-familiar-45` and `mystical-moth-80` are the smaller choices, made only when named.
+**New sizes on 2026-12-29,** in code only: the raven at 50 percent of its first size (was 60), the moth with its lamp at 80 percent of round 20's, and the dragon 12 percent larger on a telescope 12 percent smaller. `larger_dragon` cuts the dragon off along its claws and lets it grow from a point on the line where it meets the tube, so its claws stay on the tube. The maintainer chose all three sizes from a sheet.
 
-**Upload only the 24 files of the twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*`.
+**Upload only the 24 files of the twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
 

@@ -29,7 +29,7 @@ MAX_FILE, MAX_ALL = 60_000, 450_000
 PIECES = {
     "raven-familiar": {"from": "raven-1", "high": 121, "foot": (1162, 1848, 281, 132)},
     "tome-bound-cat": {"from": "cat-1", "high": 150, "foot": (1022, 1703, 607, 266)},
-    "mystical-moth": {"from": "moth-4", "high": 170, "foot": (1024, 1892, 285, 92), "glow": (1020, 640, 800, .62), "amber": True, "moth": 1.22},
+    "mystical-moth": {"from": "moth-4", "high": 160, "foot": (1024, 1892, 285, 92), "glow": (1020, 640, 800, .62), "amber": True, "moth": 1.22},
     "garden-gnome": {"from": "hall/gnome", "high": 132, "foot": (57, 238, 54, 14)},
     "pocket-dragon": {"from": "dragon-2", "high": 182, "foot": (920, 1732 + 280, 453, 215), "dragon": 1.12 / .88},
     "gilded-painting": {"from": "painting-1", "high": 283, "ink": .8, "waist": .15},
@@ -40,11 +40,8 @@ PIECES = {
     "the-soundscape-spire": {"from": "hall/music", "high": 229, "foot": (88, 402, 62, 22)},
     "the-wanderers-path": {"from": "hall/wanderer", "high": 175, "foot": (128, 285, 118, 40)},
 }
-# Made only when named on the command line: the smaller of two sizes, until the maintainer has chosen.
-CHOICES = {
-    "raven-familiar-45": PIECES["raven-familiar"] | {"high": 109},
-    "mystical-moth-80": PIECES["mystical-moth"] | {"high": 160},
-}
+# Second versions for the maintainer to choose from, made only when named on the command line. None are open.
+CHOICES = {}
 
 
 def key(a):
