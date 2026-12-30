@@ -3,7 +3,8 @@
 How the room's pictures were made, so more can be made the same way. **No art is committed.** It lives in `.superpowers/heart-of-the-library/` in the main checkout, which git and Jekyll both ignore:
 
 - `source/`: generated pictures (PNG, about 150 MB). **This is the only copy inside this project, so back it up.**
-- `hall/`: exported layers (WebP, about 5 MB)
+- `hall/`: exported layers (WebP, about 5 MB), online as `heart/v1`
+- `hall-v2/`: the same room with bare walls, for `heart/v2`. See [The gallery wall](#the-gallery-wall).
 - `source/pieces/` and `pieces/export/`: the display pieces' pictures and their finished files. See [Display pieces](#display-pieces).
 - `map/`: the library map, plans and candidates (PNG). Also the only copy. See [The library map](#the-library-map).
 - `index.html`: a copy of the mockup, next to its art
@@ -24,6 +25,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `prompts.py` | The prompts, in order, with the pictures each one needs |
 | `export_hall.py` | Room layers for both themes, and the fire. Prints positions as percentages. |
 | `export_masks.py` | The 14 masks that let Decorate color the wallpaper and the booth's leather, with contact sheets and a check. See [The color masks](#the-color-masks). |
+| `export_gallery_wall.py` | `hall-v2/`: the room without its mirror and four frames, with a check. No AI. See [The gallery wall](#the-gallery-wall). |
 | `export_figures.py` | Reader, six skin tones and both cats. Prints positions. **Never import from it:** it has no `__main__` guard, so an import runs the whole export and rewrites 13 files in `hall/`. |
 | `export_atmospheres.py` | Fire, candles, tea and gramophone. Prints positions. |
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
@@ -101,6 +103,29 @@ It also needs `opencv-python-headless`. It prints each piece's `size` and `foot`
 - **In code, without a new picture:** the painting's bent waist (`straighter`), a larger mask on a shorter post (`nearer`), the wall seen through the lens (`see_through`).
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
+
+## The gallery wall
+
+Players hang their own things on the left wall, so the mirror and the four frames came off it on 2026-12-29. `export_gallery_wall.py` paints the paper behind them and writes `hall-v2/`, the complete set for `heart/v2`. It took no generated picture.
+
+```bash
+python <checkout>/scripts/heart-art/export_gallery_wall.py            # everything, about 1.5 minutes; from the main checkout's root
+python <checkout>/scripts/heart-art/export_gallery_wall.py --check    # only the check; writes nothing
+```
+
+It also needs `opencv-python-headless`. It reads `source/` and `hall/`, changes neither, and writes the bare pictures to `source/gallery/`.
+
+- **The paper comes from `grand-dark-shell.png`,** the same hall with nothing in it. Its damask lies exactly where the finished and the ruined rooms have theirs, so the pattern runs through.
+- **Its tone comes from the edge.** The script measures how far the paper around a place differs from the shell's, and spreads that smoothly across the place, so no step is left. Averaging the paper nearby instead left the mirror's shape on the wall.
+- **What hangs or stands in front is traced:** the ring, chain and crystals before the print, and the bust before the mirror. The print's cream is told from the grey crystals in the unlit picture, because candlelight makes both yellow.
+- **`grand-dark-rundown.png` is older and has the doors where the mirror is.** Only its chandelier is used, so only the print comes off it.
+- **The masks** are made by `export_masks.py`'s own functions, from the new pictures and without the frames' outlines.
+
+Of the 73 files, 18 layers and 7 masks changed; the others are copied byte for byte. `painting`, `music` and `wanderer` are gone, because players place them now. The cat, the moth and the gnome keep their own places. **Do not run `export_hall.py` or `export_masks.py` for this set:** they would write the frames back into `hall/`, and `tint-rug` cannot be made again.
+
+The check fails if a picture differs by even 1 outside the five places, if a file is missing, left over or more than 5% larger than before, if the folder is over 5.0 MB, or if a wallpaper color misses paper or lands on furniture.
+
+**Left as it was in `v1`:** with a colored wallpaper and few repairs, a green streak by the plaster above the card catalog and a small tick at the lamp's last crystal; without the lamp's repair, a faint crystal on the wall and, in the light theme, a darker patch of wall around the lamp.
 
 ## The library map
 
@@ -339,7 +364,7 @@ For a mask, add `-H "Origin: https://tome-of-secrets.com"` and look for `Access-
 
 ### 3. Changing a picture later
 
-Browsers keep `v1` for a year, so a replaced file would not reach anyone who has seen the old one. Put the whole set, with the change, in a new folder `v2`, upload it with `OBJECT_PREFIX=heart/v2`, and change `imageBase` to `assets/images/heart/v2/` in the same PR.
+Browsers keep `v1` for a year, so a replaced file would not reach anyone who has seen the old one. Put the whole set, with the change, in a new folder `v2`, upload it with `OBJECT_PREFIX=heart/v2`, and change `imageBase` to `assets/images/heart/v2/` in the same PR. **The next set is `hall-v2/`:** copy all of it, with nothing to leave out.
 
 ## The color masks
 
