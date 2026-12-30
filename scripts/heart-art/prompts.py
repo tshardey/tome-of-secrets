@@ -1098,3 +1098,40 @@ display_round_19 = {
         "The whole thing, rail and hem included, lies well inside the picture with magenta all around. The second image shows the same cloak on its card. The third image shows ONLY the line weight and style: do not draw its furniture. "
         "No wall, no shadow on the background, no glow, no text.", "cloak-1", _card("cloak-of-the-story-weaver"), "style-wall"),
 }
+
+# Round 20: the maintainer's answers to round 19. The glass is smaller, has no clouds and stands in a holder; the moth is seen
+# at an angle, at an old lamp instead of a modern shade.
+display_round_20 = {
+    "glass-3": _piece(
+        _BLOCKS.replace("a rough block model", "a rough block model standing on a finished wooden wall shelf") +
+        "The shelf stays as it is: same wood, brackets, outlines and angle; only paint the wood grain over the flat brown patch in its middle. "
+        "The object: a detective's magnifying glass held upright on display by a small, plain stand. It is seen very small in the game, so its plain, dark shape must be clear at a glance: one thick round ring and one stout handle that slants down to the lower left and ends free in the air above the board. "
+        "The stand is almost black iron, slim and simple: a small, flat, round foot lying on the middle of the board, seen from above as an ellipse, one thin, straight post, and at its top a small open cradle, a two-pronged fork that grips the neck of the glass between ring and handle. Nothing else of the stand shows. "
+        "The ring is thick, DARK teal enamel, nearly black-green, with one narrow bronze-brass band along its inner edge. The handle is the same dark teal with a bronze-brass neck and a heavy, round bronze-brass end. "
+        "The small dark ring at the left is a second, smaller lens fixed to the big ring. "
+        "There are NO clouds, no scrolls, no swirls and no ornaments around the ring, although the second image has them. "
+        "The big lens is one clear, even, very pale blue-gray with only two short curved white highlights at the upper left, no reflections of things: it is glass, not a mirror. "
+        "A small dark contact shadow lies on the board around the stand's foot. "
+        + _HAND, "plan-glass3", _card("detectives-magnifying-glass"), "style-wall"),
+    "moth-4": _piece(
+        "Draw exactly ONE object alone in the middle of a completely flat, even, pure magenta (#FF00FF) background, filling about 88 percent of the picture's height. No floor, no wall, no shadow on the background, no frame. "
+        "The object: a big moth that has settled on an old brass oil lamp, which stands on a small, round, turned-wood stand. It is seen very small in the game, so the moth is the first thing one sees: large, dark wings against the lit glass. "
+        "THE MOTH is the one in the first image: the same dark, dusty slate-blue forewings with fine cream veins, a narrow cream border and one large round cream eyespot with a dark blue center on each; the same smaller, deep navy hindwings with pale crescent marks; the same thick, furry cream body and two feathery cream antennae. "
+        "But it is turned: NOT flat, NOT symmetrical, NOT facing us. It is seen at a clear three-quarter angle from above. It clings to the upper right side of the lamp's glass chimney; its body points diagonally up to the left, toward the flame. "
+        "Its wings are half raised and open: the near wing pair, on the right, is spread wide toward us and shows its whole broad face; the far pair, on the left, is strongly foreshortened, narrower, and partly behind the body and the chimney. The wings are almost as wide as the stand's table top is, about twice as wide as the lamp. "
+        "THE LAMP is Victorian: a round, squat, aged brass oil font on a stepped brass foot, a brass burner collar with a small wick wheel, and a tall, clear glass chimney with a soft bulge, open at the top, with one warm orange flame inside; the glass is pale amber from the flame. NO lampshade of any kind. "
+        "THE STAND is dark walnut: a small, round top seen from above as a wide ellipse, one turned leg and three graceful, curved feet with rounded toes on one level floor, like the round table in the second image. "
+        "From top to bottom: chimney and moth take the upper half, the lamp's brass font and foot a little, the stand the lower two fifths. "
+        "The second image shows ONLY the art style, the line weight and the high camera angle: do not draw its furniture. The third image is the moth's card, for its character only: not its white wings, not its big eyes. "
+        + _HAND, "moth-3", "style-floor", _card("mystical-moth")),
+    # The same moth at the second old lamp, so that only the lamp is chosen.
+    "moth-5": _piece(
+        "Edit the FIRST image, a moth on an oil lamp on a small round table, on a flat pure magenta (#FF00FF) background. Keep the moth exactly as it is: its place, size, angle, wings, colors, eyespots, body, legs, antennae and ink. Keep the table exactly as it is. "
+        "Change only the lamp: remove the oil lamp completely, with its glass chimney, burner, wheel, brass bowl and foot. In its place stands an old candle lantern. "
+        "THE LANTERN: a sturdy, square, upright hand lantern of dark, aged brass and black iron, about as tall as the oil lamp was and clearly wider than its chimney, about as wide as its brass bowl. It is turned so that one corner points toward us and two of its sides are seen, from above. "
+        "It has a square, stepped base that stands flat on the middle of the table, four slim corner posts, plain, clear panes, a small, pierced, pyramid-shaped roof with a round vent cap, and a ring handle on top that leans to the left. Inside stands one short, thick cream candle with one warm orange flame; the panes are pale amber from the flame, brightest in the middle, and not pink. "
+        "The moth clings with its front legs to the lantern's right front corner post, before the lit panes. "
+        "The second image shows ONLY the art style and the line weight: do not draw its furniture. "
+        "The background stays completely flat, even, pure magenta (#FF00FF): no glow outside the lantern, no shadow on the background, no text. "
+        + _HAND, "moth-4", "style-floor"),
+}

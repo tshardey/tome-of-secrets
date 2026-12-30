@@ -29,16 +29,20 @@ MAX_FILE, MAX_ALL = 60_000, 450_000
 PIECES = {
     "raven-familiar": {"from": "raven-1", "high": 145, "foot": (1162, 1848, 281, 132)},
     "tome-bound-cat": {"from": "cat-1", "high": 150, "foot": (1022, 1703, 607, 266)},
-    "mystical-moth": {"from": "moth-3", "high": 196, "foot": (1024, 1872, 285, 100), "glow": (1024, 560, 860, .62)},
+    "mystical-moth": {"from": "moth-4", "high": 200, "foot": (1024, 1892, 285, 92), "glow": (1020, 640, 800, .62), "amber": True, "moth": 1.22},
     "garden-gnome": {"from": "hall/gnome", "high": 132, "foot": (57, 238, 54, 14)},
     "pocket-dragon": {"from": "dragon-2", "high": 183, "foot": (920, 1732, 453, 215)},
     "gilded-painting": {"from": "painting-1", "high": 283, "ink": .8, "waist": .15},
-    "detectives-magnifying-glass": {"from": "glass-2", "high": 266, "glass": [(1090, 680), (590, 840)]},
+    "detectives-magnifying-glass": {"from": "glass-3", "high": 244, "glass": [(1075, 720), (800, 800)]},
     "warding-candle": {"from": "candle-1", "high": 265, "glow": (1024, 150, 420, .5)},
     "cloak-of-the-story-weaver": {"from": "cloak-3", "high": 280},
     "the-revelers-mask": {"from": "mask-2", "high": 266, "nearer": 1.3},
     "the-soundscape-spire": {"from": "hall/music", "high": 229, "foot": (88, 402, 62, 22)},
     "the-wanderers-path": {"from": "hall/wanderer", "high": 175, "foot": (128, 285, 118, 40)},
+}
+# Made only when named on the command line: a second lamp for the moth, until the maintainer has chosen.
+CHOICES = {
+    "mystical-moth-lantern": {"from": "moth-5", "high": 196, "foot": (1024, 1892, 285, 92), "glow": (970, 860, 800, .55), "amber": True, "moth": 1.22},
 }
 
 
@@ -88,6 +92,25 @@ def nearer(rgba, k):
     out = al + under_al * (1 - al)
     rgb = (front[..., :3] + back[..., :3] * under_al * (1 - al)) / np.maximum(out, 1e-3)
     return np.dstack([rgb.clip(0, 255), out * 255])
+
+
+def larger_moth(rgba, k):
+    """The moth drawn k times as large on its lamp. moth-4 and moth-5 have the same moth at two lamps, so it is what they share."""
+    a, b = (np.asarray(Image.open(SOURCE / f"moth-{n}.png").convert("RGB")).astype("float32") for n in (4, 5))
+    yy, xx = np.mgrid[:2048, :2048]
+    same = (np.abs(blur(a, 1.5) - blur(b, 1.5)).max(2) < 30) & ((np.minimum(a[..., 0], a[..., 2]) - a[..., 1]) < 90) & (yy < 1100) & (xx > 990)
+    same = cv2.morphologyEx(same.astype("uint8"), cv2.MORPH_OPEN, np.ones((3, 3)))
+    beside = [(1050, 692), (1102, 692), (1080, 725), (1064, 758), (1048, 805), (1034, 845), (1022, 880), (1014, 930), (1012, 990), (1022, 1030), (1035, 1050), (1020, 1100), (960, 1100), (960, 740), (1050, 740)]
+    cv2.fillPoly(same, [np.int32(beside)], 0)                               # bits of both lamps left of the lower wing
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(same)
+    moth = cv2.morphologyEx((lab == 1 + stats[1:, 4].argmax()).astype("uint8"), cv2.MORPH_CLOSE, np.ones((9, 9)))
+    moth = blur(cv2.dilate(moth, np.ones((3, 3))), 1)
+    m = np.float32([[k, 0, 1190 * (1 - k)], [0, k, 610 * (1 - k)]])       # it grows from where it holds the lamp
+    front = np.dstack([rgba[..., :3] * (rgba[..., 3:] / 255) * moth[..., None], rgba[..., 3] * moth])
+    front = cv2.warpAffine(front.astype("float32"), m, (2048, 2048), flags=cv2.INTER_CUBIC).clip(0, 255)
+    al, under_al = front[..., 3:] / 255, rgba[..., 3:] / 255
+    out = al + under_al * (1 - al)
+    return np.dstack([((front[..., :3] + rgba[..., :3] * under_al * (1 - al)) / np.maximum(out, 1e-3)).clip(0, 255), out * 255])
 
 
 def see_through(rgba, points, keep=.72):
@@ -141,6 +164,13 @@ def make(name, spec):
     else:
         a = np.asarray(Image.open(SOURCE / (spec["from"] + ".png")).convert("RGB")).astype(float)
         rgba = key(straighter(a, spec["waist"]) if "waist" in spec else a)
+        if "amber" in spec:                                        # lit glass must not keep the ground's pink
+            red, green, blue = (rgba[..., c].copy() for c in range(3))
+            rosy = np.clip((blue / np.maximum(green, 1) - .84) / .1, 0, 1) * (red > green)
+            rgba[..., 0] -= rosy * np.maximum(red - green * 1.09, 0)
+            rgba[..., 2] -= rosy * np.maximum(blue - green * .86, 0)
+        if "moth" in spec:
+            rgba = larger_moth(rgba, spec["moth"])
         if "nearer" in spec:
             rgba = nearer(rgba, spec["nearer"])
         if "glass" in spec:
@@ -201,15 +231,15 @@ def pink(rgba):
 
 
 def export(name):
-    piece, shadow, where, seen = make(name, PIECES[name])
+    piece, shadow, where, seen = make(name, (PIECES | CHOICES)[name])
     return name, where, seen, save(name, piece), save(name + "-shadow", shadow), pink(piece), max(cut_off(piece), cut_off(shadow))
 
 
 def main(names):
     if not (SOURCE.is_dir() and HALL.is_dir()):
         sys.exit("Run this from the main checkout's root")
-    if set(names) - set(PIECES):
-        sys.exit(f"No such piece: {sorted(set(names) - set(PIECES))}")
+    if set(names) - set(PIECES | CHOICES):
+        sys.exit(f"No such piece: {sorted(set(names) - set(PIECES | CHOICES))}")
     EXPORT.mkdir(parents=True, exist_ok=True)
     listed = EXPORT / "pieces.json"
     info = json.loads(listed.read_text(encoding="utf8")) if listed.exists() else {}
@@ -219,11 +249,12 @@ def main(names):
             print(f"{name}: seen {seen[0]} x {seen[1]}, {a} + {b} bytes, pink pixels {left}, box edge {edge:.0f}")
             if max(a, b) > MAX_FILE or left or edge > 6:
                 bad.append(name)
-    info = {n: info[n] for n in PIECES if n in info}
+    info = {n: info[n] for n in PIECES | CHOICES if n in info}
     listed.write_text(json.dumps(info, indent=1) + "\n", encoding="utf8")
     print("{\n" + ",\n".join(f'  "{n}": {json.dumps(v)}' for n, v in info.items()) + "\n}")
-    total = sum(f.stat().st_size for f in EXPORT.glob("*.webp"))
-    print(f"{len(list(EXPORT.glob('*.webp')))} files, {total} bytes of {MAX_ALL}")
+    files = [f for n in PIECES for f in (EXPORT / f"{n}.webp", EXPORT / f"{n}-shadow.webp") if f.exists()]   # not the choices, and not old-*.webp
+    total = sum(f.stat().st_size for f in files)
+    print(f"{len(files)} files, {total} bytes of {MAX_ALL}")
     if bad or total > MAX_ALL:
         sys.exit(f"Over budget, pink left, or cut off at the box: {bad or 'all together'}")
 

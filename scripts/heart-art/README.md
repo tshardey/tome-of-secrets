@@ -97,10 +97,18 @@ It also needs `opencv-python-headless`. It prints each piece's `size` and `foot`
 
 **What worked in round 19** (7 pictures, about $0.35)
 
-- **A plain, dark shape against a light one** is what a phone shows. The moth has dark wings, wider than the lit shade behind it. The glass has a thick, dark ring and a slanting handle; upright on a base it looked like a hand mirror.
+- **A plain, dark shape against a light one** is what a phone shows: dark wings against a lit lamp, a thick, dark ring around a pale lens. Upright on a base, the glass looked like a hand mirror, so its handle slants.
 - **A block model fixes size and place at the first try, but its straight edges are copied too.** The moth's wings needed a second picture, an edit that only rounded them.
 - **"Hang it flat" went too far:** `cloak-2` reads as a curtain. `cloak-3` starts from the first cloak and moves it to two hooks.
 - **In code, without a new picture:** the painting's bent waist (`straighter`), a larger mask on a shorter post (`nearer`), the wall seen through the lens (`see_through`).
+
+**Round 20** (3 pictures, about $0.15) redid two pieces after the maintainer saw them. The glass was too large and seemed to need a stand; now it is smaller, without clouds, and a dark fork holds its neck (`glass-3`). The moth was too straight on, and its lamp too modern.
+
+- **To turn a thing, say what is not equal:** "not flat, not symmetrical", which wing is near and wide, which is far and narrow. That worked without a block model.
+- **For two choices, edit the first picture.** `moth-5` is `moth-4` with another lamp. Because the moth is the same in both, `larger_moth` can tell it from the lamp and draw it 22 percent larger.
+- **Glass on magenta turns pink inside,** where the key does not reach. `"amber"` takes it out.
+
+The moth has two choices: `mystical-moth` (oil lamp) and `mystical-moth-lantern`, which is made only when named. When the maintainer has chosen, put the chosen line in `PIECES` and empty `CHOICES`. In `pieces/export/`, `old-*.webp` and `old-pieces.json` are round 19's glass and moth: **do not upload them**, nor the choice that was not taken.
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
 
