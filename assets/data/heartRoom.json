@@ -169,7 +169,7 @@
         { "id": "floor-2", "kind": "floor", "name": "Right of the hearth", "foot": [716, 1348], "scale": 1, "flip": false, "free": [156, 253] },
         { "id": "floor-5", "kind": "floor", "name": "In front of the hearth", "foot": [540, 1432], "scale": 1, "flip": false, "free": [185, 200] },
         { "id": "floor-3", "kind": "floor", "name": "By the entrance", "foot": [530, 1652], "scale": 1, "flip": false, "free": [187, 200] },
-        { "id": "floor-4", "kind": "floor", "name": "In front of the rug", "foot": [1208, 1791], "scale": 1, "flip": false, "free": [223, 243] },
+        { "id": "floor-4", "kind": "floor", "name": "On the corner of the rug", "foot": [1208, 1791], "scale": 1, "flip": false, "free": [223, 243] },
         { "id": "wall-1", "kind": "wall", "name": "Above the mantel, high", "foot": [580, 566], "scale": 0.82, "flip": false, "free": [180, 232] },
         { "id": "wall-2", "kind": "wall", "name": "Above the mantel, low", "foot": [597, 812], "scale": 0.8, "flip": false, "free": [166, 232] },
         { "id": "wall-3", "kind": "wall", "name": "Beside the window, high", "foot": [797, 578], "scale": 0.6, "flip": false, "free": [135, 190] },

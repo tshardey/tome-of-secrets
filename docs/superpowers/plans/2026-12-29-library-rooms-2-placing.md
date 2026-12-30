@@ -188,7 +188,7 @@ In 2048 px room units, from `display2/REPORT.md`. **In the zoomed reading view y
 | `floor-1` | Beside the tea table | (1185, 1288) | 165 × 237 | 1 |
 | `floor-2` | By the hearth | (708, 1348) | 131 × 253 | 1 |
 | `floor-3` | By the entrance | (530, 1652) | 187 × 200 | 1 |
-| `floor-4` | Front of the rug | (1208, 1791) | 223 × 243 | 1 |
+| `floor-4` | On the corner of the rug | (1208, 1791) | 223 × 243 | 1 |
 | `wall-1` | Above the mantel, high | about (590, 606) | 180 × 240 | .82 |
 | `wall-2` | Above the mantel, low (the mirror's place) | about (597, 820) | 180 × 230 | .80 |
 | `wall-3` | Beside the window, high | about (798, 580) | 135 × 190 | .60 |

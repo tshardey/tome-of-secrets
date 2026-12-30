@@ -670,7 +670,7 @@ Use the variables in any new rule there and in `place-panel.css`, never a color.
 
 A spot is `{ id, kind, name, foot, scale, flip, free }`. `kind` is `floor` or `wall`; `foot` is where a thing stands, or the
 middle of a wall spot. `free` is the space a thing has, and the size of the ring or frame that marks the spot. The name
-is used inside sentences ("now stands in front of the rug"). `flip` mirrors the picture but not its shadow: use it only for a
+is used inside sentences ("now stands on the corner of the rug"). `flip` mirrors the picture but not its shadow: use it only for a
 wall that slants the other way.
 
 - **Floor:** familiars in this room's slots, every equipped familiar, and this month's active atmospheres that have a
