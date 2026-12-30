@@ -1,7 +1,8 @@
 /**
  * placeRules - the pure rules of what stands in a room's spots: what may, what shows of the
  * player's picks, and what the Heart places on its first day. The picks are in the save, one set
- * per room, and are written only by StateAdapter.setPlaced() and placeOnce().
+ * per room, and are written only by three methods of StateAdapter: setPlaced(), placeOnce(), and
+ * markRepairsShown() for what a repair moves to its own place.
  *
  * A piece is a drawing, listed in displayPieces.json under the id of its item or atmosphere. Its
  * `size`, `foot` and `effect` are in px of a room 2048 px wide; `effect` is measured from the foot.

@@ -1,6 +1,6 @@
 /**
- * heartWing - which wing is the Heart of the Library: the one with a room to enter
- * (RoomController.js), open from the start and without dungeon rooms.
+ * heartWing - which wing is the Heart of the Library: open from the start and without dungeon
+ * rooms. Which rooms can be entered is in rooms.js.
  */
 
 import { restorationProjects, wings } from '../character-sheet/data.js';

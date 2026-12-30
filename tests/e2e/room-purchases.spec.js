@@ -1,5 +1,6 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { inDatabase } = require('./helpers/database');
+const { PLAIN_LOOK } = require('../helpers/plainLook');
 
 /**
  * Buying decorations against a real IndexedDB, which jsdom does not have: the check and the
@@ -167,7 +168,7 @@ test('a version 24 save is stored as version 26 and keeps its sprints, theme and
         expect(await page.evaluate(() => localStorage.getItem('tomeOfSecrets_schemaVersion'))).toBe('26');
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem('roomDecor')))).toEqual({
             theme: 'light', shownRepairs: REPAIRS,
-            inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown', placed: {}
+            inUse: PLAIN_LOOK, skinTone: 'brown', placed: {}
         });
         expect(await balance(page)).toBe(90);
     };

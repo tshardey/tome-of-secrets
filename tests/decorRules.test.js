@@ -10,6 +10,7 @@ const NOOK = 'create-cozy-nooks';
 const WITHOUT_NOOK = ['restore-grand-entrance', 'repair-front-desk', 'restore-main-catalog', 'polish-grand-chandelier'];
 const ALL = [...WITHOUT_NOOK, NOOK];
 const items = DECOR_GROUPS.flatMap((group) => group.items);
+const HEARTS = DECOR_GROUPS.filter(({ room }) => room === 'heart');
 const HEX = /^#[0-9a-f]{6}$/;
 
 const PLAIN = { walls: ORIGINAL, rug: ORIGINAL, booth: ORIGINAL };
@@ -21,23 +22,28 @@ const look = (options) => {
 };
 
 describe('the shop', () => {
-    test('the eight items cost 410 and every id is unique', () => {
-        expect(items).toHaveLength(8);
-        expect(items.reduce((sum, { price }) => sum + price, 0)).toBe(410);
-        expect(new Set([...items.map(({ id }) => id), ORIGINAL]).size).toBe(9);
+    test("the Heart's eight items cost 410, and every id in the shop is unique", () => {
+        const hearts = HEARTS.flatMap((group) => group.items);
+        expect(hearts).toHaveLength(8);
+        expect(hearts.reduce((sum, { price }) => sum + price, 0)).toBe(410);
+        const ids = [...DECOR_GROUPS, ...items].map(({ id }) => id).concat(ORIGINAL);
+        expect(new Set(ids).size).toBe(ids.length);
     });
 
     test('wallpaper costs 60, rugs 40 and leather 50', () => {
-        expect(DECOR_GROUPS.map(({ id, items: list }) => [id, list.map(({ price }) => price)]))
+        expect(HEARTS.map(({ id, items: list }) => [id, list.map(({ price }) => price)]))
             .toEqual([['walls', [60, 60, 60]], ['rug', [40, 40]], ['booth', [50, 50, 50]]]);
     });
 
     test('every color is a full hex color', () => {
-        for (const { swatch, tint } of items) {
-            expect(swatch).toMatch(HEX);
-            expect(tint).toMatch(HEX);
+        for (const { swaps, original, items: list } of DECOR_GROUPS) {
+            expect(original.swatch).toMatch(HEX);
+            for (const { swatch, tint, stone } of list) {
+                expect(swatch).toMatch(HEX);
+                // A group that swaps pictures lays no color.
+                if (!swaps) (stone ? [stone.dodge, stone.multiply] : [tint]).forEach((color) => expect(color).toMatch(HEX));
+            }
         }
-        DECOR_GROUPS.forEach(({ original }) => expect(original.swatch).toMatch(HEX));
         SKIN_TONES.forEach(([, , swatch]) => expect(swatch).toMatch(HEX));
     });
 
@@ -57,7 +63,7 @@ describe('the shop', () => {
 describe('what the Decorate screen reads of a group', () => {
     test('its camera is one of its room, and the leather is seen from the nook', () => {
         DECOR_GROUPS.forEach(({ room, camera = 'room' }) => expect(getRoom(room).cameras).toHaveProperty(camera));
-        expect(DECOR_GROUPS.filter(({ camera }) => camera).map(({ id, camera }) => [id, camera])).toEqual([['booth', 'nook']]);
+        expect(HEARTS.filter(({ camera }) => camera).map(({ id, camera }) => [id, camera])).toEqual([['booth', 'nook']]);
     });
 
     test('one that has to be opened says how, with the right number', () => {
@@ -95,9 +101,10 @@ describe('unlocking', () => {
         expect(isGroupUnlocked('walls', [...elsewhere, 'no-such-project'])).toBe(false);
     });
 
-    test('every group belongs to the Heart, and no other room has any yet', () => {
-        expect(groupsOf('heart')).toEqual(DECOR_GROUPS);
-        expect(groupsOf('4')).toEqual([]);
+    test('groupsOf gives the groups of one built room', () => {
+        expect(groupsOf('heart')).toEqual(HEARTS);
+        DECOR_GROUPS.forEach((group) => expect(groupsOf(getRoom(group.room).key)).toContain(group));
+        expect(groupsOf('99')).toEqual([]);
         expect(groupsOf(undefined)).toEqual([]);
     });
 

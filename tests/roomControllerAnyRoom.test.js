@@ -33,6 +33,7 @@ jest.mock('../assets/js/restoration/rooms.js', () => {
         ...real,
         builtRooms: rooms,
         getRoom,
+        roomOfProject: (id) => require('./helpers/testRoom.js').testRoomOf(id) ?? real.roomOfProject(id),
         roomOfSection: (section) => rooms().find((room) => room.section === section) ?? null,
         sectionOrHeart: (key) => (getRoom(key) ?? getRoom(real.HEART)).section
     };
@@ -41,6 +42,7 @@ jest.mock('../assets/js/restoration/rooms.js', () => {
 const [DOORS, DESK] = ['restore-grand-entrance', 'repair-front-desk'];
 const RED = 'test-walls-red';
 const STATUE = 'test-statue-raven';
+const KEY = testRoom.key;
 
 let stateAdapter, session, clock, controllers, scenes, created, gate, closed;
 
@@ -138,20 +140,20 @@ afterEach(() => {
 describe('two rooms', () => {
     test('a controller only listens to its own section', async () => {
         await goTo('test-room');
-        expect(created).toEqual(['4']);
-        expect(lastView('4').room).toBe('4');
+        expect(created).toEqual([KEY]);
+        expect(lastView(KEY).room).toBe(KEY);
         await goTo('heart');
-        expect(created).toEqual(['4', 'heart']);
-        const calls = scenes['4'].show.mock.calls.length;
+        expect(created).toEqual([KEY, 'heart']);
+        const calls = scenes[KEY].show.mock.calls.length;
         stateAdapter.addDustyBlueprints(5);
         await flush();
-        expect(scenes['4'].show).toHaveBeenCalledTimes(calls);
+        expect(scenes[KEY].show).toHaveBeenCalledTimes(calls);
         expect(lastView('heart').room).toBe('heart');
     });
 
     test('each panel carries the key of its room, its own title and its own projects', async () => {
         expect(panel('heart').dataset.room).toBe('heart');
-        expect(panel('test-room').dataset.room).toBe('4');
+        expect(panel('test-room').dataset.room).toBe(KEY);
         for (const [section, name] of [['heart', 'Heart of the Library'], ['test-room', 'The Test Chamber']]) {
             const title = document.getElementById(panel(section).getAttribute('aria-labelledby'));
             expect(panel(section).contains(title)).toBe(true);
@@ -177,9 +179,9 @@ describe('two rooms', () => {
         expect(stateAdapter.getRoomDecor().shownRepairs).toEqual([SEAL]);
         expect(part('test-room', 'progress').textContent).toBe('1 of 3 projects repaired');
         // It has no candles to light.
-        expect(scenes['4'].show.mock.calls.filter(([, options]) => options?.lightChandelier)).toEqual([]);
+        expect(scenes[KEY].show.mock.calls.filter(([, options]) => options?.lightChandelier)).toEqual([]);
         click(part('test-room', 'look'));
-        expect(scenes['4'].lookAt).toHaveBeenLastCalledWith('reading');
+        expect(scenes[KEY].lookAt).toHaveBeenLastCalledWith('reading');
         await goTo('heart');
         await advance(30000);
         expect(stateAdapter.getRoomDecor().shownRepairs).toEqual([SEAL, DOORS]);
@@ -190,7 +192,7 @@ describe('two rooms', () => {
         mount();
         await goTo('test-room');
         expect(part('test-room', 'theme')).toBeNull();
-        expect(lastView('4').theme).toBe('dark');
+        expect(lastView(KEY).theme).toBe('dark');
         stateAdapter.setSkinTone('tan');
         await goTo('heart');
         expect(stateAdapter.getRoomDecor().theme).toBe('light');
@@ -228,26 +230,26 @@ describe('things in two rooms', () => {
 
     test('a room other than the Heart starts with nothing, and that is saved on the first visit only', async () => {
         await goTo('test-room');
-        expect(places('4')).toEqual([]);
-        expect(stateAdapter.getPlaced('4')).toEqual({});
+        expect(places(KEY)).toEqual([]);
+        expect(stateAdapter.getPlaced(KEY)).toEqual({});
         expect(stateAdapter.getPlaced('heart')).toBeNull();
     });
 
     test('an equipped thing can stand in both, and each room keeps its own picks', async () => {
-        stateAdapter.setPlaced('4', 'floor-1', 'raven-familiar');
+        stateAdapter.setPlaced(KEY, 'floor-1', 'raven-familiar');
         stateAdapter.setPlaced('heart', 'floor-3', 'raven-familiar');
         await goTo('test-room');
-        expect(places('4')).toEqual([['floor-1', 'raven-familiar']]);
+        expect(places(KEY)).toEqual([['floor-1', 'raven-familiar']]);
         await goTo('heart');
         expect(places('heart')).toEqual([['floor-3', 'raven-familiar']]);
     });
 
     test("a repair that opens a room's own place brings its thing there", async () => {
-        stateAdapter.setPlaced('4', 'floor-1', 'raven-familiar');
+        stateAdapter.setPlaced(KEY, 'floor-1', 'raven-familiar');
         complete(SEAL);
         await goTo('test-room');
         await advance(30000);
-        expect(places('4')).toEqual([['own-raven', 'raven-familiar']]);
+        expect(places(KEY)).toEqual([['own-raven', 'raven-familiar']]);
     });
 
     test('an object of a thing without an own place shows with the thing', async () => {
@@ -255,35 +257,35 @@ describe('things in two rooms', () => {
         const spots = testRoom.spots.filter(({ object }) => !object);
         mount([heartRoom, { ...testRoom, spots }]);
         await goTo('test-room');
-        expect(lastView('4').objects.has('raven')).toBe(true);
+        expect(lastView(KEY).objects.has('raven')).toBe(true);
     });
 
     test('an own place can wait for a bought look', async () => {
         finishAndShow(SEAL, MEND);
         const objects = testRoom.objects.map((object) => (object.id === 'raven' ? { ...object, shows: { choice: ['test-statue', STATUE] } } : object));
         mount([heartRoom, { ...testRoom, objects }]);
-        stateAdapter.setPlaced('4', 'own-raven', 'raven-familiar');
+        stateAdapter.setPlaced(KEY, 'own-raven', 'raven-familiar');
         await goTo('test-room');
         click(part('test-room', 'decorate-open'));
         await advance(600);
-        expect(places('4')).toEqual([]);
+        expect(places(KEY)).toEqual([]);
         expect(inTest('[data-place-spot="own-raven"]')).toBeNull();
         own(STATUE);
         stateAdapter.setDecorInUse('test-statue', STATUE);
         await advance(600);
-        expect(places('4')).toEqual([['own-raven', 'raven-familiar']]);
+        expect(places(KEY)).toEqual([['own-raven', 'raven-familiar']]);
         expect(inTest('[data-place-spot="own-raven"]')).not.toBeNull();
     });
 
     test('a room opened by its gate while the player stands before it is placed then', async () => {
-        gate['4'] = false;
+        gate[KEY] = false;
         mountGated();
         await goTo('test-room');
-        expect(stateAdapter.getPlaced('4')).toBeNull();
-        gate['4'] = true;
+        expect(stateAdapter.getPlaced(KEY)).toBeNull();
+        gate[KEY] = true;
         complete(DOORS);
         await advance(600);
-        expect(stateAdapter.getPlaced('4')).toEqual({});
+        expect(stateAdapter.getPlaced(KEY)).toEqual({});
     });
 });
 
@@ -293,8 +295,8 @@ describe('a sprint and its room', () => {
     test('a sprint started in one room shows in the other, and is credited once', async () => {
         const credit = jest.spyOn(stateAdapter, 'creditSprint');
         await start('test-room');
-        expect(readRunningSprint().room).toBe('4');
-        expect(scenes['4'].lookAt).toHaveBeenLastCalledWith('reading');
+        expect(readRunningSprint().room).toBe(KEY);
+        expect(scenes[KEY].lookAt).toHaveBeenLastCalledWith('reading');
         await goTo('heart');
         expect(heading('heart')).toBe('Reading');
         expect(scenes.heart.lookAt).toHaveBeenLastCalledWith('nook');
@@ -355,8 +357,8 @@ describe('decorating another room', () => {
         await advance(600);
     };
     const item = (groupId, id) => inTest(`[data-decor-group="${groupId}"] [data-decor-item="${id}"]`);
-    const layers = () => [...lastView('4').layers];
-    const camera = () => scenes['4'].lookAt.mock.calls.at(-1)?.[0] ?? 'room';
+    const layers = () => [...lastView(KEY).layers];
+    const camera = () => scenes[KEY].lookAt.mock.calls.at(-1)?.[0] ?? 'room';
 
     test('offers its own groups, and says in its own words what is locked', async () => {
         await openDecorate(MEND);
@@ -372,7 +374,7 @@ describe('decorating another room', () => {
         await openDecorate(MEND);
         click(item('test-walls', RED));
         await flush();
-        expect(lastView('4').tints[0].paint.map(({ blend }) => blend)).toEqual(['color-dodge', 'multiply']);
+        expect(lastView(KEY).tints[0].paint.map(({ blend }) => blend)).toEqual(['color-dodge', 'multiply']);
         expect(camera()).toBe('room');
     });
 
@@ -384,7 +386,7 @@ describe('decorating another room', () => {
         expect(camera()).toBe('vault'); // the group's own
         expect(layers()).toContain('statue-raven');
         expect(layers()).not.toContain('statue');
-        expect(lastView('4').tints).toEqual([]);
+        expect(lastView(KEY).tints).toEqual([]);
 
         own(STATUE);
         click(item('test-statue', 'original'));
@@ -403,7 +405,7 @@ describe('decorating another room', () => {
         complete(MEND);
         await goTo('test-room');
         await advance(30000);
-        const asked = scenes['4'].hasLoaded.mock.calls.flat(2);
+        const asked = scenes[KEY].hasLoaded.mock.calls.flat(2);
         expect(asked).toContain('statue-raven');
         expect(asked).not.toContain('statue');
     });
@@ -419,7 +421,7 @@ describe('a room that is still locked', () => {
     const controls = () => ['frame', 'sprint', 'decorate', 'decorate-open', 'projects', 'progress', 'look'];
 
     beforeEach(() => {
-        gate['4'] = false;
+        gate[KEY] = false;
         mountGated();
     });
 
@@ -451,21 +453,21 @@ describe('a room that is still locked', () => {
     ])('opens by itself when %s, and then plays what waits', async (_name, happen) => {
         complete(MEND);
         await goTo('test-room');
-        gate['4'] = true;
+        gate[KEY] = true;
         expect(created).toEqual([]);
         happen();
         await flush();
         expect(isVisible(part('test-room', 'locked'))).toBe(false);
         for (const name of ['frame', 'sprint', 'decorate-open', 'projects']) expect(isVisible(part('test-room', name))).toBe(true);
-        expect(created).toEqual(['4']);
+        expect(created).toEqual([KEY]);
         await advance(30000);
         expect(stateAdapter.getRoomDecor().shownRepairs).toEqual([MEND]);
     });
 
     test('while the player is in it, an open room is not locked again; the next visit asks anew', async () => {
-        gate['4'] = true;
+        gate[KEY] = true;
         await goTo('test-room');
-        gate['4'] = false; // a quest between two lists, as when it is being finished
+        gate[KEY] = false; // a quest between two lists, as when it is being finished
         stateAdapter.addDustyBlueprints(1);
         expect(isVisible(part('test-room', 'frame'))).toBe(true);
         await goTo('quests');
@@ -487,12 +489,12 @@ describe('a room that is still locked', () => {
         const ended = async () => { click(sprintPart('test-room', 'end')); await advance(600); };
         /** Start one in the room while it is open, and leave; then it is locked. */
         const startThenLock = async () => {
-            gate['4'] = true;
+            gate[KEY] = true;
             await goTo('test-room');
             click(sprintPart('test-room', 'start'));
             await advance(600);
             await goTo('quests');
-            gate['4'] = false;
+            gate[KEY] = false;
         };
 
         test('that started in it, the clock leads to it, and it can be ended and closed there', async () => {
@@ -549,28 +551,28 @@ describe('a room that is still locked', () => {
 
         test('that another tab starts in it, it opens where the player stands', async () => {
             await goTo('test-room');
-            session.start({ plannedMinutes: 25, atmospheres: [], room: '4' });
+            session.start({ plannedMinutes: 25, atmospheres: [], room: KEY });
             await advance(600);
             expect(isVisible(sprintPart('test-room', 'end'))).toBe(true);
-            expect(created).toEqual(['4']);
-            expect(scenes['4'].lookAt).toHaveBeenLastCalledWith('reading');
+            expect(created).toEqual([KEY]);
+            expect(scenes[KEY].lookAt).toHaveBeenLastCalledWith('reading');
         });
     });
 
     test('opened without an event overnight, it is drawn when the player is back', async () => {
         await goTo('test-room');
-        gate['4'] = true;
+        gate[KEY] = true;
         jest.setSystemTime(new Date(2026, 11, 30, 9, 0));
         window.dispatchEvent(new Event('focus'));
         await flush();
         expect(isVisible(part('test-room', 'frame'))).toBe(true);
-        expect(created).toEqual(['4']);
+        expect(created).toEqual([KEY]);
     });
 
     test('marks the panel, so that ＋ leads to a room with a sprint in it', async () => {
         await goTo('test-room');
         expect('roomLocked' in panel('test-room').dataset).toBe(true);
-        gate['4'] = true;
+        gate[KEY] = true;
         stateAdapter.addActiveQuests([{ type: 'x' }]);
         expect('roomLocked' in panel('test-room').dataset).toBe(false);
     });

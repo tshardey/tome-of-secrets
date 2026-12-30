@@ -1101,8 +1101,8 @@ test.describe('The hallways change with their wings', () => {
         await expectHalls(page, NEW_PLAYER);
         expect(hallsRequested(art)).toEqual(ALL_RUINED);
         await goTo(page, 'heart');
-        await page.locator('[data-heart="skip"]').click();
-        await expect(page.locator('[data-heart="progress"]')).toHaveText('5 of 5 projects repaired');
+        await page.locator('[data-tab-panel="heart"] [data-heart="skip"]').click();
+        await expect(page.locator('[data-tab-panel="heart"] [data-heart="progress"]')).toHaveText('5 of 5 projects repaired');
         await goTo(page, 'restoration');
         await expectHalls(page, { ...NEW_PLAYER, 'hall-entrance': 'restored' });
         expect(hallsRequested(art)).toEqual(files(...HALLS.map((hall) => `${hall}-ruined`), 'hall-entrance-restored'));

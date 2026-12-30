@@ -15,6 +15,7 @@ import { characterState, loadState, resetStateLoadedForTests } from '../assets/j
 import { createEmptyCharacterState } from '../assets/js/character-sheet/storageKeys.js';
 import { SCHEMA_VERSION, resetSchemaWriteGateForTests } from '../assets/js/character-sheet/dataValidator.js';
 import { createFakeSyncServer } from './helpers/fakeSyncServer.js';
+import { PLAIN_LOOK } from './helpers/plainLook.js';
 
 const NOW = new Date(2026, 11, 27, 20, 0);
 const BLUE = 'walls-midnight-blue'; // 60
@@ -279,7 +280,7 @@ test('a cloud save from version 24 keeps a local purchase, and its room gains th
     await run(3 * 60_000);
     await letItSync();
     expect(stored('roomDecor')).toEqual({
-        theme: 'light', shownRepairs: [], inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown', placed: {}
+        theme: 'light', shownRepairs: [], inUse: PLAIN_LOOK, skinTone: 'brown', placed: {}
     });
     expectEverywhere(cloud.server, { owned: [BLUE], balance: 0 });
 });

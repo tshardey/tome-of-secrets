@@ -51,7 +51,7 @@ const EVENTS = Object.freeze({
     ROOM_DECOR_CHANGED: 'roomDecorChanged',
     // Schema v24: finished reading sprints; payload is the list
     READING_SPRINTS_CHANGED: 'readingSprintsChanged',
-    // Schema v25: decorations bought for the Heart room; payload is the list
+    // Schema v25: decorations bought for the rooms; payload is the list
     ROOM_PURCHASES_CHANGED: 'roomPurchasesChanged'
 });
 
@@ -999,7 +999,7 @@ export class StateAdapter {
     }
 
     // ==========================================
-    // Decorations for the Heart room (schema v25)
+    // Decorations for the rooms (schema v25)
     // ==========================================
 
     /** @returns {import('./dataValidator.js').RoomPurchase[]} the decorations bought */

@@ -213,7 +213,7 @@ describe('The list', () => {
     });
 
     test.each([
-        ['floor-2', "Equip a familiar, or put one in this room's slot, and you can place it here."],
+        ['floor-2', "Equip a familiar, or put one in this room's slot, and you can place it here. Some of the month's atmospheres can stand here too."],
         ['wall-1', "Equip an item, or put one in this room's slot, and you can place it here."],
         ['own-cat', "Only one thing fits here. Equip it, or put it in this room's slot, and you can place it here."]
     ])('with nothing to choose, %s says how to get something', (id, text) => {

@@ -17,6 +17,7 @@ import { characterState, loadState, saveState } from '../assets/js/character-she
 import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAdapter.js';
 import { snapshotToParts, partsToSnapshot } from '../assets/js/services/saveParts.js';
 import { buildLocalSnapshot, writeSnapshotLocally } from '../assets/js/services/saveSnapshot.js';
+import { PLAIN_LOOK } from './helpers/plainLook.js';
 
 const VERSION_KEY = 'tomeOfSecrets_schemaVersion';
 const BLUE = 'walls-midnight-blue'; // 60 each
@@ -25,7 +26,7 @@ const NAVY = 'booth-navy'; // needs the nook
 /** Enough repairs for wallpaper and rugs, but not for leather. */
 const REPAIRS = ['restore-grand-entrance', 'repair-front-desk', 'restore-main-catalog'];
 const NOW = '2026-12-27T20:00:00.000Z';
-const PLAIN = { inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown' };
+const PLAIN = { inUse: PLAIN_LOOK, skinTone: 'brown' };
 
 const sprint = (id, points) => ({
     id, startedAt: '2026-12-27T18:00:00.000Z', plannedMinutes: 60, minutes: 60,

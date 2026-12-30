@@ -11,16 +11,17 @@ import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAd
 import { characterState, loadState } from '../assets/js/character-sheet/state.js';
 import { partsToSnapshot, snapshotToParts } from '../assets/js/services/saveParts.js';
 import { buildLocalSnapshot, writeSnapshotLocally } from '../assets/js/services/saveSnapshot.js';
+import { PLAIN_LOOK } from './helpers/plainLook.js';
 
 const VERSION_KEY = 'tomeOfSecrets_schemaVersion';
 const [CAT, RAVEN, PAINTING] = ['tome-bound-cat', 'raven-familiar', 'gilded-painting'];
 /** A roomDecor as version 25 stored it, with a choice in every field. */
 const V25 = {
     theme: 'light', shownRepairs: ['repair-front-desk'],
-    inUse: { walls: 'walls-plum', rug: 'rug-emerald', booth: 'original' }, skinTone: 'deep'
+    inUse: { ...PLAIN_LOOK, walls: 'walls-plum', rug: 'rug-emerald' }, skinTone: 'deep'
 };
 /** A choice made by a newer version, in a room this one does not have. */
-const NEWER = { ...V25, inUse: { ...V25.inUse, stone: 'stone-red' }, placed: { 4: { 'floor-9': 'a-new-piece' } } };
+const NEWER = { ...V25, inUse: { ...V25.inUse, 'a-new-group': 'a-new-item' }, placed: { 'a-new-room': { 'floor-9': 'a-new-piece' } } };
 
 const stored = () => JSON.parse(localStorage.getItem('roomDecor'));
 const store = (value) => localStorage.setItem('roomDecor', JSON.stringify(value));
@@ -91,9 +92,9 @@ describe('validateRoomDecor keeps what it does not know', () => {
     });
 
     test('a known group is still checked, and an unknown one needs an item id', () => {
-        const inUse = { walls: 'walls-gold', stone: 7, ceiling: '', floor: 'floor-oak' };
-        expect(validateRoomDecor({ ...V25, inUse }).inUse).toEqual({ walls: 'original', rug: 'original', booth: 'original', floor: 'floor-oak' });
-        expect(Object.keys(validateRoomDecor({ ...V25, inUse: ['a', 'b'] }).inUse)).toEqual(['walls', 'rug', 'booth']);
+        const inUse = { walls: 'walls-gold', 'a-new-group': 7, ceiling: '', floor: 'floor-oak' };
+        expect(validateRoomDecor({ ...V25, inUse }).inUse).toEqual({ ...PLAIN_LOOK, floor: 'floor-oak' });
+        expect(Object.keys(validateRoomDecor({ ...V25, inUse: ['a', 'b'] }).inUse)).toEqual(Object.keys(PLAIN_LOOK));
     });
 
     test.each([[undefined], [null], [7], ['heart'], [[]], [[{ 'floor-1': CAT }]], [{ heart: 7 }], [{ heart: null }], [{ heart: ['a'] }], [{ '': {} }]])(
