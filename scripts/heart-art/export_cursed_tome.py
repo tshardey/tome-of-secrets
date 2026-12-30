@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from cut_cursed_tome import BOOKCASE, CABINET, CROWN, DOOR, FLAMES, N, OWNS, ROBE, SCONCE, SCONCE_RIGHT, SIZE, STAFF, VAULT, WINDOW, changed, cold_room, dim, grown, low, pic, soft, wall
 from finish_cursed_tome import DIR, HEXAGON, mask
+from ivy_cursed_tome import PART as IVY, ivy
 from ruin_cursed_tome import ART, CANDLES, CHAIR, GLASS, HEAPS, STATUE, V, WEB_BOXES
 from ruin_cursed_tome import low as low64
 from try_cursed_tome import ON_FLOOR, THINGS, WINDOW as GLASS_PART, angel_layers, keyed
@@ -281,13 +282,13 @@ def save(name, rgb, alpha, quality=86, to=None):
     return percent(box)
 
 
-def cutout(name, rgb, alpha, origin, scale, quality=86, to=None):
+def cutout(name, rgb, alpha, origin, scale, quality=86, to=None, edge=90):
     """A figure drawn larger than the room: `scale` of its px are one room px, and its corner lies at `origin`."""
     x0, y0, x1, y1 = box_of(alpha)
     x1, y1 = min(x1, alpha.shape[1]), min(y1, alpha.shape[0])
     a = np.where(alpha > .012, alpha, 0)
     im = Image.fromarray(np.dstack([rgb.clip(0, 255), a.clip(0, 1) * 255]).round().astype("uint8")[y0:y1, x0:x1])
-    im.save(f"{to or OUT}{name}.webp", quality=quality, method=6, alpha_quality=90)
+    im.save(f"{to or OUT}{name}.webp", quality=quality, method=6, alpha_quality=edge)
     return [round(v / N * 100, 3) for v in (origin[0] + x0 / scale, origin[1] + y0 / scale, (x1 - x0) / scale, (y1 - y0) / scale)]
 
 
@@ -378,12 +379,14 @@ def things():
                 left, top, width, height = places[part]
                 there = part.replace(file, file + "-floor", 1)
                 places[there] = [round(left + dx / N * 100, 3), round(top + dy / N * 100, 3), width, height]
+    rgb, alpha, shade = ivy()
+    places["nature"] = cutout("nature", rgb, alpha, IVY, 1, quality=76, edge=60)
+    places["nature-shadow"] = cutout("nature-shadow", np.zeros((*shade.shape, 3), np.float32), shade, IVY, .5, quality=60, edge=60)
     return places
 
 
-# The Heart's plants and cleaning things for a floor spot: picture, shadow, how the shadow lies to it (room px), size in the room, and the foot in the picture.
+# The Heart's cleaning things for a floor spot: picture, shadow, how the shadow lies to it (room px), size in the room, and the foot in the picture.
 FLOOR_PIECES = {
-    "the-soaking-in-nature": (ART + "source/plants/old-nature.webp", ART + "source/plants/old-nature-shadow.webp", (463 / 248, 21.945 - 22.599, 60.8 - 61.584), .70, (.52, .87)),
     "the-excavation": (ART + "hall-v2/excavation.webp", ART + "hall-v2/excavation-shadow.webp", (253 / 135.5, 35.102 - 35.678, 47.302 - 47.799), .85, (.60, .86)),
 }
 
@@ -445,7 +448,7 @@ def room_json(boxes, places, mask_box):
             "vault": {"all": [SEAL]}, "full": {"atLeast": 3}, "window-stained": {"all": [REPAIR], "choice": [WINDOWS, "tome-window-stained"]},
             "statue-angel": {"all": [REPAIR], "choice": [STATUES, "tome-statue-angel"]}, "clutter": {"none": [DECLUTTER]}, "glow": {"all": [SEAL]}, "glow-furniture": {"all": [SEAL, REPAIR]}},
         "layers": boxes, "figures": places, "sameFile": {name: name.replace("-floor", "") for name in places if "-floor" in name},
-        "objects": [spot("wall-1"), pair("gramophone", "the-soundscape-spire"), spot("floor-2"), *reader, pair("candle", "the-candlight-study", **after), pair("tea", "the-herbalists-nook", **after), spot("floor-1"),
+        "objects": [pair("nature", "the-soaking-in-nature"), spot("wall-1"), pair("gramophone", "the-soundscape-spire"), spot("floor-2"), *reader, pair("candle", "the-candlight-study", **after), pair("tea", "the-herbalists-nook", **after), spot("floor-1"),
                     *({"id": f"{n}-floor", "files": [f"{n}-floor-shadow", f"{n}-floor"], "buff": b} | before for n, b in (("candle", "the-candlight-study"), ("tea", "the-herbalists-nook"))),
                     spot("floor-3"), pair("brazier", "the-cozy-hearth"), spot("floor-4")],
         "tints": {WALLS: {"blend": "stone", "always": "stone-walls", "maskPrefix": "stone-", "pieces": MASKED}}, "masks": {"stone-walls": mask_box},
@@ -486,7 +489,7 @@ def flicker(layers):
 
 
 BUDGETS = {"ruined and full": (["dark-ruined", "dark-full"], 1200), "other layers": ([f"dark-{n}" for n in (STACK + OVER) if n not in ("ruined", "full")], 700), "masks": (["stone-*"], 200),
-           "reader and skins": (["reader*", "skin-*"], 120), "fixed things": (["brazier*", "gramophone*", "candle*", "tea*"], 160)}
+           "reader and skins": (["reader*", "skin-*"], 120), "fixed things": (["brazier*", "gramophone*", "candle*", "tea*", "nature*"], 160)}
 
 
 def sizes():
@@ -497,12 +500,12 @@ def sizes():
         total, good = total + kb, good and kb <= most
         print(f"{name:18} {kb:6.0f} KB of {most}")
     pieces = sum(os.path.getsize(f) for f in glob.glob(PIECES + "*.webp")) / 1024
-    print(f"{'together':18} {total:6.0f} KB of 2458, {len(glob.glob(OUT + '*.webp'))} files; two floor pieces {pieces:.0f} KB of 120")
+    print(f"{'together':18} {total:6.0f} KB of 2458, {len(glob.glob(OUT + '*.webp'))} files; the floor piece {pieces:.0f} KB of 120")
     return good and total <= 2458 and pieces <= 120
 
 
 def export(times=ANGEL):
-    """All files, and cursed-tome/room.json: `room` is the room's data file, `decor` its groups, `pieces` two entries for displayPieces.json."""
+    """All files, and cursed-tome/room.json: `room` is the room's data file, `decor` its groups, `pieces` one entry for displayPieces.json."""
     os.makedirs(OUT, exist_ok=True)
     layers, masks, colors, lit = build(times)
     with ThreadPoolExecutor(4) as pool:
