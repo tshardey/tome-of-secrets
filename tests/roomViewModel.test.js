@@ -365,6 +365,8 @@ describe('getRewardText', () => {
 });
 
 describe('heartRoom.json', () => {
+    /** Its objects without the places for the player's things. */
+    const pictures = heartRoom.objects.filter(({ spot }) => !spot);
     const inFrame = (n) => n >= 0 && n <= 100;
 
     test('every layer is painted once, and the reading view is the nook', () => {
@@ -408,9 +410,9 @@ describe('heartRoom.json', () => {
         expect(new Set(items)).toEqual(new Set(['Gilded Painting', 'Garden Gnome', 'Tome-Bound Cat', 'Mystical Moth']));
         items.forEach((item) => expect(allItems).toHaveProperty([item]));
         // Every figure is used once, and nothing is drawn without a place.
-        expect(heartRoom.objects.flatMap(({ files }) => files).sort()).toEqual(Object.keys(heartRoom.figures).sort());
+        expect(pictures.flatMap(({ files }) => files).sort()).toEqual(Object.keys(heartRoom.figures).sort());
         // The scene waits for the picture named after the object.
-        heartRoom.objects.forEach(({ id, files }) => expect(files).toContain(id));
+        pictures.forEach(({ id, files }) => expect(files).toContain(id));
     });
 
     const TONES = ['deep', 'umber', 'brown', 'tan', 'honey', 'fair'];
@@ -447,8 +449,14 @@ describe('heartRoom.json', () => {
     });
 
     test('objects are listed back to front', () => {
-        expect(heartRoom.objects.map(({ id }) => id)).toEqual(['painting', 'gnome', 'excavation', 'fire', 'candle',
+        expect(pictures.map(({ id }) => id)).toEqual(['painting', 'gnome', 'excavation', 'fire', 'candle',
             'reader', ...TONES.map((tone) => `skin-${tone}`), 'reader-toe', 'cat', 'cat-awake', 'tea', 'music', 'clouds', 'nature', 'wanderer', 'moth']);
+    });
+
+    test('every spot is painted, the one by the hearth behind the armchair and the one by the entrance before it', () => {
+        const order = heartRoom.objects.map(({ id }) => id);
+        expect(heartRoom.objects.filter(({ spot }) => spot).map(({ id }) => id).sort()).toEqual(heartRoom.spots.map(({ id }) => id).sort());
+        expect(['floor-2', 'clouds', 'floor-3'].map((id) => order.indexOf(id)).every((n, i, all) => n > (all[i - 1] ?? -1))).toBe(true);
     });
 
     test('every effect belongs to an object and lies in the 640-unit view', () => {

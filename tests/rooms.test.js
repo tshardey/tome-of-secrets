@@ -146,6 +146,50 @@ describe('the view of a room', () => {
         expect(model().tints).toEqual([]);
     });
 
+    test('says what stands where, in the order of the spots, and which spot is marked', () => {
+        expect([model().places, model().markedSpot]).toEqual([[], null]);
+        const { places, markedSpot } = model({
+            places: { 'wall-1': 'gilded-painting', 'floor-9': 'mystical-moth', 'floor-1': 'tome-bound-cat' }, markedSpot: 'floor-2'
+        });
+        expect(places).toEqual([{ spot: 'floor-1', piece: 'tome-bound-cat' }, { spot: 'wall-1', piece: 'gilded-painting' }]);
+        expect(markedSpot).toBe('floor-2');
+    });
+
+    describe('an own place', () => {
+        const itemNames = ['Raven Familiar'];
+        const hasRaven = (save) => model({ ...repaired(SEAL), ...save }).objects.has('raven');
+
+        test("shows the room's object when its thing stands there, equipped or not", () => {
+            expect(hasRaven({ places: { 'own-raven': 'raven-familiar' } })).toBe(true);
+            expect(hasRaven({ places: { 'own-raven': 'raven-familiar' }, itemNames })).toBe(true);
+        });
+
+        test('shows nothing when its thing stands elsewhere or nowhere, although it is equipped', () => {
+            expect(hasRaven({ itemNames })).toBe(false);
+            expect(hasRaven({ itemNames, places: { 'floor-1': 'raven-familiar' } })).toBe(false);
+        });
+
+        test("still waits for its object's rule", () => {
+            const { objects } = model({ places: { 'own-raven': 'raven-familiar' } });
+            expect(objects.has('raven')).toBe(false);
+        });
+
+        test("covers the Heart's two cats, whichever of them the place names", () => {
+            const NOOKS = 'create-cozy-nooks';
+            for (const object of ['cat', 'cat-awake']) {
+                const room = { ...heartRoom, spots: [...heartRoom.spots, { id: 'own-cat', kind: 'floor', only: ['tome-bound-cat'], object }] };
+                const cats = (places, reader) => [...createRoomViewModel(room, {
+                    completed: [NOOKS], shown: [NOOKS], blueprints: 0, activeQuests: [], theme: 'dark',
+                    itemNames: ['Tome-Bound Cat', 'Garden Gnome'], places, reader
+                }).objects].filter((id) => /cat|gnome/.test(id));
+                expect(cats({ 'own-cat': 'tome-bound-cat' })).toEqual(['gnome', 'cat-awake']); // the gnome has no place here
+                expect(cats({ 'own-cat': 'tome-bound-cat' }, 'reading')).toEqual(['gnome', 'cat']);
+                expect(cats({ 'floor-1': 'tome-bound-cat' })).toEqual(['gnome']);
+                expect(cats({}, 'reading')).toEqual(['gnome']);
+            }
+        });
+    });
+
     test('a theme the room does not have becomes its first one', () => {
         expect(model({ theme: 'light' }).theme).toBe('dark');
     });

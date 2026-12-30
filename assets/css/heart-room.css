@@ -216,7 +216,7 @@
 
 /* Until the room itself is visible, its objects, colors and lights would float in an empty frame. (The
    chandelier's warming animation would win over this, but it plays only in a visible room.) */
-.heart-frame:not([data-theme]) :is(.heart-object, .heart-tint, .heart-effect, .heart-glow) {
+.heart-frame:not([data-theme]) :is(.heart-object, .heart-tint, .heart-effect, .heart-glow, .heart-spot-mark) {
     opacity: 0;
 }
 
@@ -230,6 +230,20 @@
     display: block;
     width: 100%;
     height: 100%;
+}
+
+/* The spot being chosen for: a ring on the floor or a frame on the wall. Gold on a dark edge, to be
+   seen on every wall and floor in both themes. */
+.heart-spot-mark * {
+    fill: none;
+    stroke: #ffe19a;
+    stroke-width: 2.5;
+}
+
+.heart-spot-mark :first-child {
+    stroke: #1a1210;
+    stroke-width: 5.5;
+    stroke-opacity: 0.75;
 }
 
 .heart-outline {

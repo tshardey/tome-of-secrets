@@ -1,6 +1,8 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { seed, serveArt } = require('./helpers/heartRoom');
 const { testRoom } = require('../helpers/testRoom');
+const heartRoom = require('../../assets/data/heartRoom.json');
+const { pieces: PIECES } = require('../../assets/data/displayPieces.json');
 
 /**
  * The Heart of the Library room (#heart) in a real browser: playback of finished repairs, missing
@@ -404,6 +406,7 @@ test.describe('Objects in the room', () => {
                 onSelect: (id) => window.picked.push(id),
                 onTint: (...news) => window.tinted.push(news)
             });
+            window.lookAt = scene.lookAt;
             window.showRoom = ({ selectable, ...save }) => scene.show({
                 ...createRoomViewModel(shownRoom, {
                     completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...save
@@ -516,6 +519,136 @@ test.describe('Objects in the room', () => {
         await expect(buttons).toHaveCount(5);
         await clickDesk();
         expect(await picked()).toEqual([DESK, DESK]);
+    });
+
+    test.describe('pieces in the spots', () => {
+        const [CAT, RAVEN, MOTH, GRAMOPHONE, PAINTING, CANDLE] = ['tome-bound-cat', 'raven-familiar', 'mystical-moth',
+            'the-soundscape-spire', 'gilded-painting', 'warding-candle'];
+
+        /** The scene with the pieces' own pictures answered too. */
+        async function openPieces(page, room = null) {
+            await serveArt(page, room ? 'test-room/v1' : undefined);
+            const art = await serveArt(page, 'pieces/v1');
+            const opened = await openScene(page, room);
+            return { art, ...opened, piece: (file) => opened.root.locator(`.heart-piece[data-piece="${file}"]`) };
+        }
+
+        for (const [name, room, places] of [
+            ['the Heart', null, { 'floor-1': RAVEN, 'floor-2': GRAMOPHONE, 'floor-3': CAT, 'floor-4': MOTH, 'wall-1': PAINTING, 'wall-4': CANDLE }],
+            ['a room with a flipped spot', testRoom, { 'floor-1': RAVEN, 'floor-2': MOTH, 'wall-1': CANDLE }],
+        ]) {
+            test(`the foot of a piece is on its spot, at every size, whole and zoomed: ${name}`, async ({ page }) => {
+                await page.emulateMedia({ reducedMotion: 'reduce' }); // the camera arrives at once
+                const { root, show } = await openPieces(page, room);
+                await show({ places });
+                await expect(root.locator('.heart-piece.on')).toHaveCount(2 * Object.keys(places).length);
+                const { spots, cameras } = room ?? heartRoom;
+                for (const width of [1280, 390, 320]) {
+                    await page.setViewportSize({ width, height: 800 });
+                    // As wide as the room's own frame is there (heart-room.css).
+                    await root.evaluate((el, px) => { el.style.width = `${px}px`; }, width === 1280 ? 700 : width - 58);
+                    for (const camera of Object.keys(cameras)) {
+                        await page.evaluate((to) => window.lookAt(to), camera);
+                        const boxes = await root.evaluate((el) => {
+                            const rect = (node) => { const { left, top, width: w, height: h } = node.getBoundingClientRect(); return { left, top, w, h }; };
+                            return { cam: rect(el.querySelector('.heart-cam')),
+                                pictures: [...el.querySelectorAll('.heart-piece')].map((img) => ({ ...img.dataset, ...rect(img) })) };
+                        });
+                        for (const { spot, piece, left, top, w, h } of boxes.pictures) {
+                            const { foot: [x, y], flip } = spots.find(({ id }) => id === spot);
+                            const isShadow = piece.endsWith('-shadow');
+                            const { size, foot } = PIECES[piece.replace('-shadow', '')];
+                            const across = foot[0] / size[0];
+                            const where = `${piece} at ${width}, ${camera}`;
+                            const isAt = left + (flip && !isShadow ? 1 - across : across) * w;
+                            expect(Math.abs(isAt - (boxes.cam.left + (x / 2048) * boxes.cam.w)), where).toBeLessThan(1);
+                            expect(Math.abs(top + (foot[1] / size[1]) * h - (boxes.cam.top + (y / 2048) * boxes.cam.h)), where).toBeLessThan(1);
+                        }
+                    }
+                }
+            });
+        }
+
+        test('three quick choices with slow pictures: the old piece stays, then the last one is there, and never two', async ({ page }) => {
+            const { art, root, show, startShowing, piece } = await openPieces(page);
+            await show({ places: { 'floor-1': PAINTING, 'floor-3': RAVEN } });
+            await expect(piece(RAVEN)).toHaveCSS('opacity', '1');
+            const [cat, gramophone, moth] = [CAT, GRAMOPHONE, MOTH].map((id) => art.hold(`/${id}`));
+            for (const id of [CAT, GRAMOPHONE, MOTH]) await startShowing({ places: { 'floor-3': id } });
+            await expect.poll(() => art.urls.filter((url) => url.includes(MOTH)).length).toBe(2);
+            await expect(piece(RAVEN)).toHaveCSS('opacity', '1');
+            cat();
+            // How many things there are in the spot, in every frame until the last one is there.
+            await page.evaluate((last) => {
+                window.seen = new Set();
+                const look = () => {
+                    const on = [...document.querySelectorAll('#test-frame .heart-piece[data-spot="floor-3"]')]
+                        .filter((el) => !el.dataset.piece.endsWith('-shadow') && Number(getComputedStyle(el).opacity) > 0);
+                    window.seen.add(on.map((el) => el.dataset.piece).join('+'));
+                    if (!window.seen.has(last)) requestAnimationFrame(look);
+                };
+                look();
+            }, MOTH);
+            gramophone();
+            await page.waitForTimeout(300); // they arrive, and nothing changes
+            moth();
+            await expect(piece(MOTH)).toHaveCSS('opacity', '1');
+            await expect.poll(() => page.evaluate(() => [...window.seen])).toEqual([RAVEN, MOTH]);
+            await expect(root.locator('.heart-piece[data-spot="floor-3"]')).toHaveCount(2);
+        });
+
+        test('a piece fades in where nothing stood, and out when its spot is emptied', async ({ page }) => {
+            const { show, piece } = await openPieces(page);
+            await show({});
+            const opacities = (places) => page.evaluate(async ([wanted, file]) => {
+                void window.showRoom({ places: wanted });
+                const target = Object.keys(wanted).length ? 1 : 0;
+                const seen = [];
+                const until = performance.now() + 5000;
+                do {
+                    await new Promise(requestAnimationFrame);
+                    const el = document.querySelector(`#test-frame .heart-piece[data-piece="${file}"]`);
+                    if (el) seen.push(Number(getComputedStyle(el).opacity));
+                } while (seen.at(-1) !== target && performance.now() < until);
+                return seen;
+            }, [places, CAT]);
+            const shown = await opacities({ 'floor-3': CAT });
+            expect(shown.at(-1)).toBe(1);
+            expect(shown.some((n) => n > 0 && n < 1), shown.join()).toBe(true);
+            expect((await opacities({})).at(-1)).toBe(0);
+            await expect(piece(CAT)).not.toHaveClass(/\bon\b/);
+        });
+
+        test('pictures that fail leave the spot empty and the room as it is; the next show() has them', async ({ page }) => {
+            const { art, root, show, piece } = await openPieces(page);
+            art.fail = true;
+            await show({ places: { 'floor-3': CAT, 'wall-1': PAINTING } });
+            await expect.poll(() => art.urls.length).toBe(4);
+            await expect(root).toHaveAttribute('data-theme', 'dark');
+            await expect(root).not.toHaveClass(/heart-frame--no-art/);
+            await expect(root.locator('.heart-piece')).toHaveCount(0); // so no broken-picture icon
+            art.fail = false;
+            await show({ places: { 'floor-3': CAT, 'wall-1': PAINTING } });
+            await expect(piece(CAT)).toHaveCSS('opacity', '1');
+            await expect(piece(PAINTING)).toHaveCSS('opacity', '1');
+        });
+
+        test('the light theme warms them, the notes rise from the gramophone, and the marked spot is seen in both themes', async ({ page }) => {
+            const { root, show, startShowing, piece, effect } = await openPieces(page);
+            const mark = root.locator('.heart-spot-mark');
+            await startShowing({ places: { 'floor-2': GRAMOPHONE }, markedSpot: 'floor-3' });
+            await expect(root).toHaveAttribute('data-theme', 'dark');
+            await expect(piece(GRAMOPHONE)).toHaveCSS('filter', 'none');
+            expect(await animation(effect(GRAMOPHONE).locator('.heart-steam'))).toBe('heart-steam-rise');
+            await expect(mark).toHaveCSS('opacity', '1');
+            await expect(mark.locator('ellipse').last()).toHaveCSS('stroke', 'rgb(255, 225, 154)');
+            await expect(mark.locator('ellipse').first()).toHaveCSS('stroke', 'rgb(26, 18, 16)');
+
+            await show({ places: { 'floor-2': GRAMOPHONE }, markedSpot: 'wall-3', theme: 'light' });
+            await expect(piece(GRAMOPHONE)).toHaveCSS('filter', /sepia/);
+            await expect(mark.locator('rect')).toHaveCount(2);
+            await expect(mark.locator('rect').first()).toHaveCSS('fill', 'none');
+        });
     });
 
     test.describe('colors', () => {
