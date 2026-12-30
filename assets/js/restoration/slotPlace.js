@@ -29,6 +29,6 @@ export function slotPlace({ unlockedFrom }) {
     const place = (built ?? dungeonRooms?.[key] ?? wings?.[project.wingId])?.name;
     return {
         text: place ? `In ${inSentence(place)}, from ${project.name}` : `From ${project.name}`,
-        note: key && !built ? 'Shown in the Heart until that room opens.' : null
+        note: key && !built ? 'Can be shown in the Heart until that room opens.' : null
     };
 }

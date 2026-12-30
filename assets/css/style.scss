@@ -1335,6 +1335,12 @@ input:checked+.slider:before {
     padding: 15px;
 }
 
+/* Below the site header: InventoryController reads the card's margin when it has filled a slot. */
+.passive-slot-card,
+.passive-slot-card .form-error-message {
+    scroll-margin-top: calc(var(--shell-header-h) + 12px);
+}
+
 /* Focused by script after its slot was filled. */
 .passive-slot-card:focus-visible {
     outline: 2px solid #b89f62;
@@ -1385,10 +1391,6 @@ input:checked+.slider:before {
     outline-offset: 2px;
 }
 
-.passive-slot-card .remove-passive-item-btn {
-    margin-top: 12px;
-}
-
 .passive-bonus-preview {
     font-size: 0.9em;
     color: #8a7a61;
@@ -1404,6 +1406,7 @@ input:checked+.slider:before {
 }
 
 .passive-slot-card .remove-passive-item-btn {
+    margin-top: 12px;
     background-color: transparent;
     border: 1px solid #b89f62;
     color: #b89f62;

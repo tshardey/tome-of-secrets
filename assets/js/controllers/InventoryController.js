@@ -67,7 +67,6 @@ export class InventoryController extends BaseController {
      */
     handleClick(target) {
         const { stateAdapter } = this;
-        const { ui: uiModule } = this.dependencies;
         const { renderLoadout, slotInputs } = this;
 
         // Handle remove passive item button (doesn't have index)
@@ -97,9 +96,6 @@ export class InventoryController extends BaseController {
             }
             
             renderLoadout();
-            if (uiModule.renderPassiveEquipment) {
-                uiModule.renderPassiveEquipment();
-            }
             this.saveState();
             return true;
         }
@@ -178,9 +174,6 @@ export class InventoryController extends BaseController {
                 
                 if (finalItemIndex !== -1 && stateAdapter.moveInventoryItemToEquipped(finalItemIndex)) {
                     renderLoadout();
-                    if (uiModule.renderPassiveEquipment) {
-                        uiModule.renderPassiveEquipment();
-                    }
                     this.saveState();
                 }
             } else {
@@ -236,10 +229,6 @@ export class InventoryController extends BaseController {
                 // StateAdapter automatically enforces invariant: removes item from passive slots
                 if (stateAdapter.moveInventoryItemToEquipped(index)) {
                     renderLoadout();
-                    // Refresh passive equipment if it exists
-                    if (uiModule.renderPassiveEquipment) {
-                        uiModule.renderPassiveEquipment();
-                    }
                     this.saveState();
                 }
             } else {
@@ -329,7 +318,6 @@ export class InventoryController extends BaseController {
      */
     moveToSlot(index, slotType, slotId) {
         const { stateAdapter } = this;
-        const { ui: uiModule } = this.dependencies;
         const { name } = stateAdapter.getInventoryItems()[index];
         if (slotType === 'item') {
             stateAdapter.setPassiveSlotItem(slotId, name);
@@ -339,9 +327,6 @@ export class InventoryController extends BaseController {
         stateAdapter.removeInventoryItem(index);
 
         this.renderLoadout();
-        if (uiModule.renderPassiveEquipment) {
-            uiModule.renderPassiveEquipment();
-        }
         this.saveState();
     }
 
@@ -366,15 +351,32 @@ export class InventoryController extends BaseController {
             this.renderLoadout(); // the card was out of date
             return;
         }
+        // The thing's card leaves the list above, which moves this one up. Safari has no scroll
+        // anchoring, so the page is scrolled here; where there is some, it must not do so as well.
+        const { top } = card.getBoundingClientRect();
+        const page = document.documentElement;
+        page.style.setProperty('overflow-anchor', 'none');
         this.moveToSlot(index, slotType, slotId);
+        this.showFilledSlot(slotId, slotType, top);
+        page.style.removeProperty('overflow-anchor');
+    }
 
-        // The button is gone. Not to a button of the new card: a held Enter would press it.
+    /**
+     * Focus a slot's new card, and put it where the old one was, or below the site header.
+     * @param {string} slotId
+     * @param {'item'|'familiar'} slotType
+     * @param {number} top - Where the old card's top was on the screen
+     */
+    showFilledSlot(slotId, slotType, top) {
         const filled = [...document.querySelectorAll('.passive-slot-card')]
             .find(({ dataset }) => dataset.slotId === slotId && dataset.slotType === slotType);
-        if (filled) {
-            filled.tabIndex = -1;
-            filled.focus({ preventScroll: true });
-        }
+        if (!filled) return;
+        // The button is gone. Not to a button of the new card: a held Enter would press it.
+        filled.tabIndex = -1;
+        filled.focus({ preventScroll: true });
+        const highest = parseFloat(getComputedStyle(filled).scrollMarginTop) || 0;
+        const moved = filled.getBoundingClientRect().top - Math.max(top, highest);
+        if (moved) window.scrollBy({ top: moved, behavior: 'instant' });
     }
 }
 

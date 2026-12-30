@@ -39,7 +39,7 @@ test('each card says which room its slot is in', async ({ page }) => {
     await open(page);
     await expect(card(page, HEART_SLOT)).toContainText('In the Heart of the Library, from Polish the Grand Chandelier');
     await expect(card(page, VAULT_SLOT)).toContainText('In the Cursed Tome, from Seal the Cursed Vault');
-    await expect(card(page, VAULT_SLOT)).toContainText('Shown in the Heart until that room opens.');
+    await expect(card(page, VAULT_SLOT)).toContainText('Can be shown in the Heart until that room opens.');
 });
 
 for (const [first, second] of [[HEART_SLOT, VAULT_SLOT], [VAULT_SLOT, HEART_SLOT]]) {
@@ -82,6 +82,58 @@ test('works with the keyboard, and a held Enter does not undo it', async ({ page
     await page.keyboard.up('Enter');
     await expect(card(page, VAULT_SLOT).getByRole('heading', { name: CAT })).toBeVisible();
 });
+
+const topOf = async (locator) => (await locator.boundingBox()).y;
+/** Scroll until the top of `locator` is `y` px below the top of the screen, also at the end of the page. */
+async function scrollToY(locator, y) {
+    // While the section fades in, its buttons move, and Playwright's click would scroll again.
+    await locator.page().waitForFunction(() => document.getAnimations().length === 0);
+    await locator.page().addStyleTag({ content: 'body { padding-bottom: 1500px !important; }' });
+    await locator.evaluate((el, top) => {
+        window.scrollBy({ top: el.getBoundingClientRect().top - top, behavior: 'instant' });
+    }, y);
+    expect(Math.abs(await topOf(locator) - y)).toBeLessThanOrEqual(1);
+}
+/** Whether nothing, such as the site header, covers the middle of the element's upper edge. */
+const topInSight = (locator) => locator.evaluate((el) => {
+    const { left, width, top } = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(left + width / 2, top + 4));
+});
+
+test('"Choose a familiar first." is not hidden behind the header', async ({ page }) => {
+    await open(page);
+    await scrollToY(putButton(page, VAULT_SLOT), 130);
+    await putButton(page, VAULT_SLOT).click();
+    const message = card(page, VAULT_SLOT).getByRole('alert');
+    await expect(message).toHaveText('Choose a familiar first.');
+    await expect.poll(() => topInSight(message)).toBe(true);
+});
+
+for (const anchoring of [true, false]) {
+    test.describe(`${anchoring ? 'With' : 'Without'} the browser's scroll anchoring`, () => {
+        test.beforeEach(async ({ page }) => {
+            await open(page);
+            if (!anchoring) await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+            await list(page, VAULT_SLOT).selectOption(DRAGON);
+        });
+
+        test('the filled card stays where it was', async ({ page }) => {
+            await scrollToY(card(page, VAULT_SLOT), 177);
+            const before = await topOf(card(page, VAULT_SLOT));
+            await putButton(page, VAULT_SLOT).click();
+            await expect(card(page, VAULT_SLOT).getByRole('heading', { name: DRAGON })).toBeVisible();
+            await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+            expect(Math.abs(await topOf(card(page, VAULT_SLOT)) - before)).toBeLessThanOrEqual(2);
+        });
+
+        test('a card whose top was behind the header comes into sight', async ({ page }) => {
+            await scrollToY(putButton(page, VAULT_SLOT), 130);
+            await putButton(page, VAULT_SLOT).click();
+            await expect(card(page, VAULT_SLOT).getByRole('heading', { name: DRAGON })).toBeVisible();
+            await expect.poll(() => topInSight(card(page, VAULT_SLOT))).toBe(true);
+        });
+    });
+}
 
 for (const size of [{ width: 390, height: 650 }, { width: 320, height: 568 }]) {
     test(`fits a screen of ${size.width} px, with targets of 44 px`, async ({ page }) => {

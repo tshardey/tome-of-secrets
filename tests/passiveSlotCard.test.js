@@ -25,6 +25,7 @@ const CHANDELIER = slot('f-chandelier', 'polish-grand-chandelier');
 let form;
 let stateAdapter;
 let saveState;
+let controller;
 
 /** Start the inventory section on this save. */
 function open({ inventory = [], equipped = [], itemSlots = [], familiarSlots = [] }) {
@@ -50,7 +51,7 @@ function open({ inventory = [], equipped = [], itemSlots = [], familiarSlots = [
     });
     stateAdapter = new StateAdapter(characterState);
     saveState = jest.fn();
-    const controller = new InventoryController(stateAdapter, form, { ui, saveState });
+    controller = new InventoryController(stateAdapter, form, { ui, saveState });
     controller.initialize();
     initializeDelegatedClickHandler(form, { ability: {}, inventory: controller, quest: {}, buff: {} }, ui);
     controller.renderLoadout();
@@ -85,7 +86,7 @@ describe('where a slot is', () => {
     test('in a room that is not built yet', () => {
         expect(slotPlace(slot('a', 'cleanse-darkened-halls'))).toEqual({
             text: 'In the Hall of Whispers, from Cleanse the Darkened Halls',
-            note: 'Shown in the Heart until that room opens.'
+            note: 'Can be shown in the Heart until that room opens.'
         });
     });
 
@@ -124,6 +125,17 @@ describe('the list of an empty slot', () => {
         expect(choices('i-doors')).toEqual([PAINTING, COMPASS]);
     });
 
+    test('names a thing once, and leaves out copies of what is equipped or in a slot', () => {
+        open({
+            inventory: [CAT, DRAGON, PAINTING, PAINTING, COMPASS],
+            equipped: [COMPASS],
+            familiarSlots: [CHANDELIER, { ...VAULT, itemName: CAT }],
+            itemSlots: [slot('i-doors', 'restore-grand-entrance')]
+        });
+        expect(choices('f-chandelier')).toEqual([DRAGON]);
+        expect(choices('i-doors')).toEqual([PAINTING]);
+    });
+
     test('says so when there is nothing to put in', () => {
         open({ inventory: [PAINTING], familiarSlots: [CHANDELIER] });
         expect(list('f-chandelier')).toBeNull();
@@ -145,8 +157,11 @@ describe('the list of an empty slot', () => {
         expect(list('f-chandelier').value).toBe('');
     });
 
-    test('has a label', () => {
+    test('has a label, a group named after the place, and a button that does not submit', () => {
         open({ inventory: [CAT], familiarSlots: [CHANDELIER] });
+        expect(card('f-chandelier').getAttribute('role')).toBe('group');
+        expect(card('f-chandelier').getAttribute('aria-label')).toBe(slotPlace(CHANDELIER).text);
+        expect(card('f-chandelier').querySelector('.fill-slot-btn').type).toBe('button');
         expect(list('f-chandelier').labels[0].textContent).toContain('Choose a familiar');
     });
 });
@@ -206,6 +221,18 @@ describe('filling a slot', () => {
         put('f-vault');
         expect(inSlots(stateAdapter.getPassiveFamiliarSlots())).toEqual({ 'f-vault': CAT });
         expect(names(stateAdapter.getInventoryItems())).toEqual([CAT, DRAGON]);
+        expect(card('f-vault').querySelector('h4').textContent).toContain(CAT); // redrawn
+    });
+
+    test('puts nothing in when the thing has left the inventory by now', () => {
+        open({ inventory: [CAT, DRAGON], familiarSlots: [VAULT] });
+        choose('f-vault', DRAGON);
+        characterState[STORAGE_KEYS.INVENTORY_ITEMS].pop();
+        // Called directly: jsdom would only log what a click handler throws.
+        controller.fillChosenSlot(card('f-vault').querySelector('.fill-slot-btn'));
+        expect(inSlots(stateAdapter.getPassiveFamiliarSlots())).toEqual({ 'f-vault': null });
+        expect(choices('f-vault')).toEqual([CAT]);
+        expect(saveState).not.toHaveBeenCalled();
     });
 
     test('keeps the keyboard at the slot, and not on one of its buttons', () => {
