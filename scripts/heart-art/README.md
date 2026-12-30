@@ -4,6 +4,7 @@ How the room's pictures were made, so more can be made the same way. **No art is
 
 - `source/`: generated pictures (PNG, about 150 MB). **This is the only copy inside this project, so back it up.**
 - `hall/`: exported layers (WebP, about 5 MB)
+- `source/pieces/` and `pieces/export/`: the display pieces' pictures and their finished files. See [Display pieces](#display-pieces).
 - `map/`: the library map, plans and candidates (PNG). Also the only copy. See [The library map](#the-library-map).
 - `index.html`: a copy of the mockup, next to its art
 
@@ -27,6 +28,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `export_atmospheres.py` | Fire, candles, tea and gramophone. Prints positions. |
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
+| `export_pieces.py` | The 12 display pieces and their shadows, in `pieces/export/`, with their sizes and feet. See [Display pieces](#display-pieces). |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
@@ -72,6 +74,33 @@ The straight chair was first chosen at 130% of its drawn size, over 100% and 115
 Round 13 turned the chair toward the round table, as four candidates (`clouds-angled-a` to `-d`). **The maintainer chose D**: turned about 52 degrees and standing further from the table, which reads as placed on purpose. It is position `[37.408, 57.924, 11.122, 16.051]`, shadow `[36.088, 56.254, 13.573, 19.148]` (left, top, width, height, in percent of the room). `hall/clouds.webp` and `clouds-shadow.webp` are copies of `clouds-angled-d`; `export_nook_props.py clouds` would write the straight chair back over them, so copy D again after running it. The straight chair at 130% is kept as `clouds-chair-130.webp`, which `sketch_chair.py` reads for its swatch. D overlaps the cleaning props only when both of those buffs are active, which the maintainer accepted. **To set an angle, sketch it as solid blocks on the picture** and give the materials as a close crop. Shown the whole finished chair as well, the model copied its old angle. The drawn turn still comes out about 10 degrees short of the sketch.
 
 The sill, the desk lamp and the floor are there in both the ruined and finished rooms, so nothing waits for a repair. The script also lays every prop over the ruined room (`contact-*-rundown-*.png`).
+
+## Display pieces
+
+Familiars, items and atmosphere props that a player can stand in any room. Each has `<id>.webp` and `<id>-shadow.webp`, both in the same box, named after its `id` in `allItems.json` or its atmosphere.
+
+```bash
+python <checkout>/scripts/heart-art/export_pieces.py                  # all 12, about 20 seconds; from the main checkout's root
+python <checkout>/scripts/heart-art/export_pieces.py mystical-moth    # only this one
+```
+
+It also needs `opencv-python-headless`. It prints each piece's `size` and `foot` in room px and stops with an error if a file is over 60 KB, all together are over 450 KB, magenta is left, or a glow or shadow is cut off by the box. `PIECES` at the top holds each piece's picture, height and foot. For a wall piece, the foot is the middle of what is seen.
+
+**To make another piece**
+
+1. Give the generator the item's card, for who or what it is, and `style-floor.png` or `style-wall.png`, for ink, color and camera only. Name the details that must stay.
+2. Have it drawn alone and large on flat magenta, with heavy ink, matte color and light from the upper left, seen from above. No shadow and no glow: the script makes both.
+3. For a wall piece, draw it for the left wall, whose lines rise to the right at 30 degrees. A mirrored copy works on the right wall. A new thing on a shelf starts from `plan-shelf-empty.png`, so every shelf is the same.
+4. Add a line to `PIECES`. Look at it in both themes in a room 390 px wide: a floor piece is then only about 30 px tall.
+
+**What worked in round 19** (7 pictures, about $0.35)
+
+- **A plain, dark shape against a light one** is what a phone shows. The moth has dark wings, wider than the lit shade behind it. The glass has a thick, dark ring and a slanting handle; upright on a base it looked like a hand mirror.
+- **A block model fixes size and place at the first try, but its straight edges are copied too.** The moth's wings needed a second picture, an edit that only rounded them.
+- **"Hang it flat" went too far:** `cloak-2` reads as a curtain. `cloak-3` starts from the first cloak and moves it to two hooks.
+- **In code, without a new picture:** the painting's bent waist (`straighter`), a larger mask on a shorter post (`nearer`), the wall seen through the lens (`see_through`).
+
+The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
 
 ## The library map
 
