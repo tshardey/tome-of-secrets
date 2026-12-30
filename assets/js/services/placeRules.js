@@ -19,7 +19,8 @@ import { holds, repairsOf } from '../restoration/showRule.js';
  * @property {string} id - The piece's id, also when it has no drawing yet
  * @property {string} name
  * @property {'floor'|'wall'} kind - What a thing is decides, not its slot: familiars stand on the floor
- * @property {'slot'|'equipped'|'atmosphere'} from
+ * @property {'slot'|'other-slot'|'equipped'|'atmosphere'} from - 'other-slot': one that is not this
+ *   room's, which only the Heart lists
  * @property {boolean} hasPicture - Without one it cannot be placed
  * @property {string[]} spots - Ids of the spots whose list holds it
  */
@@ -27,6 +28,17 @@ import { holds, repairsOf } from '../restoration/showRule.js';
 /** An entry of a data object, but never something every object has, like `constructor`. */
 const entry = (object, key) => (object && Object.hasOwn(object, key) ? object[key] : undefined);
 const pieceOf = (id) => entry(displayPieces?.pieces, id);
+
+/**
+ * What a pick in the save is called, whether or not the player has it now.
+ * @param {string} [id] - A piece's
+ * @returns {string|null} null for one this version does not know
+ */
+export function pieceName(id) {
+    const piece = pieceOf(id);
+    return piece?.item ?? atmosphericBuffsById?.get(piece?.buff)?.name ?? null;
+}
+
 const mayStand = ({ kind, only }, thing) => kind === thing.kind && (!only || only.includes(thing.id));
 
 /**
@@ -58,10 +70,9 @@ export function offeredSpots(room, { repairedIds = [], choices = {} } = {}) {
 export function availableThings(room, {
     equipped = [], itemSlots = [], familiarSlots = [], activeBuffs = [], repairedIds, choices
 }, built = builtRooms()) {
-    const isOfThisRoom = (slot) => {
-        const key = roomOfProject(slot?.unlockedFrom);
-        return key === room.key || (room.key === HEART && !built.some((other) => other.key === key));
-    };
+    const slots = [...familiarSlots, ...itemSlots];
+    const isOfThisRoom = (slot) => roomOfProject(slot?.unlockedFrom) === room.key;
+    const isOfNoRoom = (slot) => !built.some(({ key }) => key === roomOfProject(slot?.unlockedFrom));
     const itemNamed = (from) => (name) => {
         const item = entry(allItems, name);
         return item && { id: item.id, name: item.name, kind: item.type === 'Familiar' ? 'floor' : 'wall', from };
@@ -73,7 +84,9 @@ export function availableThings(room, {
     };
 
     const found = [
-        ...[...familiarSlots, ...itemSlots].filter(isOfThisRoom).map((slot) => slot?.itemName).map(itemNamed('slot')),
+        ...slots.filter(isOfThisRoom).map((slot) => slot?.itemName).map(itemNamed('slot')),
+        ...(room.key === HEART ? slots.filter((slot) => !isOfThisRoom(slot) && isOfNoRoom(slot)) : [])
+            .map((slot) => slot?.itemName).map(itemNamed('other-slot')),
         ...equipped.map((item) => item?.name).map(itemNamed('equipped')),
         ...activeBuffs.filter(hasNoPlace).map(atmosphere)
     ].filter(Boolean);
@@ -121,6 +134,26 @@ export function withPick(room, picks, spotId, pieceId) {
     if (!piece || !mayStand(spot, { id: pieceId, kind: piece.kind })) return picks;
     const others = Object.entries(picks).filter(([id, standing]) => id === spotId || standing !== pieceId);
     return { ...Object.fromEntries(others), [spotId]: pieceId };
+}
+
+/**
+ * The picks after repairs have played: an own place that they open takes its thing, from a floor
+ * spot or from nowhere, so that the thing in its place is part of what the repair shows. Nothing
+ * moves for a thing that is not available, or an own place that was open already.
+ * @param {Object} room
+ * @param {Object<string, string>} picks - Never changed
+ * @param {Thing[]} things - From availableThings, with the repairs of `after`
+ * @param {{ before: string[], after: string[], choices?: Object<string, string> }} repairs - Those in the room
+ * @returns {Object<string, string>} New picks, or `picks` itself when nothing moves
+ */
+export function takeOwnPlaces(room, picks, things, { before, after, choices }) {
+    const wereOpen = offeredSpots(room, { repairedIds: before, choices });
+    return offeredSpots(room, { repairedIds: after, choices })
+        .filter((spot) => spot.object && !wereOpen.includes(spot) && !entry(picks, spot.id))
+        .reduce((now, { id: spotId }) => {
+            const thing = things.find(({ hasPicture, spots }) => hasPicture && spots.includes(spotId));
+            return thing ? withPick(room, now, spotId, thing.id) : now;
+        }, picks);
 }
 
 /** What the Heart's picture showed before things could be placed, with the spots each may take. */

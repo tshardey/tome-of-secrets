@@ -177,7 +177,7 @@ describe('the view of a room', () => {
         test("covers the Heart's two cats, whichever of them the place names", () => {
             const NOOKS = 'create-cozy-nooks';
             for (const object of ['cat', 'cat-awake']) {
-                const room = { ...heartRoom, spots: [...heartRoom.spots, { id: 'own-cat', kind: 'floor', only: ['tome-bound-cat'], object }] };
+                const room = { ...heartRoom, spots: [...heartRoom.spots.filter((spot) => !spot.object), { id: 'own-cat', kind: 'floor', only: ['tome-bound-cat'], object }] };
                 const cats = (places, reader) => [...createRoomViewModel(room, {
                     completed: [NOOKS], shown: [NOOKS], blueprints: 0, activeQuests: [], theme: 'dark',
                     itemNames: ['Tome-Bound Cat', 'Garden Gnome'], places, reader

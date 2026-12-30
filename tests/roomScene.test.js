@@ -14,11 +14,11 @@ let frame, scene, onSelect, onTint, decodes, decodePicture;
 const itemsOf = (look) => look && Object.fromEntries(Object.entries(look).map(([group, tint]) => [group, tint && { tint }]));
 
 /** What the controller passes in: the view model's output for these finished and shown repairs. */
-const view = ({ repaired = [], theme = 'dark', cat = false, items = [], atmospheres, reader, look, skinTone, active = [], ...rest } = {}) => ({
+const view = ({ repaired = [], theme = 'dark', cat = false, atmospheres, reader, look, skinTone, active = [], ...rest } = {}) => ({
     ...createRoomViewModel(heartRoom, {
         completed: repaired, shown: repaired, blueprints: 0, theme,
         activeQuests: active.map((projectId) => ({ type: RESTORATION_QUEST_TYPE, restorationData: { projectId } })),
-        itemNames: cat ? ['Tome-Bound Cat', ...items] : items,
+        itemNames: [], places: cat ? { 'own-cat': 'tome-bound-cat' } : {},
         atmospheres, reader, look: itemsOf(look), skinTone
     }),
     selectedId: null,
@@ -136,12 +136,12 @@ describe('pictures', () => {
         scene = createRoomScene({ room: heartRoom, frame, onSelect });
         await scene.show(view({ cat: true }));
         expect(all('img').every((i) => i.getAttribute('alt') === '')).toBe(true);
-        expect(layer('desk').src).toBe('https://cdn.example/images/heart/v1/dark-desk.webp');
+        expect(layer('desk').src).toBe('https://cdn.example/images/heart/v2/dark-desk.webp');
         expect(object('cat-awake').src).toBe('');          // no nook, no cat
         await scene.show(view({ repaired: [NOOK], cat: true }));
         expect(all('.heart-object[src]').map((i) => i.src)).toEqual([
-            'https://cdn.example/images/heart/v1/cat-awake-shadow.webp',
-            'https://cdn.example/images/heart/v1/cat-awake.webp'
+            'https://cdn.example/images/heart/v2/cat-awake-shadow.webp',
+            'https://cdn.example/images/heart/v2/cat-awake.webp'
         ]);
     });
 
@@ -166,7 +166,6 @@ describe('objects in the room', () => {
     const HEARTH = 'the-cozy-hearth';
     const TEA = 'the-herbalists-nook';
     const CANDLE = 'the-candlight-study';
-    const MUSIC = 'the-soundscape-spire';
 
     test('shadows are painted before every picture, and pictures in data order', async () => {
         await scene.show(view());
@@ -370,16 +369,15 @@ describe('objects in the room', () => {
     });
 
     test('effects are placed from the data, under the outlines and hidden from screen readers', async () => {
-        await scene.show(view({ repaired: [DESK], atmospheres: [HEARTH, CANDLE, TEA, MUSIC] }));
+        await scene.show(view({ repaired: [DESK], atmospheres: [HEARTH, CANDLE, TEA] }));
         const effect = (id) => frame.querySelector(`.heart-effect[data-effect="${id}"]`);
         const embers = (id) => [...effect(id).querySelectorAll('.heart-ember')]
             .map((el) => ['cx', 'cy', 'rx', 'ry'].map((key) => Number(el.getAttribute(key))));
-        expect(embers('fire')).toEqual([[196, 368, 24, 24], [212, 392, 52, 24]]);
+        expect(embers('fire')).toEqual([[196, 368, 24, 24], [194, 392, 22, 15]]);
         expect(embers('candle')).toEqual([[295, 247, 20, 20], [344, 247, 20, 20]]);
         // The place is on a parent: the animation's own transform would replace it.
         const place = (id) => effect(id).querySelector('.heart-steam').parentElement.getAttribute('transform');
         expect(place('tea')).toBe('translate(318 376)');
-        expect(place('music')).toBe('translate(377 338) scale(0.42)');
         all('.heart-steam').forEach((el) => expect(el.hasAttribute('transform')).toBe(false));
 
         all('.heart-effect').forEach((el) => {

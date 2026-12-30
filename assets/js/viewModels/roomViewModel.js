@@ -120,7 +120,7 @@ function visibleTints(room, look, layers) {
  * @param {string[]} save.shown - Repairs the room has already played
  * @param {number} save.blueprints
  * @param {Array<Object>} save.activeQuests
- * @param {string[]} save.itemNames - Items equipped or on display. They bring the objects without an own place
+ * @param {string[]} save.itemNames - Items the room may show. They bring the objects without an own place
  * @param {string} save.theme - One the room does not have becomes its first
  * @param {string[]} [save.atmospheres] - Atmospheric buff ids to show; unknown ones are ignored
  * @param {'reading'|'finished'|'choosing'|null} [save.reader] - Why someone is in the booth: a sprint, one

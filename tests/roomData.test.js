@@ -37,7 +37,7 @@ describe('validateRoom', () => {
     test.each([
         ['an object file without a figure', (room) => { objectOf(room, 'tea').files.push('tea-spoon'); }, /"tea" uses "tea-spoon"/],
         ['an unknown buff', (room) => { objectOf(room, 'fire').buff = 'the-cold-hearth'; }, /"fire" has unknown atmospheric buff "the-cold-hearth"/, 2],
-        ['an unknown item', (room) => { objectOf(room, 'gnome').item = 'Garden Troll'; }, /"gnome" has unknown item "Garden Troll"/],
+        ['an unknown item', (room) => { objectOf(room, 'gnome').item = 'Garden Troll'; }, /"gnome" has unknown item "Garden Troll"/, 2],
         ['an unknown project', (room) => { room.projects['paint-the-roof'] = { ...room.projects['repair-front-desk'] }; }, /unknown restoration project "paint-the-roof"/],
         ["another room's project", (room) => { room.projects['seal-cursed-vault'] = { ...room.projects['repair-front-desk'] }; }, /project "seal-cursed-vault" belongs to room "4"/],
         ['a layer missing from the stack', (room) => { room.stack.splice(room.stack.indexOf('desk'), 1); }, /layer "desk" is in neither stack nor over/],
@@ -52,7 +52,7 @@ describe('validateRoom', () => {
         ['a project without an outline', (room) => { delete room.projects['repair-front-desk'].outline; }, /project "repair-front-desk" has no pin or no outline/],
         ['lights without flames', (room) => { delete room.flames; }, /lights has no flames/],
         ['an unknown theme', (room) => { room.themes.push('drak'); }, /unknown theme "drak"/],
-        ['a folder without its last slash', (room) => { room.imageBase = 'assets/images/heart/v1'; }, /imageBase does not end with a slash/],
+        ['a folder without its last slash', (room) => { room.imageBase = 'assets/images/heart/v2'; }, /imageBase does not end with a slash/],
         ['a spot without a name', (room) => { delete room.spots[0].name; }, /spot "floor-1" has no name/],
         ['a spot without its flip', (room) => { delete room.spots[0].flip; }, /spot "floor-1" does not say whether to flip/],
         ['a spot called like an object', (room) => { room.objects.find(({ id }) => id === 'floor-1').id = 'tea'; room.spots[0].id = 'tea'; }, /more than one object is called "tea"/, 2],
@@ -73,7 +73,7 @@ describe('validateRoom', () => {
         ['a room without a theme', (room) => { room.themes = []; }, /themes is not a list/],
         ['a spot whose space leaves the room', (room) => { room.spots[0].foot = [60, 1288]; }, /spot "floor-1" is not inside the room/],
         ['a spot below the room', (room) => { room.spots[0].foot = [1185, 2049]; }, /spot "floor-1" is not inside the room/],
-        ['a wall spot too near the top', (room) => { room.spots[4].foot = [590, 100]; }, /spot "wall-1" is not inside the room/],
+        ['a wall spot too near the top', (room) => { room.spots.find(({ id }) => id === 'wall-1').foot = [590, 100]; }, /spot "wall-1" is not inside the room/],
         ['a spot with half a foot', (room) => { room.spots[0].foot = [1185]; }, /spot "floor-1" is not inside the room/],
         ['two spots with one id', (room) => { room.spots.push({ ...room.spots[0] }); }, /more than one spot is called "floor-1"/],
         ['a spot of an unknown kind', (room) => { room.spots[0].kind = 'ceiling'; }, /spot "floor-1" is neither floor nor wall/],
@@ -183,7 +183,9 @@ describe("a room's own places", () => {
 
 test('an atmosphere a room has neither a place for nor leaves out is reported, unless it has a piece', () => {
     expect(testRoomProblems((room) => { room.without.shift(); })).toEqual([expect.stringMatching(/"head-in-the-clouds" has no fixed place here and no piece/)]);
-    expect(problems((room) => { room.objects = room.objects.filter(({ id }) => id !== 'wanderer'); })).toEqual([]);
+    const { 'the-wanderers-path': _suitcase, ...pieces } = catalogs.pieces;
+    expect(validateRoom(read('heartRoom.json'), { ...catalogs, pieces, decorGroups: DECOR_GROUPS }))
+        .toEqual([expect.stringMatching(/"the-wanderers-path" has no fixed place here and no piece/)]);
 });
 
 describe('validateDisplayPieces', () => {

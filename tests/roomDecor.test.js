@@ -115,6 +115,21 @@ describe('StateAdapter', () => {
         expect(onChange).toHaveBeenCalledWith({ theme: 'light', shownRepairs: [], ...PLAIN });
     });
 
+    test('markRepairsShown takes the places the repairs changed into the same write, and keeps the other rooms', () => {
+        const adapter = new StateAdapter(createEmptyCharacterState());
+        adapter.placeOnce('4', { 'floor-1': 'raven-familiar' });
+        adapter.placeOnce('heart', { 'floor-1': 'tome-bound-cat' });
+        const write = jest.spyOn(Storage.prototype, 'setItem');
+        adapter.markRepairsShown(['create-cozy-nooks'], { heart: { 'own-cat': 'tome-bound-cat' } });
+        expect(write.mock.calls.filter(([key]) => key === STORAGE_KEYS.ROOM_DECOR)).toHaveLength(1);
+        write.mockRestore();
+        expect(adapter.getRoomDecor()).toMatchObject({
+            shownRepairs: ['create-cozy-nooks'],
+            placed: { 4: { 'floor-1': 'raven-familiar' }, heart: { 'own-cat': 'tome-bound-cat' } }
+        });
+        expect(adapter.getPlaced('heart')).toEqual({ 'own-cat': 'tome-bound-cat' });
+    });
+
     test('markRepairsShown adds to the list, once per id, and emits', () => {
         tabA.setRoomTheme('light');
         tabA.markRepairsShown([DESK]);

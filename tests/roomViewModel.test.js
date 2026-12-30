@@ -1,8 +1,6 @@
 import * as roomViewModel from '../assets/js/viewModels/roomViewModel.js';
 import { createRestorationQuest } from '../assets/js/page-renderers/libraryRenderer.js';
 import { getRewardText } from '../assets/js/restoration/rewardText.js';
-import { getEquippedOrDisplayedItemNames } from '../assets/js/services/RoomVisualizationService.js';
-import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { allItems, atmosphericBuffs, heartRoom, restorationProjects } from '../assets/js/character-sheet/data.js';
 
 const [DOORS, DESK, NOOK, CATALOG, LIGHT] = ['restore-grand-entrance', 'repair-front-desk',
@@ -25,6 +23,9 @@ const objects = (save) => [...model(save).objects].sort();
 const projectOf = (m, id) => m.projects.find((p) => p.id === id);
 const stateOf = (m, id) => projectOf(m, id).state;
 const questFor = (id) => createRestorationQuest(id, '6');
+
+/** Where the cat, the gnome and the moth were before the player could place them. */
+const ON_BLANKET = { 'own-cat': 'tome-bound-cat' };
 
 /** Every subset of the five repairs, from none to all. */
 const COMBINATIONS = Array.from({ length: 2 ** ALL.length }, (_, bits) =>
@@ -202,35 +203,27 @@ describe('createRoomViewModel', () => {
         expect(stateOf(model({ blueprints: 19, activeQuests: [otherQuest] }), DOORS)).toBe('short');
     });
 
-    test('the cat needs the Tome-Bound Cat and the nook', () => {
-        expect(objects({ itemNames: ['Tome-Bound Cat'] })).toEqual([]);
-        expect(objects({ completed: [NOOK], shown: [NOOK] })).toEqual([]);
-        expect(objects({ completed: [NOOK], shown: [], itemNames: ['Tome-Bound Cat'] })).toEqual([]);
-        expect(objects({ completed: [NOOK], shown: [NOOK], itemNames: ['Tome-Bound Cat'] })).toEqual(['cat-awake']);
-    });
-
-    test.each([
-        ['equipped', { [STORAGE_KEYS.EQUIPPED_ITEMS]: [{ name: 'Tome-Bound Cat' }] }],
-        ['in a display slot', { [STORAGE_KEYS.PASSIVE_ITEM_SLOTS]: [{ itemName: 'Tome-Bound Cat' }] }],
-        ['in an adoption slot', { [STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS]: [{ itemName: 'Tome-Bound Cat' }] }]
-    ])('the cat appears when it is %s', (_where, save) => {
-        const itemNames = getEquippedOrDisplayedItemNames(save);
-        expect(objects({ completed: [NOOK], shown: [NOOK], itemNames })).toEqual(['cat-awake']);
+    test('the cat lies on its blanket when it was put there, and the nook is repaired', () => {
+        expect(objects({ places: ON_BLANKET })).toEqual([]);
+        expect(objects({ completed: [NOOK], shown: [NOOK], itemNames: ['Tome-Bound Cat'] })).toEqual([]);
+        expect(objects({ completed: [NOOK], shown: [], places: ON_BLANKET })).toEqual([]);
+        expect(objects({ completed: [NOOK], shown: [NOOK], places: ON_BLANKET })).toEqual(['cat-awake']);
+        expect(objects({ completed: [NOOK], shown: [NOOK], places: { 'floor-1': 'tome-bound-cat' } })).toEqual([]);
     });
 
     test('the cat sleeps while you read and wakes when it ends', () => {
         const cats = (reader, repairs = [NOOK]) => objects({
-            completed: repairs, shown: repairs, itemNames: ['Tome-Bound Cat'], reader
+            completed: repairs, shown: repairs, places: ON_BLANKET, reader
         }).filter((id) => id.startsWith('cat'));
         expect(cats('reading')).toEqual(['cat']);
         expect(cats('finished')).toEqual(['cat-awake']);
         expect(cats(null)).toEqual(['cat-awake']);
         for (const reader of ['reading', 'finished', null]) expect(cats(reader, [])).toEqual([]);
-        expect(objects({ completed: [NOOK], shown: [NOOK], reader: 'reading' })).toEqual(['reader', 'skin-brown']); // no item, no cat
+        expect(objects({ completed: [NOOK], shown: [NOOK], reader: 'reading' })).toEqual(['reader', 'skin-brown']); // not placed, no cat
     });
 
     test('someone choosing leaves the cat awake', () => {
-        expect(objects({ completed: [NOOK], shown: [NOOK], itemNames: ['Tome-Bound Cat'], reader: 'choosing' }))
+        expect(objects({ completed: [NOOK], shown: [NOOK], places: ON_BLANKET, reader: 'choosing' }))
             .toEqual(['cat-awake', 'reader', 'skin-brown']);
         expect(objects({ reader: 'choosing' })).toEqual(['reader', 'reader-toe', 'skin-brown']);
     });
@@ -313,21 +306,23 @@ describe('createRoomViewModel', () => {
         ['the-cozy-hearth', 'fire'],
         ['the-candlight-study', 'candle'],
         ['the-herbalists-nook', 'tea'],
-        ['the-soundscape-spire', 'music'],
         ['head-in-the-clouds', 'clouds'],
-        ['the-soaking-in-nature', 'nature'],
-        ['the-wanderers-path', 'wanderer']
+        ['the-soaking-in-nature', 'nature']
     ])('%s is the %s, whatever is repaired', (buff, id) => {
         expect(objects({ atmospheres: [buff] })).toEqual([id]);
         expect(objects({ atmospheres: [buff], completed: ALL, shown: ALL })).toEqual([id]);
     });
 
-    test('gnome, moth and painting follow the item, not the repairs', () => {
-        const itemNames = ['Garden Gnome', 'Mystical Moth', 'Gilded Painting'];
-        expect(objects({ itemNames })).toEqual(['gnome', 'moth', 'painting']);
-        expect(objects({ itemNames, completed: ALL, shown: ALL })).toEqual(['gnome', 'moth', 'painting']);
-        expect(objects({ itemNames: ['Garden Gnome'] })).toEqual(['gnome']);
-        expect(objects({ completed: ALL, shown: ALL })).toEqual([]);
+    test('the gramophone and the suitcase have no fixed place: they show only where the player puts them', () => {
+        expect(objects({ atmospheres: ['the-soundscape-spire', 'the-wanderers-path'] })).toEqual([]);
+    });
+
+    test('gnome and moth stand in their own places when put there, whatever is repaired', () => {
+        const places = { 'own-gnome': 'garden-gnome', 'own-moth': 'mystical-moth' };
+        expect(objects({ places })).toEqual(['gnome', 'moth']);
+        expect(objects({ places, completed: ALL, shown: ALL })).toEqual(['gnome', 'moth']);
+        expect(objects({ places: { 'own-gnome': 'garden-gnome' } })).toEqual(['gnome']);
+        expect(objects({ itemNames: ['Garden Gnome', 'Mystical Moth'], completed: ALL, shown: ALL })).toEqual([]);
     });
 
     test('an unknown atmosphere id is ignored', () => {
@@ -376,9 +371,55 @@ describe('heartRoom.json', () => {
         expect(heartRoom.lights).toBe(LIGHT);
     });
 
-    test('there are four places on the floor and four on the wall', () => {
-        expect(heartRoom.spots.map(({ id, kind }) => [id, kind])).toEqual(
-            ['floor', 'wall'].flatMap((kind) => [1, 2, 3, 4].map((n) => [`${kind}-${n}`, kind])));
+    test('there are five places on the floor, four on the wall and three of their own', () => {
+        const ids = (kind) => heartRoom.spots.filter((spot) => spot.kind === kind && !spot.object).map(({ id }) => id);
+        expect(ids('floor').sort()).toEqual(['floor-1', 'floor-2', 'floor-3', 'floor-4', 'floor-5']);
+        expect(ids('wall')).toEqual(['wall-1', 'wall-2', 'wall-3', 'wall-4']);
+        expect(heartRoom.spots.filter(({ object }) => object).map(({ id, only, object, kind }) => [id, only, object, kind])).toEqual([
+            ['own-cat', ['tome-bound-cat'], 'cat', 'floor'],
+            ['own-gnome', ['garden-gnome'], 'gnome', 'floor'],
+            ['own-moth', ['mystical-moth'], 'moth', 'floor']
+        ]);
+    });
+
+    test('every spot is where the art worker measured it, on the pictures of heart/v2', () => {
+        // Foot (on a wall: the middle), scale, free width and height. The own places were read off their objects' boxes.
+        expect(Object.fromEntries(heartRoom.spots.map(({ id, foot, scale, free }) => [id, [...foot, scale, ...free]]))).toEqual({
+            'floor-1': [1185, 1288, 1, 165, 237],
+            'floor-2': [716, 1348, 1, 156, 253],
+            'floor-3': [530, 1652, 1, 187, 200],
+            'floor-4': [1208, 1791, 1, 223, 243],
+            'floor-5': [540, 1432, 1, 185, 200],
+            'wall-1': [580, 566, 0.82, 180, 232],
+            'wall-2': [597, 812, 0.8, 166, 232],
+            'wall-3': [797, 578, 0.6, 135, 190],
+            'wall-4': [797, 778, 0.6, 135, 190],
+            'own-cat': [1124, 1060, 1, 100, 60],
+            'own-gnome': [1029, 846, 1, 76, 136],
+            'own-moth': [1265, 1344, 1, 90, 80]
+        });
+    });
+
+    test('no firelight reaches the middle of a floor spot: it lies over the things and would wash them out', () => {
+        const embers = Object.values(heartRoom.effects).flatMap((effect) => effect.embers ?? []).map((ember) => ember.map((n) => n * 3.2));
+        for (const { id, foot: [x, y], free: [, height] } of heartRoom.spots.filter((spot) => spot.kind === 'floor' && !spot.object)) {
+            const reaching = embers.filter(([cx, cy, rx, ry]) => Math.abs(cx - x) < rx && cy + ry > y - height && cy - ry < y);
+            expect([id, reaching]).toEqual([id, []]);
+        }
+    });
+
+    test('an own place is marked where its object is drawn', () => {
+        for (const { id, object, foot, free: [width, height] } of heartRoom.spots.filter((spot) => spot.object)) {
+            const [left, top, w, h] = heartRoom.figures[object].map((n) => n * 20.48);
+            const [x, y] = foot;
+            expect([id, x > left && x < left + w, y > top + h / 2 && y <= top + h]).toEqual([id, true, true]);
+            expect([id, width >= w, height >= h]).toEqual([id, true, true]);
+        }
+    });
+
+    test("every spot's name reads well inside a sentence", () => {
+        // 'Tome-Bound Cat now stands ...' (PlacePanel.js)
+        for (const { name } of heartRoom.spots) expect(name).toMatch(/^(Beside|Right of|In front of|By|Above|On|At) the /);
     });
 
     test('every Heart project in wings data has room data', () => {
@@ -403,11 +444,12 @@ describe('heartRoom.json', () => {
         }
     });
 
-    test('every buff has exactly one object, and every object a place', () => {
+    test('every buff has one object or is a piece, and every object a place', () => {
         const buffs = heartRoom.objects.map(({ buff }) => buff).filter(Boolean);
-        expect(buffs.sort()).toEqual(Object.values(atmosphericBuffs).map(({ id }) => id).sort());
+        expect([...buffs, 'the-soundscape-spire', 'the-wanderers-path'].sort())
+            .toEqual(Object.values(atmosphericBuffs).map(({ id }) => id).sort());
         const items = heartRoom.objects.map(({ item }) => item).filter(Boolean);
-        expect(new Set(items)).toEqual(new Set(['Gilded Painting', 'Garden Gnome', 'Tome-Bound Cat', 'Mystical Moth']));
+        expect(new Set(items)).toEqual(new Set(['Garden Gnome', 'Tome-Bound Cat', 'Mystical Moth']));
         items.forEach((item) => expect(allItems).toHaveProperty([item]));
         // Every figure is used once, and nothing is drawn without a place.
         expect(pictures.flatMap(({ files }) => files).sort()).toEqual(Object.keys(heartRoom.figures).sort());
@@ -442,25 +484,34 @@ describe('heartRoom.json', () => {
                 ['cat', 'cat-awake'], ['cat-awake', 'cat']]);
     });
 
-    test('the armchair is the turned one, away from the table', () => {
-        // Candidate D (scripts/heart-art/README.md); the straight chair stood elsewhere.
-        expect(heartRoom.figures.clouds).toEqual([37.408, 57.924, 11.122, 16.051]);
-        expect(heartRoom.figures['clouds-shadow']).toEqual([36.088, 56.254, 13.573, 19.148]);
+    test('the armchair is the turned one, 40 px to the right of where it first stood', () => {
+        // Candidate D (scripts/heart-art/README.md). Moved for the gramophone on floor-2.
+        expect(heartRoom.figures.clouds).toEqual([39.361, 57.924, 11.122, 16.051]);
+        expect(heartRoom.figures['clouds-shadow']).toEqual([38.041, 56.254, 13.573, 19.148]);
+    });
+
+    test('the plants hang near the ceiling, above every floor spot', () => {
+        const [, top, , height] = heartRoom.figures.nature.map((n) => n * 20.48);
+        for (const { foot: [, y], free: [, tall] } of heartRoom.spots.filter(({ id }) => id.startsWith('floor-'))) {
+            expect(y - tall).toBeGreaterThan(top + height);
+        }
     });
 
     test('objects are listed back to front', () => {
-        expect(pictures.map(({ id }) => id)).toEqual(['painting', 'gnome', 'excavation', 'fire', 'candle',
-            'reader', ...TONES.map((tone) => `skin-${tone}`), 'reader-toe', 'cat', 'cat-awake', 'tea', 'music', 'clouds', 'nature', 'wanderer', 'moth']);
+        expect(pictures.map(({ id }) => id)).toEqual(['gnome', 'excavation', 'fire', 'candle',
+            'reader', ...TONES.map((tone) => `skin-${tone}`), 'reader-toe', 'cat', 'cat-awake', 'tea', 'clouds', 'nature', 'moth']);
     });
 
-    test('every spot is painted, the one by the hearth behind the armchair and the one by the entrance before it', () => {
+    test('every spot but the own places is painted, with the armchair between floor-2 and floor-5', () => {
         const order = heartRoom.objects.map(({ id }) => id);
-        expect(heartRoom.objects.filter(({ spot }) => spot).map(({ id }) => id).sort()).toEqual(heartRoom.spots.map(({ id }) => id).sort());
-        expect(['floor-2', 'clouds', 'floor-3'].map((id) => order.indexOf(id)).every((n, i, all) => n > (all[i - 1] ?? -1))).toBe(true);
+        expect(heartRoom.objects.filter(({ spot }) => spot).map(({ id }) => id).sort())
+            .toEqual(heartRoom.spots.filter(({ object }) => !object).map(({ id }) => id).sort());
+        const backToFront = ['floor-2', 'clouds', 'floor-5', 'floor-3', 'floor-4'];
+        expect(order.filter((id) => backToFront.includes(id))).toEqual(backToFront);
     });
 
     test('every effect belongs to an object and lies in the 640-unit view', () => {
-        expect(Object.keys(heartRoom.effects).sort()).toEqual(['candle', 'fire', 'music', 'tea']);
+        expect(Object.keys(heartRoom.effects).sort()).toEqual(['candle', 'fire', 'tea']);
         const ids = heartRoom.objects.map(({ id }) => id);
         for (const [id, { embers = [], steam, notes }] of Object.entries(heartRoom.effects)) {
             expect(ids).toContain(id);
@@ -492,7 +543,8 @@ describe('heartRoom.json', () => {
     test('no pin covers an atmosphere or an item', () => {
         const [radius, bob] = [13, 5]; // .heart-pin: drawn and animated by RoomScene and heart-room.css
         const files = heartRoom.objects.filter(({ buff, item }) => buff || item).map(({ id }) => id)
-            .filter((id) => !id.startsWith('cat')); // the cat comes with the repaired booth, and so without its pin
+            .filter((id) => !id.startsWith('cat')) // the cat comes with the repaired booth, and so without its pin
+            .filter((id) => id !== 'nature'); // six plants in one picture as wide as the room: most of its box is empty
         for (const { pin: [x, y] } of Object.values(heartRoom.projects)) {
             const covered = files.filter((file) => {
                 const [left, top, right, bottom] = boxOf(file);

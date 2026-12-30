@@ -276,6 +276,7 @@ describe('playback', () => {
     });
 
     test('a change that arrives as the last repair fades is drawn at the end', async () => {
+        stateAdapter.setPlaced('heart', 'own-cat', 'tome-bound-cat');
         complete(NOOK);
         await openAtRest();
         await advance(2000);
@@ -1697,6 +1698,7 @@ describe('reading in the room', () => {
         });
 
         test('a change during a sprint is still drawn with a repair waiting', async () => {
+            stateAdapter.setPlaced('heart', 'own-cat', 'tome-bound-cat');
             complete(NOOK);
             stateAdapter.markRepairsShown([NOOK]);
             open();

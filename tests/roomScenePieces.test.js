@@ -163,9 +163,9 @@ describe('where a piece stands', () => {
         expect(all('.heart-effect')).toHaveLength(1);
     });
 
-    test('the notes are as large as the Heart has them today, and rise from the horn', () => {
+    test('the notes are as large as they were in the Heart, and rise from the horn', () => {
         const { notes, scale } = displayPieces.pieces[GRAMOPHONE].effect;
-        expect(scale * 0.3125).toBeCloseTo(heartRoom.effects.music.scale, 2);
+        expect(scale * 0.3125).toBeCloseTo(0.42, 2);
         const { foot, size } = displayPieces.pieces[GRAMOPHONE];
         expect(notes[0] + foot[0]).toBeGreaterThanOrEqual(0);
         expect(notes[1] + foot[1]).toBeLessThan(size[1] / 4); // from the horn
@@ -397,7 +397,7 @@ describe("a room's own place", () => {
     test("the Heart's two cats still stand in for each other on their place", async () => {
         const ownCat = { id: 'own-cat', kind: 'floor', name: 'On the blanket', foot: [900, 1100], scale: 1, flip: false,
             free: [80, 50], only: [CAT], object: 'cat' };
-        const { show, objectsOn } = mount({ ...heartRoom, spots: [...heartRoom.spots, ownCat] });
+        const { show, objectsOn } = mount({ ...heartRoom, spots: [...heartRoom.spots.filter(({ object }) => !object), ownCat] });
         const save = { repaired: ['create-cozy-nooks'] };
         failing.add('cat');
         await show({ 'own-cat': CAT }, { ...save, reader: 'reading' });

@@ -217,6 +217,76 @@ describe('two rooms', () => {
     });
 });
 
+describe('things in two rooms', () => {
+    const RAVEN = { name: 'Raven Familiar', type: 'Familiar' };
+    const places = (key) => lastView(key).places.map(({ spot, piece }) => [spot, piece]);
+
+    beforeEach(() => {
+        stateAdapter.state[STORAGE_KEYS.EQUIPPED_ITEMS] = [RAVEN];
+        mount();
+    });
+
+    test('a room other than the Heart starts with nothing, and that is saved on the first visit only', async () => {
+        await goTo('test-room');
+        expect(places('4')).toEqual([]);
+        expect(stateAdapter.getPlaced('4')).toEqual({});
+        expect(stateAdapter.getPlaced('heart')).toBeNull();
+    });
+
+    test('an equipped thing can stand in both, and each room keeps its own picks', async () => {
+        stateAdapter.setPlaced('4', 'floor-1', 'raven-familiar');
+        stateAdapter.setPlaced('heart', 'floor-3', 'raven-familiar');
+        await goTo('test-room');
+        expect(places('4')).toEqual([['floor-1', 'raven-familiar']]);
+        await goTo('heart');
+        expect(places('heart')).toEqual([['floor-3', 'raven-familiar']]);
+    });
+
+    test("a repair that opens a room's own place brings its thing there", async () => {
+        stateAdapter.setPlaced('4', 'floor-1', 'raven-familiar');
+        complete(SEAL);
+        await goTo('test-room');
+        await advance(30000);
+        expect(places('4')).toEqual([['own-raven', 'raven-familiar']]);
+    });
+
+    test('an object of a thing without an own place shows with the thing', async () => {
+        finishAndShow(SEAL);
+        const spots = testRoom.spots.filter(({ object }) => !object);
+        mount([heartRoom, { ...testRoom, spots }]);
+        await goTo('test-room');
+        expect(lastView('4').objects.has('raven')).toBe(true);
+    });
+
+    test('an own place can wait for a bought look', async () => {
+        finishAndShow(SEAL, MEND);
+        const objects = testRoom.objects.map((object) => (object.id === 'raven' ? { ...object, shows: { choice: ['test-statue', STATUE] } } : object));
+        mount([heartRoom, { ...testRoom, objects }]);
+        stateAdapter.setPlaced('4', 'own-raven', 'raven-familiar');
+        await goTo('test-room');
+        click(part('test-room', 'decorate-open'));
+        await advance(600);
+        expect(places('4')).toEqual([]);
+        expect(inTest('[data-place-spot="own-raven"]')).toBeNull();
+        own(STATUE);
+        stateAdapter.setDecorInUse('test-statue', STATUE);
+        await advance(600);
+        expect(places('4')).toEqual([['own-raven', 'raven-familiar']]);
+        expect(inTest('[data-place-spot="own-raven"]')).not.toBeNull();
+    });
+
+    test('a room opened by its gate while the player stands before it is placed then', async () => {
+        gate['4'] = false;
+        mountGated();
+        await goTo('test-room');
+        expect(stateAdapter.getPlaced('4')).toBeNull();
+        gate['4'] = true;
+        complete(DOORS);
+        await advance(600);
+        expect(stateAdapter.getPlaced('4')).toEqual({});
+    });
+});
+
 describe('a sprint and its room', () => {
     const start = async (section) => { await goTo(section); click(sprintPart(section, 'start')); await advance(600); };
 
