@@ -7,7 +7,7 @@ import { ORIGINAL } from '../assets/js/config/decorConfig.js';
 import { builtRooms, getRoom, HEART, projectsOfRoom, roomOfProject, roomOfSection, sectionOrHeart } from '../assets/js/restoration/rooms.js';
 import { isGroupUnlocked } from '../assets/js/services/decorRules.js';
 import { createRoomViewModel, layersAddedBy, pendingRepairs, visibleLayers } from '../assets/js/viewModels/roomViewModel.js';
-import { MEND, SEAL, SWEEP, TEST_GROUPS, testRoom } from './helpers/testRoom.js';
+import { MEND, SEAL, SWEEP, TEST_GROUPS, testRoom, testRoomOf } from './helpers/testRoom.js';
 
 const HEART_PROJECTS = ['restore-grand-entrance', 'repair-front-desk', 'create-cozy-nooks',
     'restore-main-catalog', 'polish-grand-chandelier'];
@@ -16,7 +16,7 @@ describe('the registry', () => {
     test('getRoom gives a built room with its key, and null for any other', () => {
         expect(getRoom(HEART)).toBe(heartRoom);
         expect(getRoom(HEART).key).toBe('heart');
-        for (const key of ['4', '99', '', 'constructor', null, undefined]) expect(getRoom(key)).toBeNull();
+        for (const key of ['99', '', 'constructor', null, undefined]) expect(getRoom(key)).toBeNull();
     });
 
     test('builtRooms starts with the Heart; the list handed out is a copy', () => {
@@ -26,7 +26,7 @@ describe('the registry', () => {
     });
 
     test('sectionOrHeart: an unknown room, or none, falls back to the Heart', () => {
-        for (const key of [HEART, '4', 'nowhere', '', null, undefined]) expect(sectionOrHeart(key)).toBe('heart');
+        for (const key of [HEART, '99', 'nowhere', '', null, undefined]) expect(sectionOrHeart(key)).toBe('heart');
     });
 
     test('roomOfSection finds a room by its hash', () => {
@@ -34,22 +34,17 @@ describe('the registry', () => {
         for (const section of ['quests', 'test-room', '', undefined]) expect(roomOfSection(section)).toBeNull();
     });
 
-    test('roomOfProject: the five Heart projects, 4, 11 and 1, and null for the rest', () => {
-        const rooms = Object.fromEntries(Object.keys(restorationProjects).map((id) => [id, roomOfProject(id)]));
-        const placed = Object.fromEntries(Object.entries(rooms).filter(([, room]) => room !== null));
-        expect(placed).toEqual({
-            ...Object.fromEntries(HEART_PROJECTS.map((id) => [id, 'heart'])),
-            'seal-cursed-vault': '4', 'restore-protective-wards': '11', 'cleanse-darkened-halls': '1'
-        });
-        expect(Object.values(rooms).filter((room) => room === null)).toHaveLength(12);
-        for (const id of ['paint-the-roof', 'constructor', '', undefined]) expect(roomOfProject(id)).toBeNull();
+    test('roomOfProject: a room built or not, and null for a project without one or an unknown one', () => {
+        for (const id of HEART_PROJECTS) expect(roomOfProject(id)).toBe('heart');
+        expect([SEAL, MEND, SWEEP].map(roomOfProject)).toEqual(['4', '11', '1']);
+        for (const id of ['repair-reading-desks', 'paint-the-roof', 'constructor', '', undefined]) expect(roomOfProject(id)).toBeNull();
     });
 
     test('projectsOfRoom gives the projects in file order, and none for a room without any', () => {
         expect(projectsOfRoom(HEART).map(({ id }) => id)).toEqual(HEART_PROJECTS);
-        expect(projectsOfRoom('4')).toEqual([restorationProjects['seal-cursed-vault']]);
-        expect(projectsOfRoom('2')).toEqual([]);
-        expect(projectsOfRoom(undefined)).toEqual([]); // twelve projects have no room
+        expect(projectsOfRoom('4')).toContain(restorationProjects[SEAL]);
+        expect(projectsOfRoom('99')).toEqual([]);
+        expect(projectsOfRoom(undefined)).toEqual([]); // most projects have no room
     });
 
     test('data without rooms or projects does not stop the page', () => {
@@ -114,7 +109,7 @@ describe('the view of a room', () => {
     const repaired = (...ids) => ({ completed: ids, shown: ids });
 
     test('says which room it is, and lists its own projects', () => {
-        expect(model().room).toBe('4');
+        expect(model().room).toBe(testRoom.key);
         expect(model().projects.map(({ id }) => id)).toEqual([SWEEP, MEND, SEAL]);
         expect(model().projects[2]).toMatchObject({ name: 'Seal the Cursed Vault', cost: 40, camera: 'vault', pin: [320, 220] });
     });
@@ -213,9 +208,11 @@ describe('groups of decorations', () => {
                 ...jest.requireActual('../assets/js/config/decorConfig.js'),
                 DECOR_GROUPS: require('./helpers/testRoom.js').TEST_GROUPS
             }));
+            jest.doMock('../assets/js/restoration/rooms.js', () => ({ roomOfProject: testRoomOf }));
             rules = require('../assets/js/services/decorRules.js');
         });
         jest.dontMock('../assets/js/config/decorConfig.js');
+        jest.dontMock('../assets/js/restoration/rooms.js');
         return rules;
     };
 
@@ -230,10 +227,10 @@ describe('groups of decorations', () => {
 
     test('groupsOf and lookOf hold one room', () => {
         const rules = withTestGroups();
-        expect(rules.groupsOf('4').map(({ id }) => id)).toEqual(['test-walls', 'test-statue', 'test-window']);
+        expect(rules.groupsOf(testRoom.key).map(({ id }) => id)).toEqual(['test-walls', 'test-statue', 'test-window']);
         expect(rules.groupsOf('heart')).toEqual([]);
         const options = { inUse: { 'test-walls': 'test-walls-red' }, ownedIds: ['test-walls-red'], preview: null, repairedIds: [] };
-        expect(rules.lookOf('4', options)).toEqual({
+        expect(rules.lookOf(testRoom.key, options)).toEqual({
             'test-walls': { group: 'test-walls', ...TEST_GROUPS[0].items[0] }, 'test-statue': null, 'test-window': null
         });
         expect(rules.lookOf('heart', options)).toEqual({});
@@ -241,7 +238,7 @@ describe('groups of decorations', () => {
 
     test("a bought picture is in the look once its own room's repair is shown", () => {
         const { lookOf } = withTestGroups();
-        const statue = (repairedIds) => lookOf('4', {
+        const statue = (repairedIds) => lookOf(testRoom.key, {
             inUse: { 'test-statue': 'test-statue-raven' }, ownedIds: ['test-statue-raven'], preview: null, repairedIds
         })['test-statue'];
         expect(statue([MEND])).toBeNull();

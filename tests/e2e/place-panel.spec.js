@@ -24,13 +24,13 @@ async function openPanel(page) {
     await seed(page);
     await page.goto('character-sheet.html#heart', { waitUntil: 'domcontentloaded' });
     await waitForAppReady(page);
-    await page.locator('[data-heart="decorate-open"]').click();
+    await page.locator('[data-tab-panel="heart"] [data-heart="decorate-open"]').click();
     await page.evaluate(async () => {
         const { createPlacePanel } = await import(new URL('assets/js/components/PlacePanel.js', document.baseURI).href);
         const root = document.createElement('section');
         root.id = 'test-places';
         root.className = 'place-panel';
-        document.querySelector('[data-heart="decorate"]').after(root);
+        document.querySelector('[data-tab-panel="heart"] [data-heart="decorate"]').after(root);
 
         const spotOf = (id, kind, name) => ({ id, kind, name });
         const spots = [

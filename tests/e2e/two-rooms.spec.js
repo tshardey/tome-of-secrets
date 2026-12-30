@@ -5,8 +5,9 @@ const { TEST_GROUPS, testRoom } = require('../helpers/testRoom');
 /**
  * Two rooms on the real page: the Heart, and the made-up room of tests/helpers/testRoom.js. That room
  * is not registered, so it is added on the way to the browser: to the registry, to what is for sale,
- * and as a second panel made from the Heart's. What one controller does with either room is in
- * tests/roomControllerAnyRoom.test.js.
+ * and as a second panel made from the Heart's. The files' own code is only added to, never
+ * replaced, so other built rooms and other wiring make no difference. What one controller does with
+ * either room is in tests/roomControllerAnyRoom.test.js.
  */
 const SHEET = 'character-sheet.html';
 const EVENING = new Date(2026, 11, 29, 20, 0);
@@ -19,21 +20,27 @@ const clock = (page) => page.locator('[data-sprint-clock-link]');
 const plusAction = (page) => page.locator('#plus-sheet [data-quick-action="reading-sprint"]');
 const points = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('runningSprint'))?.result?.points ?? null);
 
-/** Change a file of the site before the page gets it. Fails the test when the text is not there. */
+/** Change a file of the site before the page gets it. */
 async function rewrite(page, file, change) {
     await page.route((url) => url.pathname.endsWith(file), async (route) => {
         const response = await route.fetch();
-        const before = await response.text();
-        const body = change(before);
-        expect(body, `${file} was changed`).not.toBe(before);
-        await route.fulfill({ response, body });
+        await route.fulfill({ response, body: change(await response.text()) });
     });
 }
 
+/** Add code to the end of a module, where it can use what the module declares under `name`. */
+const extend = (page, file, name, code) => rewrite(page, file, (js) => {
+    expect(js, `${file} no longer declares ${name}, which addTestRoom() needs`).toMatch(new RegExp(`\\b(const|class) ${name}\\b`));
+    return `${js}\n${code}\n`;
+});
+
 async function addTestRoom(page, { isLocked = false } = {}) {
-    await rewrite(page, '/restoration/rooms.js', (js) => js.replace('[heartRoom]', () => `[heartRoom, ${JSON.stringify(testRoom)}]`));
-    await rewrite(page, '/config/decorConfig.js', (js) => js.replace('DECOR_GROUPS = Object.freeze([', (start) =>
-        `${start}...${JSON.stringify(TEST_GROUPS)},`));
+    await extend(page, '/restoration/rooms.js', 'ROOMS', `ROOMS.push(${JSON.stringify(testRoom)});`);
+    await rewrite(page, '/config/decorConfig.js', (js) => {
+        const start = 'DECOR_GROUPS = Object.freeze([';
+        expect(js, `decorConfig.js no longer has "${start}", where addTestRoom() adds its groups`).toContain(start);
+        return js.replace(start, () => `${start}...${JSON.stringify(TEST_GROUPS)},`);
+    });
     await rewrite(page, `/${SHEET}`, (html) => {
         const [heart] = html.match(/<section class="tab-panel" data-tab-panel="heart"[\s\S]*?(?=<!-- END HEART)/);
         const second = heart.replace('data-tab-panel="heart"', `data-tab-panel="${TEST}"`)
@@ -41,8 +48,15 @@ async function addTestRoom(page, { isLocked = false } = {}) {
         return html.replace(heart, () => heart + second);
     });
     if (isLocked) {
-        await rewrite(page, '/js/character-sheet.js', (js) => js.replace('onQuestStarted, room }',
-            "onQuestStarted, room, isRoomOpen: (key) => key !== '4' || localStorage.getItem('test-room-open') === 'yes' }"));
+        // The room's own answer, whatever character-sheet.js passes for the real rooms.
+        await extend(page, '/controllers/RoomController.js', 'RoomController', `
+            const { initialize } = RoomController.prototype;
+            RoomController.prototype.initialize = function () {
+                if (this.dependencies.room.key === '${testRoom.key}') {
+                    this.dependencies = { ...this.dependencies, isRoomOpen: () => localStorage.getItem('test-room-open') === 'yes' };
+                }
+                return initialize.call(this);
+            };`);
     }
 }
 

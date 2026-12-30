@@ -4,9 +4,9 @@
  * colors, a stone color, one display, an own place (for the raven, once SEAL is shown). Tests pass
  * it in as an object: it is never registered.
  *
- * Its projects are real ones, because names and costs come from restorationProjects.json. In the
- * game only SEAL belongs to room 4, so only it opens this room's groups; TEST_CATALOG puts all
- * three in this room for the validator.
+ * Its key is one that no dungeon room can have, so it never meets a real room. Its projects are real
+ * ones, because names and costs come from restorationProjects.json, where they belong to other rooms.
+ * What asks for a project's room gets this one from TEST_CATALOG or from testRoomOf().
  */
 
 import { ORIGINAL } from '../../assets/js/config/decorConfig.js';
@@ -14,7 +14,7 @@ import { ORIGINAL } from '../../assets/js/config/decorConfig.js';
 export const [SWEEP, MEND, SEAL] = ['cleanse-darkened-halls', 'restore-protective-wards', 'seal-cursed-vault'];
 
 export const testRoom = {
-    key: '4',
+    key: 'test',
     section: 'test-room',
     name: 'The Test Chamber',
     themes: ['dark'],
@@ -97,20 +97,23 @@ export const testRoom = {
 /** The room's groups, shaped like those in decorConfig.js. */
 export const TEST_GROUPS = [
     {
-        id: 'test-walls', room: '4', name: 'Stone', original: { name: 'Painted stone', swatch: '#6b6258' },
+        id: 'test-walls', room: testRoom.key, name: 'Stone', original: { name: 'Painted stone', swatch: '#6b6258' },
         items: [{ id: 'test-walls-red', name: 'Red', price: 60, swatch: '#7a3730', stone: { dodge: '#0a0000', multiply: '#ff7364' } }]
     },
     {
-        id: 'test-statue', room: '4', name: 'Statue', swaps: true, camera: 'vault', needs: { project: SEAL },
+        id: 'test-statue', room: testRoom.key, name: 'Statue', swaps: true, camera: 'vault', needs: { project: SEAL },
         lockedText: 'Seal the vault to choose the statue.', original: { name: 'The warden', swatch: '#4a4a4a' },
         items: [{ id: 'test-statue-raven', name: 'The raven keeper', price: 80, swatch: '#333333' }]
     },
     {
-        id: 'test-window', room: '4', name: 'Window', swaps: true, needs: { project: SEAL },
+        id: 'test-window', room: testRoom.key, name: 'Window', swaps: true, needs: { project: SEAL },
         lockedText: 'Finish 1 repair to choose the window. You have {have}.', original: { name: 'Leaded glass', swatch: '#8a8a8a' },
         items: [{ id: 'test-window-stained', name: 'Stained glass', price: 80, swatch: '#7a3730' }]
     }
 ];
 
 /** What validateRoom needs to know of restorationProjects.json: the three, moved into this room. */
-export const TEST_CATALOG = Object.fromEntries([SWEEP, MEND, SEAL].map((id) => [id, { id, room: '4' }]));
+export const TEST_CATALOG = Object.fromEntries([SWEEP, MEND, SEAL].map((id) => [id, { id, room: testRoom.key }]));
+
+/** For a mock of roomOfProject() in rooms.js: this room's key for its three projects, null for others. */
+export const testRoomOf = (projectId) => (Object.hasOwn(testRoom.projects, projectId) ? testRoom.key : null);

@@ -173,7 +173,7 @@ describe("a room's own places", () => {
         ['no things at all', (spot) => { spot.only = []; }, /"own-raven" needs both/],
         ['an unknown object', (spot) => { spot.object = 'crow'; }, /draws "crow", which is no object of this room with an item/],
         ['an object without an item', (spot) => { spot.object = 'candle'; }, /draws "candle", which is no object of this room with an item/],
-        ['a thing that is no piece', (spot) => { spot.only.push('page-sprite'); }, /is for "page-sprite", which is no piece/],
+        ['a thing that is no piece', (spot) => { spot.only.push('no-such-piece'); }, /is for "no-such-piece", which is no piece/],
         ["another thing than its object's", (spot) => { spot.only = ['tome-bound-cat']; }, /is for "tome-bound-cat", but draws the Raven Familiar/],
         ['a spot of the wrong kind', (spot) => { spot.kind = 'wall'; }, /is on the wall, but "raven-familiar" is not/]
     ])('%s is reported', (_name, breakIt, message) => {
@@ -227,7 +227,7 @@ describe('the room and the shop (decorConfig.js) agree', () => {
     const sorted = (ids) => [...ids].sort();
 
     test('every group for sale has its tint, and every tint its group', () => {
-        expect(sorted(Object.keys(room.tints))).toEqual(sorted(DECOR_GROUPS.map(({ id }) => id)));
+        expect(sorted(Object.keys(room.tints))).toEqual(sorted(DECOR_GROUPS.filter((group) => group.room === room.key).map(({ id }) => id)));
     });
 
     test("the stylesheet's own colors are the Heart's palette", () => {

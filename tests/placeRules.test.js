@@ -7,6 +7,11 @@ import { allItems, atmosphericBuffs, displayPieces, heartRoom } from '../assets/
 import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, takeOwnPlaces, withPick } from '../assets/js/services/placeRules.js';
 import { SEAL, testRoom } from './helpers/testRoom.js';
 
+jest.mock('../assets/js/restoration/rooms.js', () => {
+    const real = jest.requireActual('../assets/js/restoration/rooms.js');
+    return { __esModule: true, ...real, roomOfProject: (id) => require('./helpers/testRoom.js').testRoomOf(id) ?? real.roomOfProject(id) };
+});
+
 const [CAT, GNOME, MOTH, RAVEN, PAINTING, CANDLE] = ['tome-bound-cat', 'garden-gnome', 'mystical-moth',
     'raven-familiar', 'gilded-painting', 'warding-candle'];
 const [GRAMOPHONE, SUITCASE] = ['the-soundscape-spire', 'the-wanderers-path'];
@@ -92,10 +97,13 @@ describe('what may stand where', () => {
     });
 
     test('things without a drawing come last and never show', () => {
-        const list = things(heart, { equipped: ['page-sprite', CAT, 'golden-pen'] });
-        expect(list.map(({ id, hasPicture }) => [id, hasPicture])).toEqual([[CAT, true], ['page-sprite', false], ['golden-pen', false]]);
-        expect(shownPlaces(heart, { 'floor-1': 'page-sprite', 'wall-1': 'golden-pen' }, list)).toEqual({});
-        expect(withPick(heart, {}, 'floor-1', 'page-sprite')).toEqual({});
+        const undrawn = (isFamiliar) => Object.values(allItems)
+            .find(({ id, type }) => (type === 'Familiar') === isFamiliar && !displayPieces.pieces[id]).id;
+        const [familiar, item] = [undrawn(true), undrawn(false)];
+        const list = things(heart, { equipped: [familiar, CAT, item] });
+        expect(list.map(({ id, hasPicture }) => [id, hasPicture])).toEqual([[CAT, true], [familiar, false], [item, false]]);
+        expect(shownPlaces(heart, { 'floor-1': familiar, 'wall-1': item }, list)).toEqual({});
+        expect(withPick(heart, {}, 'floor-1', familiar)).toEqual({});
     });
 
     test('empty slots, unknown names and a thing listed twice do no harm', () => {
@@ -271,5 +279,4 @@ test('data without pieces, items or rooms does not stop the page', () => {
         expect(rules.pieceName(CAT)).toBeNull();
     });
     jest.dontMock('../assets/js/character-sheet/data.js');
-    expect(Object.keys(displayPieces.pieces)).toHaveLength(12);
 });

@@ -15,6 +15,7 @@ import { toast } from '../assets/js/ui/toast.js';
 import { createAtmosphericBuffViewModel } from '../assets/js/viewModels/atmosphericBuffViewModel.js';
 
 const NOOK = 'create-cozy-nooks';
+const NO_ROOM = 'repair-reading-desks'; // a project that belongs to no room
 const [CAT, GNOME, MOTH, RAVEN, PAINTING] = ['tome-bound-cat', 'garden-gnome', 'mystical-moth', 'raven-familiar', 'gilded-painting'];
 const [GRAMOPHONE, SUITCASE] = ['the-soundscape-spire', 'the-wanderers-path'];
 const itemOf = (id) => Object.values(allItems).find((item) => item.id === id);
@@ -144,7 +145,7 @@ describe('the first day', () => {
         const slot = (itemName, unlockedFrom) => [{ slotId: 's1', itemName, unlockedFrom }];
         load({ slots: {
             [STORAGE_KEYS.PASSIVE_ITEM_SLOTS]: slot('Garden Gnome', null),
-            [STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS]: slot('Mystical Moth', 'seal-cursed-vault')
+            [STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS]: slot('Mystical Moth', NO_ROOM)
         } });
         await visit();
         expect(standing()).toEqual({ 'own-gnome': GNOME, 'own-moth': MOTH });
@@ -480,7 +481,7 @@ describe('choosing on Decorate', () => {
         const slots = {
             [STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS]: [
                 { slotId: 'a', itemName: 'Raven Familiar', unlockedFrom: 'polish-grand-chandelier' },
-                { slotId: 'b', itemName: 'Pocket Dragon', unlockedFrom: 'seal-cursed-vault' }
+                { slotId: 'b', itemName: 'Pocket Dragon', unlockedFrom: NO_ROOM }
             ]
         };
         const undrawn = Object.values(allItems).find(({ name, type }) => type === 'Familiar' && !['Raven Familiar', 'Pocket Dragon',
