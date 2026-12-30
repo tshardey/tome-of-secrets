@@ -222,14 +222,30 @@ describe('the panel', () => {
         expect(text()).not.toContain('Restoration Projects');
     });
 
-    test('a locked wing keeps its text, with the open steps below it, each with the way into its room', () => {
+    test('a locked wing lists its open steps, each with the way into its room, and below them what the others wait for', () => {
         show(DRAWN, wing(QUARTER));
         const state = $('.library-panel__projects-state');
-        expect(state.textContent).toBe('Complete all dungeon rooms in this wing to unlock restoration projects.');
+        expect(state.textContent).toBe("Complete all dungeon rooms in this wing to unlock the wing's other restoration projects.");
         expect(cards()).toEqual([SWEEP, MEND]);
-        expect(state.compareDocumentPosition(card(SWEEP)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(state.previousElementSibling).toBe($('.projects-grid'));
+        expect($('.projects-grid').previousElementSibling.textContent).toBe('Restoration Projects');
         [SWEEP, MEND].forEach((id) => expect(enterLinks(card(id))).toHaveLength(1));
         expect(enterLinks()).toHaveLength(2);
+    });
+
+    test('a locked wing without an open step keeps its sentence below the heading', () => {
+        for (const save of [{}, { ...DRAWN, projects: [SWEEP, MEND] }]) {
+            show(save, wing(QUARTER));
+            const state = $('.library-panel__projects-state');
+            expect(state.textContent).toBe('Complete all dungeon rooms in this wing to unlock restoration projects.');
+            expect(state.previousElementSibling.textContent).toBe('Restoration Projects');
+            expect(state.nextElementSibling).toBeNull();
+        }
+    });
+
+    test('an open wing says its sentence above its projects', () => {
+        show(CLEARED, wing(QUARTER));
+        expect($('.library-panel__projects-state').nextElementSibling).toBe($('.projects-grid'));
     });
 
     test('cards of rooms that are not built have no way in', () => {

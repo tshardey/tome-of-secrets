@@ -127,9 +127,10 @@ Nothing of this plan reaches `main` before Task 5: the projects must not be live
 | `assets/js/restoration/projectGate.js` (new) | The one place that says whether a project may start and a room may be entered | 1 |
 | `assets/data/restorationProjects.json`, `scripts/validate-data.js` | Two projects, `opens`, the vault's prompt | 1 |
 | `assets/data/dungeonRooms.json`, `assets/js/utils/encounterPrompts.js` (new), `wingProgress.js`, `services/DungeonDeckService.js`, `services/DungeonRewardService.js`, `table-renderer.js` | The Banshee's prompt in room 4, and old quests that still count | 1 |
-| `wingProgress.js`, `startProject.js`, `RestorationQuestHandler.js`, `QuestController.js`, `questDeckViewModel.js`, `RestorationController.js` | Ask the gate | 1 |
+| `wingProgress.js`, `startProject.js`, `RestorationQuestHandler.js`, `QuestController.js`, `RestorationController.js` | Ask the gate (`questDeckViewModel.js` did too, until Task 3b) | 1 |
 | `assets/js/restoration/restorationRewards.js` (new), `gameConfig.js`, `QuestController.js`, `RestorationController.js`, `finishPreview.js`, `rewardText.js`, `core-mechanics.md` | What is paid | 2 |
 | `libraryMapViewModel.js`, `LibraryPanel.js`, `libraryRenderer.js`, `library.css` | Steps and the way in | 3 |
+| `OtherQuestDeckController.js`, `tabs/quests.html`, `questDeckViewModel.js`, `cardRenderer.js`, `questCardImage.js`, `deckActions.js`, `returnFocus.js`, `card-draw.css`, `LibraryPanel.js` | One card in the quest deck that leads to the map; the locked wing's sentence | 3b |
 | `assets/data/cursedTomeRoom.json` (new), `displayPieces.json`, `decorConfig.js`, `rooms.js`, `generate-data.js`, `character-sheet/data.js`, `tabs/cursed-tome.html` (new), `character-sheet.md`, `character-sheet.js`, `.gitignore` | The room | 4 |
 | `scripts/heart-art/export_cursed_tome.py` (new), `prompts.py`, `README.md` | Art scripts | A1 to A3 |
 | `EXTENDING-THE-CODEBASE.md`, `AGENTS.md` | Docs | 5 |
@@ -146,7 +147,7 @@ Nothing of this plan reaches `main` before Task 5: the projects must not be live
 
 "Every encounter" also fits the Mimic's Lair later, which has one. The second encounter can always be drawn: `getAvailableRooms` keeps a room in the deck until all its encounters are done. An old Banshee quest saved without a room number counts for rooms 4 and 7, as on the map today ("The prompts" above).
 
-**A wing in the lists.** The deck and the quest form offer a wing when at least one of its unfinished projects may start, and list only those. On the map, a locked wing stays locked and keeps "Complete all dungeon rooms…"; below it, the steps that are already open are shown. A wing with none shows no project, as decided for the map on 2026-12-28.
+**A wing in the lists.** The quest form offers a wing when at least one of its unfinished projects may start, and lists only those. The quest deck shows no wings (Task 3b). On the map, a locked wing stays locked and lists the steps that are already open; below them it says "Complete all dungeon rooms in this wing to unlock the wing's other restoration projects." A wing with none shows no project, as decided for the map on 2026-12-28.
 
 **A room's details on the map** gain its steps, once the room is unlocked, and an "Enter the room" link like the Heart's. A step that may not start yet shows "Complete both of this room's encounters first." without a button. A locked room shows neither.
 
@@ -334,7 +335,7 @@ export function encounterHasPrompt(encounter, prompt)    // → boolean
 
 - [ ] Add the two projects and `opens`. `validate-data`: `opens` is one of the two words, needs a `room`, and that room lies in the project's wing; `room-encounters` needs a room with encounters.
 - [ ] Failing tests: each row of "When a project may start"; `one encounter is not enough; both are, without the room's challenge`; `the wing is cleared with one encounter here: the vault is open`; `a step in progress keeps the room open after its dungeon quest is deleted`; `the vault finished long ago opens the other two`; `the other wings' projects follow their wing as before` (all of them, compared with `isWingReadyForRestoration`).
-- [ ] Failing tests for every caller: the quest form (`populateRestorationWings`, `handleRestorationWingChange`), `RestorationQuestHandler.validate`, `createRestorationDeckViewModel`, `startRestorationProject`. **One table test runs six saves through all of them and expects the same answer everywhere.**
+- [ ] Failing tests for every caller: the quest form (`populateRestorationWings`, `handleRestorationWingChange`), `RestorationQuestHandler.validate`, `startRestorationProject`, and the quest deck's `createRestorationDeckViewModel` (removed in Task 3b). **One table test runs six saves through all of them and expects the same answer everywhere.**
 - [ ] The handler's message for a closed project is the gate's text, not "This wing is locked".
 - [ ] No caller outside `projectGate.js` uses `isWingReadyForRestoration` to decide about a project (search for it).
 - [ ] Commit: `feat(restoration): a room's steps open with the room`.
@@ -380,6 +381,17 @@ export function wingPayout(wingId)      // → { xp, dollars }
 **Accept when:** the specs pass on both projects, and the other wings look the same as before.
 
 **The reviewer should try:** a cloud save arriving that locks the room while its details are open.
+
+### Task 3b: Restoration leaves the quest deck (added 2026-12-30)
+
+**Decided by the maintainer, 2026-12-30:** "Let's remove the restoration from the quest deck and just have a card that takes you to the restoration window." The deck knew only two looks for a wing, available and locked, so after Task 1 a fully restored wing looked locked. The map and its lists say the same things better.
+
+**Files:** `OtherQuestDeckController.js`, `tabs/quests.html`, `LibraryPanel.js`, and those the removal touches. Tests: `otherQuestDeckController`, `questDeckViewModel`, `projectGate`, `libraryRoomSteps`, `e2e/restoration.spec.js`.
+
+- [x] **One card.** It is a plain link to `#restoration`, which `tabs.js` follows like every other. Browser Back to the deck gives the card focus again, also after a project was started on the way.
+- [x] **Removed:** the wing card backs, the drawn project faces and adding them with "Add selected"; `createRestorationDeckViewModel`, `renderRestorationWingCardback`, `renderRestorationProjectCard`, `getRestorationWingCardbackImage`, their styles and tests; the deck's listeners to the save. `getRestorationProjectCardFaceImage` stays: the tracker and the archive show a project's card face, so the two cards of Task A2 are still needed. The files `card-back-wing-*.png` online are no longer used.
+- [x] **The sentence of a locked wing.** With open steps it stands below them: "Complete all dungeon rooms in this wing to unlock the wing's other restoration projects." Without one, "Complete all dungeon rooms in this wing to unlock restoration projects." stays below the heading. `closedText` in `projectGate.js` keeps its own sentence.
+- [x] No change to the save. Quests that came from the deck stay as they are.
 
 ### Task 4: The room
 

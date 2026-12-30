@@ -135,6 +135,48 @@ test.describe('Starting a project from the wing panel', () => {
     });
 });
 
+test.describe("The quest deck's restoration card", () => {
+    const card = (page) => page.getByRole('link', { name: 'Restoration Projects: open Library Restoration' });
+
+    test('leads to the map; a project is added there, and Back returns to the card', async ({ page }, testInfo) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await seedBlueprints(page, 50);
+        await page.goto(`${SHEET}#quests`);
+        await waitForAppReady(page);
+        await card(page).scrollIntoViewIfNeeded();
+        const scrolled = await page.evaluate(() => window.scrollY);
+        expect(scrolled).toBeGreaterThan(0);
+        if (testInfo.project.name === 'phone') await card(page).tap();
+        else await card(page).click();
+        await expect(page).toHaveURL(/#restoration$/);
+        await expect(frame(page)).toBeVisible();
+        await expect(page.locator('#main')).toBeFocused();
+
+        await waitUntilClicksWork(page);
+        await openWing(page, '6');
+        await doorsButton(page).click();
+        await expect(page).toHaveURL(/#quests$/);
+        await expect(page.locator('#active-assignments-container')).toContainText('Restore the Grand Entrance');
+
+        await page.goBack();
+        await expect(doorsCard(page)).toContainText('In progress');
+        await page.goBack();
+        await expect(page).toHaveURL(/#quests$/);
+        await expect(card(page)).toBeFocused();
+        await expect(card(page)).toBeInViewport({ ratio: 0.95 });
+    });
+
+    test('by keyboard: Enter opens the map, and Back returns to the card', async ({ page }) => {
+        await page.goto(`${SHEET}#quests`);
+        await waitForAppReady(page);
+        await card(page).press('Enter');
+        await expect(frame(page)).toBeVisible();
+        await page.goBack();
+        await expect(card(page)).toBeFocused();
+        await expect(page.locator('#restoration-deck-group').locator('a, button, [tabindex]')).toHaveCount(1);
+    });
+});
+
 test.describe('The Heart of the Library', () => {
     test("wing 6's panel leads into the room, and Back returns", async ({ page }) => {
         await page.goto(`${SHEET}#restoration`);
@@ -1295,8 +1337,11 @@ test.describe('A room with steps', () => {
 
         await waitUntilClicksWork(page);
         await part(page, 'panel').locator('.library-panel__to-wing').click();
-        await expect(part(page, 'panel')).toContainText('Complete all dungeon rooms in this wing to unlock restoration projects.');
-        await expect(part(page, 'panel').locator('.project-card')).toHaveCount(2);
+        const cards = part(page, 'panel').locator('.projects-grid');
+        const others = part(page, 'panel').getByText("Complete all dungeon rooms in this wing to unlock the wing's other restoration projects.");
+        await expect(cards.locator('.project-card')).toHaveCount(2);
+        const [above, below] = [await cards.boundingBox(), await others.boundingBox()];
+        expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
         await expect(stepCard(page, SWEEP)).toContainText('In progress');
         await waitUntilClicksWork(page);
         await stepCard(page, MEND).getByRole('link', { name: 'Enter the room' }).click();

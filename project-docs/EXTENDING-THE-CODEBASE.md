@@ -495,6 +495,7 @@ The character sheet now uses a **controller-based architecture** for better main
 - `AtmosphericBuffDeckController` - Atmospheric buff card draw
 - `GenreQuestDeckController` - Genre quest card draw
 - `SideQuestDeckController` - Side quest card draw
+- `OtherQuestDeckController` - Extra Credit card draw, and the card that leads to the `restoration` section (restoration projects are started there, not drawn)
 
 **Adding a New Feature Controller:**
 
@@ -800,7 +801,7 @@ is not saved, so a reload starts at the whole library. On phones and touch table
 picked wing fills the map. Elsewhere the map never zooms, and a press picks a room directly.
 
 **A room's steps** are its projects that have `opens` in `restorationProjects.json`. They are listed in the room's details once
-it is unlocked, and a locked wing lists those that may start already. A project with a `room` but no `opens` waits for its
+it is unlocked, and a locked wing lists those that may start already, with what the others wait for below them. A project with a `room` but no `opens` waits for its
 wing and is listed only there.
 
 **The three looks** come from what is already saved. The map stores nothing of its own.
@@ -1052,7 +1053,7 @@ uiModule.renderNewFeature(viewModel);
 - `generalInfoViewModel.js` - Character info UI data
 - `dungeonDeckViewModel.js` - Dungeon card deck UI data
 - `dungeonArchiveCardsViewModel.js` - Archived dungeon quest cards
-- `questDeckViewModel.js` - Quest card decks (atmospheric buffs, genre quests, side quests)
+- `questDeckViewModel.js` - Quest card decks (atmospheric buffs, genre quests, side quests, Extra Credit)
 - `questArchiveCardsViewModel.js` - Archived quest cards (genre quests, side quests)
 
 ---
