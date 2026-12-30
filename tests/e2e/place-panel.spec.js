@@ -34,8 +34,8 @@ async function openPanel(page) {
 
         const spotOf = (id, kind, name) => ({ id, kind, name });
         const spots = [
-            spotOf('floor-1', 'floor', 'Beside the tea table'), spotOf('floor-2', 'floor', 'By the hearth'),
-            spotOf('floor-3', 'floor', 'By the entrance'), spotOf('floor-4', 'floor', 'Front of the rug'),
+            spotOf('floor-1', 'floor', 'Beside the tea table'), spotOf('floor-2', 'floor', 'Right of the hearth'),
+            spotOf('floor-3', 'floor', 'By the entrance'), spotOf('floor-4', 'floor', 'In front of the rug'),
             spotOf('wall-1', 'wall', 'Above the mantel, high'), spotOf('wall-2', 'wall', 'Above the mantel, low'),
             spotOf('wall-3', 'wall', 'Beside the window, high'), spotOf('wall-4', 'wall', 'Beside the window, low'),
             spotOf('own-cat', 'own', "On the booth's blanket")
@@ -163,7 +163,7 @@ test('the keyboard alone opens, chooses, empties and closes, with visible focus'
     await page.keyboard.press('Tab');
     await page.keyboard.press('Space');
     await expect(holds(page, 'floor-2')).toHaveText('Familiar 1');
-    await expect(live(page)).toHaveText('Familiar 1 now stands by the hearth.');
+    await expect(live(page)).toHaveText('Familiar 1 now stands right of the hearth.');
     await expect(focused).toHaveAttribute('aria-pressed', 'true');
     await expect(focused).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('Shift+Tab');

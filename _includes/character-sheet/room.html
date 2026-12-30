@@ -38,6 +38,9 @@
             <section class="heart-sprint" data-heart="sprint" aria-label="Reading sprint"></section>
             <!-- components/DecoratePanel.js fills this. No ids here either. -->
             <section class="heart-decorate" data-heart="decorate" aria-label="Decorate the room" hidden></section>
+            <!-- components/PlacePanel.js fills this, also on Decorate. An element of its own, since
+                 DecoratePanel.js replaces everything in the one above. No ids. -->
+            <section class="place-panel" data-heart="places" aria-label="What stands in the room" hidden></section>
             <div data-heart-rest="undecorated">
                 <h2 class="heart-room__title" id="{{ include.title_id }}">{{ include.title }}</h2>
                 <p class="heart-room__progress" data-heart="progress"></p>

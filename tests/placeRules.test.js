@@ -1,10 +1,10 @@
 /**
  * placeRules: what may stand in a room's spots, what of it shows, and what the Heart places on its
- * first day. The Heart here is the real file without the objects that become pieces, with and
- * without its own places for the cat, the gnome and the moth.
+ * first day. The Heart here is the real file, with and without its own places for the cat, the
+ * gnome and the moth.
  */
 import { allItems, atmosphericBuffs, displayPieces, heartRoom } from '../assets/js/character-sheet/data.js';
-import { availableThings, firstPlaces, offeredSpots, shownPlaces, withPick } from '../assets/js/services/placeRules.js';
+import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, withPick } from '../assets/js/services/placeRules.js';
 import { SEAL, testRoom } from './helpers/testRoom.js';
 
 const [CAT, GNOME, MOTH, RAVEN, PAINTING, CANDLE] = ['tome-bound-cat', 'garden-gnome', 'mystical-moth',
@@ -12,13 +12,9 @@ const [CAT, GNOME, MOTH, RAVEN, PAINTING, CANDLE] = ['tome-bound-cat', 'garden-g
 const [GRAMOPHONE, SUITCASE] = ['the-soundscape-spire', 'the-wanderers-path'];
 const NOOKS = 'create-cozy-nooks';
 
-/** The Heart once the gramophone and the suitcase are pieces. */
-const PIECES_NOW = ['music', 'wanderer', 'painting'];
-const heart = { ...heartRoom, objects: heartRoom.objects.filter(({ id }) => !PIECES_NOW.includes(id)) };
-const ownPlace = (id, only, object) => ({ id, kind: 'floor', name: id, only: [only], object, foot: [1100, 1100], scale: 1, flip: false, free: [80, 50] });
-const heartWithOwn = { ...heart, spots: [
-    ...heart.spots, ownPlace('own-cat', CAT, 'cat'), ownPlace('own-gnome', GNOME, 'gnome'), ownPlace('own-moth', MOTH, 'moth')
-] };
+const heartWithOwn = heartRoom;
+const heart = { ...heartRoom, spots: heartRoom.spots.filter(({ object }) => !object) };
+const FLOOR = ['floor-1', 'floor-2', 'floor-5', 'floor-3', 'floor-4'];
 
 const nameOf = (id) => Object.values(allItems).find((item) => item.id === id).name;
 const slot = (id, unlockedFrom) => ({ slotId: `slot-${id}`, itemName: id && nameOf(id), unlockedFrom });
@@ -31,8 +27,8 @@ describe('what may stand where', () => {
     test("familiars in this room's slots and equipped ones go on the floor", () => {
         const list = things(heart, { equipped: [RAVEN], familiarSlots: [slot(CAT, 'polish-grand-chandelier')] });
         expect(list).toEqual([
-            { id: CAT, name: 'Tome-Bound Cat', kind: 'floor', from: 'slot', hasPicture: true, spots: ['floor-1', 'floor-2', 'floor-3', 'floor-4'] },
-            { id: RAVEN, name: 'Raven Familiar', kind: 'floor', from: 'equipped', hasPicture: true, spots: ['floor-1', 'floor-2', 'floor-3', 'floor-4'] }
+            { id: CAT, name: 'Tome-Bound Cat', kind: 'floor', from: 'slot', hasPicture: true, spots: FLOOR },
+            { id: RAVEN, name: 'Raven Familiar', kind: 'floor', from: 'equipped', hasPicture: true, spots: FLOOR }
         ]);
     });
 
@@ -44,6 +40,13 @@ describe('what may stand where', () => {
 
     test('a Garden Gnome in an item slot stands on the floor', () => {
         expect(things(heart, { itemSlots: [slot(GNOME, 'repair-front-desk')] })).toMatchObject([{ id: GNOME, kind: 'floor', from: 'slot' }]);
+    });
+
+    test("the Heart says that a thing is not in its own slot; one also in its own slot counts as that", () => {
+        const from = (familiarSlots, room = heart) => things(room, { familiarSlots }, [heart, testRoom]).map((thing) => [thing.id, thing.from]);
+        expect(from([slot(CAT, null), slot(RAVEN, 'polish-grand-chandelier')])).toEqual([[RAVEN, 'slot'], [CAT, 'other-slot']]);
+        expect(from([slot(CAT, null), slot(CAT, 'polish-grand-chandelier')])).toEqual([[CAT, 'slot']]);
+        expect(from([slot(RAVEN, SEAL)], testRoom)).toEqual([[RAVEN, 'slot']]);
     });
 
     test("a thing in another room's slot is not in this room's list", () => {
@@ -74,8 +77,8 @@ describe('what may stand where', () => {
         const activeBuffs = Object.values(atmosphericBuffs).map(({ id }) => id);
         expect(ids(things(heart, { activeBuffs }))).toEqual([GRAMOPHONE, SUITCASE]);
         expect(ids(things(testRoom, { activeBuffs }))).toEqual([GRAMOPHONE, SUITCASE]);
-        // Today's Heart still draws both by itself.
-        expect(things(heartRoom, { activeBuffs })).toEqual([]);
+        const withGramophone = { ...heart, objects: [...heart.objects, { id: 'music', files: ['music'], buff: GRAMOPHONE }] };
+        expect(ids(things(withGramophone, { activeBuffs }))).toEqual([SUITCASE]);
         // A fixed place counts also while its own rule hides it.
         expect(testRoom.objects.filter(({ buff }) => buff === 'the-candlight-study').every(({ shows }) => shows)).toBe(true);
     });
@@ -184,6 +187,11 @@ describe("a room's own places", () => {
     });
 });
 
+test('a pick has a name whether or not the player has the thing; one this version lacks has none', () => {
+    expect([CAT, GRAMOPHONE].map(pieceName)).toEqual(['Tome-Bound Cat', 'The Soundscape Spire']);
+    expect(['paper-owl', 'constructor', undefined, null].map(pieceName)).toEqual([null, null, null, null]);
+});
+
 describe('the first day', () => {
     const ALL = { equipped: [CAT, GNOME, MOTH, PAINTING], activeBuffs: [GRAMOPHONE, SUITCASE], repairedIds: [NOOKS] };
     const first = (room, save) => firstPlaces(room, things(room, save));
@@ -239,6 +247,7 @@ test('data without pieces, items or rooms does not stop the page', () => {
         const rules = require('../assets/js/services/placeRules.js');
         expect(rules.availableThings(heart, { equipped: [{ name: 'Tome-Bound Cat' }], activeBuffs: [GRAMOPHONE] })).toEqual([]);
         expect(rules.withPick(null, {}, 'floor-1', CAT)).toEqual({});
+        expect(rules.pieceName(CAT)).toBeNull();
     });
     jest.dontMock('../assets/js/character-sheet/data.js');
     expect(Object.keys(displayPieces.pieces)).toHaveLength(12);

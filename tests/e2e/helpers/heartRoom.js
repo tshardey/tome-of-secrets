@@ -10,14 +10,14 @@ const PIXEL = Buffer.from([
 ]);
 
 /**
- * Answer the pictures in one folder of assets/images (for a page, or a whole context): the room's,
- * unless `folder` names another.
+ * Answer the pictures in some folders of assets/images (for a page, or a whole context): the Heart's
+ * and the pieces', unless others are named.
  * `urls` lists what was asked for. Set `fail` to abort every request, or `failOnly` to abort those
  * whose URL contains it; `hold(part)` leaves those whose URL contains `part` unanswered until the
  * function it returns is called. `picture` is what every other request gets, or a function from the
  * file's name (`dark-desk.webp`) to its picture.
  */
-async function serveArt(target, folder = 'heart/v1') {
+async function serveArt(target, ...folders) {
     const art = { urls: [], fail: false, failOnly: null, holds: [], picture: PIXEL };
     art.hold = (part) => {
         let release;
@@ -25,7 +25,9 @@ async function serveArt(target, folder = 'heart/v1') {
         art.holds.push({ part, released });
         return release;
     };
-    await target.route(`**/assets/images/${folder}/**`, async (route) => {
+    const isServed = ({ pathname }) => (folders.length ? folders : ['heart/v2', 'pieces/v1'])
+        .some((folder) => pathname.includes(`/assets/images/${folder}/`));
+    await target.route(isServed, async (route) => {
         const url = route.request().url();
         art.urls.push(url);
         if (art.fail || (art.failOnly && url.includes(art.failOnly))) return route.abort();

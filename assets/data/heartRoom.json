@@ -3,7 +3,7 @@
     "section": "heart",
     "name": "Heart of the Library",
     "themes": ["dark", "light"],
-    "imageBase": "assets/images/heart/v1/",
+    "imageBase": "assets/images/heart/v2/",
     "stack": [
         "rundown", "floor", "walls", "doors", "catalog", "bookcase", "hearth", "hearthclean",
         "nook", "nookclean", "desk", "deskclean", "unlit",
@@ -77,25 +77,18 @@
         "candle-shadow": [44.32, 38.208, 11.614, 3.819],
         "tea": [48.27, 58.167, 3.662, 1.936],
         "tea-shadow": [48.035, 57.617, 4.342, 2.982],
-        "music": [58.759, 52.699, 4.708, 11.196],
-        "music-shadow": [58.21, 52.176, 5.807, 11.98],
         "excavation": [35.678, 47.799, 6.618, 12.32],
         "excavation-shadow": [35.102, 47.302, 7.874, 13.445],
-        "nature": [22.599, 61.584, 12.111, 11.196],
-        "nature-shadow": [21.945, 60.8, 13.393, 12.687],
-        "wanderer": [52.654, 59.675, 6.984, 8.527],
-        "wanderer-shadow": [51.948, 59.047, 8.318, 9.6],
-        "clouds": [37.408, 57.924, 11.122, 16.051],
-        "clouds-shadow": [36.088, 56.254, 13.573, 19.148],
-        "painting": [25.241, 27.396, 6.513, 9.129],
-        "painting-shadow": [24.534, 26.821, 7.847, 10.359],
+        "nature": [6.934, 13.477, 72.119, 26.709],
+        "nature-shadow": [6.738, 13.33, 73.535, 27.783],
+        "clouds": [39.361, 57.924, 11.122, 16.051],
+        "clouds-shadow": [38.041, 56.254, 13.573, 19.148],
         "gnome": [48.762, 35.086, 2.982, 6.592],
         "gnome-shadow": [48.029, 34.563, 4.264, 7.847],
         "moth": [60.009, 62.63, 3.557, 3.704],
         "moth-shadow": [60.427, 62.839, 2.699, 2.741]
     },
     "objects": [
-        { "id": "painting", "files": ["painting-shadow", "painting"], "item": "Gilded Painting" },
         { "id": "wall-1", "spot": true },
         { "id": "wall-2", "spot": true },
         { "id": "wall-3", "spot": true },
@@ -116,12 +109,11 @@
         { "id": "cat-awake", "files": ["cat-awake-shadow", "cat-awake"], "item": "Tome-Bound Cat", "standIn": "cat", "shows": { "all": ["create-cozy-nooks"] } },
         { "id": "tea", "files": ["tea-shadow", "tea"], "buff": "the-herbalists-nook" },
         { "id": "floor-1", "spot": true },
-        { "id": "music", "files": ["music-shadow", "music"], "buff": "the-soundscape-spire" },
         { "id": "floor-2", "spot": true },
         { "id": "clouds", "files": ["clouds-shadow", "clouds"], "buff": "head-in-the-clouds" },
         { "id": "nature", "files": ["nature-shadow", "nature"], "buff": "the-soaking-in-nature" },
+        { "id": "floor-5", "spot": true },
         { "id": "floor-3", "spot": true },
-        { "id": "wanderer", "files": ["wanderer-shadow", "wanderer"], "buff": "the-wanderers-path" },
         { "id": "floor-4", "spot": true },
         { "id": "moth", "files": ["moth-shadow", "moth"], "item": "Mystical Moth" }
     ],
@@ -138,8 +130,7 @@
     "effects": {
         "fire": { "embers": [[196, 368, 24, 24], [212, 392, 52, 24]] },
         "candle": { "embers": [[295, 247, 20, 20], [344, 247, 20, 20]] },
-        "tea": { "steam": [318, 376] },
-        "music": { "notes": [377, 338], "scale": 0.42 }
+        "tea": { "steam": [318, 376] }
     },
     "flames": [
         [56.754, 35.029],
@@ -175,13 +166,17 @@
     "without": [],
     "spots": [
         { "id": "floor-1", "kind": "floor", "name": "Beside the tea table", "foot": [1185, 1288], "scale": 1, "flip": false, "free": [165, 237] },
-        { "id": "floor-2", "kind": "floor", "name": "By the hearth", "foot": [708, 1348], "scale": 1, "flip": false, "free": [131, 253] },
+        { "id": "floor-2", "kind": "floor", "name": "Right of the hearth", "foot": [716, 1348], "scale": 1, "flip": false, "free": [156, 253] },
+        { "id": "floor-5", "kind": "floor", "name": "In front of the hearth", "foot": [540, 1432], "scale": 1, "flip": false, "free": [185, 200] },
         { "id": "floor-3", "kind": "floor", "name": "By the entrance", "foot": [530, 1652], "scale": 1, "flip": false, "free": [187, 200] },
-        { "id": "floor-4", "kind": "floor", "name": "Front of the rug", "foot": [1208, 1791], "scale": 1, "flip": false, "free": [223, 243] },
-        { "id": "wall-1", "kind": "wall", "name": "Above the mantel, high", "foot": [590, 606], "scale": 0.82, "flip": false, "free": [180, 240] },
-        { "id": "wall-2", "kind": "wall", "name": "Above the mantel, low", "foot": [597, 820], "scale": 0.8, "flip": false, "free": [180, 230] },
-        { "id": "wall-3", "kind": "wall", "name": "Beside the window, high", "foot": [798, 580], "scale": 0.6, "flip": false, "free": [135, 190] },
-        { "id": "wall-4", "kind": "wall", "name": "Beside the window, low", "foot": [798, 775], "scale": 0.6, "flip": false, "free": [135, 190] }
+        { "id": "floor-4", "kind": "floor", "name": "In front of the rug", "foot": [1208, 1791], "scale": 1, "flip": false, "free": [223, 243] },
+        { "id": "wall-1", "kind": "wall", "name": "Above the mantel, high", "foot": [580, 566], "scale": 0.82, "flip": false, "free": [180, 232] },
+        { "id": "wall-2", "kind": "wall", "name": "Above the mantel, low", "foot": [597, 812], "scale": 0.8, "flip": false, "free": [166, 232] },
+        { "id": "wall-3", "kind": "wall", "name": "Beside the window, high", "foot": [797, 578], "scale": 0.6, "flip": false, "free": [135, 190] },
+        { "id": "wall-4", "kind": "wall", "name": "Beside the window, low", "foot": [797, 778], "scale": 0.6, "flip": false, "free": [135, 190] },
+        { "id": "own-cat", "kind": "floor", "name": "On the booth's blanket", "foot": [1124, 1060], "scale": 1, "flip": false, "free": [100, 60], "only": ["tome-bound-cat"], "object": "cat" },
+        { "id": "own-gnome", "kind": "floor", "name": "On the window sill", "foot": [1029, 846], "scale": 1, "flip": false, "free": [76, 136], "only": ["garden-gnome"], "object": "gnome" },
+        { "id": "own-moth", "kind": "floor", "name": "At the desk lamp", "foot": [1265, 1344], "scale": 1, "flip": false, "free": [90, 80], "only": ["mystical-moth"], "object": "moth" }
     ],
     "palette": {
         "accent": "#cca352",
