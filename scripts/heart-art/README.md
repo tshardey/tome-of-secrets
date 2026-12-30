@@ -34,6 +34,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 | `finish_cursed_tome.py` | The Cursed Tome's finished room, from the concept and two close-ups, and its outline against the Heart's. No AI. See [The Cursed Tome](#the-cursed-tome). |
 | `ruin_cursed_tome.py`, `try_cursed_tome.py` | The Cursed Tome's ruin, clutter and quest cards, and its choices and fixed things tried on their places. No AI. See [Ruin, clutter and choices](#ruin-clutter-and-choices-round-23). |
+| `cut_cursed_tome.py`, `export_cursed_tome.py` | The Cursed Tome's outlines, and its layers, masks, things and JSON in `cursed-tome/`. No AI. See [Layers and masks](#layers-and-masks). |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
 | `export_map.py` | The map's pieces for the page, in `map/export/`, with a check. No AI. See [The chosen map](#round-16-the-chosen-map-restored-and-ruined). |
@@ -151,6 +152,22 @@ python <checkout>/scripts/heart-art/finish_cursed_tome.py measure   # the room's
 - **Sketch the shape you want, in the room's view.** Over flat, rough shapes the model drew an angel that looked at the viewer, with wings of its own size (`angel-1`, `angel-2`). Over smooth wings turned to the lower left (`plan_angel`) it kept outline and turn at once (`angel-3`); a second edit replaced the ruled feathers (`angel-4`).
 - **Its wall shadow only adds to the warden's:** `angel_layers` takes the darkness that `angel-4` has more than the finished room.
 - The candles in `ruined.png` stand exactly where the finished ones do: they are the unlit version.
+
+### Layers and masks
+
+```bash
+python <checkout>/scripts/heart-art/cut_cursed_tome.py      # tries/cut-*.png, to judge the outlines and the light
+python <checkout>/scripts/heart-art/export_cursed_tome.py   # cursed-tome/export/, pieces/ and room.json; about 90 s
+```
+
+The export fails when a size budget breaks. `room.json` holds the room's file, the three choices for `decorConfig.js` and the two display pieces.
+
+- **Every candle is out in the layers under the wall color.** Flames and candlelight are layers of their own above it, so a red wall does not turn the light red, and Repair without the vault stays unlit.
+- **A layer holds only what its step changes.** Elsewhere the ruin shows through, so two steps cannot disagree along an edge. `full` is made from the other layers, not from `restored.png`, so the room does not jump when the last step is done.
+- **Only `shell`, `cabinet` and `statue` have masks of their own.** They change the outline of the wall: its holes, the cabinet's open door, the staff.
+- **A mask spreads from both sides and meets on the ink** (`meet_on_ink`). Growing the wall alone leaked over the skulls.
+- **Judge masks on wine, at 200% or more.** A gray rim that nobody sees on gray stone shows at once. Some of it was painted into the ruin; `no_rim` takes it away.
+- **The angel's stone is 1.5 times as light as it was drawn** (`ANGEL`); its ink, plinth and candles are not. Give another number as the argument to try it.
 
 ## Hanging plants
 
