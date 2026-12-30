@@ -240,8 +240,8 @@ test.describe('Decorating', () => {
         await setUp(page, { completed: [SWEEP, VAULT], shown: [SWEEP, VAULT], extra: { readingSprints: earned(300) } });
         await open(page);
         await openDecorate(page);
-        await expect(inGroup(page, 'tome-statue', 'locked')).toHaveText('Repair the furniture to choose the statue.');
-        await expect(inGroup(page, 'tome-window', 'locked')).toHaveText('Repair the furniture to choose the window.');
+        await expect(inGroup(page, 'tome-statue', 'locked')).toHaveText('Repair furniture to choose the statue.');
+        await expect(inGroup(page, 'tome-window', 'locked')).toHaveText('Repair furniture to choose the window.');
         for (const id of [ANGEL, STAINED]) await expect(item(page, id)).toBeHidden();
         await expect(item(page, 'tome-walls-red')).toBeVisible();
     });

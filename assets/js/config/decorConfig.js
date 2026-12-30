@@ -55,13 +55,13 @@ export const DECOR_GROUPS = Object.freeze([
     {
         id: 'tome-statue', room: '4', name: 'Statue', swaps: true, needs: { project: 'repair-cursed-tome' },
         original: { name: 'The hooded warden', swatch: '#4a4a4a' },
-        lockedText: 'Repair the furniture to choose the statue.', camera: 'chamber',
+        lockedText: 'Repair furniture to choose the statue.', camera: 'chamber',
         items: [{ id: 'tome-statue-angel', name: 'The weeping angel', price: 80, swatch: '#8f8d86' }]
     },
     {
         id: 'tome-window', room: '4', name: 'Window', swaps: true, needs: { project: 'repair-cursed-tome' },
         original: { name: 'Leaded glass', swatch: '#9fb4c0' },
-        lockedText: 'Repair the furniture to choose the window.', camera: 'chamber',
+        lockedText: 'Repair furniture to choose the window.', camera: 'chamber',
         items: [{ id: 'tome-window-stained', name: 'Stained glass', price: 80, swatch: '#8e2b3a' }]
     }
 ]);
