@@ -160,7 +160,7 @@
                 "name": "Banshee",
                 "type": "Monster",
                 "description": "Wails through the halls, scattering loose pages like autumn leaves.",
-                "defeat": "Read a book with a ghost-like being or a death theme.",
+                "defeat": "Read a book with mist or particles on the cover.",
                 "befriend": "Read a book with a character that finds a way to move on from a tragic event.",
                 "rewards": {
                     "xp": 30,
@@ -174,8 +174,9 @@
                 "befriend": "Zombies: Read a book where a character finds hope or humanity in a dark, hopeless situation."
             },
             "Banshee": {
-                "defeat": "Banshee: Read a book with a ghost-like being or a death theme.",
-                "befriend": "Banshee: Read a book with a character that finds a way to move on from a tragic event."
+                "defeat": "Banshee: Read a book with mist or particles on the cover.",
+                "befriend": "Banshee: Read a book with a character that finds a way to move on from a tragic event.",
+                "formerDefeat": "Banshee: Read a book with a ghost-like being or a death theme."
             }
         }
     },

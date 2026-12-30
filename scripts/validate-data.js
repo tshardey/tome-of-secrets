@@ -330,6 +330,23 @@ function validateDungeonRooms(rooms, wingsById) {
                 if (encounter.defeat && typeof encounter.defeat !== 'string') {
                     results.push({ type: 'error', message: `Room "${key}" encounter "${encounterName}" has invalid defeat` });
                 }
+                // A text the encounter had before; quests drawn with it still count (utils/encounterPrompts.js)
+                const { formerDefeat } = encounter;
+                if (formerDefeat !== undefined
+                    && (typeof formerDefeat !== 'string' || !formerDefeat || formerDefeat === encounter.defeat)) {
+                    results.push({ type: 'error', message: `Room "${key}" encounter "${encounterName}" needs a formerDefeat that is a text other than its defeat` });
+                }
+            }
+        }
+
+        // The same texts are kept twice: `encounters` has the name in front
+        const detailed = new Map((room.encountersDetailed ?? []).map((encounter) => [encounter.name, encounter]));
+        for (const encounterName of new Set([...detailed.keys(), ...Object.keys(room.encounters ?? {})])) {
+            for (const action of ['defeat', 'befriend']) {
+                const text = detailed.get(encounterName)?.[action];
+                if (room.encounters?.[encounterName]?.[action] !== (text && `${encounterName}: ${text}`)) {
+                    results.push({ type: 'error', message: `Room "${key}" encounter "${encounterName}" has a different ${action} in encounters and encountersDetailed` });
+                }
             }
         }
     }
