@@ -272,6 +272,21 @@ describe('Choosing', () => {
         tap(choice('Mystical Moth'), { x: 100, y: 360 }); // another place: on purpose
         expect(onPick).toHaveBeenLastCalledWith('floor-2', 'mystical-moth');
     });
+
+    test('a key right after a tap still chooses', () => {
+        spotButton('floor-2').click();
+        jest.advanceTimersByTime(600);
+        tap(choice('Tome-Bound Cat'));
+        choice('Mystical Moth').click(); // detail 0 and the same place, as from Enter
+        expect(onPick).toHaveBeenLastCalledWith('floor-2', 'mystical-moth');
+    });
+
+    test('opening another spot takes the last news away', () => {
+        spotButton('floor-2').click();
+        choice('Tome-Bound Cat').click();
+        spotButton('wall-1').click();
+        expect(live()).toBe('');
+    });
 });
 
 describe('Focus', () => {
@@ -300,7 +315,11 @@ describe('Focus', () => {
         const before = $$('button');
         choice('Mystical Moth').focus();
         const focused = document.activeElement;
+        const observer = new MutationObserver(() => {});
+        observer.observe(root, { childList: true, characterData: true, subtree: true });
         panel.render();
+        expect(observer.takeRecords()).toEqual([]);
+        observer.disconnect();
         expect($$('button')).toEqual(before);
         expect(document.activeElement).toBe(focused);
         things.floor = [...things.floor].reverse();
@@ -311,12 +330,14 @@ describe('Focus', () => {
         expect(document.activeElement).toBe(focused);
     });
 
-    test('goes to the spot when the focused thing disappears', () => {
+    test('goes to the spot when the focused thing disappears, and the page may scroll to it', () => {
         spotButton('floor-2').click();
         choice('Mystical Moth').focus();
         things.floor = things.floor.filter(({ id }) => id !== 'mystical-moth');
+        const focus = jest.spyOn(spotButton('floor-2'), 'focus');
         panel.render();
         expect(document.activeElement).toBe(spotButton('floor-2'));
+        expect(focus).toHaveBeenCalledWith({ preventScroll: false });
     });
 
     test('goes to the heading when the spot itself disappears', () => {
@@ -366,7 +387,10 @@ test('names, notes and ids with markup and quotes are only text', () => {
 });
 
 test('destroy() stops listening', () => {
-    panel.destroy();
     spotButton('floor-2').click();
+    onOpen.mockClear();
+    panel.destroy();
+    press(choice('Mystical Moth'), { key: 'Escape' });
+    spotButton('wall-1').click();
     expect(onOpen).not.toHaveBeenCalled();
 });

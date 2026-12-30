@@ -92,7 +92,7 @@
     transform: translateY(2px) rotate(-135deg);
 }
 
-.place-panel :is(.place-panel__spot, .place-panel__thing):focus-visible {
+.place-panel :is(.place-panel__heading, .place-panel__spot, .place-panel__thing):focus-visible {
     outline: 2px solid var(--room-edge);
     outline-offset: 2px;
 }
@@ -135,6 +135,10 @@
     content: "✓";
 }
 
+.place-panel__thing[aria-pressed="true"] .place-panel__note {
+    color: var(--room-text); /* the muted color is too faint on the fill */
+}
+
 /* The note stays readable: it says why. */
 .place-panel .place-panel__thing[aria-disabled="true"] {
     border-style: dashed;
@@ -151,6 +155,11 @@
     color: var(--room-muted);
     font-size: 0.88rem;
     line-height: 1.4;
+}
+
+/* Brought into view, below the site's sticky header. */
+.place-panel :is(button, .place-panel__heading) {
+    scroll-margin-block: calc(var(--shell-header-h) + 12px) 12px;
 }
 
 @media (hover: hover) {

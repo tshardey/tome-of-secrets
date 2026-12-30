@@ -194,7 +194,8 @@ export function createPlacePanel({ root, getView, onOpen, onPick }) {
         if (!focused || document.activeElement === focused) return;
         const next = [focused, focusedSpot && part('toggle', focusedSpot), part('heading', root)]
             .find((el) => el && root.contains(el));
-        next.focus({ preventScroll: true });
+        // The page scrolls to another element: after a long list its spot can be far out of sight.
+        next.focus({ preventScroll: next === focused });
     }
 
     /** The same text twice is not read out again, so it then gets a space that is not seen. */
@@ -208,10 +209,15 @@ export function createPlacePanel({ root, getView, onOpen, onPick }) {
         announce('');
         onOpen(spotId);
         render();
-        if (spotId === null) return;
-        // On the phone the picture is pinned above. The space for it is `scroll-margin` in place-panel.css.
-        toggleOf(spotId)?.scrollIntoView({
-            block: matchesMedia(PHONE_QUERY) ? 'start' : 'nearest',
+        const toggle = spotId === null ? null : toggleOf(spotId);
+        if (!toggle) return;
+        // The space for the header, and for the picture pinned on the phone, is `scroll-margin` in place-panel.css.
+        const isPhone = matchesMedia(PHONE_QUERY);
+        // Low in the window, the spot would show and its list not: go by the first thing, just below it.
+        const isLow = toggle.getBoundingClientRect().top > window.innerHeight / 2;
+        const target = !isPhone && isLow ? part('thing', spotElOf(toggle)) : toggle;
+        target.scrollIntoView({
+            block: isPhone ? 'start' : 'nearest',
             behavior: matchesMedia('(prefers-reduced-motion: reduce)') ? 'auto' : 'smooth'
         });
     }

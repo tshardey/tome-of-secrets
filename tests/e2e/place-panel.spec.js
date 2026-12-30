@@ -77,6 +77,10 @@ async function openPanel(page) {
                 else delete picks[spotId];
             }
         });
+        window.rename = (id, name) => {
+            things = things.map((each) => (each.id === id ? { ...each, name } : each));
+            panel.render();
+        };
         window.takeAway = (id) => {
             things = things.filter((each) => each.id !== id);
             panel.render();
@@ -100,10 +104,27 @@ const freeSpace = (page) => page.evaluate(() => ({
     bottom: document.querySelector('.bottom-bar').getBoundingClientRect().top
 }));
 
+/** Whether nothing covers the control and none of it is outside the window. */
+const isInSight = (locator) => locator.evaluate((el) => {
+    const { left, width, top, bottom } = el.getBoundingClientRect();
+    return [top + 2, bottom - 2].every((y) => el.contains(document.elementFromPoint(left + width / 2, y)));
+});
+
+/** After every scroll has ended, so that passing by does not count. */
+async function expectInSight(page, locator, message) {
+    await expect.poll(() => isInSight(locator), message).toBe(true);
+    await page.waitForTimeout(300);
+    expect(await isInSight(locator), message).toBe(true);
+}
+
+const sizeOf = ([width, height]) => ({ width, height });
+const sizesOf = (testInfo) => (testInfo.project.name === 'phone' ? [[390, 650], [320, 568]] : [[1280, 720], [800, 700]]);
+
 test('every control is at least 44px and nothing overflows, with each kind of list open', async ({ page }, testInfo) => {
     await openPanel(page);
-    const sizes = testInfo.project.name === 'phone' ? [[390, 650], [320, 568]] : [[1280, 720], [800, 700]];
-    for (const [width, height] of sizes) {
+    // Longer than any real name, and without a space to break at.
+    await page.evaluate(() => window.rename('cat', 'Tome'.repeat(50)));
+    for (const [width, height] of sizesOf(testInfo)) {
         await page.setViewportSize({ width, height });
         for (const id of ['floor-1', 'wall-1', 'own-cat']) {
             await spot(page, id).click();
@@ -179,19 +200,71 @@ test('a double tap on a spot only opens it', async ({ page }) => {
     expect(await calls(page)).toEqual([['open', 'floor-3']]);
 });
 
-test('a thing that disappears while its button has focus hands it to the spot', async ({ page }) => {
+test('a thing that disappears while its button has focus hands it to the spot, in sight', async ({ page }, testInfo) => {
     await openPanel(page);
+    await page.setViewportSize(sizeOf(sizesOf(testInfo)[1]));
     await spot(page, 'floor-1').click();
     await thing(page, 'Tome-Bound Cat').focus();
     await page.evaluate(() => window.takeAway('cat'));
     await expect(spot(page, 'floor-1')).toBeFocused();
     await expect(thing(page, 'Tome-Bound Cat')).toHaveCount(0);
+    await expectInSight(page, spot(page, 'floor-1'), 'the spot');
+});
+
+test('Escape deep in a long list returns to its spot, in sight', async ({ page }, testInfo) => {
+    await openPanel(page);
+    for (const size of sizesOf(testInfo)) {
+        await page.setViewportSize(sizeOf(size));
+        for (const tabs of [4, 8, 14]) {
+            await spot(page, 'floor-1').focus();
+            await page.keyboard.press('Enter');
+            for (let i = 0; i < tabs; i += 1) await page.keyboard.press('Tab');
+            await page.keyboard.press('Escape');
+            await expect(spot(page, 'floor-1')).toBeFocused();
+            await expectInSight(page, spot(page, 'floor-1'), `after ${tabs} at ${size}`);
+        }
+    }
+});
+
+test('on the desktop an opened spot and its first thing are in sight', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'phone', 'desktop layout');
+    await openPanel(page);
+    for (const size of sizesOf(testInfo)) {
+        await page.setViewportSize(sizeOf(size));
+        // Below a long list that closes, the spot moves up, toward the site's header.
+        for (const id of ['floor-1', 'floor-4']) {
+            await spot(page, id).click();
+            await passClickGuard(page);
+        }
+        await expectInSight(page, spot(page, 'floor-4'), `below a list at ${size}`);
+        await spot(page, 'floor-4').click();
+        await passClickGuard(page);
+
+        // At the window's lower edge the list would open out of sight.
+        await spot(page, 'floor-2').evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
+        await spot(page, 'floor-2').click();
+        await expectInSight(page, thing(page, 'Leave it empty'), `the first thing at ${size}`);
+        await expectInSight(page, spot(page, 'floor-2'), `its spot at ${size}`);
+        await passClickGuard(page);
+        await spot(page, 'floor-2').click();
+        await passClickGuard(page);
+    }
 });
 
 test('it takes the colors of its room', async ({ page }) => {
     await openPanel(page);
     await expect(spot(page, 'floor-1').locator('[data-place="name"]')).toHaveCSS('color', 'rgb(232, 220, 192)');
-    await place(page).evaluate((el) => el.style.setProperty('--room-bright', '#010203'));
+    await spot(page, 'floor-1').click();
+    await place(page).evaluate((el) => {
+        el.style.setProperty('--room-bright', '#010203');
+        el.style.setProperty('--room-edge', '#040506');
+    });
+    await expect(spot(page, 'floor-1').locator('xpath=..')).toHaveCSS('border-top-color', 'rgb(4, 5, 6)');
+    await expect(thing(page, 'Leave it empty')).toHaveCSS('border-top-color', 'rgb(4, 5, 6)'); // pressed
+    // The heading has the same ring as the buttons.
+    await page.keyboard.press('Tab');
+    await place(page).locator('[data-place="heading"]').focus();
+    await expect(place(page).locator('[data-place="heading"]')).toHaveCSS('outline-color', 'rgb(4, 5, 6)');
     await expect(spot(page, 'floor-1').locator('[data-place="name"]')).toHaveCSS('color', 'rgb(1, 2, 3)');
 });
 
