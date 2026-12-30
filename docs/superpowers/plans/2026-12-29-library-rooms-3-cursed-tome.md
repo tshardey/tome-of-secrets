@@ -75,6 +75,21 @@ Both have `"wingId": "5"`, `"room": "4"`. `seal-cursed-vault` gains `"opens": "r
 - **My recommendation: keep the old text in the data.** Room 4's `encounters.Banshee` gains `"formerDefeat": "Banshee: Read a book with a ghost-like being or a death theme."`. It is only compared, never shown or drawn. Old quests then count for rooms 4 and 7, exactly as today, also in imported files and synced parts. A one-time step that fills the missing fields is worse here: rooms 4 and 7 shared the text, so the step would have to guess one room and take the other away.
 - No card changes: the vault's card shows only names, and the Banshee's only "Banshee" and "Monster".
 
+## Carried over from plan 2 (added 2026-12-30, after it was merged as PR #254)
+
+Plan 2 was built and reviewed; these points come from its reports and reviews and hold over older lines of this plan.
+
+- **Own places exist.** A spot may have `only` and `object` (plan 2, "A room's own places"). This room may use them for a thing that suits it; none is required.
+- **Fixed things in two places.** One picture file can lie in several places through `sameFile`. The candle and the cup (on the tea table, or on the floor before Repair) use it, shadows included, or are exported as two files each.
+- **Colors.** The room's colors are eight variables, the plan's seven and `--room-edge`. `#8B0000` as an edge has only 1.6 : 1 on this room's panel: choose a lighter edge by eye that still reads as the wing's red, and check 3 : 1 for edges and focus rings. Buttons and panel headings do not follow a room's palette yet and keep the site's gold: Task 4 may add variables for them in `heart-room.css`, with today's values as defaults, the Heart pixel-identical.
+- **Glows and effects** stay off the spots, so that nothing a player places is washed out (the Heart needed a fix for this).
+- **The way in.** `LibraryPanel.js` draws "Enter the room" only for the Heart, and `libraryRenderer.js` has only `enterHeart()`: Task 3 generalizes both. `room.html` already takes the way back as a parameter.
+- **The gate meets the controller** through `isRoomOpen` and `closedText`, passed in `character-sheet.js`; `RoomController` already takes both. A room stays open while a sprint that started in it is not closed; the map does not know that, and need not.
+- **Tests.** The test room's key is `test`. `two-rooms.spec.js` adds its own room and must keep passing beside the real one. `inventory-slots.spec.js:38` expects "Can be shown in the Heart until that room opens." for room 4's slot and changes in Task 4. The first room with `swaps` needs a controller test. An effect in a floor spot with a scale other than 1 was never seen on a page.
+- **Docs.** `EXTENDING-THE-CODEBASE.md` has "Adding a room"; follow it and correct it where it is wrong.
+- **Uploads** run from the main checkout with the default Docker project; another `-p` name has no Supabase login.
+- **Baseline on `main` at `32a9b6e`:** Jest 4901 passed, 1 skipped; `validate-data` 0 errors; browser suite 923 passed, 171 skipped, 0 failed.
+
 ## Global Constraints
 
 All of plan 2's constraints hold here, word for word: art never in the repository; uploads only after the maintainer's yes; Docker; one Playwright container at a time with the lock folder; `type="button"` and no `id` on controls; `escapeHtml`; 44 px; 390 × 650 and 320 × 568; reduced motion; both browser projects; no commit to `main`, no `Co-Authored-By`; do not edit the plan; an independent reviewer per task and for the branch. In addition:
