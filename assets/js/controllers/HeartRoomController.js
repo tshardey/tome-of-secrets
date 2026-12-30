@@ -3,7 +3,7 @@
  * picture, the project list beside it, the playback of repairs finished since the last visit, and
  * the room around a reading sprint.
  *
- * roomViewModel says what to show and HeartRoomScene draws the picture. Repairs are still
+ * roomViewModel says what to show and RoomScene draws the picture. Repairs are still
  * finished by QuestController; the room only starts a project's quest and reads the result.
  *
  * Playback: a repair is recorded as shown just before it fades in, so leaving or reloading at any
@@ -31,7 +31,7 @@ import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
 import { isCalculationReceiptOpen, RECEIPT_CLOSED_EVENT } from '../character-sheet/ui.js';
 import { createDecoratePanel, shortText } from '../components/DecoratePanel.js';
-import { createHeartRoomScene } from '../components/HeartRoomScene.js';
+import { createRoomScene } from '../components/RoomScene.js';
 import { chosenAtmospheres, createSprintPanel } from '../components/SprintPanel.js';
 import { DECOR_GROUPS, ORIGINAL } from '../config/decorConfig.js';
 import { getRoom, HEART } from '../restoration/rooms.js';
@@ -301,7 +301,8 @@ export class HeartRoomController extends BaseController {
 
     drawScene(options) {
         this.stale = false;
-        this.scene ||= (this.dependencies.createScene || createHeartRoomScene)({
+        this.scene ||= (this.dependencies.createScene || createRoomScene)({
+            room: ROOM,
             frame: this.part('frame'),
             onSelect: (projectId) => this.selectFromPicture(projectId),
             onTint: (groupId, isShown) => this.onTint(groupId, isShown)

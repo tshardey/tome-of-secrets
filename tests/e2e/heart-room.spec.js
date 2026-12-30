@@ -1,5 +1,6 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { seed, serveArt } = require('./helpers/heartRoom');
+const { testRoom } = require('../helpers/testRoom');
 
 /**
  * The Heart of the Library room (#heart) in a real browser: playback of finished repairs, missing
@@ -379,16 +380,17 @@ test.describe('Objects in the room', () => {
 
     /**
      * Nothing in the room chooses atmospheres yet, so these draw the real scene in a frame of
-     * their own, over the page, with the site's modules and styles.
+     * their own, over the page, with the site's modules and styles. `room` replaces the Heart.
      */
-    async function openScene(page) {
+    async function openScene(page, room = null) {
         await page.goto(SHEET);
         await waitForAppReady(page);
-        await page.evaluate(async () => {
+        await page.evaluate(async (otherRoom) => {
             const load = (path) => import(new URL(`assets/js/${path}`, document.baseURI).href);
-            const [{ createHeartRoomScene }, { createRoomViewModel }, { getRoom, HEART }] = await Promise.all([
-                load('components/HeartRoomScene.js'), load('viewModels/roomViewModel.js'), load('restoration/rooms.js')
+            const [{ createRoomScene }, { createRoomViewModel }, { getRoom, HEART }] = await Promise.all([
+                load('components/RoomScene.js'), load('viewModels/roomViewModel.js'), load('restoration/rooms.js')
             ]);
+            const shownRoom = otherRoom ?? getRoom(HEART);
             const el = document.createElement('div');
             el.id = 'test-frame';
             el.className = 'heart-frame';
@@ -396,18 +398,19 @@ test.describe('Objects in the room', () => {
             document.body.append(el);
             window.picked = [];
             window.tinted = [];
-            const scene = createHeartRoomScene({
+            const scene = createRoomScene({
+                room: shownRoom,
                 frame: el,
                 onSelect: (id) => window.picked.push(id),
                 onTint: (...news) => window.tinted.push(news)
             });
             window.showRoom = ({ selectable, ...save }) => scene.show({
-                ...createRoomViewModel(getRoom(HEART), {
+                ...createRoomViewModel(shownRoom, {
                     completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...save
                 }),
                 selectable
             });
-        });
+        }, room);
         const root = page.locator('#test-frame');
         return {
             root,
@@ -523,11 +526,11 @@ test.describe('Objects in the room', () => {
         const OFF_WALL = [[5, 20], [50, 74.5]];
 
         /** The room in grey, without fades. */
-        async function openGreyScene(page) {
+        async function openGreyScene(page, room = null) {
             await page.emulateMedia({ reducedMotion: 'reduce' });
-            const art = await serveArt(page);
+            const art = await serveArt(page, room ? 'test-room/v1' : undefined);
             art.picture = GREY;
-            return { art, ...await openScene(page) };
+            return { art, ...await openScene(page, room) };
         }
 
         /** Resolves once the scene has reported `count` tints, with all of them. */
@@ -618,6 +621,70 @@ test.describe('Objects in the room', () => {
             await expect(root).toHaveClass(/heart-frame--no-art/);
             // As dark as the empty frame behind it (43); solid burgundy is 63.
             for (const color of await colorsAt(page, root, ON_WALL)) expect(lightness(color)).toBeLessThan(50);
+        });
+
+        test('stone brightens and darkens the wall below it by exactly its two colors', async ({ page }) => {
+            const { root, show } = await openGreyScene(page, testRoom);
+            const [ON_STONE, OFF_STONE, UNDER_CLUTTER] = [[50, 30], [2, 30], [50, 62.5]]; // see testRoom.js
+            const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+            const paints = [
+                { dodge: '#0a0000', multiply: '#ff7364' },
+                { dodge: '#664d33', multiply: '#ffffff' },
+                { dodge: '#c0c0c0', multiply: '#867d74' }, // as bright as it gets, then darker
+            ];
+            for (const stone of paints) {
+                await show({ look: { 'test-walls': { stone } } });
+                await expect(root.locator('.heart-tint.on')).toHaveCount(2);
+                const [wall, beside, clutter] = await colorsAt(page, root, [ON_STONE, OFF_STONE, UNDER_CLUTTER]);
+                const [dodge, multiply] = [channels(stone.dodge), channels(stone.multiply)];
+                wall.forEach((n, i) => {
+                    const expected = Math.min(255, 128 / (1 - dodge[i])) * multiply[i];
+                    expect(Math.abs(n - expected), `${JSON.stringify(stone)}: ${wall}`).toBeLessThanOrEqual(2);
+                });
+                expectGrey([beside, clutter]);
+            }
+            await show({});
+            expectGrey(await colorsAt(page, root, [ON_STONE]));
+        });
+
+        test('the first stone color fades in with both its layers together', async ({ page }) => {
+            await serveArt(page, 'test-room/v1');
+            const { root, show } = await openScene(page, testRoom);
+            await show({});
+            await expect(root.locator('.heart-theme').first()).toHaveCSS('opacity', '1');
+            const frames = await page.evaluate(async () => {
+                void window.showRoom({ look: { 'test-walls': { stone: { dodge: '#664d33', multiply: '#867d74' } } } });
+                const seen = [];
+                const until = performance.now() + 5000;
+                do {
+                    await new Promise(requestAnimationFrame);
+                    seen.push([...document.querySelectorAll('#test-frame .heart-tint')].map((el) => Number(getComputedStyle(el).opacity)));
+                } while (!seen.at(-1).every((n) => n === 1) && performance.now() < until);
+                return seen;
+            });
+            expect(frames.at(-1)).toEqual([1, 1]);
+            for (const [dodge, multiply] of frames) expect(multiply, JSON.stringify(frames)).toBeCloseTo(dodge, 2);
+        });
+
+        test('in a browser without masks no color covers the room', async ({ page }) => {
+            // Chrome with every mask property renamed to one it does not know, in the rules and the script.
+            const withoutMasks = (pattern, change) => page.route(pattern, async (route) => {
+                const response = await route.fetch();
+                await route.fulfill({ response, body: change(await response.text()) });
+            });
+            await withoutMasks('**/heart-room.css*', (css) => css.replaceAll('mask-', 'nomask-'));
+            await withoutMasks('**/RoomScene.js*', (js) => js.replaceAll('webkitMask', 'noMask')
+                .replaceAll('`mask${', '`noMask${').replaceAll('.maskImage', '.noMaskImage'));
+            await serveArt(page, 'test-room/v1');
+            for (const [room, look] of [[null, BURGUNDY], [testRoom, { 'test-walls': { stone: { dodge: '#664d33', multiply: '#867d74' } } }]]) {
+                const { root, show } = await openGreyScene(page, room);
+                await show({ look });
+                expect(await tinted(page)).toHaveLength(1);
+                const tint = root.locator('.heart-tint.on');
+                await expect(tint).toHaveCount(room ? 2 : 1);
+                await expect(tint.first()).toHaveCSS('mask-image', 'none'); // or this tests nothing
+                expectGrey(await colorsAt(page, root, [...ON_WALL, ...OFF_WALL]));
+            }
         });
 
         test('colors fade, except with reduced motion', async ({ page }) => {

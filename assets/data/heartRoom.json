@@ -177,6 +177,7 @@
     ],
     "palette": {
         "accent": "#cca352",
+        "edge": "#b89f62",
         "panel": "#2a231d",
         "border": "#54483b",
         "text": "#d4c8b0",

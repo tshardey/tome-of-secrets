@@ -81,6 +81,10 @@ describe('validateRoom', () => {
         ['a painted spot that does not exist', (room) => { room.objects.push({ id: 'floor-9', spot: true }); }, /object "floor-9" is no spot of this room/],
         ['an unknown atmosphere left out', (room) => { room.without = ['the-cold-hearth']; }, /without names unknown atmospheric buff "the-cold-hearth"/],
         ['a color missing from the palette', (room) => { delete room.palette.accent; }, /palette\.accent is not a full hex color/],
+        ['a palette without the edge color', (room) => { delete room.palette.edge; }, /palette\.edge is not a full hex color/],
+        ['a shared file for a figure that is not there', (room) => { room.sameFile = { 'tea-floor': 'tea' }; }, /sameFile\.tea-floor has no place in figures/],
+        ['a shared file that is not there', (room) => { room.sameFile = { tea: 'tae' }; }, /sameFile\.tea names "tae", which is no figure with a file of its own/],
+        ['a shared file that is itself shared', (room) => { room.sameFile = { tea: 'candle', candle: 'fire' }; }, /sameFile\.tea names "candle", which is no figure/],
         ['`needs` without its object', (room) => { objectOf(room, 'reader-toe').needs = 'writer'; }, /"reader-toe" needs unknown object "writer"/],
         ['`standIn` without its object', (room) => { objectOf(room, 'skin-tan').standIn = 'skin-green'; }, /"skin-tan" has unknown stand-in "skin-green"/],
         ['a tint piece without a layer', (room) => { room.tints.walls.pieces.push('ceiling'); }, /"walls" has piece "ceiling"/],
@@ -216,9 +220,18 @@ describe('the room and the shop (decorConfig.js) agree', () => {
         expect(sorted(Object.keys(room.tints))).toEqual(sorted(DECOR_GROUPS.map(({ id }) => id)));
     });
 
-    test("the Heart's palette is made of the colors its stylesheet has", () => {
+    test("the stylesheet's own colors are the Heart's palette", () => {
         const css = fs.readFileSync(path.join(__dirname, '../assets/css/heart-room.css'), 'utf8');
-        Object.values(room.palette).forEach((color) => expect(css).toContain(color));
+        const defaults = [...css.matchAll(/^ {4}--room-(\w+): (#[0-9a-f]{6});/gm)].map(([, name, color]) => [name, color]);
+        expect(Object.fromEntries(defaults)).toEqual(room.palette);
+    });
+
+    test('every other rule takes those colors from the variables', () => {
+        const css = fs.readFileSync(path.join(__dirname, '../assets/css/heart-room.css'), 'utf8');
+        const uses = Object.entries(room.palette).filter(([name, color]) =>
+            css.replace(`--room-${name}: ${color};`, '').includes(color)).map(([name]) => name);
+        expect(uses).toEqual(['panel']); // the site's dark text on a brass button
+        expect(css.match(/color: #2a231d;/g)).toHaveLength(1);
     });
 
     test('every skin tone has its picture, and every such picture its tone', () => {

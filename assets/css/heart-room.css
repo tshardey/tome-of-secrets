@@ -1,12 +1,26 @@
 /* ==========================================================================
-   Heart of the Library (_includes/character-sheet/tabs/heart.html): the room's picture beside
-   the reading sprint and the project list, or the Decorate screen. HeartRoomController.js fills
-   the list, components/SprintPanel.js the sprint and components/DecoratePanel.js Decorate;
-   components/HeartRoomScene.js draws the picture, and its header comment lists what these rules
-   must provide.
+   A room of the library, first the Heart (_includes/character-sheet/tabs/heart.html): its picture
+   beside the reading sprint and the project list, or the Decorate screen. HeartRoomController.js
+   fills the list, components/SprintPanel.js the sprint and components/DecoratePanel.js Decorate;
+   components/RoomScene.js draws the picture, and its header comment lists what these rules must
+   provide. Every room shares these rules; the class names keep the Heart's name.
    Desktop: two columns. Phone (max-width: 768px): the picture is pinned under the site header
    while the list scrolls. The light and dark themes affect only the picture.
    ========================================================================== */
+
+/* A room's own colors: the `palette` of its data file. These are the Heart's; for another room the
+   controller sets them on the room's own element. They stand on :root because links into a room,
+   and a picture without its page, use them outside .heart-room. */
+:root {
+    --room-accent: #cca352; /* highlighted text: links, points, status */
+    --room-edge: #b89f62;   /* focus rings, and the edge and fill of what is chosen */
+    --room-panel: #2a231d;
+    --room-border: #54483b;
+    --room-text: #d4c8b0;
+    --room-bright: #e8dcc0; /* names (headings have the site's color) */
+    --room-muted: #b8ab92;  /* notes */
+    --room-back: #17202b;   /* behind the picture */
+}
 
 .heart-room {
     --heart-frame-size: 100%;
@@ -62,7 +76,7 @@
 .heart-project__link:focus-visible,
 .heart-sprint :is(.heart-sprint__pick, .heart-sprint__heading, .heart-sprint__link, select):focus-visible,
 .heart-decorate :is(.heart-decorate__heading, .heart-decorate__tone, .heart-decorate__item):focus-visible {
-    outline: 2px solid #b89f62;
+    outline: 2px solid var(--room-edge);
     outline-offset: 2px;
 }
 
@@ -83,9 +97,9 @@
     margin-inline: auto;
     box-sizing: border-box;
     overflow: hidden;
-    border: 1px solid #54483b;
+    border: 1px solid var(--room-border);
     border-radius: 8px;
-    background: #17202b;
+    background: var(--room-back);
 }
 
 .heart-frame[data-theme="light"] {
@@ -98,11 +112,11 @@
     top: 10px;
     left: 10px;
     z-index: 1;
-    background: rgba(42, 35, 29, 0.88);
+    background: color-mix(in srgb, var(--room-panel) 88%, transparent);
 }
 
 .heart-frame__control:hover {
-    background: #54483b;
+    background: var(--room-border);
 }
 
 .heart-frame__message {
@@ -112,9 +126,9 @@
     z-index: 1;
     margin: 0;
     padding: 10px 14px;
-    background: rgba(42, 35, 29, 0.94);
-    border-top: 1px solid #54483b;
-    color: #e8dcc0;
+    background: color-mix(in srgb, var(--room-panel) 94%, transparent);
+    border-top: 1px solid var(--room-border);
+    color: var(--room-bright);
     font-size: 0.9rem;
     line-height: 1.4;
     text-align: center;
@@ -156,7 +170,7 @@
     transition: opacity 1s;
 }
 
-/* Wallpaper, rug and leather: a color over the room, cut to shape by masks the script sets. */
+/* Wallpaper, rug, leather or stone: colors over the room, cut to shape by masks the script sets. */
 .heart-tint {
     position: absolute;
     inset: 0;
@@ -166,6 +180,15 @@
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
     transition: opacity 0.5s, background-color 0.5s;
+}
+
+/* Stone is gray: one layer brightens each channel, the next one darkens it. */
+.heart-tint[data-blend="color-dodge"] {
+    mix-blend-mode: color-dodge;
+}
+
+.heart-tint[data-blend="multiply"] {
+    mix-blend-mode: multiply;
 }
 
 /* Without masks it would be a solid block over the room. */
@@ -286,10 +309,10 @@
 .heart-sprint {
     margin-bottom: 20px;
     padding: 14px;
-    background: rgba(42, 35, 29, 0.6);
-    border: 1px solid #54483b;
+    background: color-mix(in srgb, var(--room-panel) 60%, transparent);
+    border: 1px solid var(--room-border);
     border-radius: 8px;
-    color: #d4c8b0;
+    color: var(--room-text);
 }
 
 .heart-room .heart-sprint__heading {
@@ -334,9 +357,9 @@
     padding: 6px 4px;
     box-sizing: border-box;
     background: transparent;
-    border: 1px solid #54483b;
+    border: 1px solid var(--room-border);
     border-radius: 6px;
-    color: #d4c8b0;
+    color: var(--room-text);
     font-family: 'Lora', serif;
     font-size: 0.9em;
     line-height: 1.35;
@@ -344,9 +367,9 @@
 }
 
 .heart-sprint__pick[aria-pressed="true"] {
-    background: rgba(184, 159, 98, 0.22);
-    border-color: #b89f62;
-    color: #e8dcc0;
+    background: color-mix(in srgb, var(--room-edge) 22%, transparent);
+    border-color: var(--room-edge);
+    color: var(--room-bright);
 }
 
 .heart-sprint__atmosphere {
@@ -367,17 +390,17 @@
 
 .heart-sprint__atmosphere[aria-pressed="true"]::after {
     content: "✓";
-    color: #cca352;
+    color: var(--room-accent);
 }
 
 .heart-sprint__name {
-    color: #e8dcc0;
+    color: var(--room-bright);
     font-weight: 700;
 }
 
 .heart-sprint__note {
     grid-row: 2;
-    color: #b8ab92;
+    color: var(--room-muted);
     font-size: 0.92em;
 }
 
@@ -386,7 +409,7 @@
     align-items: center;
     min-height: 44px;
     border-bottom: none;
-    color: #cca352;
+    color: var(--room-accent);
     text-decoration: underline;
 }
 
@@ -402,10 +425,10 @@
     margin-top: 6px;
     padding: 6px 8px;
     box-sizing: border-box;
-    background: #2a231d;
-    border: 1px solid #54483b;
+    background: var(--room-panel);
+    border: 1px solid var(--room-border);
     border-radius: 6px;
-    color: #d4c8b0;
+    color: var(--room-text);
     font-family: 'Lora', serif;
     font-size: 1rem; /* under 16px, iOS zooms in on focus */
 }
@@ -422,21 +445,21 @@
 
 .heart-sprint .heart-sprint__balance {
     margin: 10px 0 0;
-    color: #b8ab92;
+    color: var(--room-muted);
     font-size: 0.92em;
     text-align: center;
 }
 
 .heart-sprint .heart-sprint__clock {
     margin: 0;
-    color: #e8dcc0;
+    color: var(--room-bright);
     font: 600 clamp(3rem, 8vw, 4.5rem)/1.15 'Lora', serif;
     font-variant-numeric: tabular-nums;
 }
 
 .heart-sprint .heart-sprint__points {
     margin: 0;
-    color: #cca352;
+    color: var(--room-accent);
     font: 600 1.6rem/1.3 'Lora', serif;
 }
 
@@ -446,10 +469,10 @@
 .heart-decorate {
     margin-bottom: 20px;
     padding: 14px;
-    background: rgba(42, 35, 29, 0.6);
-    border: 1px solid #54483b;
+    background: color-mix(in srgb, var(--room-panel) 60%, transparent);
+    border: 1px solid var(--room-border);
     border-radius: 8px;
-    color: #d4c8b0;
+    color: var(--room-text);
 }
 
 .heart-decorate [hidden] {
@@ -481,7 +504,7 @@
 
 .heart-decorate .heart-decorate__balance {
     margin-left: auto;
-    color: #cca352;
+    color: var(--room-accent);
     font-family: 'Lora', serif;
     font-weight: 600;
 }
@@ -511,19 +534,19 @@
     height: 44px;
     padding: 0;
     box-sizing: border-box;
-    border: 2px solid #54483b;
+    border: 2px solid var(--room-border);
     border-radius: 50%;
     cursor: pointer;
 }
 
 .heart-decorate__tone[aria-pressed="true"] {
-    border-color: #e8dcc0;
-    box-shadow: inset 0 0 0 3px #2a231d;
+    border-color: var(--room-bright);
+    box-shadow: inset 0 0 0 3px var(--room-panel);
 }
 
 .heart-decorate .heart-decorate__tone-name {
     margin-top: 6px;
-    color: #e8dcc0;
+    color: var(--room-bright);
 }
 
 .heart-decorate__items {
@@ -541,9 +564,9 @@
     padding: 5px 8px;
     box-sizing: border-box;
     background: transparent;
-    border: 1px solid #54483b;
+    border: 1px solid var(--room-border);
     border-radius: 6px;
-    color: #d4c8b0;
+    color: var(--room-text);
     font-family: 'Lora', serif;
     font-size: 0.88rem;
     line-height: 1.3;
@@ -557,8 +580,8 @@
 }
 
 .heart-decorate__item[aria-pressed="true"] {
-    background: rgba(184, 159, 98, 0.22);
-    border-color: #b89f62;
+    background: color-mix(in srgb, var(--room-edge) 22%, transparent);
+    border-color: var(--room-edge);
 }
 
 .heart-decorate__swatch {
@@ -571,12 +594,12 @@
 }
 
 .heart-decorate__name {
-    color: #e8dcc0;
+    color: var(--room-bright);
     font-weight: 700;
 }
 
 .heart-decorate__status {
-    color: #b8ab92;
+    color: var(--room-muted);
     font-size: 0.94em;
 }
 
@@ -591,7 +614,7 @@
 }
 
 .heart-decorate .heart-decorate__text {
-    color: #b8ab92;
+    color: var(--room-muted);
     font-size: 0.88rem;
     line-height: 1.35;
 }
@@ -637,7 +660,7 @@
 
 .heart-room__progress {
     margin: 4px 0 12px;
-    color: #b8ab92;
+    color: var(--room-muted);
 }
 
 .heart-projects {
@@ -650,13 +673,13 @@
 }
 
 .heart-project {
-    background: rgba(42, 35, 29, 0.6);
-    border: 1px solid #54483b;
+    background: color-mix(in srgb, var(--room-panel) 60%, transparent);
+    border: 1px solid var(--room-border);
     border-radius: 8px;
 }
 
 .heart-project:has([aria-expanded="true"]) {
-    border-color: #b89f62;
+    border-color: var(--room-edge);
 }
 
 .heart-project__row {
@@ -671,7 +694,7 @@
     background: none;
     border: 0;
     border-radius: 8px;
-    color: #e8dcc0;
+    color: var(--room-bright);
     font: inherit;
     line-height: 1.35;
     text-align: left;
@@ -679,7 +702,7 @@
 }
 
 .heart-project__row:hover {
-    background: rgba(184, 159, 98, 0.1);
+    background: color-mix(in srgb, var(--room-edge) 10%, transparent);
 }
 
 .heart-project__name {
@@ -688,14 +711,14 @@
 
 .heart-project__status {
     flex: 0 0 auto;
-    color: #cca352;
+    color: var(--room-accent);
     font-size: 0.9em;
     white-space: nowrap;
 }
 
 .heart-project__detail {
     padding: 2px 14px 14px;
-    color: #d4c8b0;
+    color: var(--room-text);
     font-size: 0.95em;
     line-height: 1.5;
 }
@@ -714,7 +737,7 @@
     min-height: 44px;
     margin-left: 8px;
     border-bottom: none;
-    color: #cca352;
+    color: var(--room-accent);
     text-decoration: underline;
 }
 

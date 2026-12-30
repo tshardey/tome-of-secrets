@@ -1,9 +1,10 @@
 /**
- * HeartRoomScene - the picture of the Heart of the Library: a stack of layers that line up,
- * the objects in front of them, a camera, and an outline to select each repair.
+ * RoomScene - the picture of one room of the library: a stack of layers that line up, the
+ * objects in front of them, a camera, and an outline to select each repair.
  *
- * It draws what roomViewModel describes and knows nothing about the save. Positions come
- * from heartRoom.json; looks and fades from heart-room.css.
+ * It draws the room it is given (restoration/rooms.js) as roomViewModel describes it, and knows
+ * nothing about the save. Files, positions and paint order come from the room's data; looks and
+ * fades from heart-room.css, whose class names start with `heart-` for every room.
  *
  * NOTES FOR THE CONTROLLER
  * - show() resolves once the room is visible: the theme's pictures have loaded or failed, or
@@ -13,10 +14,15 @@
  * - Each show() tries failed pictures again.
  * - `lightChandelier` expects the theme to be loaded already. It resolves at 5.6 s whatever the
  *   pictures do, or as soon as another show() or destroy() ends it; candles not yet lit then
- *   light at once, without a fade. With reduced motion it is an ordinary show().
+ *   light at once, without a fade. With reduced motion, or in a room without `lights`, it is an
+ *   ordinary show().
  * - hasLoaded(layerNames) says whether every one of those layers has its picture, in the theme on
  *   screen. A picture still loading, being retried or failed counts as missing, and so does
  *   everything before the first theme is visible. Ask it before recording a repair as seen.
+ * - Layers with a `choice` in the data (a bought statue or window) are extras: requested the first
+ *   time they are shown, in each theme, and visible once loaded. They never delay show(), mark the
+ *   frame or count as missing in hasLoaded(). The layer of the choice before stays until the new one
+ *   has loaded, and for good if it fails; the next show() tries again.
  * - Objects (view.objects: atmospheres, items, the reader) are extras. Each is requested the first
  *   time it is shown and appears when it has loaded. A slow or failed one never delays show(),
  *   marks the frame or changes hasLoaded(). A failed one is tried again by the next show() that
@@ -26,9 +32,10 @@
  * - The reader appears together with their skin tone, never without it while it loads. When the tone
  *   changes, the old one stays until the new one has loaded. Only if neither the tone nor its
  *   stand-in can be had does the reader appear without one.
+ * - Entries of the data's objects with `spot` are places, not pictures: nothing is drawn for them.
  * - An object or mask that has not answered after PICTURE_TIMEOUT_MS counts as failed. It is not
  *   asked for again while the browser still waits for it, and it appears if it does arrive.
- * - Tints (view.tints: wallpaper, rug, leather) are extras too. A mask is requested the first time
+ * - Tints (view.tints: wallpaper, rug, stone) are extras too. A mask is requested the first time
  *   it is wanted, and a tint appears once all its masks have loaded. When the masks change, the old
  *   ones stay until the new ones have loaded; a new color shows at once. If a mask fails, the
  *   original look shows and the next show() that wants it tries again.
@@ -43,12 +50,12 @@
  * animation below; the scene only skips the candle delays.
  *
  * The frame (the controller's element; the scene does not add a base class to it)
- *   position: relative; aspect-ratio: 1; overflow: hidden. Default background #17202b.
+ *   position: relative; aspect-ratio: 1; overflow: hidden. Default background var(--room-back).
  *   [data-theme="dark|light"]  set when that theme becomes visible, so absent until the first
- *                              one does. Background: dark #17202b, light #342821. While it is
+ *                              one does. Background: dark var(--room-back), light #342821. While it is
  *                              absent, .heart-object, .heart-effect and .heart-glow have
  *                              opacity: 0, or they would float in an empty frame.
- *   .heart-frame--no-art       rundown, or a layer that should show, failed or timed out: show
+ *   .heart-frame--no-art       a layer that should show failed or timed out: show
  *                              the no-picture message and make the outlines visible.
  *   .heart-frame--close        the camera is on anything but `room`: hide pins and outline
  *                              strokes, but keep the :focus-visible stroke.
@@ -58,7 +65,8 @@
  *   The frame's background color: a tint is a solid block wherever nothing is behind it.
  *   .sunny                     added while the light theme is visible; warms the objects:
  *                              .sunny .heart-object { filter: brightness(1.05) sepia(.14) saturate(1.1) }
- * .heart-theme[data-theme]     one per theme asked for so far
+ * .heart-theme[data-theme]     one per theme asked for so far, under the tints; and a second one above
+ *                              them in a room with layers in `over`
  *   position: absolute; inset: 0; pointer-events: none; opacity: 0, and 1 with .on; fades in 1s.
  * .heart-theme img[data-layer]
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
@@ -66,13 +74,16 @@
  *   Inline: left, top, width, height; visibility (hidden while failed); mask-image (and -webkit-) on flame0 to flame14;
  *   transition-delay and transition-duration while the candles catch, so CSS must not force those
  *   with !important except for reduced motion.
- * .heart-tint[data-tint="walls|rug|booth"]  one per group, over both themes and under every object
- *   position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color; mask-repeat:
- *   no-repeat (and -webkit-); opacity: 0, and 1 with .on, but only where the browser has both
- *   blending and masks, and 0 while the frame has no [data-theme]. Fades opacity and
- *   background-color in .5s.
+ * .heart-tint[data-tint="<group>"][data-blend]  one per layer of paint, bottom to top: one for a color,
+ *                              two for stone. Over both themes and under every object
+ *   position: absolute; inset: 0; pointer-events: none; mask-repeat: no-repeat (and -webkit-);
+ *   mix-blend-mode: what data-blend says (color, color-dodge or multiply);
+ *   opacity: 0, and 1 with .on, but only where the browser has both blending and masks, and 0 while
+ *   the frame has no [data-theme]. Fades opacity and background-color in .5s.
+ *   They lie side by side in .heart-cam: a mask or an opacity on a common parent would cut them off
+ *   from the room they blend with.
  *   Inline: background-color; mask-image, mask-position and mask-size (and -webkit-), one per mask.
- * img.heart-object[data-object]  one per file: every shadow, then the pictures, back to front
+ * img.heart-object[data-object]  one per name in the data's figures: every shadow, then the pictures, back to front
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
  *   in .8s. It has no src until it is first shown, and gets .on only once it has loaded.
  *   Inline: left, top, width, height; visibility (hidden while failed).
@@ -84,34 +95,26 @@
  *   or it stops taking clicks.
  * .heart-pin                   inside its outline until the repair is shown; colors are attributes
  *   bobs: 1.8s ease-in-out infinite, translateY(-5px) at 50%.
- * .heart-glow[data-glow="desk|chandelier"]  present only while that piece shows; color is an attribute
+ * .heart-glow[data-glow="<layer>"]  present only while that piece shows; color is an attribute
  *   Its circle flickers: 1.6s ease-in-out infinite, opacity .72 at 50%.
  *   .heart-glow--warming       on the chandelier's group while the candles catch: animate from
  *                              opacity 0, 3.5s long, 1.2s delay, fill mode both.
- * .heart-effect[data-effect="fire|candle|tea|music"]  present only while that object's picture shows
+ * .heart-effect[data-effect="<object>"]  present only while that object's picture shows
  *   .heart-ember               firelight; flickers like a glow
  *   .heart-steam               steam or music notes. Rises: 3s ease-in-out infinite, from opacity 0
  *                              and translateY(5px), through opacity .8 at 50%, to opacity 0 and
  *                              translateY(-9px). Its place is on its parent, so CSS may transform it.
  */
 
-import { heartRoom } from '../character-sheet/data.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
+import { BLEND_LAYERS } from '../viewModels/roomViewModel.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VIEW_SIZE = 640; // cameras, pins and outlines are in this unit
 const WHOLE_FRAME = [0, 0, 100, 100];
 const STEAM_COLOR = '#fff3dc';
 
-/** Bottom to top. The data's key order is not the paint order. */
-const STACK = [
-    'rundown', 'floor', 'walls', 'doors', 'catalog', 'bookcase', 'hearth', 'hearthclean',
-    'nook', 'nookclean', 'desk', 'deskclean', 'unlit',
-    ...heartRoom.flames.map((_flame, i) => `flame${i}`),
-    'chandelier', 'full'
-];
-
-/** Seconds after the chandelier's repair starts, except `end`. */
+/** Seconds after the repair named in the room's `lights` starts, except `endMs`. */
 const LIGHTING = { first: 1.1, each: 0.2, full: 4.3, flameFade: 0.35, endMs: 5600 };
 /** Size of the window a flame is seen through, in percent of the frame. */
 const FLAME_RADIUS = [1.9, 2.2];
@@ -142,15 +145,20 @@ function flameMask([x, y], [left, top, width, height]) {
     return `radial-gradient(ellipse ${across(rx)}% ${down(ry)}% at ${across(x - left)}% ${down(y - top)}%, #000 35%, transparent)`;
 }
 
+/** 3 for the layer `flame3`; NaN for a layer that is no flame. */
+function flameNumber(layer) {
+    return Number(layer.match(/^flame(\d+)$/)?.[1]);
+}
+
 /** An <img> that loads when asked, and remembers how that went so a later show() can retry a failure. */
-function createPicture(file, [left, top, width, height]) {
+function createPicture(room, file, [left, top, width, height]) {
     const img = document.createElement('img');
     img.alt = '';
     Object.assign(img.style, { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` });
     const picture = { img, status: 'idle', settled: null };
     picture.load = () => {
         picture.status = 'loading';
-        img.src = toLocalOrCdnUrl(`${heartRoom.imageBase}${file}.webp`);
+        img.src = toLocalOrCdnUrl(`${room.imageBase}${file}.webp`);
         picture.settled = img.decode().then(
             () => true,
             // decode() can also refuse a picture that did load, for example when memory is short.
@@ -170,24 +178,28 @@ function hasGivenUp({ status }) {
     return status === 'failed' || status === 'stalled';
 }
 
-/** Where a mask lies in the room. A piece's two masks share the box of its layer. */
-function maskBox(file) {
-    return heartRoom.masks[file] || heartRoom.layers[file.replace(/^paper-|-ruined$/g, '')];
+/** Where a group's mask lies in the room. A piece's two masks share the box of its layer. */
+function maskBox(room, group, file) {
+    const { maskPrefix = '' } = room.tints[group];
+    return room.masks[file] || room.layers[file.slice(maskPrefix.length).replace(/-ruined$/, '')];
 }
 
 /** Loads a mask the way CSS will ask for it, so the browser can reuse the download. */
-function createMask(file) {
-    const box = maskBox(file);
-    const picture = createPicture(file, box);
+function createMask(room, group, file) {
+    const box = maskBox(room, group, file);
+    const picture = createPicture(room, file, box);
     picture.img.crossOrigin = 'anonymous';
     return Object.assign(picture, { box });
 }
 
-function createTint(group) {
-    const el = document.createElement('div');
-    el.className = 'heart-tint';
-    el.dataset.tint = group;
-    return el;
+/** One element per layer of paint, bottom to top. */
+function createTint(group, { blend }) {
+    return BLEND_LAYERS[blend].map((layer) => {
+        const el = document.createElement('div');
+        el.className = 'heart-tint';
+        Object.assign(el.dataset, { tint: group, blend: layer });
+        return el;
+    });
 }
 
 /** Cut a tint to the shape of all its masks together. */
@@ -205,36 +217,59 @@ function setMasks(el, masks) {
     });
 }
 
-function createTheme(name) {
-    const el = document.createElement('div');
-    el.className = 'heart-theme';
-    el.dataset.theme = name;
-    const pictures = STACK.map((layer) => {
-        const flame = layer.startsWith('flame') ? heartRoom.flames[Number(layer.slice('flame'.length))] : null;
-        // A flame is a small round window onto the lit chandelier.
-        const file = flame ? 'chandelier' : layer;
-        const box = heartRoom.layers[file] || WHOLE_FRAME;
-        const picture = createPicture(`${name}-${file}`, box);
-        void picture.load();
-        picture.img.dataset.layer = layer;
-        if (flame) {
-            const mask = flameMask(flame, box);
-            picture.img.style.webkitMaskImage = mask;
-            picture.img.style.maskImage = mask;
-        }
-        el.append(picture.img);
-        return picture;
-    });
-    return { el, pictures, stalled: false };
+function createLayer(room, theme, layer) {
+    const flame = room.flames?.[flameNumber(layer)];
+    // A flame is a small round window onto the lit chandelier.
+    const file = flame ? 'chandelier' : layer;
+    const box = room.layers[file] || WHOLE_FRAME;
+    const picture = createPicture(room, `${theme}-${file}`, box);
+    picture.img.dataset.layer = layer;
+    if (flame) {
+        const mask = flameMask(flame, box);
+        picture.img.style.webkitMaskImage = mask;
+        picture.img.style.maskImage = mask;
+    }
+    return picture;
 }
 
-/** Every object's pictures by file name, in paint order: no shadow may fall on another object. */
-function createObjectPictures() {
-    const files = heartRoom.objects.flatMap((object) => object.files);
+/**
+ * A theme's layers. `pictures` load at once and the room waits for them; `choices` are asked for
+ * when wanted, and know the `group` they belong to.
+ */
+function createTheme(room, name) {
+    const theme = { under: null, over: null, pictures: [], choices: [], stalled: false };
+    const createPart = (layers) => {
+        const el = document.createElement('div');
+        el.className = 'heart-theme';
+        el.dataset.theme = name;
+        layers.forEach((layer) => {
+            const picture = createLayer(room, name, layer);
+            el.append(picture.img);
+            const choice = room.shows[layer]?.choice;
+            if (choice) {
+                theme.choices.push(Object.assign(picture, { group: choice[0] }));
+            } else {
+                theme.pictures.push(picture);
+                void picture.load();
+            }
+        });
+        return el;
+    };
+    theme.under = createPart(room.stack);
+    if (room.over.length > 0) theme.over = createPart(room.over);
+    return theme;
+}
+
+/**
+ * Every object's pictures by name in `figures`, in paint order: no shadow may fall on another
+ * object. Each has the file of its own name, unless `sameFile` in the data names another figure's.
+ */
+function createObjectPictures(room, objects) {
+    const files = [...new Set(objects.flatMap((object) => object.files))];
     const isShadow = (file) => file.endsWith('-shadow');
     const paintOrder = [...files.filter(isShadow), ...files.filter((file) => !isShadow(file))];
     return new Map(paintOrder.map((file) => {
-        const picture = createPicture(file, heartRoom.figures[file]);
+        const picture = createPicture(room, room.sameFile?.[file] ?? file, room.figures[file]);
         picture.img.className = 'heart-object';
         picture.img.dataset.object = file;
         return [file, picture];
@@ -256,18 +291,22 @@ function createOutline({ id, outline }) {
         svgEl('polygon', { points: outline, fill: 'transparent' }));
 }
 
-function createGlow(name) {
-    const [cx, cy, r] = heartRoom.glows[name];
+/** Ids are the page's, not the picture's: another room may be on it too. */
+const glowLightId = (room) => `heart-glow-light-${room.key}`;
+const emberLightId = (room) => `heart-ember-light-${room.key}`;
+
+function createGlow(room, name) {
+    const [cx, cy, r] = room.glows[name];
     return svgEl('g', { class: 'heart-glow', 'data-glow': name, 'aria-hidden': 'true', 'pointer-events': 'none' },
-        svgEl('circle', { cx, cy, r, fill: 'url(#heart-glow-light)' }));
+        svgEl('circle', { cx, cy, r, fill: `url(#${glowLightId(room)})` }));
 }
 
 /** What moves in front of an object: firelight, steam or music notes. */
-function createEffect(id) {
-    const { embers = [], steam, notes, scale } = heartRoom.effects[id];
+function createEffect(room, id) {
+    const { embers = [], steam, notes, scale } = room.effects[id];
     const el = svgEl('g', { class: 'heart-effect', 'data-effect': id, 'aria-hidden': 'true', 'pointer-events': 'none' },
         ...embers.map(([cx, cy, rx, ry]) =>
-            svgEl('ellipse', { class: 'heart-ember', cx, cy, rx, ry, fill: 'url(#heart-ember-light)' })));
+            svgEl('ellipse', { class: 'heart-ember', cx, cy, rx, ry, fill: `url(#${emberLightId(room)})` })));
     if (steam) {
         el.append(svgEl('g', { transform: `translate(${steam.join(' ')})` }, svgEl('path', {
             class: 'heart-steam', d: 'M-2 -3q-3 -4 0 -7t0 -7M3 -3q3 -4 0 -7t0 -7',
@@ -290,29 +329,34 @@ function createLight(id, color, opacity) {
         svgEl('stop', { offset: 1, 'stop-color': color, 'stop-opacity': 0 }));
 }
 
-function createSvg() {
+function createSvg(room) {
     return svgEl('svg', {
-        viewBox: `0 0 ${VIEW_SIZE} ${VIEW_SIZE}`, role: 'group', 'aria-label': 'Heart of the Library'
+        viewBox: `0 0 ${VIEW_SIZE} ${VIEW_SIZE}`, role: 'group', 'aria-label': room.name
     }, svgEl('defs', { 'aria-hidden': 'true' },
-        createLight('heart-glow-light', '#ffd98a', 0.6),
-        createLight('heart-ember-light', '#ff9836', 0.42)));
+        createLight(glowLightId(room), '#ffd98a', 0.6),
+        createLight(emberLightId(room), '#ff9836', 0.42)));
 }
 
 /**
  * @param {Object} options
+ * @param {Object} options.room - From restoration/rooms.js; the views given to show() must be of this room
  * @param {HTMLElement} options.frame - Element the scene is drawn in
  * @param {(projectId: string) => void} options.onSelect - A project was picked in the picture
  * @param {(group: string, isShown: boolean) => void} [options.onTint] - A wanted tint appeared, or could not
  */
-export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
+export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
     const cam = document.createElement('div');
     cam.className = 'heart-cam';
-    const objectPictures = createObjectPictures();
+    const roomObjects = room.objects.filter(({ spot }) => !spot);
+    const objectPictures = createObjectPictures(room, roomObjects);
     const objectImgs = [...objectPictures.values()].map(({ img }) => img);
-    const svg = createSvg();
-    const tints = Object.keys(heartRoom.tints).map((group) =>
-        ({ group, el: createTint(group), wanted: null, hasFailed: false }));
-    cam.append(...tints.map(({ el }) => el), ...objectImgs, svg);
+    const svg = createSvg(room);
+    // All layers from the start: one added with its color would appear without a fade, before the others.
+    const tints = Object.entries(room.tints).map(([group, tint]) =>
+        ({ group, els: createTint(group, tint), wanted: null, hasFailed: false }));
+    // Themes are added later, on both sides of the tints.
+    const [tintsStart, tintsEnd] = [document.createComment('tints'), document.createComment('objects')];
+    cam.append(tintsStart, ...tints.flatMap(({ els }) => els), tintsEnd, ...objectImgs, svg);
     frame.append(cam);
 
     const themes = new Map();
@@ -321,7 +365,8 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
     const glows = new Map();
     const effects = new Map();
     const extraTimers = new Set(); // one for each object or mask on its way
-    let objects = new Set(); // the ones the latest show() wants
+    let layers = new Set();  // the ones the latest show() wants
+    let objects = new Set(); // the same
     let skinShown;       // id of the reader's skin; null: none could be had; undefined: no reader yet
     let selectable = true;
     let request = 0;     // only the latest show() may change which theme is visible
@@ -344,9 +389,10 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
 
     function themeFor(name) {
         if (!themes.has(name)) {
-            const theme = createTheme(name);
+            const theme = createTheme(room, name);
             themes.set(name, theme);
-            cam.insertBefore(theme.el, tints[0].el); // or it would cover the colors
+            tintsStart.before(theme.under); // or it would cover the colors
+            if (theme.over) tintsEnd.before(theme.over);
         }
         return themes.get(name);
     }
@@ -382,7 +428,7 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
     /** Add or remove a glow or an effect; `drawn` holds the ones there now. */
     function drawLight(drawn, name, visible, create) {
         if (visible && !drawn.has(name)) {
-            const el = create(name);
+            const el = create(room, name);
             drawn.set(name, el);
             svg.querySelector('defs').after(el); // under the outlines
         } else if (!visible && drawn.has(name)) {
@@ -410,18 +456,28 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
         });
     }
 
+    /** The picture an object cannot be seen without. */
+    function mainPicture({ id, picture = id }) {
+        return objectPictures.get(picture);
+    }
+
+    function objectById(id) {
+        return roomObjects.find((object) => object.id === id);
+    }
+
     function loadObject({ files }, onChange) {
         files.forEach((file) => loadExtra(objectPictures.get(file), onChange));
     }
 
     /** Ask for an object's stand-in, if the object is wanted and its own picture is not coming. */
-    function loadStandIn({ id, standIn }) {
-        if (!standIn || !objects.has(id) || !hasGivenUp(objectPictures.get(id))) return;
-        loadObject(heartRoom.objects.find((other) => other.id === standIn), drawObjects);
+    function loadStandIn(object) {
+        const { id, standIn } = object;
+        if (!standIn || !objects.has(id) || !hasGivenUp(mainPicture(object))) return;
+        loadObject(objectById(standIn), drawObjects);
     }
 
     function loadObjects() {
-        heartRoom.objects.filter(({ id }) => objects.has(id)).forEach((object) => {
+        roomObjects.filter(({ id }) => objects.has(id)).forEach((object) => {
             loadObject(object, () => {
                 loadStandIn(object);
                 drawObjects();
@@ -432,88 +488,109 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
 
     /** While the wanted skin, or its stand-in, is on its way, the reader stays as they are. */
     function chooseSkin() {
-        const wanted = heartRoom.objects.find(({ id, skin }) => skin && objects.has(id));
+        const wanted = roomObjects.find(({ id, skin }) => skin && objects.has(id));
         if (!wanted) {
             skinShown = undefined;
             return;
         }
-        const next = [wanted.id, wanted.standIn].find((id) => id && !hasGivenUp(objectPictures.get(id)));
-        if (next && objectPictures.get(next).status !== 'loaded') return;
-        skinShown = next || null;
+        const next = [wanted, objectById(wanted.standIn)].find((skin) => skin && !hasGivenUp(mainPicture(skin)));
+        if (next && mainPicture(next).status !== 'loaded') return;
+        skinShown = next?.id ?? null;
     }
 
     /** Show the wanted objects that have loaded. Runs again as each picture arrives. */
     function drawObjects() {
         if (destroyed) return;
         chooseSkin();
-        const hasPicture = (id) => objectPictures.get(id).status === 'loaded';
-        const standsIn = (id) => heartRoom.objects.some((other) =>
-            other.standIn === id && objects.has(other.id) && !hasPicture(other.id));
+        const hasPicture = (object) => mainPicture(object).status === 'loaded';
+        const standsIn = (id) => roomObjects.some((other) =>
+            other.standIn === id && objects.has(other.id) && !hasPicture(other));
         const isWanted = ({ id, skin }) => {
             if (skin) return id === skinShown;
             if (id === READER && skinShown === undefined) return false;
             return objects.has(id) || standsIn(id);
         };
         const drawn = new Set();
-        heartRoom.objects.forEach((object) => {
+        const wantedFiles = new Set(); // two objects may share a file
+        roomObjects.forEach((object) => {
             const { id, files, needs } = object;
             // The main picture first: no shadow, skin, toe or steam without the thing it belongs to.
-            const visible = isWanted(object) && hasPicture(id) && (!needs || drawn.has(needs));
-            if (visible) drawn.add(id);
-            files.map((file) => objectPictures.get(file)).forEach(({ img, status }) =>
-                img.classList.toggle('on', visible && status === 'loaded'));
-            if (heartRoom.effects[id]) drawLight(effects, id, visible, createEffect);
+            const visible = isWanted(object) && hasPicture(object) && (!needs || drawn.has(needs));
+            if (visible) {
+                drawn.add(id);
+                files.forEach((file) => wantedFiles.add(file));
+            }
+            if (room.effects[id]) drawLight(effects, id, visible, createEffect);
         });
+        objectPictures.forEach(({ img, status }, file) =>
+            img.classList.toggle('on', wantedFiles.has(file) && status === 'loaded'));
     }
 
-    function maskFor(file) {
-        if (!masks.has(file)) masks.set(file, createMask(file));
+    function drawLayers({ pictures, choices }) {
+        pictures.forEach(({ img }) => img.classList.toggle('on', layers.has(img.dataset.layer)));
+        const isLoaded = ({ status }) => status === 'loaded';
+        const isWanted = ({ img }) => layers.has(img.dataset.layer);
+        // Decided for all of them first: whether one stays depends on another.
+        const shown = choices.filter((choice) => isLoaded(choice) && (isWanted(choice)
+            || (choice.img.classList.contains('on') && choices.some((next) =>
+                next.group === choice.group && isWanted(next) && !isLoaded(next)))));
+        choices.forEach((choice) => choice.img.classList.toggle('on', shown.includes(choice)));
+    }
+
+    /** Ask for the bought pictures this view shows. */
+    function loadChoices(theme) {
+        theme.choices.filter(({ img }) => layers.has(img.dataset.layer)).forEach((picture) =>
+            loadExtra(picture, () => drawLayers(theme)));
+    }
+
+    function maskFor(group, file) {
+        if (!masks.has(file)) masks.set(file, createMask(room, group, file));
         return masks.get(file);
     }
 
     /** Show a wanted color once its masks are here, or say that it cannot be shown. */
     function drawTint(tint) {
-        const { el, group, wanted } = tint;
+        const { els, group, wanted } = tint;
         if (!wanted) return;
         if (wanted.every(({ status }) => status === 'loaded')) {
-            setMasks(el, wanted);
-            if (el.classList.contains('on')) return;
-            el.classList.add('on');
+            els.forEach((el) => setMasks(el, wanted));
+            if (els[0].classList.contains('on')) return;
+            els.forEach((el) => el.classList.add('on'));
             onTint(group, true);
         } else if (!tint.hasFailed && wanted.every(({ status }) => status !== 'loading')) {
             tint.hasFailed = true;
-            el.classList.remove('on');
+            els.forEach((el) => el.classList.remove('on'));
             onTint(group, false);
         }
     }
 
     /** What one show() wants of a tint; `look` is its entry in view.tints, if it has one. */
     function setTint(tint, look) {
-        tint.wanted = look ? look.masks.map(maskFor) : null;
+        const { group, els } = tint;
+        tint.wanted = look ? look.masks.map((file) => maskFor(group, file)) : null;
         tint.hasFailed = false;
         if (!look) {
-            tint.el.classList.remove('on');
+            els.forEach((el) => el.classList.remove('on'));
             return;
         }
-        tint.el.style.backgroundColor = look.paint[0].color; // the Heart's tints have one layer
+        look.paint.forEach(({ color }, i) => { els[i].style.backgroundColor = color; });
         tint.wanted.forEach((mask) => loadExtra(mask, () => tints.forEach(drawTint)));
         drawTint(tint);
     }
 
-    function draw({ layers, tints: looks, projects, selectedId }) {
-        themes.forEach(({ pictures }) => pictures.forEach(({ img }) =>
-            img.classList.toggle('on', layers.has(img.dataset.layer))));
+    function draw({ tints: looks, projects, selectedId }) {
+        themes.forEach(drawLayers);
         tints.forEach((tint) => setTint(tint, looks.find(({ group }) => group === tint.group)));
         drawObjects();
-        Object.keys(heartRoom.glows).forEach((name) => drawLight(glows, name, layers.has(name), createGlow));
+        Object.keys(room.glows).forEach((name) => drawLight(glows, name, layers.has(name), createGlow));
         projects.forEach((project) => drawOutline(project, selectedId));
     }
 
     function delayCandles({ pictures }) {
         pictures.forEach(({ img }) => {
             const { layer } = img.dataset;
-            if (layer.startsWith('flame')) {
-                const order = Number(layer.slice('flame'.length));
+            const order = flameNumber(layer);
+            if (order >= 0) {
                 img.style.transitionDelay = `${(LIGHTING.first + order * LIGHTING.each).toFixed(1)}s`;
                 img.style.transitionDuration = `${LIGHTING.flameFade}s`;
             } else if (layer === 'chandelier' || layer === 'full') {
@@ -543,8 +620,8 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
     }
 
     /** Swap to a theme. A picture that should show but has not loaded marks the frame. */
-    function reveal(name, layers) {
-        themes.forEach(({ el }, key) => el.classList.toggle('on', key === name));
+    function reveal(name) {
+        themes.forEach(({ under, over }, key) => [under, over].forEach((el) => el?.classList.toggle('on', key === name)));
         cam.classList.toggle('sunny', name === 'light');
         frame.dataset.theme = name;
         const missing = themes.get(name).pictures.some(({ img, status }) => status !== 'loaded' && layers.has(img.dataset.layer));
@@ -566,10 +643,11 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
         const current = request;
         const theme = themeFor(view.theme);
         theme.pictures.filter(({ status }) => status === 'failed').forEach((picture) => picture.load());
-        ({ objects, selectable = true } = view);
+        ({ layers, objects, selectable = true } = view);
+        loadChoices(theme);
         loadObjects();
 
-        const candles = lightChandelier && !prefersReducedMotion();
+        const candles = lightChandelier && Boolean(room.lights) && !prefersReducedMotion();
         if (candles) delayCandles(theme);
         draw(view);
 
@@ -582,7 +660,7 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
             lighting = { resolve, timer: setTimeout(endLighting, LIGHTING.endMs) };
         });
         const open = () => {
-            reveal(view.theme, view.layers);
+            reveal(view.theme);
             stopWaiting();
         };
         // Pictures that already ran out of time once do not hold up the next show() as well.
@@ -601,20 +679,21 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
     }
 
     /**
-     * Whether all these layers can be seen, in the theme on screen.
+     * Whether all these layers can be seen, in the theme on screen. One with a `choice` always
+     * counts: it is not asked for before it is shown, so it would hold a repair back for ever.
      * @param {string[]} layerNames
      * @returns {boolean}
      */
     function hasLoaded(layerNames) {
-        const pictures = themes.get(frame.dataset.theme)?.pictures || [];
-        return layerNames.every((name) =>
-            pictures.some(({ img, status }) => img.dataset.layer === name && status === 'loaded'));
+        const { pictures = [], choices = [] } = themes.get(frame.dataset.theme) ?? {};
+        const ready = [...pictures.filter(({ status }) => status === 'loaded'), ...choices];
+        return layerNames.every((name) => ready.some(({ img }) => img.dataset.layer === name));
     }
 
-    /** Move the camera to a view named in heartRoom.json. */
+    /** Move the camera to a view named in the room's data. */
     function lookAt(cameraName) {
-        const camera = heartRoom.cameras[cameraName];
-        if (!camera) throw new Error(`Unknown Heart room camera: ${cameraName}`);
+        const camera = room.cameras[cameraName];
+        if (!camera) throw new Error(`${room.name} has no camera "${cameraName}"`);
         const [x, y, zoom] = camera;
         // Center the point, but never past the picture's edge.
         const shift = (center) => {
