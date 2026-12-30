@@ -25,9 +25,9 @@ function mount(room = testRoom) {
     const all = (selector) => [...frame.querySelectorAll(selector)];
     return {
         frame, scene, all,
-        show: ({ repaired = [], stone = false, choices, atmospheres, reader } = {}, options) => scene.show({
+        show: ({ repaired = [], theme = 'dark', stone = false, choices, atmospheres, reader } = {}, options) => scene.show({
             ...createRoomViewModel(room, {
-                completed: repaired, shown: repaired, blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark',
+                completed: repaired, shown: repaired, blueprints: 0, activeQuests: [], itemNames: [], theme,
                 look: stone ? { 'test-walls': RED } : {}, choices, atmospheres, reader
             }),
             selectedId: null
@@ -121,6 +121,17 @@ describe('a stone tint', () => {
         expect(onTint.mock.calls).toEqual([['test-walls', true]]);
     });
 
+    test('has both layers before it is wanted, or the new one would appear without its fade', async () => {
+        const { show, tints } = mount();
+        await show();
+        const before = tints();
+        expect(before.map(({ dataset }) => dataset.blend)).toEqual(['color-dodge', 'multiply']);
+        expect(before.some(isOn)).toBe(false);
+        await show({ stone: true });
+        await flush();
+        expect(tints()).toEqual(before);
+    });
+
     test("a piece's masks lie in the box of its layer, whatever the prefix", async () => {
         const { show, tints } = mount();
         await show({ stone: true, repaired: [MEND] });
@@ -153,7 +164,7 @@ test('a layer in "over" lies above the tints and below the objects', async () =>
     await show({ stone: true, repaired: [MEND, SEAL] });
     const isBelow = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const [tints, objects] = [all('.heart-tint'), all('.heart-object')];
-    expect([tints.length, objects.length]).toEqual([2, 6]);
+    expect([tints.length, objects.length]).toEqual([2, Object.keys(testRoom.figures).length]);
     testRoom.stack.forEach((name) => tints.forEach((tint) => expect(isBelow(layer(name), tint)).toBe(true)));
     testRoom.over.forEach((name) => {
         tints.forEach((tint) => expect(isBelow(tint, layer(name))).toBe(true));
@@ -260,6 +271,28 @@ describe('a layer with "choice"', () => {
         await other.show();
         expect(otherStatues()).toEqual([]);
     });
+
+    test('a window still on its way does not keep an old statue', async () => {
+        const { show, layersOn } = mount();
+        await show({ repaired: [MEND], choices: RAVEN });
+        await flush();
+        expect(layersOn()).toContain('statue-raven');
+        hold('dark-window-stained');
+        await show({ repaired: [MEND], choices: STAINED });        // back to the first statue, which loads
+        await flush();
+        expect(layersOn()).toEqual(['ruined', 'window', 'statue', 'clutter']);
+    });
+
+    test('is asked for in each theme it is shown in', async () => {
+        const { show, frame } = mount({ ...testRoom, themes: ['dark', 'light'] });
+        const bought = { repaired: [MEND], choices: STAINED };
+        await show(bought);
+        expect(asked('light-window-stained')).toBe(0);
+        await show({ ...bought, theme: 'light' });
+        await flush();
+        expect(asked('light-window-stained')).toBe(1);
+        expect(frame.querySelector('.heart-theme.on [data-layer="window-stained"]').classList.contains('on')).toBe(true);
+    });
 });
 
 test('a room without lights ignores lightChandelier', async () => {
@@ -278,6 +311,21 @@ describe('objects', () => {
         await show({ reader: 'reading' });
         const files = testRoom.objects.flatMap((object) => object.files ?? []);
         expect(all('.heart-object').map((img) => img.dataset.object).sort()).toEqual([...files].sort());
+    });
+
+    test('one file can lie in two places', async () => {
+        const { show, objectsOn, frame } = mount();
+        const seen = () => objectsOn().map((name) => {
+            const { src, style } = frame.querySelector(`[data-object="${name}"]`);
+            return [src.split('/').pop(), style.left, style.top];
+        });
+        await show({ atmospheres: [CANDLE] });
+        await flush();
+        expect(seen()).toEqual([['candle.webp', '60%', '70%']]);   // on the floor
+        await show({ repaired: [MEND], atmospheres: [CANDLE] });
+        await flush();
+        expect(seen()).toEqual([['candle.webp', '55%', '60%']]);   // on the table
+        expect(decodes.some((src) => src.includes('candle-floor'))).toBe(false);
     });
 
     test('two objects can share one picture, named by "picture"', async () => {

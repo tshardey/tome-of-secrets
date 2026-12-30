@@ -77,13 +77,13 @@
  * .heart-tint[data-tint="<group>"][data-blend]  one per layer of paint, bottom to top: one for a color,
  *                              two for stone. Over both themes and under every object
  *   position: absolute; inset: 0; pointer-events: none; mask-repeat: no-repeat (and -webkit-);
- *   mix-blend-mode: what data-blend says (color, color-dodge or multiply; color while it has none);
+ *   mix-blend-mode: what data-blend says (color, color-dodge or multiply);
  *   opacity: 0, and 1 with .on, but only where the browser has both blending and masks, and 0 while
  *   the frame has no [data-theme]. Fades opacity and background-color in .5s.
  *   They lie side by side in .heart-cam: a mask or an opacity on a common parent would cut them off
  *   from the room they blend with.
  *   Inline: background-color; mask-image, mask-position and mask-size (and -webkit-), one per mask.
- * img.heart-object[data-object]  one per file: every shadow, then the pictures, back to front
+ * img.heart-object[data-object]  one per name in the data's figures: every shadow, then the pictures, back to front
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
  *   in .8s. It has no src until it is first shown, and gets .on only once it has loaded.
  *   Inline: left, top, width, height; visibility (hidden while failed).
@@ -107,6 +107,7 @@
  */
 
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
+import { BLEND_LAYERS } from '../viewModels/roomViewModel.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VIEW_SIZE = 640; // cameras, pins and outlines are in this unit
@@ -191,11 +192,14 @@ function createMask(room, group, file) {
     return Object.assign(picture, { box });
 }
 
-function createTint(group) {
-    const el = document.createElement('div');
-    el.className = 'heart-tint';
-    el.dataset.tint = group;
-    return el;
+/** One element per layer of paint, bottom to top. */
+function createTint(group, { blend }) {
+    return BLEND_LAYERS[blend].map((layer) => {
+        const el = document.createElement('div');
+        el.className = 'heart-tint';
+        Object.assign(el.dataset, { tint: group, blend: layer });
+        return el;
+    });
 }
 
 /** Cut a tint to the shape of all its masks together. */
@@ -256,13 +260,16 @@ function createTheme(room, name) {
     return theme;
 }
 
-/** Every object's pictures by file name, in paint order: no shadow may fall on another object. */
+/**
+ * Every object's pictures by name in `figures`, in paint order: no shadow may fall on another
+ * object. Each has the file of its own name, unless `sameFile` in the data names another figure's.
+ */
 function createObjectPictures(room, objects) {
     const files = [...new Set(objects.flatMap((object) => object.files))];
     const isShadow = (file) => file.endsWith('-shadow');
     const paintOrder = [...files.filter(isShadow), ...files.filter((file) => !isShadow(file))];
     return new Map(paintOrder.map((file) => {
-        const picture = createPicture(room, file, room.figures[file]);
+        const picture = createPicture(room, room.sameFile?.[file] ?? file, room.figures[file]);
         picture.img.className = 'heart-object';
         picture.img.dataset.object = file;
         return [file, picture];
@@ -344,9 +351,9 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
     const objectPictures = createObjectPictures(room, roomObjects);
     const objectImgs = [...objectPictures.values()].map(({ img }) => img);
     const svg = createSvg(room);
-    // One element per layer of paint, bottom to top; setTint() adds what a look needs beyond the first.
-    const tints = Object.keys(room.tints).map((group) =>
-        ({ group, els: [createTint(group)], wanted: null, hasFailed: false }));
+    // All layers from the start: one added with its color would appear without a fade, before the others.
+    const tints = Object.entries(room.tints).map(([group, tint]) =>
+        ({ group, els: createTint(group, tint), wanted: null, hasFailed: false }));
     // Themes are added later, on both sides of the tints.
     const [tintsStart, tintsEnd] = [document.createComment('tints'), document.createComment('objects')];
     cam.append(tintsStart, ...tints.flatMap(({ els }) => els), tintsEnd, ...objectImgs, svg);
@@ -566,14 +573,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
             els.forEach((el) => el.classList.remove('on'));
             return;
         }
-        look.paint.forEach(({ blend, color }, i) => {
-            if (!els[i]) {
-                els[i] = createTint(group);
-                els[i - 1].after(els[i]);
-            }
-            els[i].dataset.blend = blend;
-            els[i].style.backgroundColor = color;
-        });
+        look.paint.forEach(({ color }, i) => { els[i].style.backgroundColor = color; });
         tint.wanted.forEach((mask) => loadExtra(mask, () => tints.forEach(drawTint)));
         drawTint(tint);
     }

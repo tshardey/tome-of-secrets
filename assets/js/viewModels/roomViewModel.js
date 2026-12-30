@@ -75,11 +75,16 @@ function visibleObjects(room, { atmospheres, itemNames, reader, skinTone, repair
     ).map(({ id }) => id));
 }
 
-/** How a bought color is laid over the room, bottom to top: by the `blend` of its tint. */
-const PAINTS = {
-    color: ({ tint }) => [{ blend: 'color', color: tint }],
+/** The layers a bought color is laid over the room in, bottom to top: by the `blend` of its tint. */
+export const BLEND_LAYERS = {
+    color: ['color'],
     // Stone is gray, so it needs its brightness changed as well as its hue.
-    stone: ({ stone }) => [{ blend: 'color-dodge', color: stone.dodge }, { blend: 'multiply', color: stone.multiply }]
+    stone: ['color-dodge', 'multiply']
+};
+/** An item's color for each of those layers. */
+const PAINTS = {
+    color: ({ tint }) => [tint],
+    stone: ({ stone }) => [stone.dodge, stone.multiply]
 };
 
 /**
@@ -92,7 +97,7 @@ function visibleTints(room, look, layers) {
         .filter(([group]) => look[group])
         .map(([group, { blend, always, maskPrefix, pieces = [] }]) => ({
             group,
-            paint: PAINTS[blend](look[group]),
+            paint: PAINTS[blend](look[group]).map((color, i) => ({ blend: BLEND_LAYERS[blend][i], color })),
             masks: [always, ...pieces.map((piece) => `${maskPrefix}${piece}${layers.has(piece) ? '' : '-ruined'}`)]
         }));
 }

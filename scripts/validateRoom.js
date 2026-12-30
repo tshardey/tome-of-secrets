@@ -20,7 +20,7 @@ const BLENDS = {
     color: ({ tint }) => isHex(tint),
     stone: ({ stone }) => isHex(stone?.dodge) && isHex(stone?.multiply)
 };
-const PALETTE = ['accent', 'panel', 'border', 'text', 'bright', 'muted', 'back'];
+const PALETTE = ['accent', 'edge', 'panel', 'border', 'text', 'bright', 'muted', 'back'];
 const ORIGINAL = 'original';
 
 const isPoint = (value) => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
@@ -52,7 +52,7 @@ function isSpotInsideRoom({ kind, foot, free }) {
  */
 export function validateRoom(room, { items, atmosphericBuffs, restorationProjects, decorGroups, pieces: drawn }) {
     const { key, themes, imageBase, stack, over, shows, layers, figures, objects, tints, masks, effects, cameras,
-        readingCamera, lights, without, spots, palette, projects } = room;
+        readingCamera, lights, without, spots, palette, projects, sameFile = {} } = room;
     const errors = [];
     const check = (isValid, message) => {
         if (!isValid) errors.push(message);
@@ -144,6 +144,11 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
         check(!needs || objectIds.has(needs), `object "${id}" needs unknown object "${needs}"`);
         check(!standIn || objectIds.has(standIn), `object "${id}" has unknown stand-in "${standIn}"`);
         if (rule !== undefined) checkRule(`object "${id}"`, rule);
+    }
+    for (const [name, file] of Object.entries(sameFile)) {
+        check(Object.hasOwn(figures, name), `sameFile.${name} has no place in figures`);
+        check(Object.hasOwn(figures, file) && !Object.hasOwn(sameFile, file),
+            `sameFile.${name} names "${file}", which is no figure with a file of its own`);
     }
     without.forEach((buff) => check(buffIds.has(buff), `without names unknown atmospheric buff "${buff}"`));
     const drawnBuffs = Object.values(drawn).map(({ buff }) => buff);

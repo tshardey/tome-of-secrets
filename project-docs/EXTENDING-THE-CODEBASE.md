@@ -614,7 +614,7 @@ The `heart` section draws a room that improves with each repair. Its parts:
 
 | File | What it does |
 |---|---|
-| `assets/data/heartRoom.json` | Where everything lies: boxes of the picture layers, figures and masks in percent of the room (`[left, top, width, height]`), which atmosphere or item brings which object, cameras, pins and outlines. `imageBase` is the folder of the pictures, which are not in the repository. |
+| `assets/data/heartRoom.json` | Where everything lies: boxes of the picture layers, figures and masks in percent of the room (`[left, top, width, height]`), which atmosphere or item brings which object, cameras, pins and outlines. `imageBase` is the folder of the pictures, which are not in the repository. A figure is a picture in one place; `sameFile: { "candle-floor": "candle" }` lets one file lie in two. |
 | `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json`. Checks that every name in that file leads somewhere, every layer is painted once, no mask is left over, and every box and spot lies inside the room. It does not look at the pictures. |
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
 | `assets/js/viewModels/roomViewModel.js` | Pure: from a room and saved values to a description of what it shows, with its layers, objects, colors and projects. |

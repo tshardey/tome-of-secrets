@@ -51,6 +51,7 @@ export const testRoom = {
         raven: [80, 60, 4, 6],
         'raven-shadow': [79, 60, 6, 7]
     },
+    sameFile: { 'candle-floor': 'candle' }, // on the table, or on the floor until it is mended
     objects: [
         { id: 'wall-1', spot: true },
         { id: 'floor-2', spot: true },
@@ -83,7 +84,7 @@ export const testRoom = {
         { id: 'own-raven', kind: 'floor', name: 'On the candle stand', foot: [1680, 1350], scale: 1, flip: false, free: [82, 123], only: ['raven-familiar'], object: 'raven' }
     ],
     palette: {
-        accent: '#c98a7c', edge: '#8b5a50', panel: '#211f20', border: '#4a4a4a', text: '#d8d2c8',
+        accent: '#c98a7c', edge: '#b07468', panel: '#211f20', border: '#4a4a4a', text: '#d8d2c8',
         bright: '#efe7da', muted: '#aaa29a', back: '#10151d'
     },
     projects: {

@@ -17,7 +17,7 @@
     --room-panel: #2a231d;
     --room-border: #54483b;
     --room-text: #d4c8b0;
-    --room-bright: #e8dcc0; /* names and headings */
+    --room-bright: #e8dcc0; /* names (headings have the site's color) */
     --room-muted: #b8ab92;  /* notes */
     --room-back: #17202b;   /* behind the picture */
 }
