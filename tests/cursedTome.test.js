@@ -31,6 +31,29 @@ test('is registered under its key and section, with the three projects of room 4
     expect(Object.keys(room.projects).sort()).toEqual(projectsOfRoom('4').map(({ id }) => id).sort());
 });
 
+describe('the pictures', () => {
+    /** The exported files, without .webp: what is uploaded to the room's folder. A new picture is one more name. */
+    const FILES = [
+        'dark-ruined', 'dark-shell', 'dark-window', 'dark-cabinet', 'dark-bookcase', 'dark-statue', 'dark-chair', 'dark-vault',
+        'dark-full', 'dark-window-stained', 'dark-statue-angel', 'dark-clutter', 'dark-glow', 'dark-glow-furniture',
+        'stone-walls', 'stone-shell', 'stone-shell-ruined', 'stone-cabinet', 'stone-cabinet-ruined', 'stone-statue', 'stone-statue-ruined',
+        'reader', 'reader-shadow', 'skin-deep', 'skin-umber', 'skin-brown', 'skin-tan', 'skin-honey', 'skin-fair',
+        'brazier', 'brazier-shadow', 'gramophone', 'gramophone-shadow', 'candle', 'candle-shadow', 'tea', 'tea-shadow'
+    ];
+
+    test('the room asks for exactly the exported files', () => {
+        const layers = room.themes.flatMap((theme) => [...room.stack, ...room.over].map((layer) => `${theme}-${layer}`));
+        const masks = Object.values(room.tints).flatMap(({ always, maskPrefix, pieces }) =>
+            [always, ...pieces.flatMap((piece) => [`${maskPrefix}${piece}`, `${maskPrefix}${piece}-ruined`])]);
+        const figures = Object.keys(room.figures).map((name) => room.sameFile[name] ?? name);
+        expect(names(new Set([...layers, ...masks, ...figures]))).toEqual(names(FILES));
+    });
+
+    test.each(Object.entries(room.sameFile))('%s is as large as %s, whose file it shows', (name, file) => {
+        expect(room.figures[name].slice(2)).toEqual(room.figures[file].slice(2));
+    });
+});
+
 describe('the eight mixes', () => {
     /** From the plan's table, "The eight mixes". */
     const MIXES = [
