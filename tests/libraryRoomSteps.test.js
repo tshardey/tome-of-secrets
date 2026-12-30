@@ -195,6 +195,8 @@ describe('the panel', () => {
         expect(links).toHaveLength(1); // its cards need no second one
         expect([links[0].dataset.navSection, links[0].getAttribute('href')]).toEqual([testRoom.section, `#${testRoom.section}`]);
         expect(cards()).toEqual(STEPS);
+        expect($('.projects-grid').previousElementSibling.outerHTML)
+            .toBe('<h4 class="library-panel__subheading library-panel__steps">Restoration Projects</h4>');
         expect(card(VAULT).className).toBe('project-card closed');
         expect(text(card(VAULT))).toContain(BOTH_ENCOUNTERS);
         expect(card(VAULT).querySelector('button, a')).toBeNull();
@@ -202,6 +204,14 @@ describe('the panel', () => {
         expect(onStart.mock.calls).toEqual([[SWEEP]]);
         expect(all('[id]')).toEqual([]);
         all('button').forEach((button) => expect(button.getAttribute('type')).toBe('button'));
+    });
+
+    test('the steps say what they pay, in the room and in its wing', () => {
+        const rewards = () => Object.fromEntries(cards().map((id) => [id, text(card(id).querySelector('.project-reward'))]));
+        show(DRAWN, TOME_PLACE);
+        expect(rewards()).toEqual({ [VAULT]: 'Reward: Unlock an adoption slot', [SWEEP]: 'Reward: 60 XP', [MEND]: 'Reward: $30' });
+        show(DRAWN, wing(QUARTER));
+        expect(rewards()).toEqual({ [SWEEP]: 'Reward: 60 XP', [MEND]: 'Reward: $30' });
     });
 
     test('a locked room shows neither, and says nothing about its steps', () => {
@@ -248,7 +258,7 @@ describe('the panel', () => {
         expect(stateText({ projects: [...STEPS, ...OTHERS] })).toBe('Every project in this wing is restored.');
     });
 
-    test("the room's name is escaped in the link's address", () => {
+    test("the room's section is escaped in the link's address", () => {
         getRoom.mockImplementation((key) => (key === TOME ? { ...testRoom, section: '"><img src=x>' } : realGetRoom(key)));
         show(DRAWN, TOME_PLACE);
         expect(all('img')).toEqual([]);

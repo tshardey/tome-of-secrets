@@ -1298,7 +1298,7 @@ describe('ways in and out', () => {
         const section = initializeRestorationSection({ root, stateAdapter });
         try {
             const header = root.querySelector('.library-header a[data-nav-section="heart"]');
-            expect(header.textContent).toBe('Enter the room');
+            expect(header.textContent).toBe('Enter the Heart'); // another room may be picked below it
             expect(header.getAttribute('href')).toMatch(/\/character-sheet\.html#heart$/);
             const wingsWithLink = ['1', '2', '3', '4', '5', '6'].filter((id) => {
                 click(root.querySelector(`[data-go-wing="${id}"]`));

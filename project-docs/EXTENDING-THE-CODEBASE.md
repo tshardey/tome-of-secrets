@@ -719,7 +719,7 @@ Both are asked again at every state change. Pass them where `character-sheet.js`
 5. **Things to buy:** its groups in `DECOR_GROUPS`, each with the room's key. See the next part.
 6. **The way in** comes by itself: once the room is unlocked, the map's list draws "Enter the room" in its details and on its
    projects' cards (`enter` in `libraryMapViewModel.js`). In the picture a press only picks a dungeon room; the map moves
-   into the Heart alone (`enterHeart()`).
+   into the Heart alone (`enterHeart()`). The section's header has a link of its own, "Enter the Heart", whatever is picked.
 7. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
 8. **Tests:** a table of the layers for every mix of repairs, as for the Heart in `roomViewModel.test.js`, and the item count and
    prices of its groups in `decorRules.test.js`. The other tests do not count rooms, groups or pieces, and should stay so:

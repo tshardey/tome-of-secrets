@@ -1322,6 +1322,17 @@ test.describe('A room with steps', () => {
         }
     });
 
+    test('a closed step looks different, and on a wide screen the steps start below the picture', async ({ page }, testInfo) => {
+        await openTome(page);
+        const borderOf = (id) => stepCard(page, id).evaluate((el) => getComputedStyle(el).borderTopStyle);
+        expect([await borderOf(VAULT), await borderOf(SWEEP)]).toEqual(['dashed', 'solid']);
+        if (testInfo.project.name === 'phone') return; // it shows no picture there
+        const picture = await part(page, 'panel').locator('.library-panel__picture').boundingBox();
+        const steps = await part(page, 'panel').locator('.library-panel__steps').boundingBox();
+        expect(steps.y).toBeGreaterThanOrEqual(picture.y + picture.height);
+        expect(steps.x).toBeCloseTo(picture.x, 0);
+    });
+
     test('nothing is too wide or too small to press, in the room and in its wing', async ({ page }, testInfo) => {
         await openTome(page, { completed: [MEND] });
         const sizes = testInfo.project.name === 'phone' ? [[390, 650], [320, 568]] : [[1280, 800], [820, 800]];
