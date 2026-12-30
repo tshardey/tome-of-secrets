@@ -663,6 +663,11 @@
     line-height: 1.3;
 }
 
+/* In line with its message: the site leaves room before each h2 for a link, which this one has not. */
+.heart-room [data-heart="locked"] .heart-room__title {
+    padding-left: 0;
+}
+
 .heart-room__progress {
     margin: 4px 0 12px;
     color: var(--room-muted);
@@ -754,7 +759,7 @@
 
     /* The picture comes first on a small screen; the sheet's title stays for screen readers
        (as on Today, shell.css). */
-    body[data-section="heart"] .shell-main .page-title {
+    body:has(.active > .heart-room) .shell-main .page-title {
         position: absolute;
         width: 1px;
         height: 1px;

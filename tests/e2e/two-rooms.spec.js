@@ -42,7 +42,7 @@ async function addTestRoom(page, { isLocked = false } = {}) {
     });
     if (isLocked) {
         await rewrite(page, '/js/character-sheet.js', (js) => js.replace('onQuestStarted, room }',
-            "onQuestStarted, room, isRoomOpen: (key) => key !== '4' }"));
+            "onQuestStarted, room, isRoomOpen: (key) => key !== '4' || localStorage.getItem('test-room-open') === 'yes' }"));
     }
 }
 
@@ -125,12 +125,59 @@ test('each room has its own colors, and only the Heart a theme button', async ({
     await expect(part(page, HEART, 'theme')).toBeVisible();
 });
 
+test('on a phone the sheet\'s title stands above neither room', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'the title is hidden on phones only');
+    await addTestRoom(page);
+    await open(page, TEST);
+    // From the layout, which the panel's entry animation does not move. Not the picture's own top:
+    // the Heart's theme button takes its bar to a second row.
+    const top = (section) => page.locator(`[data-tab-panel="${section}"] .heart-room`).evaluate((el) => {
+        let y = 0;
+        for (let at = el; at; at = at.offsetParent) y += at.offsetTop;
+        return y;
+    });
+    const inTest = await top(TEST);
+    expect((await page.locator('.shell-main .page-title').boundingBox()).height).toBeLessThanOrEqual(1);
+    await goTo(page, HEART);
+    expect(await top(HEART)).toBe(inTest);
+    await goTo(page, 'quests');
+    expect((await page.locator('.shell-main .page-title').boundingBox()).height).toBeGreaterThan(10);
+});
+
+test('a room that locked during its own sprint still shows it, to be ended and closed', async ({ page }) => {
+    await addTestRoom(page, { isLocked: true });
+    await page.addInitScript(() => { if (!localStorage.getItem('test-room-open')) localStorage.setItem('test-room-open', 'yes'); });
+    await open(page, TEST);
+    await sprint(page, TEST, 'start').click();
+    await expect(sprint(page, TEST, 'heading')).toHaveText('Reading');
+    await page.evaluate(() => localStorage.setItem('test-room-open', 'no'));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForAppReady(page);
+    await goTo(page, 'today');
+    await page.locator('[data-today-sprint="link"]').click();
+    await expect(sprint(page, TEST, 'heading')).toBeFocused();
+    await page.clock.runFor(600);
+    await sprint(page, TEST, 'end').click();
+    await expect(sprint(page, TEST, 'again')).toBeVisible();
+    await goTo(page, 'quests');
+    await expect(clock(page)).toBeHidden();
+    await goTo(page, TEST);
+    await expect(part(page, TEST, 'locked')).toBeVisible();
+});
+
 test('a locked room shows its name, a message and the way back, and asks for no picture', async ({ page }) => {
     await addTestRoom(page, { isLocked: true });
     await open(page, TEST);
     const room = panel(page, TEST);
     await expect(room.getByText('This room is still locked.')).toBeVisible();
     await expect(room.getByRole('heading', { name: 'The Test Chamber' })).toBeVisible();
+    const leftOf = (locator) => locator.evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents([...el.childNodes].find((node) => node.nodeType === Node.TEXT_NODE));
+        return text.getBoundingClientRect().left;
+    });
+    const locked = part(page, TEST, 'locked');
+    expect(Math.abs(await leftOf(locked.locator('h2')) - await leftOf(locked.locator('p')))).toBeLessThan(1);
     await expect(room.locator('button:visible')).toHaveCount(0);
     await expect(part(page, TEST, 'frame')).toBeHidden();
     await page.clock.runFor(10_000);

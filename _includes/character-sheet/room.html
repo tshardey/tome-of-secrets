@@ -1,13 +1,14 @@
 <!-- One room of the library (RoomController.js draws it, components/RoomScene.js owns the picture).
      Each room's own file in tabs/ includes this, with `section` (as in the room's data), `title_id`
-     and `title`. The class names and data-heart are the same in every room.
+     and `title`; `back` is the text of the way back, when it is not "Back to Restoration".
+     The class names and data-heart are the same in every room.
      Opened from Restoration; not in the nav groups.
      Whatever is marked data-heart-rest is hidden during a reading sprint, and with the value
      "undecorated" also while Decorate is open. -->
 <section class="tab-panel" data-tab-panel="{{ include.section }}" aria-labelledby="{{ include.title_id }}">
 <div class="heart-room">
     <div class="heart-room__bar">
-        <a class="rpg-btn rpg-btn-secondary heart-room__link" data-nav-section="restoration" href="{{ site.baseurl }}/character-sheet.html#restoration">Back to Restoration</a>
+        <a class="rpg-btn rpg-btn-secondary heart-room__link" data-nav-section="restoration" href="{{ site.baseurl }}/character-sheet.html#restoration">{{ include.back | default: "Back to Restoration" }}</a>
         <button type="button" class="rpg-btn rpg-btn-secondary" data-heart="theme" data-heart-rest>Light theme</button>
         <button type="button" class="rpg-btn rpg-btn-secondary" data-heart="decorate-open" data-heart-rest="undecorated">Decorate</button>
     </div>

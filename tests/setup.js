@@ -21,7 +21,8 @@ global.loadHTML = (filePath) => {
 };
 /**
  * Resolve Jekyll {% include %} tags by inlining the included file, also inside included files, with
- * its {{ include.name }} replaced by the tag's name="value" parameters.
+ * its {{ include.name }} or {{ include.name | default: "x" }} replaced by the tag's name="value"
+ * parameters.
  * @param {string} html
  * @returns {string}
  */
@@ -30,7 +31,7 @@ global.resolveIncludes = (html) => html.replace(/\{%[-\s]*include\s+([\w/.-]+)((
   if (!fs.existsSync(includeAbsPath)) return match;
   const values = Object.fromEntries([...parameters.matchAll(/(\w+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
   return resolveIncludes(fs.readFileSync(includeAbsPath, 'utf8')
-    .replace(/\{\{\s*include\.(\w+)\s*\}\}/g, (_, name) => values[name] ?? ''));
+    .replace(/\{\{\s*include\.(\w+)\s*(?:\|\s*default:\s*"([^"]*)"\s*)?\}\}/g, (_, name, otherwise = '') => values[name] ?? otherwise));
 });
 /**
  * Append one shell sheet from _includes/shell/sheets.html (the layout include the Markdown pages

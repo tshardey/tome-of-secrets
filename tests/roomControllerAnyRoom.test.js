@@ -116,7 +116,7 @@ beforeEach(() => {
     history.replaceState(null, '', '#quests');
     document.body.innerHTML = `<form><div data-tab-panel="quests"></div>${resolveIncludes(
         '{% include character-sheet/tabs/heart.html %}'
-        + '{% include character-sheet/room.html section="test-room" title_id="test-room-title" title="The Test Chamber" %}'
+        + '{% include character-sheet/room.html section="test-room" title_id="test-room-title" title="The Test Chamber" back="Back to the map" %}'
     )}</form>${resolveIncludes('{% include character-sheet/sprint-clock.html %}')}`;
     [controllers, scenes, created, gate, closed] = [[], {}, [], {}, {}];
     stateAdapter = new StateAdapter({ ...createEmptyCharacterState(), [STORAGE_KEYS.DUSTY_BLUEPRINTS]: 100 });
@@ -163,6 +163,13 @@ describe('two rooms', () => {
         expect(new Set(ids).size).toBe(ids.length);
     });
 
+    test('the way back has the words the room asks for, or the usual ones', () => {
+        const back = (section) => panel(section).querySelector('.heart-room__bar a');
+        expect(back('heart').textContent).toBe('Back to Restoration');
+        expect(back('test-room').textContent).toBe('Back to the map');
+        for (const section of ['heart', 'test-room']) expect(back(section).getAttribute('href')).toMatch(/#restoration$/);
+    });
+
     test('one room plays its own repairs only, and looks closer with its own camera', async () => {
         complete(DOORS, SEAL);
         await goTo('test-room');
@@ -180,6 +187,7 @@ describe('two rooms', () => {
 
     test('the theme button is absent for a room with one theme, and roomDecor.theme does not change', async () => {
         stateAdapter.setRoomTheme('light');
+        mount();
         await goTo('test-room');
         expect(part('test-room', 'theme')).toBeNull();
         expect(lastView('4').theme).toBe('dark');
@@ -405,6 +413,90 @@ describe('a room that is still locked', () => {
         expect(heading('heart')).toBe('You read for 25 minutes');
     });
 
+    describe('with a sprint', () => {
+        const ended = async () => { click(sprintPart('test-room', 'end')); await advance(600); };
+        /** Start one in the room while it is open, and leave; then it is locked. */
+        const startThenLock = async () => {
+            gate['4'] = true;
+            await goTo('test-room');
+            click(sprintPart('test-room', 'start'));
+            await advance(600);
+            await goTo('quests');
+            gate['4'] = false;
+        };
+
+        test('that started in it, the clock leads to it, and it can be ended and closed there', async () => {
+            await startThenLock();
+            await readFor(2);
+            click(clockLink());
+            await advance(600);
+            expect(isVisible(part('test-room', 'locked'))).toBe(false);
+            expect(isVisible(sprintPart('test-room', 'end'))).toBe(true);
+            await ended();
+            expect(heading('test-room')).toBe('You read for 2 minutes');
+            click(sprintPart('test-room', 'again'));
+            await advance(600);
+            expect(phase()).toBe('setup');
+            // Closed: the next visit finds it locked.
+            await goTo('quests');
+            expect(clockLink().hidden).toBe(true);
+            await goTo('test-room');
+            expect(isVisible(part('test-room', 'locked'))).toBe(true);
+        });
+
+        test('that finished elsewhere, it shows the result, and leaving closes it', async () => {
+            await startThenLock();
+            await readFor(26);
+            click(clockLink());
+            await advance(600);
+            expect(heading('test-room')).toBe('You read for 25 minutes');
+            expect(isVisible(sprintPart('test-room', 'heading'))).toBe(true);
+            await goTo('quests');
+            expect(phase()).toBe('setup');
+            expect(clockLink().hidden).toBe(true);
+        });
+
+        test('that is running when the page loads on it, it opens', async () => {
+            await startThenLock();
+            controllers.forEach((controller) => controller.destroy());
+            switchToTab('test-room');
+            mountGated();
+            await advance(600);
+            expect(isVisible(sprintPart('test-room', 'end'))).toBe(true);
+        });
+
+        test('that starts and ends in another room, it draws nothing and asks for no picture', async () => {
+            await goTo('test-room');
+            session.start({ plannedMinutes: 25, atmospheres: [], room: 'heart' });
+            await advance(600);
+            await readFor(26);
+            expect(phase()).toBe('finished');
+            session.dismiss();
+            await advance(600);
+            expect(created).toEqual([]);
+            expect(isVisible(part('test-room', 'locked'))).toBe(true);
+        });
+
+        test('that another tab starts in it, it opens where the player stands', async () => {
+            await goTo('test-room');
+            session.start({ plannedMinutes: 25, atmospheres: [], room: '4' });
+            await advance(600);
+            expect(isVisible(sprintPart('test-room', 'end'))).toBe(true);
+            expect(created).toEqual(['4']);
+            expect(scenes['4'].lookAt).toHaveBeenLastCalledWith('reading');
+        });
+    });
+
+    test('opened without an event overnight, it is drawn when the player is back', async () => {
+        await goTo('test-room');
+        gate['4'] = true;
+        jest.setSystemTime(new Date(2026, 11, 30, 9, 0));
+        window.dispatchEvent(new Event('focus'));
+        await flush();
+        expect(isVisible(part('test-room', 'frame'))).toBe(true);
+        expect(created).toEqual(['4']);
+    });
+
     test('marks the panel, so that ＋ leads to a room with a sprint in it', async () => {
         await goTo('test-room');
         expect('roomLocked' in panel('test-room').dataset).toBe(true);
@@ -454,6 +546,28 @@ describe('a project that may not start yet', () => {
         expect(row(MEND).dataset.state).toBe('repaired');
         complete(SEAL);
         expect(row(SEAL).dataset.state).toBe('waiting');
+    });
+
+    test('one whose quest has been started is in progress, not closed', () => {
+        delete closed[SEAL];
+        stateAdapter.emit('completedQuestsChanged', []);
+        openRow(SEAL);
+        click(row(SEAL).querySelector('[data-heart-start]'));
+        closed[SEAL] = TEXT;
+        stateAdapter.emit('completedQuestsChanged', []);
+        expect(row(SEAL).dataset.state).toBe('in-progress');
+        expect(row(SEAL).textContent).not.toContain(TEXT);
+    });
+
+    test('says why it is closed, not that blueprints are missing', () => {
+        openRow(SEAL);
+        stateAdapter.spendDustyBlueprints(100);
+        expect(row(SEAL).dataset.state).toBe('closed');
+        expect(row(SEAL).textContent).toContain(TEXT);
+        expect(row(SEAL).textContent).not.toContain('more Dusty Blueprint');
+        delete closed[SEAL];
+        stateAdapter.emit('completedQuestsChanged', []);
+        expect(row(SEAL).dataset.state).toBe('short');
     });
 
     test('the Heart has the same rule', async () => {

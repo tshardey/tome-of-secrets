@@ -11,7 +11,9 @@
  * Two optional dependencies close things without this file knowing why: `isRoomOpen(roomKey)` and
  * `closedText(projectId)`, the reason a project may not start yet, or null. They are asked again
  * at each state change. A locked room shows only its name and the way back, and loads no picture. Once
- * open, it stays open until the player leaves: a quest being finished is for a moment in no list.
+ * open, it stays open until the player leaves: a quest being finished is for a moment in no list. A
+ * room is also open while a sprint that started in it is not closed, or nobody could end that sprint:
+ * the small clock and Today lead to it.
  *
  * roomViewModel says what to show and RoomScene draws the picture. Repairs are still
  * finished by QuestController; the room only starts a project's quest and reads the result.
@@ -249,7 +251,10 @@ export class RoomController extends BaseController {
     onReturn() {
         if (!this.visible || document.hidden) return;
         // A page left open overnight: "today" on the sprint's screens is another day now.
-        if (this.drawnDate !== todayIsoDate()) this.refresh();
+        if (this.drawnDate !== todayIsoDate()) {
+            if (this.isOpen) this.refresh();
+            else this.onStateChange(); // draws it, should it be open by now
+        }
         this.reloadIfOutdated();
     }
 
@@ -332,8 +337,9 @@ export class RoomController extends BaseController {
 
     /** Open, or still locked: then the panel shows the room's name, a message and the way back. */
     askIfOpen() {
-        const { isRoomOpen = () => true } = this.dependencies;
-        this.isOpen ||= isRoomOpen(this.room.key);
+        const { isRoomOpen = () => true, sprintSession } = this.dependencies;
+        const { key } = this.room;
+        this.isOpen ||= isRoomOpen(key) || sprintSession.snapshot().running?.room === key;
         this.part('locked').hidden = this.isOpen;
         this.part('open').hidden = !this.isOpen;
         this.panel.toggleAttribute('data-room-locked', !this.isOpen); // ＋ then opens the Heart
@@ -401,7 +407,12 @@ export class RoomController extends BaseController {
     onSprint(sprint) {
         const previous = this.screen;
         this.screen = screenOf(sprint);
-        if (!this.visible || !this.isOpen) return;
+        if (!this.visible) return;
+        if (!this.isOpen) {
+            // Another tab may have started one in this room, which opens it here too.
+            if (this.screen !== previous) this.onStateChange();
+            return;
+        }
         if (this.screen !== previous) this.onSprintScreen(sprint.phase);
         else if (sprint.phase === 'setup') this.onSetupChoice();
     }

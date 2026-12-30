@@ -328,6 +328,21 @@ describe('shellNav', () => {
                 expect(sprintFrom('test-room', (panel) => { panel.dataset.roomLocked = ''; })).toEqual(['heart', '#heart', 'heart']);
             });
 
+            test('the line below it names the Heart, except in another open room', () => {
+                bootRoom(ROOM + SECOND);
+                const link = document.getElementById('qa-sprint');
+                link.innerHTML = 'Start a reading sprint<span class="quick-action__hint">Read in the Heart of the Library</span>';
+                const hintIn = (section) => {
+                    switchToTab(section);
+                    click(document.getElementById('plus-btn'));
+                    return link.querySelector('.quick-action__hint').textContent;
+                };
+                expect(hintIn('test-room')).toBe('Read in this room');
+                for (const section of ['heart', 'quests']) expect(hintIn(section)).toBe('Read in the Heart of the Library');
+                document.querySelector('[data-tab-panel="test-room"]').dataset.roomLocked = '';
+                expect(hintIn('test-room')).toBe('Read in the Heart of the Library');
+            });
+
             test('a link that names another room opens that one, from outside', () => {
                 bootRoom(ROOM + SECOND);
                 switchToTab('quests');
