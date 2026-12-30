@@ -161,13 +161,13 @@ test('a locked item is refused and stores nothing', async ({ page }) => {
     expect(await balance(page)).toBe(90);
 });
 
-test('a version 24 save is stored as version 25 and keeps its sprints, theme and shown repairs', async ({ page }) => {
+test('a version 24 save is stored as version 26 and keeps its sprints, theme and shown repairs', async ({ page }) => {
     await seed(page, 90);
     const expectUpgraded = async () => {
-        expect(await page.evaluate(() => localStorage.getItem('tomeOfSecrets_schemaVersion'))).toBe('25');
+        expect(await page.evaluate(() => localStorage.getItem('tomeOfSecrets_schemaVersion'))).toBe('26');
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem('roomDecor')))).toEqual({
             theme: 'light', shownRepairs: REPAIRS,
-            inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown'
+            inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown', placed: {}
         });
         expect(await balance(page)).toBe(90);
     };

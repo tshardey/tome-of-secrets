@@ -27,8 +27,8 @@ import { buildLocalSnapshot, writeSnapshotLocally } from '../assets/js/services/
 const VERSION_KEY = 'tomeOfSecrets_schemaVersion';
 const DESK = 'repair-front-desk';
 const LAMPS = 'repair-lamps';
-/** The v25 fields of a room nothing was chosen for. */
-const PLAIN = { inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown' };
+/** The v25 and v26 fields of a room nothing was chosen for. */
+const PLAIN = { inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown', placed: {} };
 const DEFAULT = { theme: 'dark', shownRepairs: [], ...PLAIN };
 const LIGHT_WITH_DESK = { theme: 'light', shownRepairs: [DESK], ...PLAIN };
 
@@ -76,7 +76,7 @@ describe('validateRoomDecor', () => {
     });
 
     test('a chosen look and skin tone are kept', () => {
-        const chosen = { ...LIGHT_WITH_DESK, inUse: { walls: 'walls-plum', rug: 'rug-emerald', booth: 'booth-navy' }, skinTone: 'deep' };
+        const chosen = { ...LIGHT_WITH_DESK, inUse: { walls: 'walls-plum', rug: 'rug-emerald', booth: 'booth-navy' }, skinTone: 'deep', placed: {} };
         expect(validateRoomDecor(chosen)).toEqual(chosen);
     });
 
@@ -228,7 +228,7 @@ describe('two tabs over one save', () => {
         tabA.setDecorInUse('rug', 'rug-sapphire');
         expect(stored()).toEqual({
             theme: 'light', shownRepairs: [DESK], skinTone: 'fair',
-            inUse: { walls: 'walls-plum', rug: 'rug-sapphire', booth: 'original' }
+            inUse: { walls: 'walls-plum', rug: 'rug-sapphire', booth: 'original' }, placed: {}
         });
     });
 });

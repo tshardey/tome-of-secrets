@@ -358,8 +358,8 @@ describe('save and load', () => {
         withPoints(90);
         store('roomDecor', { theme: 'light', shownRepairs: ['repair-front-desk'] });
         await loadState();
-        expect(localStorage.getItem(VERSION_KEY)).toBe('25');
-        expect(stored('roomDecor')).toEqual({ theme: 'light', shownRepairs: ['repair-front-desk'], ...PLAIN });
+        expect(localStorage.getItem(VERSION_KEY)).toBe('26');
+        expect(stored('roomDecor')).toEqual({ theme: 'light', shownRepairs: ['repair-front-desk'], ...PLAIN, placed: {} });
         expect(stored('readingSprints')).toEqual([sprint('s1', 90)]);
         expect(characterState.roomPurchases).toEqual([]);
     });
@@ -400,7 +400,7 @@ describe('version 25 migration', () => {
 });
 
 test('both keys survive a cloud round trip', async () => {
-    const decor = { theme: 'light', shownRepairs: [], inUse: { ...PLAIN.inUse, walls: BLUE }, skinTone: 'deep' };
+    const decor = { theme: 'light', shownRepairs: [], inUse: { ...PLAIN.inUse, walls: BLUE }, skinTone: 'deep', placed: {} };
     store('roomPurchases', [bought(BLUE)]);
     store('roomDecor', decor);
     const parts = snapshotToParts(await buildLocalSnapshot());
