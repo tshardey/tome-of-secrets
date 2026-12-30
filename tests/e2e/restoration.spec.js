@@ -136,7 +136,7 @@ test.describe('Starting a project from the wing panel', () => {
 });
 
 test.describe("The quest deck's restoration card", () => {
-    const card = (page) => page.getByRole('link', { name: 'Restoration Projects: open Library Restoration' });
+    const card = (page) => page.getByRole('link', { name: 'Open Library Restoration', exact: true });
 
     test('leads to the map; a project is added there, and Back returns to the card', async ({ page }, testInfo) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
