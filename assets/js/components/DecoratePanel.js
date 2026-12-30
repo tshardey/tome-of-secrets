@@ -1,7 +1,7 @@
 /**
  * DecoratePanel - the Decorate screen beside the room: the reader's skin tone, then wallpaper, rug
  * and booth leather. It draws what getView() says and passes the player's choices back;
- * HeartRoomController decides what they do and is the only one to touch the save.
+ * RoomController decides what they do and is the only one to touch the save.
  *
  * Everything is built once and then updated in place. Trying colors quickly is not guarded against
  * double taps, so nothing may move under the finger: each group keeps one row of fixed height

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   A room of the library, first the Heart (_includes/character-sheet/tabs/heart.html): its picture
-   beside the reading sprint and the project list, or the Decorate screen. HeartRoomController.js
+   A room of the library, first the Heart (_includes/character-sheet/room.html): its picture
+   beside the reading sprint and the project list, or the Decorate screen. RoomController.js
    fills the list, components/SprintPanel.js the sprint and components/DecoratePanel.js Decorate;
    components/RoomScene.js draws the picture, and its header comment lists what these rules must
    provide. Every room shares these rules; the class names keep the Heart's name.
@@ -85,6 +85,11 @@
     grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
     gap: 20px;
     align-items: start;
+}
+
+/* A room still locked */
+.heart-room .heart-room__layout[hidden] {
+    display: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -658,6 +663,11 @@
     line-height: 1.3;
 }
 
+/* In line with its message: the site leaves room before each h2 for a link, which this one has not. */
+.heart-room [data-heart="locked"] .heart-room__title {
+    padding-left: 0;
+}
+
 .heart-room__progress {
     margin: 4px 0 12px;
     color: var(--room-muted);
@@ -749,7 +759,7 @@
 
     /* The picture comes first on a small screen; the sheet's title stays for screen readers
        (as on Today, shell.css). */
-    body[data-section="heart"] .shell-main .page-title {
+    body:has(.active > .heart-room) .shell-main .page-title {
         position: absolute;
         width: 1px;
         height: 1px;

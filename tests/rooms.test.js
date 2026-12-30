@@ -4,7 +4,7 @@
  */
 import { heartRoom, restorationProjects } from '../assets/js/character-sheet/data.js';
 import { ORIGINAL } from '../assets/js/config/decorConfig.js';
-import { builtRooms, getRoom, HEART, projectsOfRoom, roomOfProject, roomOfSection } from '../assets/js/restoration/rooms.js';
+import { builtRooms, getRoom, HEART, projectsOfRoom, roomOfProject, roomOfSection, sectionOrHeart } from '../assets/js/restoration/rooms.js';
 import { isGroupUnlocked } from '../assets/js/services/decorRules.js';
 import { createRoomViewModel, layersAddedBy, pendingRepairs, visibleLayers } from '../assets/js/viewModels/roomViewModel.js';
 import { MEND, SEAL, SWEEP, TEST_GROUPS, testRoom } from './helpers/testRoom.js';
@@ -23,6 +23,10 @@ describe('the registry', () => {
         expect(builtRooms()[0].key).toBe(HEART);
         builtRooms().length = 0;
         expect(builtRooms().length).toBeGreaterThan(0);
+    });
+
+    test('sectionOrHeart: an unknown room, or none, falls back to the Heart', () => {
+        for (const key of [HEART, '4', 'nowhere', '', null, undefined]) expect(sectionOrHeart(key)).toBe('heart');
     });
 
     test('roomOfSection finds a room by its hash', () => {

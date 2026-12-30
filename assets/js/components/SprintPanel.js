@@ -1,7 +1,7 @@
 /**
  * SprintPanel - the reading sprint's screens beside the room: set up, running, saving (or not
  * saved) and finished. It draws what sprintSession says and passes the player's choices back;
- * HeartRoomController owns everything around it (the picture, the camera, repairs).
+ * RoomController owns everything around it (the picture, the camera, repairs).
  *
  * A screen's HTML holds only what cannot change while it is up, and is replaced only when it
  * differs. The clock, the pressed choices, the chosen book and the balance are set on the elements
@@ -120,6 +120,7 @@ function finishedHtml({ date, bookId, bookTitle, result }, books) {
  * @param {Object} options
  * @param {HTMLElement} options.root - Emptied, then filled by the panel
  * @param {Object} options.session - From createSprintSession
+ * @param {string} options.room - Key of the room it stands in, for the sprints started here
  * @param {() => Array<{ id: string, name: string, description: string, loggedToday: boolean }>} options.getAtmospheres
  *   - This month's active buffs
  * @param {() => Array<{ id: string, title: string, onQuest: boolean }>} options.getBooks - Unfinished books
@@ -128,7 +129,7 @@ function finishedHtml({ date, bookId, bookTitle, result }, books) {
  * @returns {{ render: () => void, focusHeading: () => void, destroy: () => void }} The panel follows
  *   the session by itself; call render() when the atmospheres, books or points change.
  */
-export function createSprintPanel({ root, session, getAtmospheres, getBooks, getBalance, onSpend = () => {} }) {
+export function createSprintPanel({ root, session, room, getAtmospheres, getBooks, getBalance, onSpend = () => {} }) {
     root.innerHTML = '<h3 class="heart-sprint__heading" data-sprint="heading" tabindex="-1"></h3><div></div>';
     const [heading, body] = root.children;
     const part = (name) => body.querySelector(`[data-sprint="${name}"]`);
@@ -197,7 +198,8 @@ export function createSprintPanel({ root, session, getAtmospheres, getBooks, get
         const { ok, reason } = session.start({
             plannedMinutes: setup.plannedMinutes,
             atmospheres: chosenAtmospheres(setup, getAtmospheres()),
-            book: chosenBook()
+            book: chosenBook(),
+            room
         });
         if (!ok && reason === 'storage') toast.error("The sprint couldn't start: this browser's storage is full.");
     }
