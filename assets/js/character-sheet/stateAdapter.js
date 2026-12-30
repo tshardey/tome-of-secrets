@@ -1704,12 +1704,18 @@ export class StateAdapter {
     /**
      * Record repairs as played back. They are added to the stored list, which never shrinks.
      * @param {string[]} projectIds
+     * @param {Object<string, Object<string, string>>} [placed] - Room key → its picks after them (from
+     *   takeOwnPlaces). In the same write, so that no reload, tab or refusal can come in between
      * @returns {Object|null} the new roomDecor, or null when the write was refused or failed
      */
-    markRepairsShown(projectIds) {
+    markRepairsShown(projectIds, placed = {}) {
         const current = this.getRoomDecor();
         const added = Array.isArray(projectIds) ? projectIds : [];
-        return this._persistRoomDecor({ ...current, shownRepairs: [...current.shownRepairs, ...added] });
+        return this._persistRoomDecor({
+            ...current,
+            shownRepairs: [...current.shownRepairs, ...added],
+            placed: { ...current.placed, ...placed }
+        });
     }
 
     /**

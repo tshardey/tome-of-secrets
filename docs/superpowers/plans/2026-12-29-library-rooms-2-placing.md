@@ -165,6 +165,7 @@ The maintainer likes the cat on the booth's blanket, the moth at the desk lamp a
 - An own place whose object has a `shows` rule that is not met is not offered and shows nothing: there is no blanket before `create-cozy-nooks`. This is the one exception to "nothing waits for a repair"; the cat can stand on a floor spot meanwhile.
 - "Each thing stands in one spot per room" still holds: the cat lies on its blanket **or** sits on its tomes in a floor spot, as the player picks. The asleep and awake cats stay as they are, on the blanket only.
 - **First day:** the cat goes to `own-cat` if it is offered, else floor 1, 3; the moth to `own-moth`; the gnome to `own-gnome`; the rest as in "The save". Now all six things fit, and the suitcase takes floor 4.
+- **When a repair opens an own place** (added after Task 7; the maintainer wants the cat to start on the floor and move to the nook when it is repaired): as the repair plays, the own place takes its thing if it is available then, from a floor spot or from nowhere, in the same write that records the repair as shown. So it happens once; if the thing is not available then, nothing moves later by itself.
 - **Art:** `heart/v2/` keeps `cat`, `cat-awake`, `moth`, `gnome` and their shadows; only `painting`, `music` and `wanderer` go. The cat's, the moth's and the gnome's pieces are still made, for floor spots and other rooms.
 - `validateRoom`: a spot with `object` has `only`; `object` names an object of the room that has an `item`; every id in `only` is a piece. Task 4 builds the rules and the check with the test room; Task 7 adds the three places to the Heart.
 
@@ -479,6 +480,7 @@ The other 33 drawings. Removing `heart/v1` from the storage once no cached page 
 - Someone who first uses the gramophone's or the suitcase's atmosphere after the first day sees nothing new in the Heart until they place it on Decorate.
 - The curled cat on the booth's blanket and the cat that wakes are gone; the cat sits on its tomes.
 - Two devices changing the room while offline: the last one synced wins for the whole of `roomDecor`, as today.
+- A first Heart visit made offline writes `roomDecor`. If another device changed its places meanwhile, the two clash, and all of this device's offline work, not only the room, moves into a cloud backup named "Clash", with no question asked. A repair's playback can already do this on `main`.
 - In the reading view only two floor spots are visible.
 - The sound is not here. `RunningSprint.room` is what a sound per room will need.
 

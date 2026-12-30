@@ -373,7 +373,7 @@ describe('objects in the room', () => {
         const effect = (id) => frame.querySelector(`.heart-effect[data-effect="${id}"]`);
         const embers = (id) => [...effect(id).querySelectorAll('.heart-ember')]
             .map((el) => ['cx', 'cy', 'rx', 'ry'].map((key) => Number(el.getAttribute(key))));
-        expect(embers('fire')).toEqual([[196, 368, 24, 24], [212, 392, 52, 24]]);
+        expect(embers('fire')).toEqual([[196, 368, 24, 24], [194, 392, 22, 15]]);
         expect(embers('candle')).toEqual([[295, 247, 20, 20], [344, 247, 20, 20]]);
         // The place is on a parent: the animation's own transform would replace it.
         const place = (id) => effect(id).querySelector('.heart-steam').parentElement.getAttribute('transform');

@@ -4,7 +4,7 @@
  * gnome and the moth.
  */
 import { allItems, atmosphericBuffs, displayPieces, heartRoom } from '../assets/js/character-sheet/data.js';
-import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, withPick } from '../assets/js/services/placeRules.js';
+import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, takeOwnPlaces, withPick } from '../assets/js/services/placeRules.js';
 import { SEAL, testRoom } from './helpers/testRoom.js';
 
 const [CAT, GNOME, MOTH, RAVEN, PAINTING, CANDLE] = ['tome-bound-cat', 'garden-gnome', 'mystical-moth',
@@ -184,6 +184,27 @@ describe("a room's own places", () => {
         expect(withPick(testRoom, { 'floor-1': RAVEN }, OWN, RAVEN)).toEqual({ [OWN]: RAVEN });
         expect(withPick(testRoom, { [OWN]: RAVEN }, 'floor-2', RAVEN)).toEqual({ 'floor-2': RAVEN });
         expect(Object.values(shownPlaces(testRoom, { [OWN]: RAVEN, 'floor-2': RAVEN }, raven([SEAL])))).toEqual([RAVEN]);
+    });
+});
+
+describe('an own place that a repair opens', () => {
+    const played = (room, picks, save, before, after) =>
+        takeOwnPlaces(room, picks, things(room, { ...save, repairedIds: after }), { before, after });
+
+    test('takes its thing from a floor spot, or from nowhere, and leaves the others', () => {
+        const save = { equipped: [CAT, GNOME] };
+        expect(played(heartWithOwn, { 'floor-1': CAT, 'floor-3': GNOME }, save, [], [NOOKS])).toEqual({ 'own-cat': CAT, 'floor-3': GNOME });
+        expect(played(heartWithOwn, {}, save, [], [NOOKS])).toEqual({ 'own-cat': CAT });
+        expect(played(testRoom, { 'floor-2': RAVEN }, { equipped: [RAVEN] }, [], [SEAL])).toEqual({ 'own-raven': RAVEN });
+    });
+
+    test('changes nothing without the thing, by another repair, or when it was open before', () => {
+        const picks = { 'floor-1': CAT };
+        expect(played(heartWithOwn, picks, {}, [], [NOOKS])).toBe(picks);
+        expect(played(heartWithOwn, picks, { equipped: [CAT] }, [], ['repair-front-desk'])).toBe(picks);
+        expect(played(heartWithOwn, picks, { equipped: [CAT] }, [NOOKS], [NOOKS, 'repair-front-desk'])).toBe(picks);
+        const there = { 'own-cat': CAT };
+        expect(played(heartWithOwn, there, { equipped: [CAT] }, [], [NOOKS])).toBe(there);
     });
 });
 

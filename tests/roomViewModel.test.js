@@ -382,6 +382,32 @@ describe('heartRoom.json', () => {
         ]);
     });
 
+    test('every spot is where the art worker measured it, on the pictures of heart/v2', () => {
+        // Foot (on a wall: the middle), scale, free width and height. The own places were read off their objects' boxes.
+        expect(Object.fromEntries(heartRoom.spots.map(({ id, foot, scale, free }) => [id, [...foot, scale, ...free]]))).toEqual({
+            'floor-1': [1185, 1288, 1, 165, 237],
+            'floor-2': [716, 1348, 1, 156, 253],
+            'floor-3': [530, 1652, 1, 187, 200],
+            'floor-4': [1208, 1791, 1, 223, 243],
+            'floor-5': [540, 1432, 1, 185, 200],
+            'wall-1': [580, 566, 0.82, 180, 232],
+            'wall-2': [597, 812, 0.8, 166, 232],
+            'wall-3': [797, 578, 0.6, 135, 190],
+            'wall-4': [797, 778, 0.6, 135, 190],
+            'own-cat': [1124, 1060, 1, 100, 60],
+            'own-gnome': [1029, 846, 1, 76, 136],
+            'own-moth': [1265, 1344, 1, 90, 80]
+        });
+    });
+
+    test('no firelight reaches the middle of a floor spot: it lies over the things and would wash them out', () => {
+        const embers = Object.values(heartRoom.effects).flatMap((effect) => effect.embers ?? []).map((ember) => ember.map((n) => n * 3.2));
+        for (const { id, foot: [x, y], free: [, height] } of heartRoom.spots.filter((spot) => spot.kind === 'floor' && !spot.object)) {
+            const reaching = embers.filter(([cx, cy, rx, ry]) => Math.abs(cx - x) < rx && cy + ry > y - height && cy - ry < y);
+            expect([id, reaching]).toEqual([id, []]);
+        }
+    });
+
     test('an own place is marked where its object is drawn', () => {
         for (const { id, object, foot, free: [width, height] } of heartRoom.spots.filter((spot) => spot.object)) {
             const [left, top, w, h] = heartRoom.figures[object].map((n) => n * 20.48);

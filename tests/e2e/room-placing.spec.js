@@ -126,6 +126,29 @@ test.describe('The first visit', () => {
     });
 });
 
+test('the cat goes from the floor to its blanket as the nooks are repaired, once, also with a reload in between', async ({ page }) => {
+    const roomDecor = { theme: 'dark', shownRepairs: [], placed: { heart: { 'floor-1': CAT } } };
+    await setUp(page, { shown: [], extra: { ...equipped(CAT), roomDecor } });
+    await openRoom(page);
+    await expect(piece(page, CAT)).toHaveCSS('opacity', '1');
+    await expect(part(page, 'skip')).toBeVisible();
+    expect(await placed(page)).toEqual({ 'floor-1': CAT });
+    await reload(page); // before the repair has appeared
+    await expect(object(page, 'cat-awake')).toHaveCSS('opacity', '1', { timeout: 15_000 });
+    await expect(shownPiece(page, CAT)).toHaveCount(0);
+    expect(await placed(page)).toEqual({ 'own-cat': CAT });
+
+    // Where the player puts it afterwards, it stays.
+    await expect(part(page, 'look')).toBeVisible({ timeout: 15_000 });
+    await openDecorate(page);
+    await openSpot(page, 'floor-3');
+    await thing(page, NAMES[CAT]).click();
+    await expect(shownPiece(page, CAT)).toHaveCount(1);
+    await reload(page);
+    await expect(piece(page, CAT)).toHaveCSS('opacity', '1');
+    expect(await placed(page)).toEqual({ 'floor-3': CAT });
+});
+
 test.describe('Choosing', () => {
     test('an emptied spot stays empty after a reload', async ({ page }) => {
         await setUp(page);

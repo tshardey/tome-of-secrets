@@ -136,6 +136,26 @@ export function withPick(room, picks, spotId, pieceId) {
     return { ...Object.fromEntries(others), [spotId]: pieceId };
 }
 
+/**
+ * The picks after repairs have played: an own place that they open takes its thing, from a floor
+ * spot or from nowhere, so that the thing in its place is part of what the repair shows. Nothing
+ * moves for a thing that is not available, or an own place that was open already.
+ * @param {Object} room
+ * @param {Object<string, string>} picks - Never changed
+ * @param {Thing[]} things - From availableThings, with the repairs of `after`
+ * @param {{ before: string[], after: string[], choices?: Object<string, string> }} repairs - Those in the room
+ * @returns {Object<string, string>} New picks, or `picks` itself when nothing moves
+ */
+export function takeOwnPlaces(room, picks, things, { before, after, choices }) {
+    const wereOpen = offeredSpots(room, { repairedIds: before, choices });
+    return offeredSpots(room, { repairedIds: after, choices })
+        .filter((spot) => spot.object && !wereOpen.includes(spot) && !entry(picks, spot.id))
+        .reduce((now, { id: spotId }) => {
+            const thing = things.find(({ hasPicture, spots }) => hasPicture && spots.includes(spotId));
+            return thing ? withPick(room, now, spotId, thing.id) : now;
+        }, picks);
+}
+
 /** What the Heart's picture showed before things could be placed, with the spots each may take. */
 const FIRST_DAY = [
     ['tome-bound-cat', ['own-cat', 'floor-1', 'floor-3']],

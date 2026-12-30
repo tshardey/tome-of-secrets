@@ -41,6 +41,7 @@
  * services/placeRules.js says what may stand where, and the save keeps the picks. The first time a
  * room opens, placeFirstThings() places what it starts with, before the first drawing. If the save
  * refuses, those things stand there for this visit, and are saved with the player's first pick.
+ * A repair that opens an own place (the cat's blanket) brings its thing there as it plays.
  */
 
 import { BaseController } from './BaseController.js';
@@ -56,7 +57,7 @@ import { ORIGINAL } from '../config/decorConfig.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { findItem, groupsOf, isGroupUnlocked, lookOf, repairsInRoom } from '../services/decorRules.js';
 import { todayIsoDate } from '../services/FundLedgerService.js';
-import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces } from '../services/placeRules.js';
+import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, takeOwnPlaces } from '../services/placeRules.js';
 import { count } from '../services/sprintRules.js';
 import { getActiveTab } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
@@ -770,6 +771,21 @@ export class RoomController extends BaseController {
         return this.unsavedPlaces === null;
     }
 
+    /**
+     * What stands where once these repairs have played. The save is read here: a repair that another
+     * tab has shown is in it already, and moves nothing a second time.
+     * @returns {Object<string, string>|undefined} undefined when the room was never placed
+     */
+    picksAfter(ids) {
+        const { stateAdapter, room, choices } = this;
+        const picks = stateAdapter.getPlaced(room.key) ?? this.unsavedPlaces;
+        if (!picks) return undefined;
+        const { shownRepairs } = stateAdapter.getRoomDecor();
+        const [before, after] = [shownRepairs, [...shownRepairs, ...ids]]
+            .map((shown) => repairsInRoom(stateAdapter.getCompletedRestorationProjects(), shown));
+        return takeOwnPlaces(room, picks, this.thingsWith(after), { before, after, choices });
+    }
+
     /** @returns {import('../components/PlacePanel.js').PlaceView} */
     placesView() {
         const { openSpot, picks, view: { places } } = this;
@@ -1035,10 +1051,14 @@ export class RoomController extends BaseController {
         if (this.stale) void this.drawScene();
     }
 
-    /** Record repairs as shown; if the save refuses, treat them as shown for this visit. */
+    /**
+     * Record repairs as shown, with the things that take their own places by them; if the save
+     * refuses, treat the repairs as shown for this visit. They play again on the next one.
+     */
     markShown(ids) {
+        const picks = this.picksAfter(ids);
         // When it saves, its event refreshes the list.
-        if (!this.stateAdapter.markRepairsShown(ids)) this.showForThisVisit(ids);
+        if (!this.stateAdapter.markRepairsShown(ids, picks && { [this.room.key]: picks })) this.showForThisVisit(ids);
     }
 
     showForThisVisit(ids) {

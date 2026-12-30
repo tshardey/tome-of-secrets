@@ -256,6 +256,139 @@ describe('the first day', () => {
     });
 });
 
+describe('when the nooks are repaired, the cat takes its blanket', () => {
+    const WAITING = { things: [CAT, GNOME], completed: [NOOK], shown: [], placed: { 'floor-1': CAT, 'own-gnome': GNOME } };
+    const ON_BLANKET = { 'own-cat': CAT, 'own-gnome': GNOME };
+    /** Every version of roomDecor that was written from here on. */
+    const recordWrites = () => {
+        const write = jest.spyOn(Storage.prototype, 'setItem');
+        return () => write.mock.calls.filter(([key]) => key === STORAGE_KEYS.ROOM_DECOR).map(([, value]) => JSON.parse(value));
+    };
+    afterEach(() => jest.restoreAllMocks());
+
+    test('from the floor, as the repair plays, in the write that records it, and only once', async () => {
+        load(WAITING);
+        const writes = recordWrites();
+        await visit();
+        expect(standing()).toEqual({ 'floor-1': CAT, 'own-gnome': GNOME });
+        expect(writes()).toEqual([]);
+        await advance(10000);
+        expect(standing()).toEqual(ON_BLANKET);
+        expect(lastView().objects.has('cat-awake')).toBe(true);
+        leave();
+        await visit();
+        await advance(10000);
+        // One write: a reload at any moment finds both or neither.
+        expect(writes().map(({ shownRepairs, placed: { heart } }) => [shownRepairs, heart])).toEqual([[[NOOK], ON_BLANKET]]);
+    });
+
+    test('also from nowhere, and from a slot', async () => {
+        load({ ...WAITING, placed: {} });
+        await visit();
+        await advance(10000);
+        expect(placed()).toEqual({ 'own-cat': CAT });
+
+        load({ completed: [NOOK], shown: [], placed: { 'floor-3': CAT },
+            slots: { [STORAGE_KEYS.PASSIVE_FAMILIAR_SLOTS]: [{ slotId: 's1', itemName: 'Tome-Bound Cat', unlockedFrom: null }] } });
+        await visit();
+        await advance(10000);
+        expect(placed()).toEqual({ 'own-cat': CAT });
+    });
+
+    test('with Skip, and with reduced motion', async () => {
+        load(WAITING);
+        await visit();
+        click(part('skip'));
+        await flush();
+        expect(placed()).toEqual(ON_BLANKET);
+
+        window.matchMedia = jest.fn(() => ({ matches: true }));
+        load(WAITING);
+        await visit();
+        await advance(1000);
+        delete window.matchMedia;
+        expect(placed()).toEqual(ON_BLANKET);
+    });
+
+    test('not when it is not available then, and not by itself later', async () => {
+        load({ ...WAITING, things: [GNOME] });
+        await visit();
+        await advance(10000);
+        expect(stateAdapter.getRoomDecor().shownRepairs).toEqual([NOOK]);
+        expect(placed()).toEqual(WAITING.placed);
+        stateAdapter.state[STORAGE_KEYS.EQUIPPED_ITEMS] = equipped(CAT, GNOME);
+        leave();
+        await visit();
+        await advance(10000);
+        expect(standing()).toEqual(WAITING.placed);
+    });
+
+    test('it stays where it lies already, and where the player puts it afterwards', async () => {
+        load({ ...WAITING, placed: ON_BLANKET });
+        await visit();
+        await advance(10000);
+        expect(placed()).toEqual(ON_BLANKET);
+        stateAdapter.setPlaced('heart', 'floor-3', CAT);
+        leave();
+        await visit();
+        await advance(10000);
+        expect(placed()).toEqual({ 'own-gnome': GNOME, 'floor-3': CAT });
+    });
+
+    test('an old save with the nooks repaired long ago is untouched', async () => {
+        load({ ...WAITING, shown: [NOOK] });
+        const writes = recordWrites();
+        await visit();
+        await advance(10000);
+        expect(standing()).toEqual(WAITING.placed);
+        expect(writes()).toEqual([]);
+    });
+
+    test('a later repair does not fetch it from the floor again', async () => {
+        const DESK = 'repair-front-desk';
+        load({ ...WAITING, completed: [NOOK, DESK], shown: [NOOK] });
+        await visit();
+        await advance(10000);
+        expect(stateAdapter.getRoomDecor().shownRepairs).toEqual([NOOK, DESK]);
+        expect(placed()).toEqual(WAITING.placed);
+    });
+
+    test('when another tab has played it meanwhile, what the player did there counts', async () => {
+        load(WAITING);
+        await visit();
+        const there = { 'own-gnome': GNOME, 'floor-3': CAT };
+        localStorage.setItem(STORAGE_KEYS.ROOM_DECOR, JSON.stringify({
+            ...stateAdapter.getRoomDecor(), shownRepairs: [NOOK], placed: { heart: there }
+        }));
+        await advance(10000);
+        expect(placed()).toEqual(there);
+    });
+
+    test('a refused write leaves it on the floor, and the next visit plays and tries again', async () => {
+        load(WAITING);
+        const refused = jest.spyOn(stateAdapter, 'markRepairsShown').mockReturnValue(null);
+        await visit();
+        await advance(10000);
+        expect(standing()).toEqual(WAITING.placed);
+        leave();
+        refused.mockRestore();
+        await visit();
+        await advance(10000);
+        expect(placed()).toEqual(ON_BLANKET);
+    });
+
+    test('after a refused first day, the first places are saved with it', async () => {
+        load({ things: [CAT, GNOME] });
+        jest.spyOn(stateAdapter, 'placeOnce').mockReturnValue(null);
+        await visit();
+        expect(standing()).toEqual({ 'floor-1': CAT, 'own-gnome': GNOME });
+        stateAdapter.completeRestorationProject(NOOK);
+        await advance(10000);
+        expect(placed()).toEqual(ON_BLANKET);
+        expect(standing()).toEqual(ON_BLANKET);
+    });
+});
+
 describe('choosing on Decorate', () => {
     test('the list comes and goes with Decorate', async () => {
         load({ things: [CAT], completed: [NOOK] });
@@ -468,6 +601,15 @@ describe('another tab', () => {
         chooseElsewhere({ 'floor-4': RAVEN });
         await flush();
         expect(standing()).toEqual({ 'floor-4': RAVEN });
+    });
+
+    test('another key in the storage draws nothing', async () => {
+        load({ things: [RAVEN], placed: { 'floor-1': RAVEN } });
+        await visit();
+        const drawn = views().length;
+        window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEYS.BOOKS }));
+        await flush();
+        expect(views()).toHaveLength(drawn);
     });
 
     test('in a hidden page only once it can be seen, and then one time', async () => {
