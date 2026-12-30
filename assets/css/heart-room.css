@@ -208,6 +208,12 @@
     transition: opacity 0.8s;
 }
 
+/* A thing that leaves its spot or its own place is gone at once: it may be fading in elsewhere. */
+.heart-piece:not(.on),
+.heart-object--left:not(.on) {
+    transition: none;
+}
+
 .heart-theme.on,
 .heart-theme img[data-layer].on,
 .heart-object.on {

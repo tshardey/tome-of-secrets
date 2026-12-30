@@ -58,7 +58,7 @@ const CATS = {
 };
 
 /** The own place that draws an object, or the object it stands in for: the Heart's two cats share one. */
-function ownPlaceOf(room, { id, standIn }) {
+export function ownPlaceOf(room, { id, standIn }) {
     return room.spots.find(({ object }) => object && (object === id || object === standIn));
 }
 

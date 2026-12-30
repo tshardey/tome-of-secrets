@@ -1,6 +1,6 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { seed, serveArt } = require('./helpers/heartRoom');
-const { testRoom } = require('../helpers/testRoom');
+const { SEAL, testRoom } = require('../helpers/testRoom');
 const heartRoom = require('../../assets/data/heartRoom.json');
 const { pieces: PIECES } = require('../../assets/data/displayPieces.json');
 
@@ -597,7 +597,58 @@ test.describe('Objects in the room', () => {
             await expect(root.locator('.heart-piece[data-spot="floor-3"]')).toHaveCount(2);
         });
 
-        test('a piece fades in where nothing stood, and out when its spot is emptied', async ({ page }) => {
+        /** Show each of `saves` in turn; for every frame, the opacity of each of `files` that is on the page. */
+        const watch = (page, saves, files) => page.evaluate(async ([steps, names]) => {
+            const seen = [];
+            for (const save of steps) {
+                void window.showRoom(save);
+                const until = performance.now() + 1500; // longer than any fade
+                do {
+                    await new Promise(requestAnimationFrame);
+                    seen.push(names.map((name) => [...document.querySelectorAll(`#test-frame :is([data-piece="${name}"], [data-object="${name}"])`)]
+                        .map((el) => Number(getComputedStyle(el).opacity))));
+                } while (performance.now() < until);
+            }
+            return seen;
+        }, [saves, files]);
+
+        for (const [name, ...stops] of [
+            ['from spot to spot and back', 'floor-1', 'floor-3', 'floor-1'],
+            ['from a spot to its own place and back', 'floor-1', 'own-raven', 'floor-1', 'own-raven'],
+        ]) {
+            test(`a moved thing is never visible in two places: ${name}`, async ({ page }) => {
+                await serveArt(page, 'pieces/v1');
+                await serveArt(page, 'test-room/v1');
+                const { root, show } = await openScene(page, testRoom);
+                const at = (spot) => ({ completed: [SEAL], shown: [SEAL], places: { [spot]: 'raven-familiar' } });
+                await show(at(stops[0]));
+                await expect(root.locator(':is([data-piece="raven-familiar"], [data-object="raven"]).on')).toHaveCSS('opacity', '1');
+                const frames = await watch(page, stops.slice(1).map(at), ['raven-familiar', 'raven', 'raven-familiar-shadow', 'raven-shadow']);
+                const visible = (opacities) => opacities.flat().filter((n) => n > 0);
+                for (const [piece, object, pieceShadow, shadow] of frames) {
+                    expect(visible([piece, object]).length).toBeLessThanOrEqual(1);
+                    expect(visible([pieceShadow, shadow]).length).toBeLessThanOrEqual(1);
+                }
+                expect(visible(frames.at(-1).slice(0, 2))).toEqual([1]);
+                // With no fade at all this would prove little.
+                expect(frames.some((frame) => visible(frame).some((n) => n < 1))).toBe(true);
+            });
+        }
+
+        test('on their own place the two cats still fade into each other, without a gap', async ({ page }) => {
+            const ownCat = { id: 'own-cat', kind: 'floor', name: 'On the blanket', foot: [1100, 1100], scale: 1, flip: false,
+                free: [80, 50], only: ['tome-bound-cat'], object: 'cat' };
+            await serveArt(page);
+            const { show, object: prop } = await openScene(page, { ...heartRoom, spots: [...heartRoom.spots, ownCat] });
+            const save = (reader) => ({ completed: [NOOKS], shown: [NOOKS], places: { 'own-cat': 'tome-bound-cat' }, reader });
+            await show(save('reading'));
+            await expect(prop('cat')).toHaveCSS('opacity', '1');
+            const frames = await watch(page, [save(null), save('reading')], ['cat', 'cat-awake']);
+            for (const [[asleep], [awake]] of frames) expect(asleep + awake).toBeGreaterThan(0.5);
+            expect(frames.at(-1)).toEqual([[1], [0]]);
+        });
+
+        test('a piece fades in where nothing stood, and is gone at once when its spot is emptied', async ({ page }) => {
             const { show, piece } = await openPieces(page);
             await show({});
             const opacities = (places) => page.evaluate(async ([wanted, file]) => {
@@ -615,7 +666,7 @@ test.describe('Objects in the room', () => {
             const shown = await opacities({ 'floor-3': CAT });
             expect(shown.at(-1)).toBe(1);
             expect(shown.some((n) => n > 0 && n < 1), shown.join()).toBe(true);
-            expect((await opacities({})).at(-1)).toBe(0);
+            expect(await opacities({})).toEqual([0]); // in the first frame
             await expect(piece(CAT)).not.toHaveClass(/\bon\b/);
         });
 

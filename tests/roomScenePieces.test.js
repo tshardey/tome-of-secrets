@@ -138,6 +138,31 @@ describe('where a piece stands', () => {
         expect(notes()).toEqual([]);
     });
 
+    test('a spot that shrinks its piece shrinks the effect and its distance from the foot', async () => {
+        const spots = testRoom.spots.map((spot) => (spot.id === 'floor-1' ? { ...spot, scale: 0.5 } : spot));
+        const { show, all } = mount({ ...testRoom, spots });
+        await show({ 'floor-1': GRAMOPHONE });
+        await flush();
+        const [x, y] = spotOf('floor-1').foot;
+        const { notes: [dx, dy], scale } = displayPieces.pieces[GRAMOPHONE].effect;
+        const [left, top, size] = all('.heart-effect [transform]')[0].getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+        expect(left).toBeCloseTo((x + dx / 2) * 0.3125, 2);
+        expect(top).toBeCloseTo((y + dy / 2) * 0.3125, 2);
+        expect(size).toBeCloseTo((scale / 2) * 0.3125, 2);
+    });
+
+    test('no notes rise from another piece while the gramophone is on its way', async () => {
+        const { show, things, all } = mount();
+        await show({ 'floor-1': RAVEN });
+        await flush();
+        hold(GRAMOPHONE);
+        await show({ 'floor-1': GRAMOPHONE });
+        await flush();
+        expect([things(), all('.heart-effect')]).toEqual([{ 'floor-1': RAVEN }, []]);
+        await release(GRAMOPHONE);
+        expect(all('.heart-effect')).toHaveLength(1);
+    });
+
     test('the notes are as large as the Heart has them today, and rise from the horn', () => {
         const { notes, scale } = displayPieces.pieces[GRAMOPHONE].effect;
         expect(scale * 0.3125).toBeCloseTo(heartRoom.effects.music.scale, 2);
@@ -441,11 +466,13 @@ describe('the marked spot', () => {
         const [ring] = all('.heart-spot-mark ellipse');
         expect(Number(ring.getAttribute('cx'))).toBeCloseTo(1264 * 0.3125, 2);
         expect(Number(ring.getAttribute('cy'))).toBeCloseTo(1518 * 0.3125, 2);
+        expect(Number(ring.getAttribute('rx')) * 2).toBeCloseTo(208 * 0.3125, 2); // as wide as the spot is free
         await show({}, { markedSpot: 'wall-1' });
         expect(marks(all)).toEqual([['wall-1', 'wall']]);
         const [frame] = all('.heart-spot-mark rect');
         const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((name) => Number(frame.getAttribute(name)));
         expect([x + width / 2, y + height / 2].map((n) => Math.round(n / 0.3125))).toEqual([366, 717]);
+        expect([width, height].map((n) => Math.round(n / 0.3125))).toEqual([201, 297]);
         await show();
         expect(marks(all)).toEqual([]);
     });
@@ -459,6 +486,17 @@ describe('the marked spot', () => {
         await show({}, { markedSpot: 'floor-1' });
         await show({}, { markedSpot: 'floor-9' });
         expect(marks(all)).toEqual([]);
+    });
+
+    test('lies over the lights and under the outlines with their pins', async () => {
+        const { show, all } = mount();
+        await show({ 'floor-1': GRAMOPHONE }, { markedSpot: 'floor-1' });
+        await flush();
+        const [mark] = all('.heart-spot-mark');
+        const isBelow = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(all('.heart-outline')).toHaveLength(3);
+        all('.heart-outline').forEach((outline) => expect(isBelow(mark, outline)).toBe(true));
+        all('.heart-effect').forEach((effect) => expect(isBelow(effect, mark)).toBe(true));
     });
 
     test('a redraw of the same spot leaves it in place', async () => {

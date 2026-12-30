@@ -95,9 +95,12 @@
  *   Inline: left, top, width, height; visibility (hidden while failed).
  * img.heart-object.heart-piece[data-spot][data-piece]  at most one pair for each spot: `<piece>-shadow` among
  *                              the shadows and `<piece>` among the pictures. They follow the rules of an
- *                              object, and .on fades one in where nothing stood; one that replaces
- *                              another comes with .on already, so there is no fade.
+ *                              object, but fade only in, and only where nothing stood: one that replaces
+ *                              another comes with .on already, and without .on there is no transition,
+ *                              or a moved piece would be seen in both places.
  *   Inline: as an object's, and transform on the picture in a spot with `flip`.
+ * .heart-object--left          on an own place's object while its thing is not there: without .on, no
+ *                              transition either. (The two cats still fade into each other on their place.)
  * .heart-cam > svg             position: absolute; inset: 0; width: 100%; height: 100%; display: block.
  * .heart-outline[data-project-id]  a focusable role="button" holding a polygon and maybe a pin
  *   cursor: pointer; outline: none. Its polygon: stroke: transparent; stroke-width: 2.5;
@@ -122,7 +125,7 @@
 
 import { displayPieces } from '../character-sheet/data.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
-import { BLEND_LAYERS } from '../viewModels/roomViewModel.js';
+import { BLEND_LAYERS, ownPlaceOf } from '../viewModels/roomViewModel.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VIEW_SIZE = 640; // cameras, pins and outlines are in this unit
@@ -599,6 +602,10 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
                 files.forEach((file) => wantedFiles.add(file));
             }
             if (room.effects[id]) drawLight(effects, id, visible, () => createEffect(room, id, room.effects[id]));
+            const ownPlace = ownPlaceOf(room, object);
+            if (!ownPlace) return;
+            const hasLeft = !places.some(({ spot }) => spot === ownPlace.id);
+            files.forEach((file) => objectPictures.get(file).img.classList.toggle('heart-object--left', hasLeft));
         });
         objectPictures.forEach(({ img, status }, file) =>
             img.classList.toggle('on', wantedFiles.has(file) && status === 'loaded'));
