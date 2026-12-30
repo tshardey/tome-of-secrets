@@ -1,5 +1,5 @@
 import { createHeartRoomScene } from '../assets/js/components/HeartRoomScene.js';
-import { createHeartRoomViewModel } from '../assets/js/viewModels/roomViewModel.js';
+import { createRoomViewModel } from '../assets/js/viewModels/roomViewModel.js';
 import { heartRoom } from '../assets/js/character-sheet/data.js';
 import { RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
 
@@ -10,13 +10,16 @@ const FLAMES = heartRoom.flames.map((_flame, i) => `flame${i}`);
 
 let frame, scene, onSelect, onTint, decodes, decodePicture;
 
+/** Colors by group → the items the view model takes. */
+const itemsOf = (look) => look && Object.fromEntries(Object.entries(look).map(([group, tint]) => [group, tint && { tint }]));
+
 /** What the controller passes in: the view model's output for these finished and shown repairs. */
 const view = ({ repaired = [], theme = 'dark', cat = false, items = [], atmospheres, reader, look, skinTone, active = [], ...rest } = {}) => ({
-    ...createHeartRoomViewModel({
+    ...createRoomViewModel(heartRoom, {
         completed: repaired, shown: repaired, blueprints: 0, theme,
         activeQuests: active.map((projectId) => ({ type: RESTORATION_QUEST_TYPE, restorationData: { projectId } })),
         itemNames: cat ? ['Tome-Bound Cat', ...items] : items,
-        atmospheres, reader, look, skinTone
+        atmospheres, reader, look: itemsOf(look), skinTone
     }),
     selectedId: null,
     ...rest
@@ -97,6 +100,7 @@ describe('pictures', () => {
         await scene.show(view());
         const order = [...themeEl('dark').children].map((i) => i.dataset.layer);
         expect([...order].sort()).toEqual(['rundown', 'full', ...Object.keys(heartRoom.layers), ...FLAMES].sort());
+        expect(order).toEqual(heartRoom.stack);
         expect(order.slice(0, 3)).toEqual(['rundown', 'floor', 'walls']);
         expect(order[order.length - 1]).toBe('full');
         ['desk', 'nook', 'hearth'].forEach((piece) =>
@@ -1010,7 +1014,7 @@ describe('outlines and pins', () => {
         expect(outline(DESK).getAttribute('aria-label')).toBe('Repair the Front Desk, needs repair');
         expect(outline(NOOK).getAttribute('aria-label')).toMatch(/, in progress$/);
         expect(outline(DOORS).getAttribute('aria-label')).toMatch(/, repaired$/);
-        const waiting = createHeartRoomViewModel({ completed: [DESK], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark' });
+        const waiting = createRoomViewModel(heartRoom, { completed: [DESK], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark' });
         await scene.show(waiting);
         expect(outline(DESK).getAttribute('aria-label')).toBe('Repair the Front Desk, finished');
         expect(outline(DESK).querySelector('.heart-pin')).not.toBeNull();   // the picture is still broken

@@ -386,8 +386,8 @@ test.describe('Objects in the room', () => {
         await waitForAppReady(page);
         await page.evaluate(async () => {
             const load = (path) => import(new URL(`assets/js/${path}`, document.baseURI).href);
-            const [{ createHeartRoomScene }, { createHeartRoomViewModel }] = await Promise.all([
-                load('components/HeartRoomScene.js'), load('viewModels/roomViewModel.js')
+            const [{ createHeartRoomScene }, { createRoomViewModel }, { getRoom, HEART }] = await Promise.all([
+                load('components/HeartRoomScene.js'), load('viewModels/roomViewModel.js'), load('restoration/rooms.js')
             ]);
             const el = document.createElement('div');
             el.id = 'test-frame';
@@ -402,7 +402,7 @@ test.describe('Objects in the room', () => {
                 onTint: (...news) => window.tinted.push(news)
             });
             window.showRoom = ({ selectable, ...save }) => scene.show({
-                ...createHeartRoomViewModel({
+                ...createRoomViewModel(getRoom(HEART), {
                     completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...save
                 }),
                 selectable
@@ -516,7 +516,7 @@ test.describe('Objects in the room', () => {
     });
 
     test.describe('colors', () => {
-        const BURGUNDY = { walls: '#7a2430', rug: null, booth: null };
+        const BURGUNDY = { walls: { tint: '#7a2430' }, rug: null, booth: null };
         const REPAIRS = { completed: [DOORS], shown: [DOORS] };
         // In percent of the room, on both sides of two edges of the wallpaper's box (heartRoom.json).
         const ON_WALL = [[8, 20], [50, 71]];

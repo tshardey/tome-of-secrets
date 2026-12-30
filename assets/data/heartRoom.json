@@ -1,5 +1,48 @@
 {
+    "key": "heart",
+    "section": "heart",
+    "name": "Heart of the Library",
+    "themes": ["dark", "light"],
     "imageBase": "assets/images/heart/v1/",
+    "stack": [
+        "rundown", "floor", "walls", "doors", "catalog", "bookcase", "hearth", "hearthclean",
+        "nook", "nookclean", "desk", "deskclean", "unlit",
+        "flame0", "flame1", "flame2", "flame3", "flame4", "flame5", "flame6", "flame7",
+        "flame8", "flame9", "flame10", "flame11", "flame12", "flame13", "flame14",
+        "chandelier", "full"
+    ],
+    "over": [],
+    "shows": {
+        "floor": { "atLeast": 2 },
+        "walls": { "atLeast": 3 },
+        "doors": { "all": ["restore-grand-entrance"] },
+        "catalog": { "all": ["restore-main-catalog"] },
+        "bookcase": { "atLeast": 4 },
+        "hearth": { "all": ["create-cozy-nooks"] },
+        "hearthclean": { "all": ["create-cozy-nooks"], "atLeast": 2 },
+        "nook": { "all": ["create-cozy-nooks"] },
+        "nookclean": { "all": ["create-cozy-nooks"], "atLeast": 2 },
+        "desk": { "all": ["repair-front-desk"] },
+        "deskclean": { "all": ["repair-front-desk"], "atLeast": 2 },
+        "unlit": { "all": ["polish-grand-chandelier"] },
+        "flame0": { "all": ["polish-grand-chandelier"] },
+        "flame1": { "all": ["polish-grand-chandelier"] },
+        "flame2": { "all": ["polish-grand-chandelier"] },
+        "flame3": { "all": ["polish-grand-chandelier"] },
+        "flame4": { "all": ["polish-grand-chandelier"] },
+        "flame5": { "all": ["polish-grand-chandelier"] },
+        "flame6": { "all": ["polish-grand-chandelier"] },
+        "flame7": { "all": ["polish-grand-chandelier"] },
+        "flame8": { "all": ["polish-grand-chandelier"] },
+        "flame9": { "all": ["polish-grand-chandelier"] },
+        "flame10": { "all": ["polish-grand-chandelier"] },
+        "flame11": { "all": ["polish-grand-chandelier"] },
+        "flame12": { "all": ["polish-grand-chandelier"] },
+        "flame13": { "all": ["polish-grand-chandelier"] },
+        "flame14": { "all": ["polish-grand-chandelier"] },
+        "chandelier": { "all": ["polish-grand-chandelier"] },
+        "full": { "atLeast": 5 }
+    },
     "layers": {
         "doors": [7.178, 33.203, 18.408, 39.062],
         "catalog": [62.598, 46.582, 12.549, 17.236],
@@ -64,9 +107,9 @@
         { "id": "skin-tan", "files": ["skin-tan"], "needs": "reader", "skin": "tan", "standIn": "skin-brown" },
         { "id": "skin-honey", "files": ["skin-honey"], "needs": "reader", "skin": "honey", "standIn": "skin-brown" },
         { "id": "skin-fair", "files": ["skin-fair"], "needs": "reader", "skin": "fair", "standIn": "skin-brown" },
-        { "id": "reader-toe", "files": ["reader-toe"], "needs": "reader" },
-        { "id": "cat", "files": ["cat-shadow", "cat"], "item": "Tome-Bound Cat", "standIn": "cat-awake" },
-        { "id": "cat-awake", "files": ["cat-awake-shadow", "cat-awake"], "item": "Tome-Bound Cat", "standIn": "cat" },
+        { "id": "reader-toe", "files": ["reader-toe"], "needs": "reader", "shows": { "none": ["create-cozy-nooks"] } },
+        { "id": "cat", "files": ["cat-shadow", "cat"], "item": "Tome-Bound Cat", "standIn": "cat-awake", "shows": { "all": ["create-cozy-nooks"] } },
+        { "id": "cat-awake", "files": ["cat-awake-shadow", "cat-awake"], "item": "Tome-Bound Cat", "standIn": "cat", "shows": { "all": ["create-cozy-nooks"] } },
         { "id": "tea", "files": ["tea-shadow", "tea"], "buff": "the-herbalists-nook" },
         { "id": "music", "files": ["music-shadow", "music"], "buff": "the-soundscape-spire" },
         { "id": "clouds", "files": ["clouds-shadow", "clouds"], "buff": "head-in-the-clouds" },
@@ -75,9 +118,9 @@
         { "id": "moth", "files": ["moth-shadow", "moth"], "item": "Mystical Moth" }
     ],
     "tints": {
-        "walls": { "always": "paper-walls", "pieces": ["doors", "catalog", "bookcase", "chandelier", "hearth", "nook"] },
-        "rug": { "always": "tint-rug" },
-        "booth": { "always": "leather-booth" }
+        "walls": { "blend": "color", "always": "paper-walls", "maskPrefix": "paper-", "pieces": ["doors", "catalog", "bookcase", "chandelier", "hearth", "nook"] },
+        "rug": { "blend": "color", "always": "tint-rug" },
+        "booth": { "blend": "color", "always": "leather-booth" }
     },
     "masks": {
         "paper-walls": [6.25, 7.1, 87.6, 65.6],
@@ -118,6 +161,28 @@
         "desk": [432, 464, 2.2],
         "catalog": [443, 353, 2.6],
         "chandelier": [416, 225, 2]
+    },
+    "readingCamera": "nook",
+    "lights": "polish-grand-chandelier",
+    "without": [],
+    "spots": [
+        { "id": "floor-1", "kind": "floor", "name": "Beside the tea table", "foot": [1185, 1288], "scale": 1, "flip": false, "free": [165, 237] },
+        { "id": "floor-2", "kind": "floor", "name": "By the hearth", "foot": [708, 1348], "scale": 1, "flip": false, "free": [131, 253] },
+        { "id": "floor-3", "kind": "floor", "name": "By the entrance", "foot": [530, 1652], "scale": 1, "flip": false, "free": [187, 200] },
+        { "id": "floor-4", "kind": "floor", "name": "Front of the rug", "foot": [1208, 1791], "scale": 1, "flip": false, "free": [223, 243] },
+        { "id": "wall-1", "kind": "wall", "name": "Above the mantel, high", "foot": [590, 606], "scale": 0.82, "flip": false, "free": [180, 240] },
+        { "id": "wall-2", "kind": "wall", "name": "Above the mantel, low", "foot": [597, 820], "scale": 0.8, "flip": false, "free": [180, 230] },
+        { "id": "wall-3", "kind": "wall", "name": "Beside the window, high", "foot": [798, 580], "scale": 0.6, "flip": false, "free": [135, 190] },
+        { "id": "wall-4", "kind": "wall", "name": "Beside the window, low", "foot": [798, 775], "scale": 0.6, "flip": false, "free": [135, 190] }
+    ],
+    "palette": {
+        "accent": "#cca352",
+        "panel": "#2a231d",
+        "border": "#54483b",
+        "text": "#d4c8b0",
+        "bright": "#e8dcc0",
+        "muted": "#b8ab92",
+        "back": "#17202b"
     },
     "projects": {
         "restore-grand-entrance": {

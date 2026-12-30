@@ -34,6 +34,7 @@ import { createDecoratePanel, shortText } from '../components/DecoratePanel.js';
 import { createHeartRoomScene } from '../components/HeartRoomScene.js';
 import { chosenAtmospheres, createSprintPanel } from '../components/SprintPanel.js';
 import { DECOR_GROUPS, ORIGINAL } from '../config/decorConfig.js';
+import { getRoom, HEART } from '../restoration/rooms.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { findItem, isGroupUnlocked, lookOf } from '../services/decorRules.js';
 import { todayIsoDate } from '../services/FundLedgerService.js';
@@ -44,9 +45,10 @@ import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
 import { PHONE_QUERY, READING_SPRINT_EVENT } from '../ui/shellNav.js';
 import { toast } from '../ui/toast.js';
 import { escapeHtml } from '../utils/sanitize.js';
-import { createHeartRoomViewModel, layersAddedBy } from '../viewModels/roomViewModel.js';
+import { createRoomViewModel, layersAddedBy } from '../viewModels/roomViewModel.js';
 
-const SECTION = 'heart';
+const ROOM = getRoom(HEART);
+const SECTION = ROOM.section;
 const CHANDELIER = 'polish-grand-chandelier';
 
 /**
@@ -273,7 +275,7 @@ export class HeartRoomController extends BaseController {
         const { phase, running, setup } = this.dependencies.sprintSession.snapshot();
         const isSetup = phase === 'setup';
         this.decor = decor;
-        const view = createHeartRoomViewModel({
+        const view = createRoomViewModel(ROOM, {
             completed: stateAdapter.getCompletedRestorationProjects(),
             shown: [...decor.shownRepairs, ...this.unsavedShown],
             blueprints: stateAdapter.getDustyBlueprints(),
@@ -388,7 +390,7 @@ export class HeartRoomController extends BaseController {
         return this.stateAdapter.getRoomPurchases().map(({ id }) => id);
     }
 
-    /** The colors to show, after dropping a preview that no longer makes sense. */
+    /** What each group shows, after dropping a preview that no longer makes sense. */
     chooseLook() {
         const ownedIds = this.ownedIds();
         const repairedIds = this.stateAdapter.getRepairsInRoom();
@@ -401,7 +403,7 @@ export class HeartRoomController extends BaseController {
             this.announce(this.message.text);
         }
         const preview = this.trying ? { group: tried.group, itemId: tried.id } : null;
-        const look = lookOf({ inUse: this.decor.inUse, ownedIds, preview, repairedIds });
+        const look = lookOf(ROOM.key, { inUse: this.decor.inUse, ownedIds, preview, repairedIds });
         // The scene says again whether a color can be shown the next time one is wanted.
         Object.keys(look).filter((group) => !look[group]).forEach((group) => this.failedTints.delete(group));
         return look;
@@ -792,7 +794,7 @@ export class HeartRoomController extends BaseController {
 
     /** Whether everything a repair adds to the room, as it now is, can be seen. */
     hasPictures(id, repaired = this.repairedIds()) {
-        return this.scene.hasLoaded(layersAddedBy(id, repaired));
+        return this.scene.hasLoaded(layersAddedBy(ROOM, id, repaired));
     }
 
     repairedIds() {

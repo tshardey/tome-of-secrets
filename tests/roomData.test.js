@@ -3,25 +3,34 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { DECOR_GROUPS, SKIN_TONES } from '../assets/js/config/decorConfig.js';
-import { validateHeartRoom } from '../scripts/validateRoom.js';
+import { validateProjectRooms, validateRoom } from '../scripts/validateRoom.js';
+import { TEST_CATALOG, TEST_GROUPS, testRoom } from './helpers/testRoom.js';
 
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/data', name), 'utf8'));
 const catalogs = {
     items: read('allItems.json'),
     atmosphericBuffs: read('atmosphericBuffs.json'),
-    restorationProjects: read('restorationProjects.json')
+    restorationProjects: read('restorationProjects.json'),
+    decorGroups: DECOR_GROUPS
 };
 /** The messages for a copy of the real file with one thing broken. */
 const problems = (breakIt = () => {}) => {
     const room = read('heartRoom.json');
     breakIt(room);
-    return validateHeartRoom(room, catalogs);
+    return validateRoom(room, catalogs);
+};
+/** The same for the test room. */
+const testRoomProblems = (breakIt = () => {}) => {
+    const room = JSON.parse(JSON.stringify(testRoom));
+    breakIt(room);
+    return validateRoom(room, { ...catalogs, restorationProjects: TEST_CATALOG, decorGroups: TEST_GROUPS });
 };
 const objectOf = (room, id) => room.objects.find((object) => object.id === id);
 
-describe('validateHeartRoom', () => {
-    test('the real file is valid', () => {
+describe('validateRoom', () => {
+    test('the real file and the test room are valid', () => {
         expect(problems()).toEqual([]);
+        expect(testRoomProblems()).toEqual([]);
     });
 
     test.each([
@@ -29,11 +38,39 @@ describe('validateHeartRoom', () => {
         ['an unknown buff', (room) => { objectOf(room, 'fire').buff = 'the-cold-hearth'; }, /"fire" has unknown atmospheric buff "the-cold-hearth"/],
         ['an unknown item', (room) => { objectOf(room, 'gnome').item = 'Garden Troll'; }, /"gnome" has unknown item "Garden Troll"/],
         ['an unknown project', (room) => { room.projects['paint-the-roof'] = { ...room.projects['repair-front-desk'] }; }, /unknown restoration project "paint-the-roof"/],
+        ["another room's project", (room) => { room.projects['seal-cursed-vault'] = { ...room.projects['repair-front-desk'] }; }, /project "seal-cursed-vault" belongs to room "4"/],
+        ['a layer missing from the stack', (room) => { room.stack.splice(room.stack.indexOf('desk'), 1); }, /layer "desk" is in neither stack nor over/],
+        ['a layer painted twice', (room) => { room.stack.push('desk'); }, /layer "desk" is painted more than once/],
+        ['a layer both below and above the colors', (room) => { room.over.push('desk'); }, /layer "desk" is painted more than once/],
+        ['an unknown project in `shows`', (room) => { room.shows.desk.all = ['paint-the-roof']; }, /shows\.desk names "paint-the-roof", which is no project of this room/],
+        ["another room's project in `shows`", (room) => { room.shows.desk = { none: ['seal-cursed-vault'] }; }, /shows\.desk names "seal-cursed-vault"/],
+        ['more repairs than the room has', (room) => { room.shows.full.atLeast = 6; }, /shows\.full has atLeast 6, not a number from 1 to 5/],
+        ['a misspelled part of a rule', (room) => { room.shows.full = { atleast: 5 }; }, /shows\.full has unknown part "atleast"/],
+        ["an object's rule with an unknown project", (room) => { objectOf(room, 'cat').shows.all = ['nook']; }, /object "cat" names "nook"/],
+        ['an unknown group in `shows`', (room) => { room.shows.desk.choice = ['ceiling', 'original']; }, /shows\.desk has a choice of "ceiling"/],
+        ['a choice of a group that lays a color', (room) => { room.shows.desk.choice = ['rug', 'rug-emerald']; }, /shows\.desk has a choice of "rug"/],
+        ['an unknown blend', (room) => { room.tints.rug.blend = 'multiply'; }, /tint "rug" has unknown blend "multiply"/],
+        ['pieces without a prefix', (room) => { delete room.tints.walls.maskPrefix; }, /tint "walls" has pieces but no maskPrefix/],
+        ['a reading camera that does not exist', (room) => { room.readingCamera = 'attic'; }, /unknown reading camera "attic"/],
+        ['a room without its whole view', (room) => { delete room.cameras.room; }, /camera "room" is missing/],
+        ['lights of an unknown project', (room) => { room.lights = 'paint-the-roof'; }, /lights names "paint-the-roof"/],
+        ['a room without a theme', (room) => { room.themes = []; }, /themes is not a list/],
+        ['a spot whose space leaves the room', (room) => { room.spots[0].foot = [60, 1288]; }, /spot "floor-1" is not inside the room/],
+        ['a spot below the room', (room) => { room.spots[0].foot = [1185, 2049]; }, /spot "floor-1" is not inside the room/],
+        ['a wall spot too near the top', (room) => { room.spots[4].foot = [590, 100]; }, /spot "wall-1" is not inside the room/],
+        ['a spot with half a foot', (room) => { room.spots[0].foot = [1185]; }, /spot "floor-1" is not inside the room/],
+        ['two spots with one id', (room) => { room.spots[1].id = 'floor-1'; }, /more than one spot is called "floor-1"/],
+        ['a spot of an unknown kind', (room) => { room.spots[0].kind = 'ceiling'; }, /spot "floor-1" is neither floor nor wall/],
+        ['a spot without a size', (room) => { room.spots[0].scale = 0; }, /spot "floor-1" has no scale/],
+        ['a painted spot that does not exist', (room) => { room.objects.push({ id: 'floor-9', spot: true }); }, /object "floor-9" is no spot of this room/],
+        ['an unknown atmosphere left out', (room) => { room.without = ['the-cold-hearth']; }, /without names unknown atmospheric buff "the-cold-hearth"/],
+        ['a color missing from the palette', (room) => { delete room.palette.accent; }, /palette\.accent is not a full hex color/],
         ['`needs` without its object', (room) => { objectOf(room, 'reader-toe').needs = 'writer'; }, /"reader-toe" needs unknown object "writer"/],
         ['`standIn` without its object', (room) => { objectOf(room, 'skin-tan').standIn = 'skin-green'; }, /"skin-tan" has unknown stand-in "skin-green"/],
         ['a tint piece without a layer', (room) => { room.tints.walls.pieces.push('ceiling'); }, /"walls" has piece "ceiling"/],
         ['a tint file without a box', (room) => { delete room.masks['tint-rug']; }, /"rug" uses "tint-rug"/],
         ['a mask no tint uses', (room) => { room.masks['tint-rgu'] = [1, 1, 1, 1]; }, /masks\.tint-rgu is used by no tint/],
+        ['a picture that is not among the files', (room) => { objectOf(room, 'tea').picture = 'cup'; }, /"tea" has no file of its own name, "cup"/],
         ['a second object with the same id', (room) => { room.objects.push({ ...objectOf(room, 'tea') }); }, /more than one object is called "tea"/],
         ['an object without a file of its own name', (room) => { objectOf(room, 'moth').files = ['moth-shadow']; }, /"moth" has no file of its own name/],
         ['an effect without its object', (room) => { room.effects.teapot = { steam: [1, 1] }; }, /effect "teapot" belongs to no object/],
@@ -51,6 +88,32 @@ describe('validateHeartRoom', () => {
         ['a box with a number missing', (room) => { room.masks['tint-rug'].pop(); }, /masks\.tint-rug is not a box/]
     ])('%s is reported', (_name, breakIt, message) => {
         expect(problems(breakIt)).toEqual([expect.stringMatching(message)]);
+    });
+
+    test('a project of the room that its file forgets is reported', () => {
+        expect(problems((room) => { delete room.projects['repair-front-desk']; delete room.shows.desk; delete room.shows.deskclean; room.shows.full.atLeast = 4; }))
+            .toEqual([expect.stringMatching(/project "repair-front-desk" of this room is missing/)]);
+    });
+
+    test('a choice of an item its group does not sell is reported; `original` is an item', () => {
+        const raven = (item) => testRoomProblems((room) => { room.shows['statue-raven'].choice[1] = item; });
+        expect(raven('original')).toEqual([]);
+        expect(raven('test-window-stained')).toEqual([expect.stringMatching(/shows\.statue-raven has unknown choice "test-window-stained"/)]);
+    });
+
+    test('a room without projects or rules in the wrong shape is reported, not a crash', () => {
+        expect(problems((room) => { room.shows.desk.all = 'repair-front-desk'; })).toEqual([expect.stringMatching(/shows\.desk has an "all" that is not a list/)]);
+        expect(problems((room) => { room.shows.desk.choice = 'rug'; })).toEqual([expect.stringMatching(/shows\.desk has a choice that is not/)]);
+    });
+
+    test('a `room` in restorationProjects.json is the heart or a dungeon room', () => {
+        const dungeonRooms = read('dungeonRooms.json');
+        const rooms = (room) => validateProjectRooms({ 'paint-the-roof': { room } }, dungeonRooms);
+        expect(validateProjectRooms(catalogs.restorationProjects, dungeonRooms)).toEqual([]);
+        for (const room of ['heart', '4', undefined]) expect(rooms(room)).toEqual([]);
+        for (const room of ['99', 'attic', 4, null, 'constructor']) {
+            expect(rooms(room)).toEqual([expect.stringMatching(/"paint-the-roof" has unknown room/)]);
+        }
     });
 
     test('a box may fill the room exactly', () => {
@@ -72,6 +135,13 @@ describe('the room and the shop (decorConfig.js) agree', () => {
     });
 });
 
+/** The script reads the groups for sale from the page's own code. */
+function copyDecorConfig(root, copy) {
+    const file = 'assets/js/config/decorConfig.js';
+    fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true });
+    fs.copyFileSync(path.join(root, file), path.join(copy, file));
+}
+
 describe('validate-data', () => {
     let copy;
     beforeEach(() => { copy = fs.mkdtempSync(path.join(os.tmpdir(), 'heart-room-data-')); });
@@ -84,6 +154,7 @@ describe('validate-data', () => {
         fs.mkdirSync(path.join(copy, 'scripts'), { recursive: true });
         fs.readdirSync(path.join(root, 'scripts')).filter((name) => name.endsWith('.js'))
             .forEach((name) => fs.copyFileSync(path.join(root, 'scripts', name), path.join(copy, 'scripts', name)));
+        copyDecorConfig(root, copy);
         fs.cpSync(path.join(root, 'assets/data'), path.join(copy, 'assets/data'), { recursive: true });
         const room = read('heartRoom.json');
         breakIt(room);
@@ -96,6 +167,19 @@ describe('validate-data', () => {
         const broken = run((room) => { room.cameras.desk.pop(); });
         expect(broken.status).toBe(1);
         expect(broken.stdout).toContain('camera "desk" is not three numbers');
+    });
+
+    test('checks every room file it finds, and the rooms of the projects', () => {
+        run();
+        const write = (name, data) => fs.writeFileSync(path.join(copy, 'assets/data', name), JSON.stringify(data));
+        write('atticRoom.json', { ...read('heartRoom.json'), readingCamera: 'attic' });
+        const projects = read('restorationProjects.json');
+        projects['restore-card-catalog'].room = '99';
+        write('restorationProjects.json', projects);
+        const { status, stdout } = spawnSync(process.execPath, [path.join(copy, 'scripts/validate-data.js')], { encoding: 'utf8' });
+        expect(status).toBe(1);
+        expect(stdout).toContain('atticRoom.json: unknown reading camera "attic"');
+        expect(stdout).toContain('"restore-card-catalog" has unknown room "99"');
     });
 
     test('says which part is missing instead of crashing', () => {

@@ -1,141 +1,145 @@
 /**
- * roomViewModel - what the Heart of the Library room shows for a given save.
+ * roomViewModel - what a room of the library shows for a given save.
  *
- * Pure: the caller passes in the saved values and gets a description back. It reads no
- * state and writes no DOM. Positions come from heartRoom.json; names, costs and prompts
- * from restorationProjects.json.
+ * Pure: the caller passes in the room's description (restoration/rooms.js) and the saved values,
+ * and gets a description of the picture back. It reads no state and writes no DOM. What the room
+ * is made of comes from its data file; names, costs and prompts from restorationProjects.json.
  */
 
-import { heartRoom, restorationProjects } from '../character-sheet/data.js';
-import { DEFAULT_SKIN_TONE } from '../config/decorConfig.js';
-import { HEART_WING_ID } from '../restoration/heartWing.js';
+import { restorationProjects } from '../character-sheet/data.js';
+import { DEFAULT_SKIN_TONE, ORIGINAL } from '../config/decorConfig.js';
 import { getRewardText } from '../restoration/rewardText.js';
 import { findRestorationQuest } from '../restoration/startProject.js';
 import { repairsInRoom } from '../services/decorRules.js';
 
-const NOOK = 'create-cozy-nooks';
+const READER = 'reader';
 
-const HEART_PROJECTS = Object.values(restorationProjects).filter((p) => p.wingId === HEART_WING_ID);
-const HEART_IDS = new Set(HEART_PROJECTS.map((p) => p.id));
+/** This room's projects only, each once, in the given order. */
+function repairsOf(room, projectIds) {
+    return [...new Set(projectIds)].filter((id) => Object.hasOwn(room.projects, id));
+}
 
-/** The pieces each repair fades in. `clean` ones join once the floor around them is clean. */
-const REPAIR_LAYERS = {
-    'restore-grand-entrance': { base: ['doors'] },
-    'repair-front-desk': { base: ['desk'], clean: ['deskclean'] },
-    // The fireplace is part of the reading nook.
-    [NOOK]: { base: ['nook', 'hearth'], clean: ['nookclean', 'hearthclean'] },
-    'restore-main-catalog': { base: ['catalog'] },
-    'polish-grand-chandelier': { base: ['unlit', 'chandelier', ...heartRoom.flames.map((_flame, i) => `flame${i}`)] }
-};
-
-/** The rest of the room improves with the number of repairs. */
-const LAYERS_BY_COUNT = [[2, 'floor'], [3, 'walls'], [4, 'bookcase'], [HEART_PROJECTS.length, 'full']];
-const CLEAN_FLOOR_COUNT = 2;
-
-/** Heart projects only, each once, in the given order. */
-function heartOnly(projectIds) {
-    return [...new Set(projectIds)].filter((id) => HEART_IDS.has(id));
+/**
+ * Whether a layer or an object shows: every part of its `shows` in the data must hold, and
+ * without a rule it always does. `choice` is [group, item], where 'original' is an item too.
+ * @param {{ all?: string[], none?: string[], atLeast?: number, choice?: [string, string] }} [rule]
+ * @param {string[]} repaired - This room's repairs, each once
+ * @param {Object<string, string>} choices - Group id → item id
+ */
+function holds({ all = [], none = [], atLeast = 0, choice } = {}, repaired, choices) {
+    return all.every((id) => repaired.includes(id))
+        && !none.some((id) => repaired.includes(id))
+        && repaired.length >= atLeast
+        && (!choice || (choices[choice[0]] ?? ORIGINAL) === choice[1]);
 }
 
 /**
  * The picture layers to show for a set of repairs.
- * @param {string[]} shownProjectIds
+ * @param {Object} room
+ * @param {string[]} repairedIds - Other rooms' projects do not count
+ * @param {Object<string, string>} [choices] - The item in use of each group with `swaps`
  * @returns {Set<string>}
  */
-export function visibleLayers(shownProjectIds) {
-    const repaired = heartOnly(shownProjectIds);
-    const layers = new Set(['rundown']);
-    for (const [count, layer] of LAYERS_BY_COUNT) {
-        if (repaired.length >= count) layers.add(layer);
-    }
-    for (const id of repaired) {
-        const { base = [], clean = [] } = REPAIR_LAYERS[id] || {};
-        base.forEach((layer) => layers.add(layer));
-        if (repaired.length >= CLEAN_FLOOR_COUNT) clean.forEach((layer) => layers.add(layer));
-    }
-    return layers;
+export function visibleLayers(room, repairedIds, choices = {}) {
+    const repaired = repairsOf(room, repairedIds);
+    return new Set([...room.stack, ...room.over].filter((layer) => holds(room.shows[layer], repaired, choices)));
 }
 
 /**
  * The layers one more repair adds to the room: its own piece, and whatever its number improves.
+ * @param {Object} room
  * @param {string} projectId
  * @param {string[]} repairedIds - Repairs the room already shows
+ * @param {Object<string, string>} [choices]
  * @returns {string[]}
  */
-export function layersAddedBy(projectId, repairedIds) {
-    const before = visibleLayers(repairedIds);
-    return [...visibleLayers([...repairedIds, projectId])].filter((layer) => !before.has(layer));
+export function layersAddedBy(room, projectId, repairedIds, choices = {}) {
+    const before = visibleLayers(room, repairedIds, choices);
+    return [...visibleLayers(room, [...repairedIds, projectId], choices)].filter((layer) => !before.has(layer));
 }
 
 /**
- * Heart repairs that are finished but have not been played in the room yet.
- * @param {string[]} completed - Completed project ids, oldest first (any wing)
- * @param {string[]} shown - Project ids the room has already shown
+ * The room's repairs that are finished but have not been played in it yet.
+ * @param {Object} room
+ * @param {string[]} completed - Completed project ids, oldest first (any room)
+ * @param {string[]} shown - Project ids that have already been shown
  * @returns {string[]} In the order completed
  */
-export function pendingRepairs(completed, shown) {
-    return heartOnly(completed).filter((id) => !shown.includes(id));
+export function pendingRepairs(room, completed, shown) {
+    return repairsOf(room, completed).filter((id) => !shown.includes(id));
 }
 
+/** The Heart's cat sleeps while you read. */
+const CATS = {
+    cat: (reader) => reader === 'reading',
+    'cat-awake': (reader) => reader !== 'reading'
+};
+
 /**
- * The objects in the room: this month's atmospheres, items with a picture, and the reader.
- * Only the cat waits for a repair: it lies on the booth's blanket. The reader has one skin tone.
- * @returns {Set<string>} Ids from heartRoom.objects
+ * The objects in the room: this month's atmospheres, items with a picture, and the reader, who
+ * has one skin tone. An object that needs the reader comes and goes with them.
+ * @returns {Set<string>} Ids from room.objects, without its spots
  */
-function visibleObjects({ atmospheres, itemNames, reader, skinTone, nookRepaired }) {
-    const tone = heartRoom.objects.some(({ skin }) => skin === skinTone) ? skinTone : DEFAULT_SKIN_TONE;
-    const special = {
-        reader: Boolean(reader),
-        // The repaired nook's books hide this toe of the reader's shoe.
-        'reader-toe': Boolean(reader) && !nookRepaired,
-        cat: nookRepaired && reader === 'reading',
-        'cat-awake': nookRepaired && reader !== 'reading'
-    };
-    return new Set(heartRoom.objects.filter(({ id, buff, item, skin }) =>
-        (special[id] ?? true)
-        && (!skin || (Boolean(reader) && skin === tone))
+function visibleObjects(room, { atmospheres, itemNames, reader, skinTone, repaired, choices }) {
+    const tone = room.objects.some(({ skin }) => skin === skinTone) ? skinTone : DEFAULT_SKIN_TONE;
+    return new Set(room.objects.filter(({ id, spot, buff, item, skin, needs, shows }) =>
+        !spot
+        && (Boolean(reader) || (id !== READER && needs !== READER))
+        && (CATS[id]?.(reader) ?? true)
+        && (!skin || skin === tone)
         && (!buff || atmospheres.includes(buff))
         && (!item || itemNames.includes(item))
+        && holds(shows, repaired, choices)
     ).map(({ id }) => id));
 }
+
+/** How a bought color is laid over the room, bottom to top: by the `blend` of its tint. */
+const PAINTS = {
+    color: ({ tint }) => [{ blend: 'color', color: tint }],
+    // Stone is gray, so it needs its brightness changed as well as its hue.
+    stone: ({ stone }) => [{ blend: 'color-dodge', color: stone.dodge }, { blend: 'multiply', color: stone.multiply }]
+};
 
 /**
  * The colors laid over the room, each with the masks that cut it to shape. A piece not yet
  * repaired shows the ruined picture's wall around it, so it has a mask of its own.
- * @returns {Array<{group: string, color: string, masks: string[]}>}
+ * @returns {Array<{group: string, paint: Array<{blend: string, color: string}>, masks: string[]}>}
  */
-function visibleTints(look, layers) {
-    return Object.entries(heartRoom.tints)
+function visibleTints(room, look, layers) {
+    return Object.entries(room.tints)
         .filter(([group]) => look[group])
-        .map(([group, { always, pieces = [] }]) => ({
+        .map(([group, { blend, always, maskPrefix, pieces = [] }]) => ({
             group,
-            color: look[group],
-            masks: [always, ...pieces.map((piece) => `paper-${piece}${layers.has(piece) ? '' : '-ruined'}`)]
+            paint: PAINTS[blend](look[group]),
+            masks: [always, ...pieces.map((piece) => `${maskPrefix}${piece}${layers.has(piece) ? '' : '-ruined'}`)]
         }));
 }
 
 /**
+ * @param {Object} room - From restoration/rooms.js
  * @param {Object} save
  * @param {string[]} save.completed - Completed restoration project ids, oldest first
  * @param {string[]} save.shown - Repairs the room has already played
  * @param {number} save.blueprints
  * @param {Array<Object>} save.activeQuests
  * @param {string[]} save.itemNames - Items equipped or on display
- * @param {'dark'|'light'} save.theme
+ * @param {string} save.theme - One the room does not have becomes its first
  * @param {string[]} [save.atmospheres] - Atmospheric buff ids to show; unknown ones are ignored
  * @param {'reading'|'finished'|'choosing'|null} [save.reader] - Why someone is in the booth: a sprint, one
  *   that ended, or decorating; null for nobody
- * @param {{walls: ?string, rug: ?string, booth: ?string}} [save.look] - A CSS color for each group,
- *   or null for the original look
+ * @param {Object<string, Object|null>} [save.look] - From lookOf: the item for each group, or null for the
+ *   original look
+ * @param {Object<string, string>} [save.choices] - For each group with `swaps`, the id of the item shown;
+ *   a group not in it shows the original
  * @param {string} [save.skinTone] - The reader's; an unknown one shows brown
  */
-export function createHeartRoomViewModel({
+export function createRoomViewModel(room, {
     completed, shown, blueprints, activeQuests, itemNames, theme, atmospheres = [], reader = null,
-    look = { walls: null, rug: null, booth: null }, skinTone = DEFAULT_SKIN_TONE
+    look = {}, choices = {}, skinTone = DEFAULT_SKIN_TONE
 }) {
-    const repaired = repairsInRoom(heartOnly(completed), shown);
-    const pending = pendingRepairs(completed, shown);
-    const layers = visibleLayers(repaired);
+    const repaired = repairsInRoom(repairsOf(room, completed), shown);
+    const pending = pendingRepairs(room, completed, shown);
+    const layers = visibleLayers(room, repaired, choices);
 
     const stateOf = ({ id, cost }) => {
         if (repaired.includes(id)) return 'repaired';
@@ -145,15 +149,16 @@ export function createHeartRoomViewModel({
     };
 
     return {
-        theme,
+        room: room.key,
+        theme: room.themes.includes(theme) ? theme : room.themes[0],
         layers,
-        tints: visibleTints(look, layers),
+        tints: visibleTints(room, look, layers),
         pending,
-        objects: visibleObjects({ atmospheres, itemNames, reader, skinTone, nookRepaired: repaired.includes(NOOK) }),
+        objects: visibleObjects(room, { atmospheres, itemNames, reader, skinTone, repaired, choices }),
         repairedCount: repaired.length,
-        projects: HEART_PROJECTS.map((project) => {
-            const { id, name, description, cost, completionPrompt, reward } = project;
-            const { camera, pin, outline } = heartRoom.projects[id];
+        projects: Object.entries(room.projects).map(([id, { camera, pin, outline }]) => {
+            const project = restorationProjects[id];
+            const { name, description, cost, completionPrompt, reward } = project;
             const state = stateOf(project);
             return {
                 id, name, description, cost, completionPrompt,
