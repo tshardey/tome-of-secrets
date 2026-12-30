@@ -10,7 +10,6 @@ export function createUpdateDeckActionsLabel(addSelectedBtn, deckControllers) {
             (deckControllers.sideQuestDeck.selectedIndices?.size ?? 0) +
             (deckControllers.atmosphericBuffDeck.selectedIndices?.size ?? 0) +
             (deckControllers.dungeonDeck.selectedIndices?.size ?? 0) +
-            (deckControllers.otherQuestDeck.selectedIndices?.size ?? 0) +
             (deckControllers.otherQuestDeck.selectedIndicesExtraCredit?.size ?? 0);
         addSelectedBtn.textContent = n > 0 ? `Add selected (${n})` : 'Add selected';
         addSelectedBtn.disabled = n === 0;
@@ -28,7 +27,6 @@ export function initializeDeckActions(deckControllers) {
             deckControllers.atmosphericBuffDeck.handleActivateBuff();
             deckControllers.dungeonDeck.handleAddQuestFromCards();
             deckControllers.otherQuestDeck.handleAddExtraCreditFromCard();
-            deckControllers.otherQuestDeck.handleAddRestorationFromCard();
         });
     }
 

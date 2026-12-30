@@ -47,7 +47,9 @@ Your progress is measured in XP and Dusty Blueprints, but the currency you spend
     **Earn XP for:**
     *  Completing any book (+15 XP, calculated at end of month)
     *  Completing an *Organize the Stacks* quest (+15 XP, awarded immediately)
-    *  Completing monsters in a *Dungeon Room* (+30 XP, awarded immediately) 
+    *  Completing monsters in a *Dungeon Room* (+30 XP, awarded immediately)
+    *  Clearing the clutter from a library room (+60 XP, twice a monster's)
+    *  Completing a library wing (+75 XP, or +500 XP for the Shadow Quarter)
 * **The Fund (dollars):** Real dollars you can spend on books. The Fund starts at $0. Every bonus is a flat dollar amount; nothing multiplies.
 
     **Earn dollars by:**
@@ -56,13 +58,14 @@ Your progress is measured in XP and Dusty Blueprints, but the currency you spend
     *  Triggering *Atmospheric Buffs* (**$1** per buff per active day, or **$2** per day if the buff matches your Sanctum)
     *  Equipped items, your background, your school, and mastery abilities whose conditions the book meets (flat bonuses, usually $1 to $5, up to $10 for rare ones)
     *  Leveling up ($10 at level 2, rising to $300 at level 20; see the Leveling Rewards table in the Character Sheet)
-    *  Completing a library wing (+$25)
+    *  Mending the furniture of a library room (+$30, on top of the quest's $15)
+    *  Completing a library wing (+$25, or +$100 for the Shadow Quarter)
 
     Marking a library book complete earns XP but no dollars. The money comes from the quest the book completes.
 
     **Spend dollars by:** deducting a purchase in the Character Sheet's **Resources** panel. Enter the amount, an optional note, and the date. Your deductions are kept as receipts grouped by month, and deleting a receipt refunds its amount. You can also edit the balance directly to correct it.
 
-* **Dusty Blueprints:** A special currency used for **Library Restoration**. Spend Dusty Blueprints to complete Restoration Projects, which unlock **Display Slots** (passive item slots), **Adoption Slots** (passive familiar slots), and wing completion bonuses.
+* **Dusty Blueprints:** A special currency used for **Library Restoration**. Spend Dusty Blueprints to complete Restoration Projects, which unlock **Display Slots** (passive item slots), **Adoption Slots** (passive familiar slots) and wing completion bonuses. Some pay XP or dollars instead of a slot.
 
     **Earn Dusty Blueprints for:**
     * Completing **Genre Quests**

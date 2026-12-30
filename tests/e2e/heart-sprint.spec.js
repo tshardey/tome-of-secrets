@@ -325,7 +325,7 @@ test.describe('Reloads, closed pages and other tabs', () => {
 
 test.describe('A double tap', () => {
     for (const isRunning of [false, true]) {
-        test(`on Enter the room ${isRunning ? 'leaves a running sprint alone' : 'chooses nothing'}`, async ({ page }) => {
+        test(`on Enter the Heart ${isRunning ? 'leaves a running sprint alone' : 'chooses nothing'}`, async ({ page }) => {
             await page.emulateMedia({ reducedMotion: 'reduce' }); // the page scrolls to the top at once
             await setUp(page);
             if (isRunning) {

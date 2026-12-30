@@ -7,7 +7,7 @@
 import { BaseQuestHandler } from './BaseQuestHandler.js';
 import { RewardCalculator } from '../services/RewardCalculator.js';
 import { findRestorationQuest, startFailureMessage } from '../restoration/startProject.js';
-import { isWingReadyForRestoration } from '../restoration/wingProgress.js';
+import { closedText } from '../restoration/projectGate.js';
 import { safeGetJSON } from '../utils/storage.js';
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
 import { characterState } from '../character-sheet/state.js';
@@ -37,23 +37,12 @@ export class RestorationQuestHandler extends BaseQuestHandler {
             };
         }
 
-        // Validate wing is unlocked
         const wing = this.data.wings?.[wingId];
         if (!wing) {
             return {
                 valid: false,
                 error: 'Invalid wing selected.',
                 errors: { 'restoration-wing-select': 'Invalid wing selected.' }
-            };
-        }
-
-        // Check if wing is unlocked (alwaysAccessible OR all rooms completed)
-        const isUnlocked = wing.alwaysAccessible || isWingReadyForRestoration(wingId);
-        if (!isUnlocked) {
-            return {
-                valid: false,
-                error: 'This wing is locked. Complete all dungeon rooms in this wing to unlock restoration projects.',
-                errors: { 'restoration-wing-select': 'Wing is locked. Complete all dungeon rooms first.' }
             };
         }
 
@@ -107,6 +96,20 @@ export class RestorationQuestHandler extends BaseQuestHandler {
             };
         }
 
+        // The list offers only projects that may start, but the form may have been left open since
+        const closed = closedText(projectId, {
+            completedQuests: characterState[STORAGE_KEYS.COMPLETED_QUESTS] || [],
+            activeQuests: characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] || [],
+            completedProjects
+        });
+        if (closed !== null) {
+            return {
+                valid: false,
+                error: closed,
+                errors: { 'restoration-project-select': closed }
+            };
+        }
+
         const result = validator.validate(common);
         
         if (!result.valid) {
@@ -142,7 +145,7 @@ export class RestorationQuestHandler extends BaseQuestHandler {
         const prompt = `${project.name}: ${project.completionPrompt}`;
 
         // Restoration projects pay the flat dollar quest base like every other quest type;
-        // their main reward is the passive slot they unlock.
+        // the project's own reward (a slot, XP or dollars) comes when the quest is finished.
         const rewards = RewardCalculator.getBaseRewards(this.type, prompt);
 
         const quest = {

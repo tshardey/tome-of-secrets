@@ -154,17 +154,6 @@ export function getExtraCreditCardbackImage() {
 }
 
 /**
- * Get restoration wing cardback image
- * @param {string} wingId - Wing id from wings data (e.g. 'scholarly-archives', 'heart-of-library')
- * @returns {string} Image path for card-back-wing-{wingId}.png
- */
-export function getRestorationWingCardbackImage(wingId) {
-  if (!wingId || typeof wingId !== 'string') return '';
-  const slug = wingId.trim().toLowerCase().replace(/\s+/g, '-');
-  return toCdnImageUrlIfConfigured(`${OTHER_QUESTS_IMAGE_BASE}/card-back-wing-${slug}.png`);
-}
-
-/**
  * Get restoration project card face image
  * @param {string} projectId - Project id from restorationProjects (e.g. 'restore-card-catalog')
  * @returns {string} Image path for card-face-restoration-{projectId}.png
@@ -176,7 +165,7 @@ export function getRestorationProjectCardFaceImage(projectId) {
 }
 
 /**
- * Get general restoration cardback (when no wing selected)
+ * Get the picture of the quest deck's card that leads to Library Restoration
  * @returns {string} Image path for card-back-restoration.png
  */
 export function getRestorationCardbackImage() {

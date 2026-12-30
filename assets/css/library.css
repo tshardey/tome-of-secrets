@@ -202,6 +202,22 @@
     font-weight: normal;
 }
 
+/* Not open yet, whatever it costs: it says what is still to do, and has no button. */
+.project-card.closed {
+    border-style: dashed;
+}
+
+.library-panel .project-closed {
+    margin: 0.75rem 0 0;
+    color: #e0ad4f;
+}
+
+/* The way into the project's room, below whatever the card ends with. */
+.project-enter {
+    align-self: flex-start;
+    margin-top: 0.25rem;
+}
+
 .project-cost .blueprint-icon {
     font-size: 1.1rem;
 }

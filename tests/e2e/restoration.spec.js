@@ -1,6 +1,8 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { seed, serveArt } = require('./helpers/heartRoom');
 const { findOverflow } = require('./helpers/overflow');
+const { addTestRoom } = require('./helpers/testRoomPage');
+const { testRoom } = require('../helpers/testRoom');
 const dungeonRooms = require('../../assets/data/dungeonRooms.json');
 const restorationProjects = require('../../assets/data/restorationProjects.json');
 const wings = require('../../assets/data/wings.json');
@@ -130,6 +132,80 @@ test.describe('Starting a project from the wing panel', () => {
         await expect(page).toHaveURL(/#restoration$/);
         await expect(doorsButton(page)).toBeVisible();
         await expect(page.locator('#active-assignments-container')).not.toContainText('Restore the Grand Entrance');
+    });
+});
+
+test.describe("The quest deck's restoration card", () => {
+    const card = (page) => page.getByRole('link', { name: 'Open Library Restoration', exact: true });
+
+    test('leads to the map; a project is added there, and Back returns to the card', async ({ page }, testInfo) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await seedBlueprints(page, 50);
+        await page.goto(`${SHEET}#quests`);
+        await waitForAppReady(page);
+        await expect(card(page).getByText('Open Library Restoration ›')).toBeVisible();
+        await page.locator('#quest-month').selectOption('March');
+        const year = await page.locator('#quest-year').inputValue();
+        await card(page).scrollIntoViewIfNeeded();
+        const scrolled = await page.evaluate(() => window.scrollY);
+        expect(scrolled).toBeGreaterThan(0);
+        if (testInfo.project.name === 'phone') await card(page).tap();
+        else await card(page).click();
+        await expect(page).toHaveURL(/#restoration$/);
+        await expect(frame(page)).toBeVisible();
+        await expect(page.locator('#main')).toBeFocused();
+
+        await waitUntilClicksWork(page);
+        await openWing(page, '6');
+        await doorsButton(page).click();
+        await expect(page).toHaveURL(/#quests$/);
+        // As the deck wrote it, and without a reload: the month chosen in the tracker, by name, and the day.
+        const quest = page.locator('#active-assignments-container .quest-card').filter({ hasText: 'Restore the Grand Entrance' });
+        await expect(quest.locator('.quest-date')).toHaveText(`March ${year}`);
+        await expect(quest.locator('.quest-date-info')).toHaveText(/^Added: \w{3} \d{1,2}, \d{4}$/);
+        await waitUntilClicksWork(page);
+        await quest.getByRole('button', { name: 'Edit' }).click();
+        await expect(page.locator('#edit-quest-month')).toHaveValue('March');
+        await expect(page.locator('#edit-quest-year')).toHaveValue(year);
+        await page.locator('#cancel-quest-edit-btn').click();
+
+        await page.goBack();
+        await expect(doorsCard(page)).toContainText('In progress');
+        await page.goBack();
+        await expect(page).toHaveURL(/#quests$/);
+        await expect(card(page)).toBeFocused();
+        await expect(card(page)).toBeInViewport({ ratio: 0.95 });
+    });
+
+    test('a project moved to next January with Edit is still there after a reload', async ({ page }) => {
+        const nextYear = String(new Date().getFullYear() + 1);
+        await seedBlueprints(page, 50);
+        await page.goto(`${SHEET}#restoration`);
+        await openWing(page, '6');
+        await doorsButton(page).click();
+        await expect(page).toHaveURL(/#quests$/);
+        await waitUntilClicksWork(page);
+        const quest = page.locator('#active-assignments-container .quest-card').filter({ hasText: 'Restore the Grand Entrance' });
+        await quest.getByRole('button', { name: 'Edit' }).click();
+        await page.locator('#edit-quest-month').selectOption('January');
+        await page.locator('#edit-quest-year').selectOption(nextYear);
+        await page.locator('#save-quest-changes-btn').click();
+        await expect(quest.locator('.quest-date')).toHaveText(`January ${nextYear}`);
+        for (let load = 0; load < 2; load++) { // the first load saves what it corrected
+            await page.reload();
+            await waitForAppReady(page);
+            await expect(quest.locator('.quest-date')).toHaveText(`January ${nextYear}`);
+        }
+    });
+
+    test('by keyboard: Enter opens the map, and Back returns to the card', async ({ page }) => {
+        await page.goto(`${SHEET}#quests`);
+        await waitForAppReady(page);
+        await card(page).press('Enter');
+        await expect(frame(page)).toBeVisible();
+        await page.goBack();
+        await expect(card(page)).toBeFocused();
+        await expect(page.locator('#restoration-deck-group').locator('a, button, [tabindex]')).toHaveCount(1);
     });
 });
 
@@ -1186,4 +1262,170 @@ test.describe('The hallways change with their wings', () => {
             await expect(heading(page)).toHaveText(dungeonRooms['7'].name);
         });
     }
+});
+
+/* ---- A room's own steps, and the way into it ---- */
+
+/** Room 4 with a picture to enter: the made-up test room stands in for it. */
+test.describe('A room with steps', () => {
+    const TOME = '4';
+    const QUARTER = '5';
+    const [VAULT, SWEEP, MEND] = ['seal-cursed-vault', 'declutter-cursed-tome', 'repair-cursed-tome'];
+    const inside = (page) => page.locator(`[data-tab-panel="${testRoom.section}"]`);
+    const enterLink = (page) => part(page, 'panel').locator('.heart-room__link--wing');
+    const stepCard = (page, id) => part(page, 'panel').locator(`.project-card[data-project-id="${id}"]`);
+
+    /** With room 4 drawn from the deck, its wing locked, and its details open. */
+    async function openTome(page, { completed = [] } = {}) {
+        await serveArt(page, 'test-room/v1');
+        await serveArt(page);
+        await addTestRoom(page, { key: TOME });
+        await openMap(page, { extra: { activeAssignments: [challenge(TOME)], completedRestorationProjects: completed } });
+        await openWing(page, QUARTER);
+        await roomRow(page, TOME).click();
+        await waitUntilClicksWork(page);
+        await mapIsStill(page);
+        await expectTome(page);
+    }
+    async function expectTome(page) {
+        await expect(heading(page)).toHaveText(dungeonRooms[TOME].name);
+        expect(await pickedRooms(page)).toEqual([TOME]);
+    }
+
+    test('enter, browser Back, enter again, the room\'s own way back: the same room is picked, and focus is not lost', async ({ page }) => {
+        await openTome(page);
+        await enterLink(page).click();
+        await expect(page).toHaveURL(new RegExp(`#${testRoom.section}$`));
+        await expect(inside(page)).toBeVisible();
+        await expect(page.locator('#main')).toBeFocused();
+
+        await page.goBack();
+        await expect(page).toHaveURL(/#restoration$/);
+        await expectTome(page);
+        await expect(heading(page)).toBeFocused();
+
+        await waitUntilClicksWork(page);
+        await enterLink(page).press('Enter');
+        await expect(inside(page)).toBeVisible();
+        await waitUntilClicksWork(page);
+        await inside(page).locator('a[data-nav-section="restoration"]').click();
+        await expect(panel(page)).toBeVisible();
+        await expectTome(page);
+        await expect(page.locator('#main')).toBeFocused();
+    });
+
+    test('a press on the room in the picture still only picks it, also twice', async ({ page }, testInfo) => {
+        await openTome(page);
+        await putMapAt(page, 120);
+        for (let i = 0; i < 2; i += 1) {
+            await pressAt(page, await middleOf(page, TOME), testInfo);
+            await page.waitForTimeout(700); // longer than the way into the Heart takes
+            await expect(page).toHaveURL(/#restoration$/);
+            await expectTome(page);
+        }
+    });
+
+    for (const [name, selector] of [['Start reading', '[data-sprint="start"]'], ['Decorate', '[data-heart="decorate-open"]'], ['the way back', 'a[data-nav-section="restoration"]']]) {
+        test(`a double tap on "Enter the room" does not press ${name}`, async ({ page }, testInfo) => {
+            await page.setViewportSize({ width: testInfo.project.name === 'phone' ? 390 : 1280, height: 1500 });
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await openTome(page);
+            // Once by key, to learn where the control inside is.
+            await enterLink(page).press('Enter');
+            const control = inside(page).locator(selector);
+            await expect(control).toBeVisible();
+            await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+            const box = await control.boundingBox();
+            const spot = [box.x + box.width / 2, box.y + box.height / 2];
+            await page.goBack();
+            await expectTome(page);
+            await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+            await page.addStyleTag({ content: `.library-panel .heart-room__link--wing { position: fixed; z-index: 5000; margin: 0 !important;
+                left: ${spot[0] - 40}px; top: ${spot[1] - 22}px; }` });
+            await waitUntilClicksWork(page);
+            expect(await enterLink(page).evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), spot)).toBe(true);
+
+            await pressAt(page, spot, testInfo);
+            await expect(inside(page)).toBeVisible();
+            expect(await control.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), spot)).toBe(true); // or it proves nothing
+            await pressAt(page, spot, testInfo);
+            await waitUntilClicksWork(page);
+            await expect(inside(page)).toBeVisible();
+            await expect(inside(page).locator('[data-sprint="heading"]')).toHaveText('Read here');
+            await expect(inside(page).locator('[data-heart="decorate"]')).toBeHidden();
+        });
+    }
+
+    test('a step starts while the wing is locked; the vault says what it waits for', async ({ page }) => {
+        await openTome(page);
+        await expect(stepCard(page, VAULT)).toContainText("Complete both of this room's encounters first.");
+        await expect(stepCard(page, VAULT).locator('button, a')).toHaveCount(0);
+        await stepCard(page, SWEEP).locator('button').click();
+        await expect(page).toHaveURL(/#quests$/);
+        const month = await page.locator('#quest-month').inputValue();
+        const quest = page.locator('#active-assignments-container .quest-card').filter({ hasText: restorationProjects[SWEEP].name });
+        expect(month).toMatch(/^[A-Z][a-z]+$/);
+        await expect(quest.locator('.quest-date')).toContainText(month);
+        await page.goBack();
+        await expectTome(page);
+        await expect(stepCard(page, SWEEP)).toContainText('In progress');
+
+        await waitUntilClicksWork(page);
+        await part(page, 'panel').locator('.library-panel__to-wing').click();
+        const cards = part(page, 'panel').locator('.projects-grid');
+        const others = part(page, 'panel').getByText("Complete all dungeon rooms in this wing to unlock the wing's other restoration projects.");
+        await expect(cards.locator('.project-card')).toHaveCount(2);
+        const [above, below] = [await cards.boundingBox(), await others.boundingBox()];
+        expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+        await expect(stepCard(page, SWEEP)).toContainText('In progress');
+        await waitUntilClicksWork(page);
+        await stepCard(page, MEND).getByRole('link', { name: 'Enter the room' }).click();
+        await expect(inside(page)).toBeVisible();
+    });
+
+    test('from its long details to a room with short ones, the map stays where it is', async ({ page }, testInfo) => {
+        await openTome(page);
+        await putMapAt(page, 0);
+        await waitUntilClicksWork(page);
+        const top = await mapTop(page);
+        expect(Math.abs(top)).toBeLessThanOrEqual(1);
+        // Rooms of its wing whose middle is below the site header, and so can be pressed.
+        const others = [];
+        for (const number of wings[QUARTER].rooms) {
+            if (number !== TOME && await roomUnder(page, await middleOf(page, number)) === number) others.push(number);
+        }
+        expect(others.length).toBeGreaterThan(0);
+        for (const number of others) {
+            await pressAt(page, await middleOf(page, number), testInfo);
+            await expect(heading(page)).toHaveText(dungeonRooms[number].name);
+            expect(Math.abs(await mapTop(page) - top)).toBeLessThanOrEqual(0.5);
+        }
+    });
+
+    test('a closed step looks different, and on a wide screen the steps start below the picture', async ({ page }, testInfo) => {
+        await openTome(page);
+        const borderOf = (id) => stepCard(page, id).evaluate((el) => getComputedStyle(el).borderTopStyle);
+        expect([await borderOf(VAULT), await borderOf(SWEEP)]).toEqual(['dashed', 'solid']);
+        if (testInfo.project.name === 'phone') return; // it shows no picture there
+        const picture = await part(page, 'panel').locator('.library-panel__picture').boundingBox();
+        const steps = await part(page, 'panel').locator('.library-panel__steps').boundingBox();
+        expect(steps.y).toBeGreaterThanOrEqual(picture.y + picture.height);
+        expect(steps.x).toBeCloseTo(picture.x, 0);
+    });
+
+    test('nothing is too wide or too small to press, in the room and in its wing', async ({ page }, testInfo) => {
+        await openTome(page, { completed: [MEND] });
+        const sizes = testInfo.project.name === 'phone' ? [[390, 650], [320, 568]] : [[1280, 800], [820, 800]];
+        for (const [width, height] of sizes) {
+            await page.setViewportSize({ width, height });
+            await expect(heading(page)).toHaveText(dungeonRooms[TOME].name);
+            expect(await overflows(page), `the room at ${width}`).toEqual([]);
+            expect(await smallControls(page), `the room at ${width}`).toEqual([]);
+            await part(page, 'panel').locator('.library-panel__to-wing').press('Enter');
+            await expect(heading(page)).toHaveText(wings[QUARTER].name);
+            expect(await overflows(page), `the wing at ${width}`).toEqual([]);
+            expect(await smallControls(page), `the wing at ${width}`).toEqual([]);
+            await roomRow(page, TOME).press('Enter');
+        }
+    });
 });

@@ -13,7 +13,8 @@
  * second tap is ignored (ui/ignorePointerClicks.js); go() says when.
  *
  * The Heart is entered from the map: it zooms in and goes dark, then the section changes. Whoever leaves
- * before that stays where they went.
+ * before that stays where they went. A dungeon room is only picked in the map; it is entered by the
+ * links in the list, which work for every built room, the Heart too.
  *
  * The map requests its pictures when it is first drawn, so it is drawn only while the section is open.
  */
@@ -26,6 +27,7 @@ import { RestorationController } from '../controllers/RestorationController.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { getActiveTab, switchToTab } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
+import { isFocusLost } from '../ui/returnFocus.js';
 import { PHONE_QUERY } from '../ui/shellNav.js';
 import { toast } from '../ui/toast.js';
 import { createLibraryMapViewModel, WHOLE_LIBRARY } from '../viewModels/libraryMapViewModel.js';
@@ -38,9 +40,6 @@ const AT_ONCE = 'tab-panel--at-once';
 const ZOOM_QUERY = `${PHONE_QUERY}, (pointer: coarse)`;
 /** Wide enough for a picked room's picture beside its text. The same width as in library-map.css. */
 const PICTURE_QUERY = '(min-width: 1200px)';
-
-/** The panels of ui/DrawerManager.js. Not sheets and dialogs, which can stay open and keep focus. */
-const DRAWERS = '.info-drawer, .quest-edit-drawer, .table-overlay-panel';
 
 /** State changes that alter the map, the list or the progress lines. */
 const RERENDER_EVENTS = [
@@ -136,6 +135,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
             blueprints: state.blueprints,
             activeQuests: stateAdapter.getActiveAssignments() || [],
             completedQuests: stateAdapter.getCompletedQuests() || [],
+            completedWings: state.completedWings,
             repairsInRoom: stateAdapter.getRepairsInRoom(),
             getBook: (id) => stateAdapter.getBook(id)
         });
@@ -234,16 +234,6 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         else document.removeEventListener('keydown', stopHeldSpace);
     }
 
-    /**
-     * On nothing, on something another section has hidden, on the page's content as a whole, or in a
-     * drawer: that closes on this same event, and would give focus to its button in the hidden section.
-     */
-    function isFocusLost() {
-        const { activeElement } = document;
-        return !activeElement || activeElement === document.body || activeElement.id === 'main'
-            || activeElement.closest(`[data-tab-panel]:not(.active), ${DRAWERS}`) !== null;
-    }
-
     /** After Back or Forward. A link to the section focuses #main right after this, and wins. */
     function returnToSection() {
         const wasInHeart = cameFromHeart;
@@ -256,15 +246,9 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     /* ---- Projects ---- */
 
     function startProject(projectId) {
-        // startRestorationProject() does not ask whether the wing is open: this button may be a stale one.
-        const isOffered = createView(controller.getLibraryState()).wings
-            .some(({ projects }) => projects?.some(({ id }) => id === projectId));
-        if (!isOffered) {
-            draw();
-            return;
-        }
         const result = startRestorationProject({ projectId, stateAdapter });
         if (!result.ok) {
+            if (result.reason === 'closed') draw(); // a stale button: the page does not offer it any more
             const { level, text } = startFailureMessage(result, restorationProjects[projectId]);
             toast[level](text);
             return;

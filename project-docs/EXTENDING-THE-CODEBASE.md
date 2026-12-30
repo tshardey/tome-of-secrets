@@ -495,6 +495,7 @@ The character sheet now uses a **controller-based architecture** for better main
 - `AtmosphericBuffDeckController` - Atmospheric buff card draw
 - `GenreQuestDeckController` - Genre quest card draw
 - `SideQuestDeckController` - Side quest card draw
+- `OtherQuestDeckController` - Extra Credit card draw, and the card that leads to the `restoration` section (restoration projects are started there, not drawn)
 
 **Adding a New Feature Controller:**
 
@@ -717,10 +718,9 @@ Both are asked again at every state change. Pass them where `character-sheet.js`
 4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if
    the way back is not "Back to Restoration", `back`. Include that file in `character-sheet.md`.
 5. **Things to buy:** its groups in `DECOR_GROUPS`, each with the room's key. See the next part.
-6. **The way in:** after the steps above the room works at its own address, but nothing on the map leads to it.
-   `LibraryPanel.js` draws "Enter the room" only for the Heart's wing (`wing.isHeart`), with a fixed `#heart`, and
-   `libraryRenderer.js` has only `enterHeart()`. A dungeon room needs that link in its own panel (`roomHtml()`), to its own
-   section, and `enterHeart()` has to learn which room it enters if the map should move there first.
+6. **The way in** comes by itself: once the room is unlocked, the map's list draws "Enter the room" in its details and on its
+   projects' cards (`enter` in `libraryMapViewModel.js`). In the picture a press only picks a dungeon room; the map moves
+   into the Heart alone (`enterHeart()`). The section's header has a link of its own, "Enter the Heart", whatever is picked.
 7. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
 8. **Tests:** a table of the layers for every mix of repairs, as for the Heart in `roomViewModel.test.js`, and the item count and
    prices of its groups in `decorRules.test.js`. The other tests do not count rooms, groups or pieces, and should stay so:
@@ -791,7 +791,7 @@ player's quests and repairs, and a list below the map says the same in words.
 | `assets/js/restoration/mapLooks.js` | Pure: the one place that decides whether something is locked, in ruins or restored. |
 | `assets/js/viewModels/libraryMapViewModel.js` | Pure: from saved values and the place to a description of the map and the list. |
 | `assets/js/components/LibraryMap.js` | Draws the map in the element with the class `library-map-frame`: pictures, outlines, locks, the zoom, and going dark on the way into the Heart. Knows nothing about the save. Its header lists what `library-map.css` must provide. |
-| `assets/js/components/LibraryPanel.js` | Draws the list: the wings, one wing with its projects, or one room. |
+| `assets/js/components/LibraryPanel.js` | Draws the list: the wings, one wing with its projects, or one room with its steps and the way in. |
 | `assets/js/page-renderers/libraryRenderer.js` | Mounts the section, reads the save, holds the place and handles every press. The markup is `_includes/character-sheet/tabs/restoration.html`. |
 | `assets/js/utils/mapGeometry.js`, `assets/js/ui/ignorePointerClicks.js` | How far to zoom for a wing; ignoring the second tap of a double tap. |
 
@@ -799,6 +799,10 @@ player's quests and repairs, and a list below the map says the same in words.
 holds it. The map and the list report presses, and the renderer draws both again for the new place. It
 is not saved, so a reload starts at the whole library. On phones and touch tablets (`ZOOM_QUERY`) a
 picked wing fills the map. Elsewhere the map never zooms, and a press picks a room directly.
+
+**A room's steps** are its projects that have `opens` in `restorationProjects.json`. They are listed in the room's details once
+it is unlocked, and a locked wing lists those that may start already, with what the others wait for below them. A project with a `room` but no `opens` waits for its
+wing and is listed only there.
 
 **The three looks** come from what is already saved. The map stores nothing of its own.
 
@@ -1049,7 +1053,7 @@ uiModule.renderNewFeature(viewModel);
 - `generalInfoViewModel.js` - Character info UI data
 - `dungeonDeckViewModel.js` - Dungeon card deck UI data
 - `dungeonArchiveCardsViewModel.js` - Archived dungeon quest cards
-- `questDeckViewModel.js` - Quest card decks (atmospheric buffs, genre quests, side quests)
+- `questDeckViewModel.js` - Quest card decks (atmospheric buffs, genre quests, side quests, Extra Credit)
 - `questArchiveCardsViewModel.js` - Archived quest cards (genre quests, side quests)
 
 ---
