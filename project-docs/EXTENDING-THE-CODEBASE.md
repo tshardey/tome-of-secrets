@@ -646,7 +646,7 @@ prices stay out of the ADR-003 pipeline.
 If an item is removed, players keep their purchase record and its points stay spent, but the room shows
 the original look.
 
-A new *group* is more work: its entry in `DECOR_GROUPS`, its mask and an entry in `tints` and `masks` in
+A new *group* is more work: its entry in `DECOR_GROUPS`, with the key of its `room`, its mask and an entry in `tints` and `masks` in
 `heartRoom.json`, its text in `LOCKED_TEXTS` and its camera in `pickDecor()` in `HeartRoomController.js`
 (every group but `booth` shows the whole room), and a new schema version, since `roomDecor.inUse` gains
 a field.

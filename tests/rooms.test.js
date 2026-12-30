@@ -176,8 +176,8 @@ describe('groups of decorations', () => {
         expect(rules.isGroupUnlocked('test-walls', [])).toBe(true);
         expect(rules.isGroupUnlocked('test-walls', undefined)).toBe(true);
         expect(rules.isGroupUnlocked('test-statue', [])).toBe(false);
-        // MEND belongs to room 11 in the game, so it opens nothing in room 4.
-        expect(rules.isGroupUnlocked('test-statue', [MEND])).toBe(false);
+        expect(rules.isGroupUnlocked('test-statue', [MEND, ...HEART_PROJECTS])).toBe(false);
+        expect(rules.isGroupUnlocked('test-statue', [SEAL])).toBe(true);
     });
 
     test('groupsOf and lookOf hold one room', () => {
@@ -189,5 +189,14 @@ describe('groups of decorations', () => {
             'test-walls': { group: 'test-walls', ...TEST_GROUPS[0].items[0] }, 'test-statue': null, 'test-window': null
         });
         expect(rules.lookOf('heart', options)).toEqual({});
+    });
+
+    test("a bought picture is in the look once its own room's repair is shown", () => {
+        const { lookOf } = withTestGroups();
+        const statue = (repairedIds) => lookOf('4', {
+            inUse: { 'test-statue': 'test-statue-raven' }, ownedIds: ['test-statue-raven'], preview: null, repairedIds
+        })['test-statue'];
+        expect(statue([MEND])).toBeNull();
+        expect(statue([SEAL])).toMatchObject({ group: 'test-statue', id: 'test-statue-raven' });
     });
 });
