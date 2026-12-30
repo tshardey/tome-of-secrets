@@ -104,8 +104,8 @@ describe('the quest it writes', () => {
         month, year
     });
     const tracker = (month, year) => {
-        document.body.innerHTML = `<select id="quest-month"><option value=""></option><option>March</option></select>
-            <select id="quest-year"><option value=""></option><option>2026</option></select>`;
+        document.body.innerHTML = `<select id="quest-month"><option value=""></option><option>January</option><option>March</option></select>
+            <select id="quest-year"><option value=""></option><option>2026</option><option>2027</option></select>`;
         document.getElementById('quest-month').value = month;
         document.getElementById('quest-year').value = year;
     };
@@ -115,10 +115,10 @@ describe('the quest it writes', () => {
         document.body.innerHTML = '';
     });
 
-    test('has the month and year chosen in the tracker, and the day it was added', () => {
-        tracker('March', '2026');
+    test.each([['March', '2026'], ['January', '2027']])('has the tracker\'s %s %s, and the day it was added', (month, year) => {
+        tracker(month, year);
         start();
-        expect(stateAdapter.getActiveAssignments()).toEqual([written('March', '2026')]);
+        expect(stateAdapter.getActiveAssignments()).toEqual([written(month, year)]);
     });
 
     test.each([['', ''], ['March', ''], ['', '2026']])('with "%s" and "%s" in the tracker, today\'s month by name', (month, year) => {

@@ -177,6 +177,27 @@ test.describe("The quest deck's restoration card", () => {
         await expect(card(page)).toBeInViewport({ ratio: 0.95 });
     });
 
+    test('a project moved to next January with Edit is still there after a reload', async ({ page }) => {
+        const nextYear = String(new Date().getFullYear() + 1);
+        await seedBlueprints(page, 50);
+        await page.goto(`${SHEET}#restoration`);
+        await openWing(page, '6');
+        await doorsButton(page).click();
+        await expect(page).toHaveURL(/#quests$/);
+        await waitUntilClicksWork(page);
+        const quest = page.locator('#active-assignments-container .quest-card').filter({ hasText: 'Restore the Grand Entrance' });
+        await quest.getByRole('button', { name: 'Edit' }).click();
+        await page.locator('#edit-quest-month').selectOption('January');
+        await page.locator('#edit-quest-year').selectOption(nextYear);
+        await page.locator('#save-quest-changes-btn').click();
+        await expect(quest.locator('.quest-date')).toHaveText(`January ${nextYear}`);
+        for (let load = 0; load < 2; load++) { // the first load saves what it corrected
+            await page.reload();
+            await waitForAppReady(page);
+            await expect(quest.locator('.quest-date')).toHaveText(`January ${nextYear}`);
+        }
+    });
+
     test('by keyboard: Enter opens the map, and Back returns to the card', async ({ page }) => {
         await page.goto(`${SHEET}#quests`);
         await waitForAppReady(page);
