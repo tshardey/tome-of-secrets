@@ -103,6 +103,10 @@ export const GAME_CONFIG = Object.freeze({
             dollars: 25,
             xp: 75
         },
+        // Wings that pay another amount, by wing id (restorationRewards.js wingPayout)
+        wingCompletionRewardsByWing: {
+            '5': { dollars: 100, xp: 500 } // The Shadow Quarter, the most work to restore
+        },
         // Blueprint rewards by quest type
         extraCreditBlueprintReward: 10
     },
