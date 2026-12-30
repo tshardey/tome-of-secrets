@@ -479,6 +479,32 @@ describe('PeriodService', () => {
             expect(normalized.year).toBe('2026');
         });
 
+        describe('a quest added in December 2026', () => {
+            // The tracker's month and Edit save the same fields: a month by name, a year, and the day it was added
+            const load = (fields) => {
+                const quest = { type: 'Test Quest', prompt: 'Test', book: '', dateAdded: '2026-12-30T12:00:00.000Z', ...fields };
+                const { month, year } = normalizeQuestPeriod(quest, PERIOD_TYPES.MONTHLY);
+                return `${month} ${year}`;
+            };
+
+            test('keeps January 2027 after every load until it is finished', () => {
+                expect(load({ month: 'January', year: '2027' })).toBe('January 2027');
+                expect(load({ month: 'January', year: '2027', dateCompleted: null })).toBe('January 2027');
+                expect(load({ month: 'Jan', year: 2027 })).toBe('January 2027');
+            });
+
+            test.each([
+                ['finished in December', { month: 'January', year: '2027', dateCompleted: '2026-12-31T12:00:00.000Z' }, 'December 2026'],
+                ['finished in January, planned for December', { month: 'December', year: '2026', dateCompleted: '2027-01-02T12:00:00.000Z' }, 'January 2027'],
+                ['finished, with a year ahead of that day', { month: 'March', year: '2028', dateCompleted: '2027-01-02T12:00:00.000Z' }, 'January 2027'],
+                ['a year behind', { month: 'January', year: '2025' }, 'December 2026'],
+                ['two years ahead', { month: 'January', year: '2028' }, 'December 2026'],
+                ['next year, but no real month', { month: 'Januray', year: '2027' }, 'December 2026']
+            ])('takes its month and year from the date: %s', (_name, fields, expected) => {
+                expect(load(fields)).toBe(expected);
+            });
+        });
+
         test('should not change valid month/year', () => {
             const quest = {
                 type: 'Test Quest',

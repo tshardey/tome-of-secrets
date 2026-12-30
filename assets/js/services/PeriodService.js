@@ -435,7 +435,10 @@ export function normalizeQuestPeriod(quest, periodType = DEFAULT_PERIOD_TYPE) {
         if (dateToUse) {
             const dateObj = new Date(dateToUse);
             const dateYear = String(dateObj.getFullYear());
-            if (questWithStrings.year !== dateYear) {
+            // In December, a quest may be planned for January: next year is no mistake until it is finished
+            const isPlannedForNextYear = !questWithStrings.dateCompleted
+                && Number(questWithStrings.year) === dateObj.getFullYear() + 1;
+            if (questWithStrings.year !== dateYear && !isPlannedForNextYear) {
                 // Year mismatch - use dates to get correct period
                 return assignQuestToPeriod(questWithStrings, periodType);
             }
