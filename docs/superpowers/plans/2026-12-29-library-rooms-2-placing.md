@@ -156,6 +156,18 @@ Absent means always. `atLeast` counts this room's repairs. Examples from the Hea
 - The save keeps the pick when the thing is not available, and the picture shows nothing. Rooms never change slots or equipment, so "never equipped and slotted at once" stays with `StateAdapter`, which already ensures it.
 - A thing without a drawing is listed last, cannot be chosen, and reads "No picture yet. Its bonus still works."
 
+### A room's own places (added 2026-12-29, after the first pieces)
+
+The maintainer likes the cat on the booth's blanket and the moth at the desk lamp, so the Heart keeps both. **Where this section and a line elsewhere in this plan disagree, this section holds.**
+
+- An **own place** is a spot with two more fields: `only: [pieceId]` and `object: <id of an object of this room>`. Its list holds only those things, and it draws the room's own object (today's `cat` with `cat-awake`, and `moth`), not the piece from `pieces/v1/`. Its `kind` is the kind of its thing.
+- The Heart gains `own-cat` ("On the booth's blanket", only `tome-bound-cat`, object `cat`) and `own-moth` ("At the desk lamp", only `mystical-moth`, object `moth`). So the Heart has four floor spots, four wall spots and two own places.
+- An own place whose object has a `shows` rule that is not met is not offered and shows nothing: there is no blanket before `create-cozy-nooks`. This is the one exception to "nothing waits for a repair"; the cat can stand on a floor spot meanwhile.
+- "Each thing stands in one spot per room" still holds: the cat lies on its blanket **or** sits on its tomes in a floor spot, as the player picks. The asleep and awake cats stay as they are, on the blanket only.
+- **First day:** the cat goes to `own-cat` if it is offered, else floor 1, 3; the moth to `own-moth`; the rest as in "The save". Now all six things fit, and the suitcase takes floor 4.
+- **Art:** `heart/v2/` keeps `cat`, `cat-awake`, `moth` and their shadows; only `gnome`, `painting`, `music` and `wanderer` go. The cat's and the moth's pieces are still made, for floor spots and other rooms.
+- `validateRoom`: a spot with `object` has `only`; `object` names an object of the room that has an `item`; every id in `only` is a piece. Task 4 builds the rules and the check with the test room; Task 7 adds the two places to the Heart.
+
 ### The save
 
 `roomDecor` gains `placed: { [roomKey]: { [spotId]: pieceId } }`. A piece id is an item's `id` in `allItems.json` or an atmosphere's `id`; the two sets do not overlap (checked, and `validate-data` will check it).
