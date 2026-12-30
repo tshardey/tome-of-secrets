@@ -51,12 +51,16 @@ describe('Extra Credit', () => {
     });
 
     test('the selected cards become quests, and the drawn ones are cleared', () => {
+        $('#quest-year').add(new Option('2031'));
+        $('#quest-month').value = 'March';
+        $('#quest-year').value = '2031';
         $('#extra-credit-deck-container').click();
         $('#extra-credit-deck-container').click();
         controller.handleAddExtraCreditFromCard();
         expect(stateAdapter.addActiveQuests).toHaveBeenCalledTimes(1);
         const [added] = stateAdapter.addActiveQuests.mock.calls[0];
-        expect(added.map(({ type }) => type)).toEqual(['⭐ Extra Credit', '⭐ Extra Credit']);
+        const quest = expect.objectContaining({ type: '⭐ Extra Credit', month: 'March', year: '2031' });
+        expect(added).toEqual([quest, quest]);
         expect(dependencies.saveState).toHaveBeenCalledTimes(1);
         expect(drawn()).toHaveLength(0);
         expect(controller.selectedIndicesExtraCredit.size).toBe(0);
@@ -109,6 +113,15 @@ describe('the restoration card', () => {
         expect($('[data-tab-panel="restoration"]').classList).toContain('active');
         expect(location.hash).toBe('#restoration');
         expect(ignorePointerClicks).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(['ctrlKey', 'metaKey', 'shiftKey', 'altKey'])('a click with %s leaves this page as it is', (key) => {
+        openPage();
+        const before = history.state;
+        card().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [key]: true }));
+        expect(history.state).toEqual(before);
+        expect(location.hash).toBe('#quests');
+        expect(ignorePointerClicks).not.toHaveBeenCalled();
     });
 
     test('Back to the entry it was pressed in gives it focus, once', async () => {

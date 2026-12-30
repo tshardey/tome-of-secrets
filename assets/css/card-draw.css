@@ -148,7 +148,7 @@
 /* The card that leads to Library Restoration: a link among the decks */
 .restoration-entry-card {
     display: block;
-    min-height: 96px; /* without its picture: room for the name above the caption */
+    min-height: 124px; /* without its picture: room for three lines of its name above the caption */
     /* Brought into view, it lands clear of the site header, and on phones of the bottom bar. */
     scroll-margin: calc(var(--shell-header-h) + 12px) 0 12px;
 }

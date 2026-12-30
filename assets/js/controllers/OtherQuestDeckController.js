@@ -61,11 +61,13 @@ export class OtherQuestDeckController extends BaseController {
         restorationCard.querySelector('img').src = getRestorationCardbackImage();
 
         this.addEventListener(extraCreditDeckContainer, 'click', () => this.handleExtraCreditDeckClick());
-        this.addEventListener(restorationCard, 'click', () => this.handleRestorationCardClick());
+        this.addEventListener(restorationCard, 'click', (event) => this.handleRestorationCardClick(event));
         this.addEventListener(window, 'tos:tabChanged', (event) => this.handleTabChanged(event));
     }
 
-    handleRestorationCardClick() {
+    handleRestorationCardClick(event) {
+        // Opened in a new tab or window: this page stays (tabs.js leaves these clicks to the browser too).
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         // The second tap of a double tap would land on the map.
         ignorePointerClicks();
         // In this history entry, not in the controller: starting a project opens Quests as a new entry, and
