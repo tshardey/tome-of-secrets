@@ -59,7 +59,9 @@ export class RestorationController extends BaseController {
     }
 
     /**
-     * Attempt to complete a restoration project
+     * Attempt to complete a restoration project. Nothing calls this: the sheet finishes projects through
+     * QuestController. A caller must pass `updateCurrency` in the dependencies (libraryRenderer.js does
+     * not), or the project and its wing are marked as done and pay no XP or dollars.
      * @param {string} projectId - Project ID to complete
      * @returns {Object} { success: boolean, error?: string, reward?: Object }
      */

@@ -3132,6 +3132,25 @@ describe('Character Sheet', () => {
         expect(labels).toEqual([label(SWEEP)]);
       });
 
+      it.each([
+        ['Declutter', '1', '40', [SWEEP], {}, '115 / 100 XP', '15 / 250 XP'],
+        ["the wing's last project", '3', '0', [MEND], { projects: [...SLOTS, SWEEP] }, '515 / 500 XP', '15 / 1000 XP']
+      ])('%s: Level Up is offered at once, and only once', (_name, level, xp, projectIds, save, before, after) => {
+        const button = document.getElementById('level-up-btn');
+        const bar = document.getElementById('rpg-xp-progress-text');
+        document.getElementById('level').value = level;
+        document.getElementById('xp-current').value = xp;
+        ui.updateXpProgressBar();
+        expect(button.disabled).toBe(true);
+        finishBook(projectIds, save);
+        expect(bar.textContent).toBe(before);
+        expect(button.disabled).toBe(false);
+        button.click();
+        expect(document.getElementById('level').value).toBe(String(Number(level) + 1));
+        expect(bar.textContent).toBe(after);
+        expect(button.disabled).toBe(true);
+      });
+
       it('a project finished before pays nothing more', () => {
         expect(finishBook([MEND], { projects: [MEND] })).toEqual({ xp: BOOK_XP, dollars: QUEST_BASE, labels: [] });
       });

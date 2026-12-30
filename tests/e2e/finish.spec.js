@@ -164,11 +164,62 @@ test.describe('Finished sheet on desktop', () => {
     });
 });
 
+const step = (id, bookId, title, projectId, cost) => quest(id, bookId, title, {
+    type: '🔨 Restoration Project', prompt: projectId, restorationData: { projectId, wingId: '5', cost }
+});
+
+/** Once per test, beside `seed`: blueprints, finished projects and the form's fields. */
+async function seedRestoration(page, { blueprints, projects, form = {} }) {
+    await page.addInitScript((data) => {
+        if (localStorage.getItem('dustyBlueprints')) return;
+        localStorage.setItem('dustyBlueprints', String(data.blueprints));
+        localStorage.setItem('completedRestorationProjects', JSON.stringify(data.projects));
+        localStorage.setItem('characterSheet', JSON.stringify(data.form));
+    }, { blueprints, projects, form });
+}
+
+/** Finish a quest from its card; returns the sheet's text before Complete. */
+async function finishQuest(page, questId) {
+    await page.locator(`#active-assignments-container .finish-quest-btn[data-quest-id="${questId}"]`).click();
+    await expect(sheet(page)).toBeVisible();
+    const preview = await sheet(page).textContent();
+    await sheet(page).getByRole('button', { name: 'Complete' }).click();
+    await expect(sheet(page)).toBeHidden();
+    return preview;
+}
+
+test("Level Up is offered at once after the wing's last project, without a reload, and only once", async ({ page }) => {
+    await seed(page, {
+        books: { b1: book('b1', 'The Star Garden') },
+        active: [step('q1', 'b1', 'The Star Garden', 'repair-cursed-tome', 30)]
+    });
+    await seedRestoration(page, {
+        blueprints: 30, projects: [...SHADOW_SLOTS, 'declutter-cursed-tome'], form: { level: '3', 'xp-current': '0' }
+    });
+    await page.goto(`${SHEET}#character`);
+    const levelUp = page.locator('#level-up-btn');
+    const bar = page.locator('#rpg-xp-progress-text');
+    await expect(bar).toHaveText('0 / 500 XP');
+    await expect(levelUp).toBeDisabled();
+
+    await page.evaluate(() => { window.isSamePage = true; location.hash = '#quests'; });
+    await finishQuest(page, 'q1');
+    await page.evaluate(() => { location.hash = '#character'; });
+    await expect(bar).toHaveText('515 / 500 XP'); // the wing's 500 and the book's 15
+    await expect(levelUp).toBeEnabled();
+    await levelUp.click();
+    await expect(bar).toHaveText('15 / 1000 XP');
+    await expect(levelUp).toBeDisabled();
+    await expect(page.locator('#rpg-level-number')).toHaveText('4');
+    expect(await page.evaluate(() => window.isSamePage)).toBe(true);
+
+    await page.reload();
+    await expect(bar).toHaveText('15 / 1000 XP');
+    await expect(levelUp).toBeDisabled();
+});
+
 // XP is saved with the form and dollars in the Fund, so both must survive the reload in between.
 test('the last two steps of the Shadow Quarter, with a reload between them, pay what the sheet says', async ({ page }) => {
-    const step = (id, bookId, title, projectId, cost) => quest(id, bookId, title, {
-        type: '🔨 Restoration Project', prompt: projectId, restorationData: { projectId, wingId: '5', cost }
-    });
     await seed(page, {
         books: { b1: book('b1', 'The Star Garden'), b2: book('b2', 'Salt and Silence') },
         active: [
@@ -176,25 +227,13 @@ test('the last two steps of the Shadow Quarter, with a reload between them, pay 
             step('q2', 'b2', 'Salt and Silence', 'repair-cursed-tome', 30)
         ]
     });
-    await page.addInitScript((slots) => {
-        if (localStorage.getItem('dustyBlueprints')) return;
-        localStorage.setItem('dustyBlueprints', '50');
-        localStorage.setItem('completedRestorationProjects', JSON.stringify(slots));
-    }, SHADOW_SLOTS);
+    await seedRestoration(page, { blueprints: 50, projects: SHADOW_SLOTS });
     await page.goto(`${SHEET}#quests`);
 
     const fund = page.locator('[data-stat="fund"]').first();
-    const finish = async (questId) => {
-        await page.locator(`#active-assignments-container .finish-quest-btn[data-quest-id="${questId}"]`).click();
-        await expect(sheet(page)).toBeVisible();
-        const preview = await sheet(page).textContent();
-        await sheet(page).getByRole('button', { name: 'Complete' }).click();
-        await expect(sheet(page)).toBeHidden();
-        return preview;
-    };
 
     // Each book also pays 15 XP, each quest $15
-    const first = await finish('q1');
+    const first = await finishQuest(page, 'q1');
     expect(first).toContain("Project restored: Clear the Tome's Chamber");
     expect(first).not.toContain('Wing restored');
     await expect.poll(() => headerXp(page)).toBe(75);
@@ -204,7 +243,7 @@ test('the last two steps of the Shadow Quarter, with a reload between them, pay 
     await expect.poll(() => headerXp(page)).toBe(75);
     await expect(fund).toHaveText('$15');
 
-    const second = await finish('q2');
+    const second = await finishQuest(page, 'q2');
     expect(second).toContain("Project restored: Mend the Chamber's Furniture");
     expect(second).toContain('Wing restored: The Shadow Quarter');
     await expect.poll(() => headerXp(page)).toBe(75 + 15 + 500);
