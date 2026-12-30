@@ -10,7 +10,7 @@
  * - Type validation
  * - Duplicate display names
  * - Dollar-economy catalog bans (no MULTIPLY, no Ink/Paper, no retired wording; see catalogBans.js)
- * - The Heart room's references and boxes (see validateHeartRoom.js)
+ * - The Heart room's references and boxes (see validateRoom.js)
  * - The library map's rooms, hallways and outlines (see validateLibraryMap.js)
  */
 
@@ -18,7 +18,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { findCatalogBanViolations } from './catalogBans.js';
-import { validateHeartRoom } from './validateHeartRoom.js';
+import { validateHeartRoom } from './validateRoom.js';
 import { validateLibraryMap } from './validateLibraryMap.js';
 
 const __filename = fileURLToPath(import.meta.url);

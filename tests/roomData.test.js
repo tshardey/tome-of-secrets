@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { DECOR_GROUPS, SKIN_TONES } from '../assets/js/config/decorConfig.js';
-import { validateHeartRoom } from '../scripts/validateHeartRoom.js';
+import { validateHeartRoom } from '../scripts/validateRoom.js';
 
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/data', name), 'utf8'));
 const catalogs = {

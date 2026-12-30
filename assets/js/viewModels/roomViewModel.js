@@ -1,5 +1,5 @@
 /**
- * heartRoomViewModel - what the Heart of the Library room shows for a given save.
+ * roomViewModel - what the Heart of the Library room shows for a given save.
  *
  * Pure: the caller passes in the saved values and gets a description back. It reads no
  * state and writes no DOM. Positions come from heartRoom.json; names, costs and prompts

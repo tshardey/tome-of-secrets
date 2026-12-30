@@ -1,5 +1,5 @@
 import { createHeartRoomScene } from '../assets/js/components/HeartRoomScene.js';
-import { createHeartRoomViewModel } from '../assets/js/viewModels/heartRoomViewModel.js';
+import { createHeartRoomViewModel } from '../assets/js/viewModels/roomViewModel.js';
 import { heartRoom } from '../assets/js/character-sheet/data.js';
 import { RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
 

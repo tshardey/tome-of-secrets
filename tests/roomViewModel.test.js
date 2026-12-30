@@ -3,7 +3,7 @@ import {
     layersAddedBy,
     pendingRepairs,
     visibleLayers
-} from '../assets/js/viewModels/heartRoomViewModel.js';
+} from '../assets/js/viewModels/roomViewModel.js';
 import { createRestorationQuest } from '../assets/js/page-renderers/libraryRenderer.js';
 import { getRewardText } from '../assets/js/restoration/rewardText.js';
 import { getEquippedOrDisplayedItemNames } from '../assets/js/services/RoomVisualizationService.js';

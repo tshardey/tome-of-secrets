@@ -387,7 +387,7 @@ test.describe('Objects in the room', () => {
         await page.evaluate(async () => {
             const load = (path) => import(new URL(`assets/js/${path}`, document.baseURI).href);
             const [{ createHeartRoomScene }, { createHeartRoomViewModel }] = await Promise.all([
-                load('components/HeartRoomScene.js'), load('viewModels/heartRoomViewModel.js')
+                load('components/HeartRoomScene.js'), load('viewModels/roomViewModel.js')
             ]);
             const el = document.createElement('div');
             el.id = 'test-frame';

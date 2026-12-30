@@ -3,7 +3,7 @@
  * picture, the project list beside it, the playback of repairs finished since the last visit, and
  * the room around a reading sprint.
  *
- * heartRoomViewModel says what to show and HeartRoomScene draws the picture. Repairs are still
+ * roomViewModel says what to show and HeartRoomScene draws the picture. Repairs are still
  * finished by QuestController; the room only starts a project's quest and reads the result.
  *
  * Playback: a repair is recorded as shown just before it fades in, so leaving or reloading at any
@@ -44,7 +44,7 @@ import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
 import { PHONE_QUERY, READING_SPRINT_EVENT } from '../ui/shellNav.js';
 import { toast } from '../ui/toast.js';
 import { escapeHtml } from '../utils/sanitize.js';
-import { createHeartRoomViewModel, layersAddedBy } from '../viewModels/heartRoomViewModel.js';
+import { createHeartRoomViewModel, layersAddedBy } from '../viewModels/roomViewModel.js';
 
 const SECTION = 'heart';
 const CHANDELIER = 'polish-grand-chandelier';

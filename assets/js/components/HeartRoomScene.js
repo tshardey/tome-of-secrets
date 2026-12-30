@@ -2,7 +2,7 @@
  * HeartRoomScene - the picture of the Heart of the Library: a stack of layers that line up,
  * the objects in front of them, a camera, and an outline to select each repair.
  *
- * It draws what heartRoomViewModel describes and knows nothing about the save. Positions come
+ * It draws what roomViewModel describes and knows nothing about the save. Positions come
  * from heartRoom.json; looks and fades from heart-room.css.
  *
  * NOTES FOR THE CONTROLLER
