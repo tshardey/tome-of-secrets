@@ -1335,28 +1335,58 @@ input:checked+.slider:before {
     padding: 15px;
 }
 
+/* Focused by script after its slot was filled. */
+.passive-slot-card:focus-visible {
+    outline: 2px solid #b89f62;
+    outline-offset: 2px;
+}
+
 .slot-source {
-    font-size: 0.75rem;
-    color: #8a7a61;
+    color: #b89f62;
+    font-family: 'Lora', serif;
+    line-height: 1.4;
     margin-bottom: 0.5em;
+}
+
+.slot-note {
+    margin: 0 0 0.5em;
+    font-size: 0.9em;
     font-style: italic;
 }
 
-.slot-item-select {
-    width: 100%;
-    padding: 8px;
-    background-color: #3e352f;
-    border: 1px solid #54483b;
-    border-radius: 4px;
-    color: #d4c8b0;
-    font-family: 'Source Serif Pro', serif;
-    font-size: 0.95em;
-    margin-bottom: 0.75em;
+/* An empty slot: its list and "Put it here". */
+.slot-fill {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    margin-top: 0.5em;
 }
 
-.slot-item-select:focus {
+.slot-fill__label {
+    flex: 1 1 11rem;
+    min-width: 0;
+}
+
+.slot-fill__list {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.slot-fill__list,
+.fill-slot-btn {
+    min-height: 44px;
+}
+
+#character-sheet .slot-fill__list:focus-visible,
+.fill-slot-btn:focus-visible {
     outline: 2px solid #b89f62;
     outline-offset: 2px;
+}
+
+.passive-slot-card .remove-passive-item-btn {
+    margin-top: 12px;
 }
 
 .passive-bonus-preview {

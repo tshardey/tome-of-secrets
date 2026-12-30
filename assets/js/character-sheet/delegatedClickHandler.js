@@ -88,11 +88,12 @@ export function initializeDelegatedClickHandler(form, controllers, ui) {
             return;
         }
 
-        // Allow buttons without index if they're special buttons (delete-ability-btn, remove-passive-item-btn, equip-from-passive-btn, quest draw helper and ability activation actions)
+        // Allow buttons without index if they're special buttons (delete-ability-btn, remove-passive-item-btn, equip-from-passive-btn, fill-slot-btn, quest draw helper and ability activation actions)
         if (!target.dataset.index &&
             !target.classList.contains('delete-ability-btn') &&
             !target.classList.contains('remove-passive-item-btn') &&
             !target.classList.contains('equip-from-passive-btn') &&
+            !target.classList.contains('fill-slot-btn') &&
             !target.classList.contains('mark-quest-draw-helper-used-btn') &&
             !target.classList.contains('undo-quest-draw-helper-used-btn') &&
             !target.classList.contains('activate-ability-btn')) {

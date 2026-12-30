@@ -194,6 +194,11 @@ export class InventoryController extends BaseController {
             return true;
         }
 
+        if (target.classList.contains('fill-slot-btn')) {
+            this.fillChosenSlot(target);
+            return true;
+        }
+
         if (!target.dataset.index) return false;
 
         const index = parseInt(target.dataset.index || '0', 10);
@@ -278,16 +283,7 @@ export class InventoryController extends BaseController {
             if (emptySlot) {
                 // StateAdapter automatically enforces invariant: unequips item if equipped
                 // Assign to passive slot
-                stateAdapter.setPassiveSlotItem(emptySlot.slotId, itemToDisplay.name);
-
-                // Remove from inventory while displayed
-                stateAdapter.removeInventoryItem(index);
-                
-                renderLoadout();
-                if (uiModule.renderPassiveEquipment) {
-                    uiModule.renderPassiveEquipment();
-                }
-                this.saveState();
+                this.moveToSlot(index, 'item', emptySlot.slotId);
             } else {
                 const container = document.querySelector('.inventory-container');
                 if (container) {
@@ -310,16 +306,7 @@ export class InventoryController extends BaseController {
             if (emptySlot) {
                 // StateAdapter automatically enforces invariant: unequips familiar if equipped
                 // Assign to passive slot
-                stateAdapter.setPassiveFamiliarSlotItem(emptySlot.slotId, familiarToAdopt.name);
-
-                // Remove from inventory while adopted
-                stateAdapter.removeInventoryItem(index);
-                
-                renderLoadout();
-                if (uiModule.renderPassiveEquipment) {
-                    uiModule.renderPassiveEquipment();
-                }
-                this.saveState();
+                this.moveToSlot(index, 'familiar', emptySlot.slotId);
             } else {
                 const container = document.querySelector('.inventory-container');
                 if (container) {
@@ -334,8 +321,60 @@ export class InventoryController extends BaseController {
     }
 
     /**
-     * Clear an item from all passive slots (when it's equipped)
-     * @param {string} itemName - Name of the item to clear
+     * Move a thing from the inventory into an empty passive slot, then save and redraw.
+     * StateAdapter keeps it from being equipped and in a slot at once.
+     * @param {number} index - Its index in the inventory
+     * @param {'item'|'familiar'} slotType
+     * @param {string} slotId
      */
+    moveToSlot(index, slotType, slotId) {
+        const { stateAdapter } = this;
+        const { ui: uiModule } = this.dependencies;
+        const { name } = stateAdapter.getInventoryItems()[index];
+        if (slotType === 'item') {
+            stateAdapter.setPassiveSlotItem(slotId, name);
+        } else {
+            stateAdapter.setPassiveFamiliarSlotItem(slotId, name);
+        }
+        stateAdapter.removeInventoryItem(index);
+
+        this.renderLoadout();
+        if (uiModule.renderPassiveEquipment) {
+            uiModule.renderPassiveEquipment();
+        }
+        this.saveState();
+    }
+
+    /**
+     * "Put it here" on an empty slot's card: fill that slot with what its list has chosen.
+     * @param {HTMLElement} button
+     */
+    fillChosenSlot(button) {
+        const { stateAdapter } = this;
+        const card = button.closest('.passive-slot-card');
+        const { slotId, slotType } = card.dataset;
+        const name = card.querySelector('select').value;
+        if (!name) {
+            showFormError(card, `Choose ${slotType === 'item' ? 'an item' : 'a familiar'} first.`);
+            return;
+        }
+
+        const slots = slotType === 'item' ? stateAdapter.getPassiveItemSlots() : stateAdapter.getPassiveFamiliarSlots();
+        const isEmpty = slots.some((slot) => slot.slotId === slotId && !slot.itemName);
+        const index = stateAdapter.getInventoryItems().findIndex((item) => item.name === name);
+        if (!isEmpty || index === -1) {
+            this.renderLoadout(); // the card was out of date
+            return;
+        }
+        this.moveToSlot(index, slotType, slotId);
+
+        // The button is gone. Not to a button of the new card: a held Enter would press it.
+        const filled = [...document.querySelectorAll('.passive-slot-card')]
+            .find(({ dataset }) => dataset.slotId === slotId && dataset.slotType === slotType);
+        if (filled) {
+            filled.tabIndex = -1;
+            filled.focus({ preventScroll: true });
+        }
+    }
 }
 
