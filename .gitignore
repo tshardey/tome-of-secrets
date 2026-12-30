@@ -41,6 +41,7 @@ _config.supabase.yml
 
 # Room art is served from Supabase Storage and never committed (scripts/heart-art/README.md)
 /assets/images/heart/
+/assets/images/cursed-tome/
 /assets/images/library-map/
 /assets/images/pieces/
 

@@ -54,6 +54,7 @@ import { createSprintClock } from './components/SprintClock.js';
 import { FinishedListController } from './controllers/FinishedListController.js';
 import { getSupabaseClient } from './services/supabaseClient.js';
 import { createSprintSession } from './services/sprintSession.js';
+import { closedText, gateSaveOf, isRoomOpen } from './restoration/projectGate.js';
 import { builtRooms } from './restoration/rooms.js';
 import { startLibrarySync } from './services/ShelfBookService.js';
 import { startReadStatusSync } from './services/ReadStatusSync.js';
@@ -193,7 +194,13 @@ export async function initializeCharacterSheet() {
     });
     // The rooms to enter, first the Heart of the Library. One without a panel on the page does nothing.
     const roomControllers = builtRooms().map((room) =>
-        new RoomController(stateAdapter, form, { ...dependencies, onQuestStarted, room }));
+        new RoomController(stateAdapter, form, {
+            ...dependencies,
+            onQuestStarted,
+            isRoomOpen: (roomKey) => isRoomOpen(roomKey, gateSaveOf(stateAdapter)),
+            closedText: (projectId) => closedText(projectId, gateSaveOf(stateAdapter)),
+            room
+        }));
 
     // Today reads what the other controllers write, so it is built and initialized last.
     const todayController = new TodayController(stateAdapter, form, dependencies);

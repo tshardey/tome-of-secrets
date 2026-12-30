@@ -39,7 +39,8 @@ test('each card says which room its slot is in', async ({ page }) => {
     await open(page);
     await expect(card(page, HEART_SLOT)).toContainText('In the Heart of the Library, from Polish the Grand Chandelier');
     await expect(card(page, VAULT_SLOT)).toContainText('In the Cursed Tome, from Seal the Cursed Vault');
-    await expect(card(page, VAULT_SLOT)).toContainText('Can be shown in the Heart until that room opens.');
+    // Both rooms are built, so neither card sends its familiar elsewhere.
+    for (const id of [HEART_SLOT, VAULT_SLOT]) await expect(card(page, id)).not.toContainText('Can be shown in the Heart');
 });
 
 for (const [first, second] of [[HEART_SLOT, VAULT_SLOT], [VAULT_SLOT, HEART_SLOT]]) {

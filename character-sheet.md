@@ -18,6 +18,7 @@ permalink: /character-sheet.html
 {% include character-sheet/tabs/library.html %}
 {% include character-sheet/tabs/restoration.html %}
 {% include character-sheet/tabs/heart.html %}
+{% include character-sheet/tabs/cursed-tome.html %}
 {% include character-sheet/tabs/campaigns.html %}
 {% include character-sheet/tabs/quests.html %}
 {% include character-sheet/tabs/external-curriculum.html %}

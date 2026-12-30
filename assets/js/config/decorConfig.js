@@ -42,6 +42,27 @@ export const DECOR_GROUPS = Object.freeze([
             { id: 'booth-navy', name: 'Navy', price: 50, swatch: '#2a3f6b', tint: '#465a80' },
             { id: 'booth-aubergine', name: 'Aubergine', price: 50, swatch: '#55305f', tint: '#694c72' }
         ]
+    },
+    {
+        id: 'tome-walls', room: '4', name: 'Stone', original: { name: 'Painted stone', swatch: '#6b6258' },
+        items: [
+            { id: 'tome-walls-light-grey', name: 'Light grey', price: 60, swatch: '#867d74', stone: { dodge: '#413424', multiply: '#ffffff' } },
+            { id: 'tome-walls-dark-grey', name: 'Dark grey', price: 60, swatch: '#4a4a4a', stone: { dodge: '#000000', multiply: '#bdbdbd' } },
+            { id: 'tome-walls-red', name: 'Red', price: 60, swatch: '#7a3730', stone: { dodge: '#2f0000', multiply: '#ff8d7b' } },
+            { id: 'tome-walls-wine', name: 'Wine', price: 60, swatch: '#4d3131', stone: { dodge: '#000000', multiply: '#c57d7d' } }
+        ]
+    },
+    {
+        id: 'tome-statue', room: '4', name: 'Statue', swaps: true, needs: { project: 'repair-cursed-tome' },
+        original: { name: 'The hooded warden', swatch: '#4a4a4a' },
+        lockedText: 'Repair the furniture to choose the statue.', camera: 'chamber',
+        items: [{ id: 'tome-statue-angel', name: 'The weeping angel', price: 80, swatch: '#8f8d86' }]
+    },
+    {
+        id: 'tome-window', room: '4', name: 'Window', swaps: true, needs: { project: 'repair-cursed-tome' },
+        original: { name: 'Leaded glass', swatch: '#9fb4c0' },
+        lockedText: 'Repair the furniture to choose the window.', camera: 'chamber',
+        items: [{ id: 'tome-window-stained', name: 'Stained glass', price: 80, swatch: '#8e2b3a' }]
     }
 ]);
 
