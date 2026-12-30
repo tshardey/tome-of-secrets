@@ -279,7 +279,7 @@ test('a cloud save from version 24 keeps a local purchase, and its room gains th
     await run(3 * 60_000);
     await letItSync();
     expect(stored('roomDecor')).toEqual({
-        theme: 'light', shownRepairs: [], inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown'
+        theme: 'light', shownRepairs: [], inUse: { walls: 'original', rug: 'original', booth: 'original' }, skinTone: 'brown', placed: {}
     });
     expectEverywhere(cloud.server, { owned: [BLUE], balance: 0 });
 });

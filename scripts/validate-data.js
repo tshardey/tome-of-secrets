@@ -10,7 +10,7 @@
  * - Type validation
  * - Duplicate display names
  * - Dollar-economy catalog bans (no MULTIPLY, no Ink/Paper, no retired wording; see catalogBans.js)
- * - Each library room's references, boxes and rules (see validateRoom.js)
+ * - Each library room's references, boxes and rules, and the pieces drawn for them (see validateRoom.js)
  * - The library map's rooms, hallways and outlines (see validateLibraryMap.js)
  */
 
@@ -18,7 +18,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { findCatalogBanViolations } from './catalogBans.js';
-import { validateProjectRooms, validateRoom } from './validateRoom.js';
+import { validateDisplayPieces, validateProjectRooms, validateRoom } from './validateRoom.js';
 import { validateLibraryMap } from './validateLibraryMap.js';
 import { DECOR_GROUPS } from '../assets/js/config/decorConfig.js';
 
@@ -541,6 +541,7 @@ function validateAll() {
     const restorationProjects = loadJSON('restorationProjects.json');
     const expansions = loadJSON('expansions.json');
     const libraryMap = loadJSON('libraryMap.json');
+    const displayPieces = loadJSON('displayPieces.json');
 
     if (!items || !genreQuests || !sideQuests || !dungeonRooms || !wings || !expansions) {
         console.log(`${RED}Fatal: Required data files missing${RESET}\n`);
@@ -647,7 +648,11 @@ function validateAll() {
         // By name, so a new room is checked without being listed here.
         const roomFiles = fs.readdirSync(DATA_DIR).filter((name) => /Room\.json$/.test(name));
         if (roomFiles.length === 0) results.errors.push('No room file (*Room.json) found in assets/data');
-        const catalogs = { items, atmosphericBuffs, restorationProjects, decorGroups: DECOR_GROUPS };
+        const catalogs = { items, atmosphericBuffs, restorationProjects, decorGroups: DECOR_GROUPS, pieces: displayPieces?.pieces ?? {} };
+        if (displayPieces) {
+            results.errors.push(...validateDisplayPieces(displayPieces, catalogs).map((message) => `displayPieces.json: ${message}`));
+            results.validated.push({ category: 'Display pieces', count: Object.keys(catalogs.pieces).length });
+        }
         for (const filename of roomFiles) {
             const room = loadJSON(filename);
             if (room) results.errors.push(...validateRoom(room, catalogs).map((message) => `${filename}: ${message}`));
