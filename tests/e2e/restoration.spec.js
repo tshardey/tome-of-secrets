@@ -544,7 +544,7 @@ test.describe('The map and its list', () => {
         await roomRow(page, '14').press('Enter');
         const after = await submit();
         expect(after).toEqual(before);
-        expect(after.version).toBe('25');
+        expect(after.version).toBe('26');
     });
 });
 

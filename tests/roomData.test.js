@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { DECOR_GROUPS, SKIN_TONES } from '../assets/js/config/decorConfig.js';
-import { validateProjectRooms, validateRoom } from '../scripts/validateRoom.js';
+import { validateDisplayPieces, validateProjectRooms, validateRoom } from '../scripts/validateRoom.js';
 import { TEST_CATALOG, TEST_GROUPS, testRoom } from './helpers/testRoom.js';
 
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/data', name), 'utf8'));
@@ -11,7 +11,8 @@ const catalogs = {
     items: read('allItems.json'),
     atmosphericBuffs: read('atmosphericBuffs.json'),
     restorationProjects: read('restorationProjects.json'),
-    decorGroups: DECOR_GROUPS
+    decorGroups: DECOR_GROUPS,
+    pieces: read('displayPieces.json').pieces
 };
 /** The messages for a copy of the real file with one thing broken. */
 const problems = (breakIt = () => {}, decorGroups = DECOR_GROUPS) => {
@@ -35,7 +36,7 @@ describe('validateRoom', () => {
 
     test.each([
         ['an object file without a figure', (room) => { objectOf(room, 'tea').files.push('tea-spoon'); }, /"tea" uses "tea-spoon"/],
-        ['an unknown buff', (room) => { objectOf(room, 'fire').buff = 'the-cold-hearth'; }, /"fire" has unknown atmospheric buff "the-cold-hearth"/],
+        ['an unknown buff', (room) => { objectOf(room, 'fire').buff = 'the-cold-hearth'; }, /"fire" has unknown atmospheric buff "the-cold-hearth"/, 2],
         ['an unknown item', (room) => { objectOf(room, 'gnome').item = 'Garden Troll'; }, /"gnome" has unknown item "Garden Troll"/],
         ['an unknown project', (room) => { room.projects['paint-the-roof'] = { ...room.projects['repair-front-desk'] }; }, /unknown restoration project "paint-the-roof"/],
         ["another room's project", (room) => { room.projects['seal-cursed-vault'] = { ...room.projects['repair-front-desk'] }; }, /project "seal-cursed-vault" belongs to room "4"/],
@@ -151,6 +152,62 @@ describe('validateRoom', () => {
     });
 });
 
+describe("a room's own places", () => {
+    const broken = (breakIt) => testRoomProblems((room) => breakIt(room.spots.find(({ id }) => id === 'own-raven')));
+
+    test.each([
+        ['an object without its things', (spot) => { delete spot.only; }, /"own-raven" needs both an object and a list/],
+        ['things without their object', (spot) => { delete spot.object; }, /"own-raven" needs both/],
+        ['no things at all', (spot) => { spot.only = []; }, /"own-raven" needs both/],
+        ['an unknown object', (spot) => { spot.object = 'crow'; }, /draws "crow", which is no object of this room with an item/],
+        ['an object without an item', (spot) => { spot.object = 'candle'; }, /draws "candle", which is no object of this room with an item/],
+        ['a thing that is no piece', (spot) => { spot.only.push('page-sprite'); }, /is for "page-sprite", which is no piece/],
+        ["another thing than its object's", (spot) => { spot.only = ['tome-bound-cat']; }, /is for "tome-bound-cat", but draws the Raven Familiar/],
+        ['a spot of the wrong kind', (spot) => { spot.kind = 'wall'; }, /is on the wall, but "raven-familiar" is not/]
+    ])('%s is reported', (_name, breakIt, message) => {
+        expect(broken(breakIt)).toEqual([expect.stringMatching(message)]);
+    });
+});
+
+test('an atmosphere a room has neither a place for nor leaves out is reported, unless it has a piece', () => {
+    expect(testRoomProblems((room) => { room.without.shift(); })).toEqual([expect.stringMatching(/"head-in-the-clouds" has no fixed place here and no piece/)]);
+    expect(problems((room) => { room.objects = room.objects.filter(({ id }) => id !== 'wanderer'); })).toEqual([]);
+});
+
+describe('validateDisplayPieces', () => {
+    /** The messages for a copy of the real file with one thing broken; `change` may also break the items. */
+    const pieceProblems = (breakIt = () => {}) => {
+        const file = read('displayPieces.json');
+        const items = read('allItems.json');
+        breakIt(file, items);
+        return validateDisplayPieces(file, { ...catalogs, items });
+    };
+
+    test('the real file is valid', () => {
+        expect(pieceProblems()).toEqual([]);
+    });
+
+    test.each([
+        ['an unknown item', ({ pieces }) => { pieces['garden-gnome'].item = 'Garden Troll'; }, /"garden-gnome" has unknown item "Garden Troll"/],
+        ['an unknown atmosphere', ({ pieces }) => { pieces['the-wanderers-path'].buff = 'the-cold-hearth'; }, /has unknown atmospheric buff "the-cold-hearth"/, 2],
+        ['both an item and an atmosphere', ({ pieces }) => { pieces['garden-gnome'].buff = 'the-cozy-hearth'; }, /"garden-gnome" does not name one/],
+        ['neither', ({ pieces }) => { delete pieces['garden-gnome'].item; }, /"garden-gnome" does not name one/],
+        ["another thing's id", ({ pieces }) => { pieces.gnome = pieces['garden-gnome']; }, /"gnome" does not have the id of what it draws/],
+        ['a familiar on the wall', ({ pieces }) => { pieces['garden-gnome'].kind = 'wall'; }, /"garden-gnome" belongs on the floor/],
+        ['an item on the floor', ({ pieces }) => { pieces['gilded-painting'].kind = 'floor'; }, /"gilded-painting" belongs on the wall/],
+        ['no size', ({ pieces }) => { pieces['garden-gnome'].size = [91]; }, /"garden-gnome" has no size/],
+        ['a foot outside its size', ({ pieces }) => { pieces['garden-gnome'].foot = [40, 153]; }, /"garden-gnome" has no foot inside its size/],
+        ['an effect without its place', ({ pieces }) => { delete pieces['the-soundscape-spire'].effect.notes; }, /has an effect without notes or scale/],
+        ['a folder without its last slash', (file) => { file.imageBase = 'assets/images/pieces/v1'; }, /imageBase does not end with a slash/],
+        ['no pieces', (file) => { delete file.pieces; }, /pieces is missing/],
+        ['an item with the id of an atmosphere', (_file, items) => { items['Golden Pen'].id = 'the-cozy-hearth'; }, /"the-cozy-hearth" is the id of both/]
+    ])('%s is reported', (_name, breakIt, message, more = 1) => {
+        const found = pieceProblems(breakIt);
+        expect(found[0]).toMatch(message);
+        expect(found).toHaveLength(more);
+    });
+});
+
 describe('the room and the shop (decorConfig.js) agree', () => {
     const room = read('heartRoom.json');
     const sorted = (ids) => [...ids].sort();
@@ -215,6 +272,21 @@ describe('validate-data', () => {
         expect(status).toBe(1);
         expect(stdout).toContain('atticRoom.json: unknown reading camera "attic"');
         expect(stdout).toContain('"restore-card-catalog" has unknown room "99"');
+    });
+
+    test('checks the pieces, and that every item id is unique', () => {
+        run();
+        const write = (name, data) => fs.writeFileSync(path.join(copy, 'assets/data', name), JSON.stringify(data));
+        const file = read('displayPieces.json');
+        file.pieces['garden-gnome'].kind = 'wall';
+        write('displayPieces.json', file);
+        const items = read('allItems.json');
+        items['Golden Pen'].id = 'garden-gnome';
+        write('allItems.json', items);
+        const { status, stdout } = spawnSync(process.execPath, [path.join(copy, 'scripts/validate-data.js')], { encoding: 'utf8' });
+        expect(status).toBe(1);
+        expect(stdout).toContain('displayPieces.json: piece "garden-gnome" belongs on the floor');
+        expect(stdout).toContain('Duplicate item ID: "garden-gnome"');
     });
 
     test('says which part is missing instead of crashing', () => {

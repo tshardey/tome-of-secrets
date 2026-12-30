@@ -1,7 +1,8 @@
 /**
  * testRoom - a made-up second room that uses what the Heart does not: one theme, three steps in
  * any order, a layer only until a repair (`none`), bought pictures (`choice`), a layer over the
- * colors, a stone color, one display. Tests pass it in as an object: it is never registered.
+ * colors, a stone color, one display, an own place (for the raven, once SEAL is shown). Tests pass
+ * it in as an object: it is never registered.
  *
  * Its projects are real ones, because names and costs come from restorationProjects.json. In the
  * game only SEAL belongs to room 4, so only it opens this room's groups; TEST_CATALOG puts all
@@ -46,7 +47,9 @@ export const testRoom = {
         'skin-brown': [46, 51, 4, 6],
         'skin-tan': [46, 51, 4, 6],
         candle: [55, 60, 3, 5],
-        'candle-floor': [60, 70, 3, 5]
+        'candle-floor': [60, 70, 3, 5],
+        raven: [80, 60, 4, 6],
+        'raven-shadow': [79, 60, 6, 7]
     },
     objects: [
         { id: 'wall-1', spot: true },
@@ -56,6 +59,7 @@ export const testRoom = {
         { id: 'skin-tan', files: ['skin-tan'], needs: 'reader', skin: 'tan', standIn: 'skin-brown' },
         { id: 'candle', files: ['candle'], buff: 'the-candlight-study', shows: { all: [MEND] } },
         { id: 'candle-floor', picture: 'candle-floor', files: ['candle-floor'], buff: 'the-candlight-study', shows: { none: [MEND] } },
+        { id: 'raven', files: ['raven-shadow', 'raven'], item: 'Raven Familiar', shows: { all: [SEAL] } },
         { id: 'floor-1', spot: true },
         { id: 'floor-3', spot: true },
         { id: 'floor-4', spot: true }
@@ -69,13 +73,14 @@ export const testRoom = {
     cameras: { room: [320, 320, 1], reading: [320, 400, 1.7], vault: [320, 260, 2.2] },
     readingCamera: 'reading',
     lights: null,
-    without: ['head-in-the-clouds'],
+    without: ['head-in-the-clouds', 'the-herbalists-nook', 'the-excavation', 'the-cozy-hearth', 'the-soaking-in-nature'],
     spots: [
         { id: 'floor-1', kind: 'floor', name: 'Beside the chair', foot: [1264, 1518], scale: 1, flip: false, free: [208, 211] },
         { id: 'floor-2', kind: 'floor', name: 'Behind the tea table', foot: [684, 1454], scale: 1, flip: true, free: [170, 237] },
         { id: 'floor-3', kind: 'floor', name: 'Before the bookcase', foot: [1505, 1579], scale: 1, flip: false, free: [223, 253] },
         { id: 'floor-4', kind: 'floor', name: 'Before the rug', foot: [822, 1815], scale: 1, flip: false, free: [223, 229] },
-        { id: 'wall-1', kind: 'wall', name: 'Above the door', foot: [366, 717], scale: 0.9, flip: false, free: [201, 297] }
+        { id: 'wall-1', kind: 'wall', name: 'Above the door', foot: [366, 717], scale: 0.9, flip: false, free: [201, 297] },
+        { id: 'own-raven', kind: 'floor', name: 'On the candle stand', foot: [1680, 1350], scale: 1, flip: false, free: [82, 123], only: ['raven-familiar'], object: 'raven' }
     ],
     palette: {
         accent: '#c98a7c', panel: '#211f20', border: '#4a4a4a', text: '#d8d2c8',

@@ -1,0 +1,20 @@
+{
+    "imageBase": "assets/images/pieces/v1/",
+    "pieces": {
+        "raven-familiar": { "item": "Raven Familiar", "kind": "floor", "size": [138, 164], "foot": [85.2, 136.2] },
+        "tome-bound-cat": { "item": "Tome-Bound Cat", "kind": "floor", "size": [142, 174], "foot": [65.8, 131.6] },
+        "mystical-moth": { "item": "Mystical Moth", "kind": "floor", "size": [175, 255], "foot": [87.2, 225.9] },
+        "garden-gnome": { "item": "Garden Gnome", "kind": "floor", "size": [91, 152], "foot": [40.2, 127.2] },
+        "pocket-dragon": { "item": "Pocket Dragon", "kind": "floor", "size": [147, 205], "foot": [75.6, 163.8] },
+        "gilded-painting": { "item": "Gilded Painting", "kind": "wall", "size": [234, 307], "foot": [110.2, 148] },
+        "detectives-magnifying-glass": { "item": "Detective's Magnifying Glass", "kind": "wall", "size": [196, 290], "foot": [91, 139.8] },
+        "warding-candle": { "item": "Warding Candle", "kind": "wall", "size": [165, 348], "foot": [75.5, 198] },
+        "cloak-of-the-story-weaver": { "item": "Cloak of the Story-Weaver", "kind": "wall", "size": [171, 305], "foot": [78.8, 146.5] },
+        "the-revelers-mask": { "item": "The Reveler's Mask", "kind": "wall", "size": [172, 290], "foot": [79, 139.8] },
+        "the-soundscape-spire": {
+            "buff": "the-soundscape-spire", "kind": "floor", "size": [106, 249], "foot": [48.5, 218.1],
+            "effect": { "notes": [-44, -213], "scale": 1.344 }
+        },
+        "the-wanderers-path": { "buff": "the-wanderers-path", "kind": "floor", "size": [179, 198], "foot": [84.6, 155.9] }
+    }
+}

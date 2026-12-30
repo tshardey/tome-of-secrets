@@ -11,7 +11,10 @@ import { evaluateQuestLink, getGrandfatheredQuestIds, getLinkedQuestIds, isBookQ
 import { spendUseCountBuffs } from '../utils/useCountBuffs.js';
 import { logAtmosphereDay } from '../services/atmosphereDays.js';
 import { pointBalance } from '../services/sprintRules.js';
+import { DECOR_GROUPS } from '../config/decorConfig.js';
+import { getRoom } from '../restoration/rooms.js';
 import { findItem, isGroupUnlocked, repairsInRoom } from '../services/decorRules.js';
+import { withPick } from '../services/placeRules.js';
 import { COOLDOWNS, buildCooldownEntry, cooldownsSurvivingMonthEnd, isCooldownEntryAvailable } from '../services/effectCooldowns.js';
 
 const EVENTS = Object.freeze({
@@ -44,7 +47,7 @@ const EVENTS = Object.freeze({
     FUND_CHANGED: 'fundChanged',
     // Schema v20: the Unsorted-books review; payload is the new bookTidy
     BOOK_TIDY_CHANGED: 'bookTidyChanged',
-    // Schema v23: the Heart room's theme, shown repairs and look; payload is the new roomDecor
+    // Schema v23: the rooms' theme, shown repairs, look and what stands in them; payload is the new roomDecor
     ROOM_DECOR_CHANGED: 'roomDecorChanged',
     // Schema v24: finished reading sprints; payload is the list
     READING_SPRINTS_CHANGED: 'readingSprintsChanged',
@@ -1668,9 +1671,9 @@ export class StateAdapter {
     }
 
     /**
-     * The Heart room's theme, the repairs already played back, the decorations in use and the
-     * reader's skin tone (schema v23 and v25, localStorage-backed). Like getBookTidy, the stored
-     * record wins over this tab's RAM copy.
+     * The rooms' theme, the repairs already played back, the decorations in use, the reader's skin
+     * tone and what stands where (schema v23, v25 and v26, localStorage-backed). Like getBookTidy,
+     * the stored record wins over this tab's RAM copy.
      * @returns {ReturnType<typeof validateRoomDecor>}
      */
     getRoomDecor() {
@@ -1711,13 +1714,15 @@ export class StateAdapter {
 
     /**
      * Put a decoration in use, or back to the group's original. An item from another group, or
-     * unknown, becomes the original. Ownership is not checked: lookOf ignores one not owned.
+     * unknown, becomes the original, and an unknown group changes nothing. Ownership is not checked:
+     * lookOf ignores one not owned.
      * @param {string} groupId
      * @param {string} itemId - or 'original'
      * @returns {Object|null} the new roomDecor, or null when the write was refused or failed
      */
     setDecorInUse(groupId, itemId) {
         const current = this.getRoomDecor();
+        if (!DECOR_GROUPS.some(({ id }) => id === groupId)) return this._persistRoomDecor(current);
         return this._persistRoomDecor({ ...current, inUse: { ...current.inUse, [groupId]: itemId } });
     }
 
@@ -1728,6 +1733,47 @@ export class StateAdapter {
      */
     setSkinTone(skinTone) {
         return this._persistRoomDecor({ ...this.getRoomDecor(), skinTone });
+    }
+
+    /**
+     * What the player picked for a room's spots, available now or not: see shownPlaces (placeRules.js).
+     * @param {string} roomKey
+     * @returns {Object<string, string>|null} Spot id → piece id; null when the room was never placed
+     */
+    getPlaced(roomKey) {
+        const { placed } = this.getRoomDecor();
+        return Object.hasOwn(placed, roomKey) ? placed[roomKey] : null;
+    }
+
+    /**
+     * Put a thing in a spot of a room, moving it from where it stood there, or empty the spot.
+     * Nothing changes when it may not stand there (withPick), or the room is not built. Whether the
+     * player has the thing is not checked: shownPlaces leaves out one that is not available.
+     * @param {string} roomKey
+     * @param {string} spotId
+     * @param {string|null} pieceId - null empties the spot
+     * @returns {Object|null} the new roomDecor, or null when the write was refused or failed
+     */
+    setPlaced(roomKey, spotId, pieceId) {
+        const current = this.getRoomDecor();
+        const picks = this.getPlaced(roomKey) ?? {};
+        const next = withPick(getRoom(roomKey), picks, spotId, pieceId);
+        if (next === picks) return this._persistRoomDecor(current);
+        return this._persistRoomDecor({ ...current, placed: { ...current.placed, [roomKey]: next } });
+    }
+
+    /**
+     * Place a room for the first time, also with no picks at all. When the stored record has the
+     * room, from another tab or device, nothing is written and nobody is told: a spot the player
+     * has emptied since must not be filled again.
+     * @param {string} roomKey
+     * @param {Object<string, string>} picks - From firstPlaces
+     * @returns {Object|null} the roomDecor, or null when the write was refused or failed
+     */
+    placeOnce(roomKey, picks) {
+        const current = this.getRoomDecor();
+        if (this.getPlaced(roomKey)) return current;
+        return this._persistRoomDecor({ ...current, placed: { ...current.placed, [roomKey]: picks } });
     }
 
     /**

@@ -7,31 +7,13 @@
  */
 
 import { restorationProjects } from '../character-sheet/data.js';
-import { DEFAULT_SKIN_TONE, ORIGINAL } from '../config/decorConfig.js';
+import { DEFAULT_SKIN_TONE } from '../config/decorConfig.js';
 import { getRewardText } from '../restoration/rewardText.js';
+import { holds, repairsOf } from '../restoration/showRule.js';
 import { findRestorationQuest } from '../restoration/startProject.js';
 import { repairsInRoom } from '../services/decorRules.js';
 
 const READER = 'reader';
-
-/** This room's projects only, each once, in the given order. */
-function repairsOf(room, projectIds) {
-    return [...new Set(projectIds)].filter((id) => Object.hasOwn(room.projects, id));
-}
-
-/**
- * Whether a layer or an object shows: every part of its `shows` in the data must hold, and
- * without a rule it always does. `choice` is [group, item], where 'original' is an item too.
- * @param {{ all?: string[], none?: string[], atLeast?: number, choice?: [string, string] }} [rule]
- * @param {string[]} repaired - This room's repairs, each once
- * @param {Object<string, string>} choices - Group id → item id
- */
-function holds({ all = [], none = [], atLeast = 0, choice } = {}, repaired, choices) {
-    return all.every((id) => repaired.includes(id))
-        && !none.some((id) => repaired.includes(id))
-        && repaired.length >= atLeast
-        && (!choice || (choices[choice[0]] ?? ORIGINAL) === choice[1]);
-}
 
 /**
  * The picture layers to show for a set of repairs.

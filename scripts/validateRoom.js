@@ -1,7 +1,8 @@
 /**
  * Checks the description of one library room (assets/data/heartRoom.json and its siblings): every
  * name in it leads somewhere, every layer is painted once, no object or spot appears twice, no mask
- * is left over, and everything lies inside the room.
+ * is left over, no atmosphere is forgotten, and everything lies inside the room. Also checks the
+ * drawn pieces that may stand in the rooms (assets/data/displayPieces.json).
  *
  * Pure functions, shared by scripts/validate-data.js and the Jest suite, so the rules live in one
  * place.
@@ -46,9 +47,10 @@ function isSpotInsideRoom({ kind, foot, free }) {
  * @param {Object} catalogs.atmosphericBuffs
  * @param {Object} catalogs.restorationProjects - by id
  * @param {Object[]} catalogs.decorGroups - DECOR_GROUPS from decorConfig.js
+ * @param {Object} catalogs.pieces - `pieces` of displayPieces.json, by id
  * @returns {string[]} One message per problem
  */
-export function validateRoom(room, { items, atmosphericBuffs, restorationProjects, decorGroups }) {
+export function validateRoom(room, { items, atmosphericBuffs, restorationProjects, decorGroups, pieces: drawn }) {
     const { key, themes, imageBase, stack, over, shows, layers, figures, objects, tints, masks, effects, cameras,
         readingCamera, lights, without, spots, palette, projects } = room;
     const errors = [];
@@ -144,6 +146,11 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
         if (rule !== undefined) checkRule(`object "${id}"`, rule);
     }
     without.forEach((buff) => check(buffIds.has(buff), `without names unknown atmospheric buff "${buff}"`));
+    const drawnBuffs = Object.values(drawn).map(({ buff }) => buff);
+    for (const id of buffIds) {
+        check(objects.some(({ buff }) => buff === id) || drawnBuffs.includes(id) || without.includes(id),
+            `atmospheric buff "${id}" has no fixed place here and no piece, and without does not name it`);
+    }
 
     for (const id of spotIds) {
         check(spots.filter((spot) => spot.id === id).length === 1, `more than one spot is called "${id}"`);
@@ -154,6 +161,22 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
         check(spot.scale > 0, `spot "${spot.id}" has no scale`);
         check(spot.name, `spot "${spot.id}" has no name`);
         check(typeof spot.flip === 'boolean', `spot "${spot.id}" does not say whether to flip`);
+    }
+    // A room's own places: for these things only, and drawn as this object of the room.
+    for (const { id, kind, only, object: objectId } of spots) {
+        if (only === undefined && objectId === undefined) continue;
+        if (!Array.isArray(only) || only.length === 0 || !objectId) {
+            check(false, `spot "${id}" needs both an object and a list of the only things it is for`);
+            continue;
+        }
+        const item = objects.find((object) => object.id === objectId)?.item;
+        check(item, `spot "${id}" draws "${objectId}", which is no object of this room with an item`);
+        for (const pieceId of only) {
+            const piece = Object.hasOwn(drawn, pieceId) ? drawn[pieceId] : null;
+            check(piece, `spot "${id}" is for "${pieceId}", which is no piece`);
+            check(!piece || piece.kind === kind, `spot "${id}" is on the ${kind}, but "${pieceId}" is not`);
+            check(!piece || !item || piece.item === item, `spot "${id}" is for "${pieceId}", but draws the ${item}`);
+        }
     }
 
     for (const [group, { blend, always, maskPrefix, pieces = [] }] of Object.entries(tints)) {
@@ -199,6 +222,46 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
     }
     check(!lights || room.flames?.length > 0, 'lights has no flames to light');
     check(!lights || projectIds.includes(lights), `lights names "${lights}", which is no project of this room`);
+    return errors;
+}
+
+/**
+ * The drawn pieces, and the ids of what they may be: a pick in the save is an item's id or an
+ * atmosphere's, so no id may be both. (validate-data.js checks that each is unique among its own.)
+ * @param {Object} displayPieces - the parsed file
+ * @param {Object} catalogs
+ * @param {Object} catalogs.items - allItems.json, by name
+ * @param {Object} catalogs.atmosphericBuffs
+ * @returns {string[]} One message per problem
+ */
+export function validateDisplayPieces({ imageBase, pieces }, { items, atmosphericBuffs }) {
+    const errors = [];
+    const check = (isValid, message) => {
+        if (!isValid) errors.push(message);
+    };
+    const buffIds = Object.values(atmosphericBuffs).map(({ id }) => id);
+    for (const { id } of Object.values(items)) {
+        check(!buffIds.includes(id), `"${id}" is the id of both an item and an atmospheric buff`);
+    }
+    check(typeof imageBase === 'string' && imageBase.endsWith('/'), 'imageBase does not end with a slash');
+    if (!pieces || typeof pieces !== 'object') return [...errors, 'pieces is missing'];
+
+    for (const [id, { item, buff, kind, size, foot, effect }] of Object.entries(pieces)) {
+        if (Boolean(item) === Boolean(buff)) {
+            check(false, `piece "${id}" does not name one item or one atmospheric buff`);
+            continue;
+        }
+        const drawnItem = item && Object.hasOwn(items, item) ? items[item] : null;
+        check(item ? drawnItem : buffIds.includes(buff), `piece "${id}" has unknown ${item ? 'item' : 'atmospheric buff'} "${item ?? buff}"`);
+        check((item ? drawnItem?.id ?? id : buff) === id, `piece "${id}" does not have the id of what it draws`);
+        // The same rule as availableThings in placeRules.js.
+        const expected = drawnItem && drawnItem.type !== 'Familiar' ? 'wall' : 'floor';
+        check((item && !drawnItem) || kind === expected, `piece "${id}" belongs on the ${expected}, not on "${kind}"`);
+        const hasSize = isPoint(size) && size.every((side) => side > 0);
+        check(hasSize, `piece "${id}" has no size`);
+        check(isPoint(foot) && (!hasSize || foot.every((at, axis) => at >= 0 && at <= size[axis])), `piece "${id}" has no foot inside its size`);
+        check(!effect || (isPoint(effect.notes) && effect.scale > 0), `piece "${id}" has an effect without notes or scale`);
+    }
     return errors;
 }
 
