@@ -330,6 +330,23 @@ function validateDungeonRooms(rooms, wingsById) {
                 if (encounter.defeat && typeof encounter.defeat !== 'string') {
                     results.push({ type: 'error', message: `Room "${key}" encounter "${encounterName}" has invalid defeat` });
                 }
+                // A text the encounter had before; quests drawn with it still count (utils/encounterPrompts.js)
+                const { formerDefeat } = encounter;
+                if (formerDefeat !== undefined
+                    && (typeof formerDefeat !== 'string' || !formerDefeat || formerDefeat === encounter.defeat)) {
+                    results.push({ type: 'error', message: `Room "${key}" encounter "${encounterName}" needs a formerDefeat that is a text other than its defeat` });
+                }
+            }
+        }
+
+        // The same texts are kept twice: `encounters` has the name in front
+        const detailed = new Map((room.encountersDetailed ?? []).map((encounter) => [encounter.name, encounter]));
+        for (const encounterName of new Set([...detailed.keys(), ...Object.keys(room.encounters ?? {})])) {
+            for (const action of ['defeat', 'befriend']) {
+                const text = detailed.get(encounterName)?.[action];
+                if (room.encounters?.[encounterName]?.[action] !== (text && `${encounterName}: ${text}`)) {
+                    results.push({ type: 'error', message: `Room "${key}" encounter "${encounterName}" has a different ${action} in encounters and encountersDetailed` });
+                }
             }
         }
     }
@@ -429,10 +446,13 @@ function validateBuffs(buffs, buffType) {
     return results;
 }
 
+/** What a restoration project's `opens` may say. */
+const PROJECT_OPENS = ['room-unlocked', 'room-encounters'];
+
 /**
  * Validate restoration projects
  */
-function validateRestorationProjects(projects, wingsById) {
+function validateRestorationProjects(projects, wingsById, dungeonRooms) {
     const results = [];
     // Restoration projects use keys as IDs, so we validate key format
     const ids = new Set();
@@ -453,6 +473,21 @@ function validateRestorationProjects(projects, wingsById) {
                 type: 'error', 
                 message: `Restoration project "${key}" references invalid wingId: "${project.wingId}"` 
             });
+        }
+
+        // When it may start (assets/js/restoration/projectGate.js); without `opens` it follows its wing
+        if (project.opens !== undefined) {
+            const refuse = (problem) => results.push({ type: 'error', message: `Restoration project "${key}" ${problem}` });
+            const room = Object.hasOwn(dungeonRooms, project.room) ? dungeonRooms[project.room] : null;
+            if (!PROJECT_OPENS.includes(project.opens)) {
+                refuse(`has unknown opens "${project.opens}"`);
+            } else if (!room) {
+                refuse('has opens but no dungeon room');
+            } else if (room.wingId !== project.wingId) {
+                refuse(`opens with room "${project.room}", which is not in its wing`);
+            } else if (project.opens === 'room-encounters' && !room.encountersDetailed?.length) {
+                refuse(`opens with the encounters of room "${project.room}", which has none`);
+            }
         }
     }
 
@@ -629,7 +664,7 @@ function validateAll() {
 
     if (restorationProjects) {
         console.log(`${BLUE}Validating restoration projects...${RESET}`);
-        validateRestorationProjects(restorationProjects, wingsById).forEach(r => {
+        validateRestorationProjects(restorationProjects, wingsById, dungeonRooms).forEach(r => {
             if (r.type === 'error') results.errors.push(r.message);
             else results.warnings.push(r.message);
         });

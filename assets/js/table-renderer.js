@@ -16,6 +16,7 @@ import { escapeHtml } from './utils/sanitize.js';
 import { STORAGE_KEYS } from './character-sheet/storageKeys.js';
 import { characterState, loadState } from './character-sheet/state.js';
 import { safeGetJSON } from './utils/storage.js';
+import { encounterHasPrompt } from './utils/encounterPrompts.js';
 import { GAME_CONFIG } from './config/gameConfig.js';
 
 function escapeRegExp(str) {
@@ -98,15 +99,12 @@ function checkDungeonRoomCompletion(roomNumber) {
         
         // Fallback: match encounters by prompt text (for older quests or when roomNumber/isEncounter not set)
         // CRITICAL: Only use fallback if quest doesn't have roomNumber, or if roomNumber matches current room
-        // This prevents matching encounters from other rooms that share the same prompt (e.g., Banshee in Room 4 and Room 7)
+        // This prevents matching encounters from other rooms that share a prompt (Room 7's Banshee has
+        // the one Room 4's had before, kept there as formerDefeat)
         if (canUseFallback && room.encounters) {
             // Check against the encounters object which has the full prompts
             for (const encounterName in room.encounters) {
-                const encounterData = room.encounters[encounterName];
-                if (encounterData.defeat && quest.prompt === encounterData.defeat) {
-                    completedEncounters.add(encounterName);
-                }
-                if (encounterData.befriend && quest.prompt === encounterData.befriend) {
+                if (encounterHasPrompt(room.encounters[encounterName], quest.prompt)) {
                     completedEncounters.add(encounterName);
                 }
             }

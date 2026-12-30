@@ -557,7 +557,7 @@ describe('Table Renderer', () => {
             });
 
             test('should not mark encounters as completed in wrong room when same encounter exists in multiple rooms', () => {
-                // Complete Banshee encounter in Room 7 (Banshee also exists in Room 4 with same prompt)
+                // Complete Banshee encounter in Room 7 (Banshee is also in Room 4, which had the same prompt before)
                 const completedQuests = [
                     {
                         type: '♠ Dungeon Crawl',
@@ -586,7 +586,7 @@ describe('Table Renderer', () => {
                 expect(room7Section).toContain('class="completed-room"');
                 expect(room7Section).toContain('Banshee (Monster):</strong> ✓');
                 
-                // Room 4 should NOT be grayed out (even though it also has Banshee with same prompt)
+                // Room 4 should NOT be grayed out (even though its Banshee once had this prompt)
                 const room4NameIndex = html.indexOf('The Cursed Tome');
                 const room4TrStart = html.lastIndexOf('<tr', room4NameIndex);
                 const room4Section = html.substring(room4TrStart, room4NameIndex + 1000);

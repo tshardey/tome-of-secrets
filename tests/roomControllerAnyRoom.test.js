@@ -621,6 +621,9 @@ describe('a project that may not start yet', () => {
     });
 
     test('one whose quest has been started is in progress, not closed', () => {
+        // Starting asks the real gate too, and SEAL is a real project: it waits for room 4's encounters.
+        stateAdapter.state[STORAGE_KEYS.COMPLETED_QUESTS] = ['Zombies', 'Banshee'].map((encounterName) => (
+            { type: '♠ Dungeon Crawl', roomNumber: '4', isEncounter: true, encounterName, prompt: '' }));
         delete closed[SEAL];
         stateAdapter.emit('completedQuestsChanged', []);
         openRow(SEAL);

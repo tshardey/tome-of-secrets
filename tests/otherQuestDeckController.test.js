@@ -209,18 +209,18 @@ describe('OtherQuestDeckController', () => {
             controller.drawnExtraCredit = [{ cardImage: 'x.png' }];
             controller.selectedIndicesExtraCredit = new Set([0]);
             controller.selectedWingId = '6';
-            controller.selectedIndices = new Set([0, 1]);
+            controller.selectedProjectIds = new Set(['restore-grand-entrance']);
 
             controller.handleClearDraw();
 
             expect(controller.drawnExtraCredit).toHaveLength(0);
             expect(controller.selectedIndicesExtraCredit.size).toBe(0);
             expect(controller.selectedWingId).toBeNull();
-            expect(controller.selectedIndices.size).toBe(0);
+            expect(controller.selectedProjectIds.size).toBe(0);
         });
     });
 
-    test('handleWingSelect sets selectedWingId and clears restoration selectedIndices', () => {
+    test('handleWingSelect sets selectedWingId and clears the selected restoration projects', () => {
         jest.isolateModules(() => {
             jest.doMock('../assets/js/character-sheet/state.js', () => ({ characterState: {} }));
             jest.doMock('../assets/js/viewModels/questDeckViewModel.js', () => ({
@@ -262,11 +262,11 @@ describe('OtherQuestDeckController', () => {
             const controller = new OtherQuestDeckController(stateAdapter, form, dependencies);
             controller.initialize();
 
-            controller.selectedIndices = new Set([0]);
+            controller.selectedProjectIds = new Set(['restore-grand-entrance']);
             controller.handleWingSelect('6');
 
             expect(controller.selectedWingId).toBe('6');
-            expect(controller.selectedIndices.size).toBe(0);
+            expect(controller.selectedProjectIds.size).toBe(0);
         });
     });
 
@@ -296,7 +296,7 @@ describe('OtherQuestDeckController', () => {
             const addWith = (type) => {
                 characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] = [{ type, restorationData: { projectId: PROJECT } }];
                 controller.selectedWingId = '6';
-                controller.selectedIndices = new Set([0]);
+                controller.selectedProjectIds = new Set([PROJECT]);
                 controller.handleAddRestorationFromCard();
             };
 

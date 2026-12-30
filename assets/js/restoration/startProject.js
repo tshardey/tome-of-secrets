@@ -5,6 +5,7 @@
 
 import { restorationProjects, wings } from '../character-sheet/data.js';
 import { RESTORATION_QUEST_TYPE } from '../services/completionCore.js';
+import { closedText, gateSaveOf } from './projectGate.js';
 
 /**
  * Build a restoration project's active quest (the shape the quest system expects).
@@ -55,13 +56,14 @@ export function findRestorationQuest(quests, projectId) {
 }
 
 /**
- * Add a project's quest unless it is finished, already active or unaffordable. The caller saves
- * and reports. It does not check that the project's wing is unlocked: offer only unlocked ones.
+ * Add a project's quest unless it is finished, already active, not open yet (projectGate.js) or
+ * unaffordable. The caller saves and reports.
  * @param {Object} options
  * @param {string} options.projectId
  * @param {import('../character-sheet/stateAdapter.js').StateAdapter} options.stateAdapter
  * @returns {{ ok: true, quest: Object }
- *   | { ok: false, reason: 'unknown'|'completed'|'in-progress'|'blueprints', missing?: number }}
+ *   | { ok: false, reason: 'unknown'|'completed'|'in-progress'|'closed'|'blueprints', missing?: number, text?: string }}
+ *   `missing` comes with 'blueprints', `text` with 'closed': what the player still has to do
  */
 export function startRestorationProject({ projectId, stateAdapter }) {
     const project = restorationProjects[projectId];
@@ -71,6 +73,8 @@ export function startRestorationProject({ projectId, stateAdapter }) {
     if (findRestorationQuest(stateAdapter.getActiveAssignments(), projectId)) {
         return { ok: false, reason: 'in-progress' };
     }
+    const text = closedText(projectId, gateSaveOf(stateAdapter));
+    if (text !== null) return { ok: false, reason: 'closed', text };
     const missing = (project.cost || 0) - stateAdapter.getDustyBlueprints();
     if (missing > 0) return { ok: false, reason: 'blueprints', missing };
 
@@ -80,12 +84,14 @@ export function startRestorationProject({ projectId, stateAdapter }) {
 
 /**
  * What to tell the player when startRestorationProject refuses.
- * @param {{ reason: string, missing?: number }} result - The failed result
+ * @param {{ reason: string, missing?: number, text?: string }} result - The failed result
  * @param {{ name: string, cost: number }} [project] - Absent when the project is unknown
  * @returns {{ level: 'error'|'warning', text: string }}
  */
-export function startFailureMessage({ reason, missing }, project) {
+export function startFailureMessage({ reason, missing, text }, project) {
     switch (reason) {
+        case 'closed':
+            return { level: 'warning', text };
         case 'blueprints':
             return {
                 level: 'error',
