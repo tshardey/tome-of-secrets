@@ -78,8 +78,8 @@ export class OtherQuestDeckController extends BaseController {
         super(stateAdapter, form, dependencies);
         /** @type {string|null} */
         this.selectedWingId = null;
-        /** @type {Set<number>} selected indices in the restoration projects list */
-        this.selectedIndices = new Set();
+        /** @type {Set<string>} ids, not positions: a project that opens moves the ones after it */
+        this.selectedProjectIds = new Set();
         /** @type {Array<{cardImage: string}>} drawn Extra Credit cards */
         this.drawnExtraCredit = [];
         /** @type {Set<number>} selected indices in the drawn Extra Credit list */
@@ -224,12 +224,13 @@ export class OtherQuestDeckController extends BaseController {
             viewModel.projects.forEach((cardData, index) => {
                 const card = renderRestorationProjectCard(cardData);
                 if (!card) return;
-                const wrapper = wrapCardSelectable(card, index, this.selectedIndices.has(index), (idx, ev) => {
+                const wrapper = wrapCardSelectable(card, index, this.selectedProjectIds.has(cardData.projectId), (_index, ev) => {
+                    const { projectId } = cardData;
                     if (ev.ctrlKey || ev.metaKey) {
-                        if (this.selectedIndices.has(idx)) this.selectedIndices.delete(idx);
-                        else this.selectedIndices.add(idx);
+                        if (this.selectedProjectIds.has(projectId)) this.selectedProjectIds.delete(projectId);
+                        else this.selectedProjectIds.add(projectId);
                     } else {
-                        this.selectedIndices = new Set([idx]);
+                        this.selectedProjectIds = new Set([projectId]);
                     }
                     this.renderRestoration();
                     this.dependencies.updateDeckActionsLabel?.();
@@ -243,7 +244,7 @@ export class OtherQuestDeckController extends BaseController {
 
     handleWingSelect(wingId) {
         this.selectedWingId = wingId || null;
-        this.selectedIndices = new Set();
+        this.selectedProjectIds = new Set();
         this.renderRestoration();
         this.dependencies.updateDeckActionsLabel?.();
     }
@@ -293,9 +294,7 @@ export class OtherQuestDeckController extends BaseController {
     handleAddRestorationFromCard() {
         if (!this.selectedWingId) return;
         const viewModel = createRestorationDeckViewModel(characterState, this.selectedWingId);
-        const toAdd = Array.from(this.selectedIndices)
-            .filter((i) => i >= 0 && i < viewModel.projects.length)
-            .map((i) => viewModel.projects[i]);
+        const toAdd = viewModel.projects.filter(({ projectId }) => this.selectedProjectIds.has(projectId));
         if (toAdd.length === 0) return;
 
         const wing = data.wings?.[this.selectedWingId];
@@ -358,7 +357,7 @@ export class OtherQuestDeckController extends BaseController {
      */
     handleClearDraw() {
         this.selectedWingId = null;
-        this.selectedIndices = new Set();
+        this.selectedProjectIds = new Set();
         this.drawnExtraCredit = [];
         this.selectedIndicesExtraCredit = new Set();
         this.renderExtraCredit();
