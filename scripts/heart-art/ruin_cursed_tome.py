@@ -167,7 +167,7 @@ BACK_ARM = [(1062, 1410), (1118, 1395), (1150, 1440), (1150, 1560), (1108, 1575)
 
 
 # Seen at 1932 px (times 2048 / 1932 are room px): where rubble, books and pages lie in cluttered-2, and where webs hang in webs-1.
-HEAPS = [[(165, 1320), (400, 1320), (462, 1365), (462, 1408), (430, 1420), (424, 1500), (430, 1548), (400, 1555), (290, 1490), (165, 1420)], [(474, 1280), (560, 1280), (560, 1340), (474, 1340)],
+HEAPS = [[(165, 1320), (400, 1320), (462, 1365), (462, 1408), (430, 1420), (424, 1496), (446, 1500), (446, 1552), (400, 1555), (290, 1490), (165, 1420)], [(474, 1280), (560, 1280), (560, 1340), (474, 1340)],
          [(602, 1420), (678, 1420), (678, 1475), (602, 1475)], [(785, 1112), (840, 1090), (920, 1090), (985, 1118), (992, 1225), (915, 1225), (785, 1185)],
          [(840, 1700), (1035, 1650), (1125, 1655), (1190, 1710), (1165, 1750), (1100, 1812), (960, 1845), (840, 1800)],
          [(1500, 1375), (1540, 1345), (1690, 1352), (1735, 1405), (1772, 1425), (1735, 1460), (1590, 1540), (1490, 1572), (1435, 1560), (1435, 1512), (1505, 1470)]]
@@ -182,7 +182,7 @@ def clutter(ruin, things, webs):
     m = np.asarray(mask(ruin.size, *[[(x * V, y * V) for x, y in p] for p in HEAPS], soft=3), float)[..., None] / 255
     things = np.asarray(things).copy()
     speck = np.zeros(things.shape[:2], "uint8")
-    speck[1565:1580, 346:368] = 255  # a mark on the red book's cover that looks like a letter
+    speck[1550:1569, 348:372] = 255  # a mark on the red book's cover that looks like a letter
     out = a * (1 - m) + cv2.inpaint(things, speck, 4, cv2.INPAINT_TELEA) * m
     more = np.asarray(webs, float).mean(2) - a.mean(2)
     more -= low(more, 40)  # threads only, no change of light
