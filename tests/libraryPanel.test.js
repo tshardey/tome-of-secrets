@@ -39,7 +39,7 @@ function viewOf({ finished = [], active = [], projects = [], shown = [], bluepri
     const { wingsData } = new RestorationController(new StateAdapter(characterState), null, { data: { allItems } }).getLibraryState();
     change(wingsData);
     return createLibraryMapViewModel({
-        wingsData, place, blueprints, activeQuests: active, completedQuests: finished, repairsInRoom: shown, getBook: () => null
+        wingsData, place, blueprints, activeQuests: active, completedQuests: finished, completedWings: [], repairsInRoom: shown, getBook: () => null
     });
 }
 const show = (save, place, showPicture = false) => panel.render(viewOf(save, place), { showPicture });

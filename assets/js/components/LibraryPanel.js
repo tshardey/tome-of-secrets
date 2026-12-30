@@ -13,7 +13,8 @@
  * - A picture that failed stays hidden until the player goes to another place, or until open().
  * - A project the player cannot afford has a button too, which says what is missing. It reports a press
  *   like any other: the caller refuses it and says why.
- * - A locked wing has `projects: null`, and only the two counts are shown.
+ * - A locked wing lists only the projects that may start already. With `projects: null` it shows only the counts.
+ * - "Enter the room" is drawn for whatever has an `enter`: the Heart's wing, a room, a project's card.
  * - The panel is inside the sheet's form, which saves every field with an id: nothing here may have one.
  */
 
@@ -22,7 +23,7 @@ import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 import { escapeHtml } from '../utils/sanitize.js';
 
 const LOOK_TEXTS = { locked: 'Locked', ruined: 'In ruins', restored: 'Restored' };
-const PROJECT_CLASSES = { completed: 'completed', 'in-progress': 'in-progress', ready: 'available', short: 'unaffordable' };
+const PROJECT_CLASSES = { completed: 'completed', 'in-progress': 'in-progress', ready: 'available', short: 'unaffordable', closed: 'closed' };
 
 const roomsText = ({ cleared, totalRooms }) => `${cleared} of ${totalRooms} rooms cleared`;
 const projectsText = ({ projectsDone, projectsTotal }) => `${projectsDone} of ${projectsTotal} projects restored`;
@@ -71,7 +72,11 @@ function startButtonHtml({ state, missingBlueprints }, id) {
     return `<button type="button" class="add-to-quest-tracker-btn" data-project-id="${id}"${attributes}>${text}</button>`;
 }
 
-function projectHtml(project) {
+const linkHtml = ({ section }, className, attributes = '') => `<a class="${className}"${attributes} data-nav-section="${escapeHtml(section)}" href="#${escapeHtml(section)}">Enter the room</a>`;
+const enterHtml = (enter) => (enter ? linkHtml(enter, 'rpg-btn rpg-btn-primary heart-room__link heart-room__link--wing') : '');
+
+/** `withEnter`: false where the way into the project's room is above the card already. */
+function projectHtml(project, { withEnter }) {
     const id = escapeHtml(project.id);
     const book = project.completedWith;
     const author = book?.author ? ` by ${escapeHtml(book.author)}` : '';
@@ -79,7 +84,8 @@ function projectHtml(project) {
         completed: `<div class="completed-badge">✓ Completed</div>${book ? `
             <div class="completed-book-info"><strong>Completed with:</strong> <em>${escapeHtml(book.title)}</em>${author}</div>` : ''}`,
         'in-progress': `<div class="in-progress-badge">In progress</div>
-            <a class="library-link" href="#quests" data-nav-section="quests" data-project-id="${id}">See it in Quests</a>`
+            <a class="library-link" href="#quests" data-nav-section="quests" data-project-id="${id}">See it in Quests</a>`,
+        closed: `<p class="project-closed">${escapeHtml(project.closedText)}</p>`
     };
     const ending = endings[project.state] ?? startButtonHtml(project, id);
     return `
@@ -92,12 +98,24 @@ function projectHtml(project) {
             <div class="project-prompt"><strong>To Complete:</strong> ${escapeHtml(project.completionPrompt)}</div>
             <div class="project-reward"><strong>Reward:</strong> ${escapeHtml(project.rewardText)}</div>
             ${ending}
+            ${withEnter && project.enter ? linkHtml(project.enter, 'library-link project-enter', ` data-enter-from="${id}"`) : ''}
         </div>`;
 }
 
+const projectsHtml = (projects, options) => `<div class="projects-grid">${projects.map((project) => projectHtml(project, options)).join('')}</div>`;
+
+/** A restored wing has unfinished projects when they were added after it was completed. */
+function newProjectsText(projects) {
+    const count = projects.filter(({ state }) => state !== 'in-progress').length;
+    if (count === 0) return 'Restored. Its new projects are in progress.';
+    return `Restored. ${count} new project${count === 1 ? ' is' : 's are'} available.`;
+}
+
 /** What the wing's projects are waiting for. */
-function projectsStateText({ isLocked, isHeart, isRestored }, heart) {
+function projectsStateText({ isLocked, isHeart, isRestored, projects }, heart) {
     if (isLocked) return 'Complete all dungeon rooms in this wing to unlock restoration projects.';
+    const unfinished = projects.filter(({ state }) => state !== 'completed');
+    if (isRestored && unfinished.length > 0) return newProjectsText(unfinished);
     if (isHeart && isRestored && heart.look !== 'restored') return 'Every repair is done. Enter the room to see it finished.';
     if (isRestored) return 'Every project in this wing is restored.';
     return isHeart ? 'Restoration projects are available.' : 'All rooms complete! Restoration projects are available.';
@@ -118,12 +136,12 @@ function wingHtml(wing, { heart }) {
         <p class="library-panel__state">${signHtml(wingLook(wing))} ${wingStateText(wing)} • ${countsText(wing)}</p>
         <p class="library-panel__theme">${escapeHtml(wing.theme)}</p>
         <div class="library-panel__genres">${wing.genres.map((genre) => `<span class="genre-tag">${escapeHtml(genre)}</span>`).join(' ')}</div>
-        ${wing.isHeart ? '<a class="rpg-btn rpg-btn-primary heart-room__link heart-room__link--wing" data-nav-section="heart" href="#heart">Enter the room</a>' : ''}
+        ${enterHtml(wing.enter)}
         ${wing.rooms.length > 0 ? `<h4 class="library-panel__subheading">Dungeon Rooms</h4>
         <ul class="library-rows">${wing.rooms.map(roomRowHtml).join('')}</ul>` : ''}
         <h4 class="library-panel__subheading">Restoration Projects</h4>
         <p class="library-panel__projects-state">${projectsStateText(wing, heart)}</p>
-        ${wing.projects ? `<div class="projects-grid">${wing.projects.map(projectHtml).join('')}</div>` : ''}`;
+        ${wing.projects ? projectsHtml(wing.projects, { withEnter: !wing.enter }) : ''}`;
 }
 
 /** The room's own piece of the map. Its box keeps its height whether or not the piece loads. */
@@ -140,8 +158,11 @@ function roomHtml(room, wing, picture) {
         <p class="library-panel__state">${signHtml(room.look)} ${escapeHtml(room.stateText)}</p>
         ${progress ? `<p>${progress}</p>` : ''}
         <p>${escapeHtml(wing.name)} • ${roomsText(wing)}</p>
+        ${enterHtml(room.enter)}
         <button type="button" class="rpg-btn rpg-btn-secondary library-panel__to-wing" data-go-wing="${escapeHtml(wing.id)}">${wing.isLocked
-            ? `About ${escapeHtml(wing.name)}` : "See this wing's restoration projects"}</button>`;
+            ? `About ${escapeHtml(wing.name)}` : "See this wing's restoration projects"}</button>
+        ${room.steps ? `<h4 class="library-panel__subheading library-panel__steps">Restoration Projects</h4>
+        ${projectsHtml(room.steps, { withEnter: !room.enter })}` : ''}`;
 }
 
 /** Give `el` the children of `next`, but keep every element that is the same already. */
@@ -177,10 +198,12 @@ export function createLibraryPanel({ root, onGo, onStart }) {
     const wingButton = (id) => root.querySelector(`[data-go-wing="${id}"]`);
     const roomButton = (number) => root.querySelector(`[data-go-room="${number}"]`);
 
-    function successorOf({ goWing, goRoom, projectId }) {
+    function successorOf({ goWing, goRoom, projectId, enterFrom, navSection }) {
         if (goWing) return wingButton(goWing);
         if (goRoom) return roomButton(goRoom);
-        return projectId ? root.querySelector(`:is(a, button)[data-project-id="${projectId}"]`) : null;
+        if (projectId) return root.querySelector(`:is(a, button)[data-project-id="${projectId}"]`);
+        if (enterFrom) return root.querySelector(`[data-enter-from="${enterFrom}"]`);
+        return navSection ? root.querySelector(`a[data-nav-section="${navSection}"]:not([data-enter-from])`) : null;
     }
 
     /**

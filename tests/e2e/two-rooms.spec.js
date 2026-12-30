@@ -1,13 +1,12 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { seed, serveArt } = require('./helpers/heartRoom');
-const { TEST_GROUPS, testRoom } = require('../helpers/testRoom');
+const { addTestRoom } = require('./helpers/testRoomPage');
+const { testRoom } = require('../helpers/testRoom');
 
 /**
- * Two rooms on the real page: the Heart, and the made-up room of tests/helpers/testRoom.js. That room
- * is not registered, so it is added on the way to the browser: to the registry, to what is for sale,
- * and as a second panel made from the Heart's. The files' own code is only added to, never
- * replaced, so other built rooms and other wiring make no difference. What one controller does with
- * either room is in tests/roomControllerAnyRoom.test.js.
+ * Two rooms on the real page: the Heart, and the made-up room of tests/helpers/testRoom.js, which
+ * helpers/testRoomPage.js adds on the way to the browser. What one controller does with either room
+ * is in tests/roomControllerAnyRoom.test.js.
  */
 const SHEET = 'character-sheet.html';
 const EVENING = new Date(2026, 11, 29, 20, 0);
@@ -19,46 +18,6 @@ const sprint = (page, section, name) => panel(page, section).locator(`[data-spri
 const clock = (page) => page.locator('[data-sprint-clock-link]');
 const plusAction = (page) => page.locator('#plus-sheet [data-quick-action="reading-sprint"]');
 const points = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('runningSprint'))?.result?.points ?? null);
-
-/** Change a file of the site before the page gets it. */
-async function rewrite(page, file, change) {
-    await page.route((url) => url.pathname.endsWith(file), async (route) => {
-        const response = await route.fetch();
-        await route.fulfill({ response, body: change(await response.text()) });
-    });
-}
-
-/** Add code to the end of a module, where it can use what the module declares under `name`. */
-const extend = (page, file, name, code) => rewrite(page, file, (js) => {
-    expect(js, `${file} no longer declares ${name}, which addTestRoom() needs`).toMatch(new RegExp(`\\b(const|class) ${name}\\b`));
-    return `${js}\n${code}\n`;
-});
-
-async function addTestRoom(page, { isLocked = false } = {}) {
-    await extend(page, '/restoration/rooms.js', 'ROOMS', `ROOMS.push(${JSON.stringify(testRoom)});`);
-    await rewrite(page, '/config/decorConfig.js', (js) => {
-        const start = 'DECOR_GROUPS = Object.freeze([';
-        expect(js, `decorConfig.js no longer has "${start}", where addTestRoom() adds its groups`).toContain(start);
-        return js.replace(start, () => `${start}...${JSON.stringify(TEST_GROUPS)},`);
-    });
-    await rewrite(page, `/${SHEET}`, (html) => {
-        const [heart] = html.match(/<section class="tab-panel" data-tab-panel="heart"[\s\S]*?(?=<!-- END HEART)/);
-        const second = heart.replace('data-tab-panel="heart"', `data-tab-panel="${TEST}"`)
-            .replaceAll('heart-title', 'test-room-title').replaceAll('🏛️ Heart of the Library', 'The Test Chamber');
-        return html.replace(heart, () => heart + second);
-    });
-    if (isLocked) {
-        // The room's own answer, whatever character-sheet.js passes for the real rooms.
-        await extend(page, '/controllers/RoomController.js', 'RoomController', `
-            const { initialize } = RoomController.prototype;
-            RoomController.prototype.initialize = function () {
-                if (this.dependencies.room.key === '${testRoom.key}') {
-                    this.dependencies = { ...this.dependencies, isRoomOpen: () => localStorage.getItem('test-room-open') === 'yes' };
-                }
-                return initialize.call(this);
-            };`);
-    }
-}
 
 async function open(page, section) {
     await page.goto(`${SHEET}#${section}`, { waitUntil: 'domcontentloaded' });

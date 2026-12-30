@@ -398,6 +398,16 @@
     text-transform: none;
 }
 
+/* The way into a room and the way to its wing, side by side where both fit. */
+.library-panel .heart-room__link--wing:has(+ .library-panel__to-wing) {
+    margin: 0 12px 12px 0;
+}
+
+/* Below the room's picture, which floats on wide screens. */
+.library-panel .library-panel__steps {
+    clear: both;
+}
+
 .library-link {
     display: inline-flex;
     align-items: center;
