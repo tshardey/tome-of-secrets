@@ -171,7 +171,7 @@ describe('objects in the room', () => {
     test('shadows are painted before every picture, and pictures in data order', async () => {
         await scene.show(view());
         await scene.show(view({ theme: 'light' }));
-        const files = heartRoom.objects.flatMap((o) => o.files);
+        const files = heartRoom.objects.flatMap((o) => o.files ?? []);
         const isShadow = (file) => file.endsWith('-shadow');
         expect(all('.heart-object').map((i) => i.dataset.object))
             .toEqual([...files.filter(isShadow), ...files.filter((file) => !isShadow(file))]);

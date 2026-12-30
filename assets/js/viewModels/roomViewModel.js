@@ -57,22 +57,33 @@ const CATS = {
     'cat-awake': (reader) => reader !== 'reading'
 };
 
+/** The own place that draws an object, or the object it stands in for: the Heart's two cats share one. */
+export function ownPlaceOf(room, { id, standIn }) {
+    return room.spots.find(({ object }) => object && (object === id || object === standIn));
+}
+
 /**
  * The objects in the room: this month's atmospheres, items with a picture, and the reader, who
- * has one skin tone. An object that needs the reader comes and goes with them.
+ * has one skin tone. An object that needs the reader comes and goes with them. One with an own
+ * place shows when its thing stands there, wherever else the item may be.
  * @returns {Set<string>} Ids from room.objects, without its spots
  */
-function visibleObjects(room, { atmospheres, itemNames, reader, skinTone, repaired, choices }) {
+function visibleObjects(room, { atmospheres, itemNames, places, reader, skinTone, repaired, choices }) {
     const tone = room.objects.some(({ skin }) => skin === skinTone) ? skinTone : DEFAULT_SKIN_TONE;
-    return new Set(room.objects.filter(({ id, spot, buff, item, skin, needs, shows }) =>
-        !spot
-        && (Boolean(reader) || (id !== READER && needs !== READER))
-        && (CATS[id]?.(reader) ?? true)
-        && (!skin || skin === tone)
-        && (!buff || atmospheres.includes(buff))
-        && (!item || itemNames.includes(item))
-        && holds(shows, repaired, choices)
-    ).map(({ id }) => id));
+    const isInRoom = (object) => {
+        const ownPlace = ownPlaceOf(room, object);
+        return ownPlace ? Boolean(places[ownPlace.id]) : !object.item || itemNames.includes(object.item);
+    };
+    return new Set(room.objects.filter((object) => {
+        const { id, spot, buff, skin, needs, shows } = object;
+        return !spot
+            && (Boolean(reader) || (id !== READER && needs !== READER))
+            && (CATS[id]?.(reader) ?? true)
+            && (!skin || skin === tone)
+            && (!buff || atmospheres.includes(buff))
+            && isInRoom(object)
+            && holds(shows, repaired, choices);
+    }).map(({ id }) => id));
 }
 
 /** The layers a bought color is laid over the room in, bottom to top: by the `blend` of its tint. */
@@ -109,7 +120,7 @@ function visibleTints(room, look, layers) {
  * @param {string[]} save.shown - Repairs the room has already played
  * @param {number} save.blueprints
  * @param {Array<Object>} save.activeQuests
- * @param {string[]} save.itemNames - Items equipped or on display
+ * @param {string[]} save.itemNames - Items equipped or on display. They bring the objects without an own place
  * @param {string} save.theme - One the room does not have becomes its first
  * @param {string[]} [save.atmospheres] - Atmospheric buff ids to show; unknown ones are ignored
  * @param {'reading'|'finished'|'choosing'|null} [save.reader] - Why someone is in the booth: a sprint, one
@@ -119,10 +130,13 @@ function visibleTints(room, look, layers) {
  * @param {Object<string, string>} [save.choices] - For each group with `swaps`, the id of the item shown;
  *   a group not in it shows the original
  * @param {string} [save.skinTone] - The reader's; an unknown one shows brown
+ * @param {Object<string, string>} [save.places] - From shownPlaces: spot id → piece id
+ * @param {string|null} [save.markedSpot] - Id of the spot to point out, while the player chooses for it
  */
 export function createRoomViewModel(room, {
     completed, shown, blueprints, activeQuests, itemNames, theme, atmospheres = [], reader = null,
-    look = {}, choices = {}, skinTone = DEFAULT_SKIN_TONE
+    look = {}, choices = {}, skinTone = DEFAULT_SKIN_TONE,
+    places = {}, markedSpot = null
 }) {
     const repaired = repairsInRoom(repairsOf(room, completed), shown);
     const pending = pendingRepairs(room, completed, shown);
@@ -141,7 +155,9 @@ export function createRoomViewModel(room, {
         layers,
         tints: visibleTints(room, look, layers),
         pending,
-        objects: visibleObjects(room, { atmospheres, itemNames, reader, skinTone, repaired, choices }),
+        objects: visibleObjects(room, { atmospheres, itemNames, places, reader, skinTone, repaired, choices }),
+        places: room.spots.filter(({ id }) => places[id]).map(({ id }) => ({ spot: id, piece: places[id] })),
+        markedSpot,
         repairedCount: repaired.length,
         projects: Object.entries(room.projects).map(([id, { camera, pin, outline }]) => {
             const project = restorationProjects[id];

@@ -166,6 +166,9 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
         check(spot.scale > 0, `spot "${spot.id}" has no scale`);
         check(spot.name, `spot "${spot.id}" has no name`);
         check(typeof spot.flip === 'boolean', `spot "${spot.id}" does not say whether to flip`);
+        // An own place draws its object. Any other would be offered and never seen.
+        check(spot.object || spot.only || objects.some((object) => object.spot && object.id === spot.id),
+            `spot "${spot.id}" is painted nowhere: objects has no entry for it`);
     }
     // A room's own places: for these things only, and drawn as this object of the room.
     for (const { id, kind, only, object: objectId } of spots) {

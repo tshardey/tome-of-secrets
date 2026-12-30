@@ -32,7 +32,13 @@
  * - The reader appears together with their skin tone, never without it while it loads. When the tone
  *   changes, the old one stays until the new one has loaded. Only if neither the tone nor its
  *   stand-in can be had does the reader appear without one.
- * - Entries of the data's objects with `spot` are places, not pictures: nothing is drawn for them.
+ * - Pieces (view.places: what the player put in the room's spots) are extras too, from the pictures
+ *   in displayPieces.json. Each is painted where `objects` lists its spot; one in a spot that is not
+ *   listed is not drawn. In a spot, the old piece stays until the new one has loaded, unless the new
+ *   one fails, the spot is emptied, or the old one now stands elsewhere: then it goes at once. So
+ *   nothing is ever seen twice.
+ * - A spot with `object` is an own place: view.objects has the object it draws, and it has no piece.
+ * - view.markedSpot is pointed out with a ring or a frame, above everything but the outlines.
  * - An object or mask that has not answered after PICTURE_TIMEOUT_MS counts as failed. It is not
  *   asked for again while the browser still waits for it, and it appears if it does arrive.
  * - Tints (view.tints: wallpaper, rug, stone) are extras too. A mask is requested the first time
@@ -87,6 +93,14 @@
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
  *   in .8s. It has no src until it is first shown, and gets .on only once it has loaded.
  *   Inline: left, top, width, height; visibility (hidden while failed).
+ * img.heart-object.heart-piece[data-spot][data-piece]  at most one pair for each spot: `<piece>-shadow` among
+ *                              the shadows and `<piece>` among the pictures. They follow the rules of an
+ *                              object, but fade only in, and only where nothing stood: one that replaces
+ *                              another comes with .on already, and without .on there is no transition,
+ *                              or a moved piece would be seen in both places.
+ *   Inline: as an object's, and transform on the picture in a spot with `flip`.
+ * .heart-object--left          on an own place's object while its thing is not there: without .on, no
+ *                              transition either. (The two cats still fade into each other on their place.)
  * .heart-cam > svg             position: absolute; inset: 0; width: 100%; height: 100%; display: block.
  * .heart-outline[data-project-id]  a focusable role="button" holding a polygon and maybe a pin
  *   cursor: pointer; outline: none. Its polygon: stroke: transparent; stroke-width: 2.5;
@@ -99,18 +113,24 @@
  *   Its circle flickers: 1.6s ease-in-out infinite, opacity .72 at 50%.
  *   .heart-glow--warming       on the chandelier's group while the candles catch: animate from
  *                              opacity 0, 3.5s long, 1.2s delay, fill mode both.
- * .heart-effect[data-effect="<object>"]  present only while that object's picture shows
+ * .heart-effect[data-effect="<object or piece>"]  present only while that picture shows
  *   .heart-ember               firelight; flickers like a glow
  *   .heart-steam               steam or music notes. Rises: 3s ease-in-out infinite, from opacity 0
  *                              and translateY(5px), through opacity .8 at 50%, to opacity 0 and
  *                              translateY(-9px). Its place is on its parent, so CSS may transform it.
+ * .heart-spot-mark[data-spot][data-kind="floor|wall"]  the marked spot: two ellipses or two rects, the
+ *   lower one first. No fill; a gold stroke over a wider dark one. Opacity 0 while the frame has no
+ *   [data-theme].
  */
 
+import { displayPieces } from '../character-sheet/data.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
-import { BLEND_LAYERS } from '../viewModels/roomViewModel.js';
+import { BLEND_LAYERS, ownPlaceOf } from '../viewModels/roomViewModel.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VIEW_SIZE = 640; // cameras, pins and outlines are in this unit
+const ROOM_SIZE = 2048; // spots and pieces are in this one
+const toView = (n) => Number(((n / ROOM_SIZE) * VIEW_SIZE).toFixed(3));
 const WHOLE_FRAME = [0, 0, 100, 100];
 const STEAM_COLOR = '#fff3dc';
 
@@ -150,15 +170,18 @@ function flameNumber(layer) {
     return Number(layer.match(/^flame(\d+)$/)?.[1]);
 }
 
-/** An <img> that loads when asked, and remembers how that went so a later show() can retry a failure. */
-function createPicture(room, file, [left, top, width, height]) {
+/**
+ * An <img> that loads when asked, and remembers how that went so a later show() can retry a failure.
+ * @param {{ imageBase: string }} source - The room, or displayPieces
+ */
+function createPicture({ imageBase }, file, [left, top, width, height]) {
     const img = document.createElement('img');
     img.alt = '';
     Object.assign(img.style, { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` });
     const picture = { img, status: 'idle', settled: null };
     picture.load = () => {
         picture.status = 'loading';
-        img.src = toLocalOrCdnUrl(`${room.imageBase}${file}.webp`);
+        img.src = toLocalOrCdnUrl(`${imageBase}${file}.webp`);
         picture.settled = img.decode().then(
             () => true,
             // decode() can also refuse a picture that did load, for example when memory is short.
@@ -261,19 +284,62 @@ function createTheme(room, name) {
 }
 
 /**
- * Every object's pictures by name in `figures`, in paint order: no shadow may fall on another
- * object. Each has the file of its own name, unless `sameFile` in the data names another figure's.
+ * Every object's pictures by name in `figures`. Each has the file of its own name, unless
+ * `sameFile` in the data names another figure's.
  */
 function createObjectPictures(room, objects) {
-    const files = [...new Set(objects.flatMap((object) => object.files))];
-    const isShadow = (file) => file.endsWith('-shadow');
-    const paintOrder = [...files.filter(isShadow), ...files.filter((file) => !isShadow(file))];
-    return new Map(paintOrder.map((file) => {
+    return new Map(objects.flatMap(({ files }) => files).map((file) => {
         const picture = createPicture(room, room.sameFile?.[file] ?? file, room.figures[file]);
         picture.img.className = 'heart-object';
         picture.img.dataset.object = file;
         return [file, picture];
     }));
+}
+
+/**
+ * A spot, and the pieces that have been wanted in it, by id. `nodes` holds its places in the paint
+ * order: the shadow and the picture of `current`, the last piece shown, or comments before the first.
+ */
+function createSlot(spot) {
+    return {
+        spot, pieces: new Map(), current: null,
+        nodes: { shadow: document.createComment(spot.id), main: document.createComment(spot.id) }
+    };
+}
+
+/** The two pictures of a piece in a spot, or null for a piece without a drawing. */
+function createPiece({ id: spotId, foot: [x, y], scale, flip }, id) {
+    const piece = displayPieces.pieces[id];
+    if (!piece) return null;
+    const { size: [width, height], foot: [footX, footY], effect } = piece;
+    const create = (file, isFlipped) => {
+        const left = x - (isFlipped ? width - footX : footX) * scale;
+        const box = [left, y - footY * scale, width * scale, height * scale];
+        const picture = createPicture(displayPieces, file, box.map((n) => (n / ROOM_SIZE) * 100));
+        picture.img.className = 'heart-object heart-piece';
+        Object.assign(picture.img.dataset, { spot: spotId, piece: file });
+        if (isFlipped) picture.img.style.transform = 'scaleX(-1)';
+        return picture;
+    };
+    return {
+        id,
+        main: create(id, flip),
+        shadow: create(`${id}-shadow`, false), // the light comes from the same side for all
+        effect: effect && {
+            notes: [x + effect.notes[0] * scale * (flip ? -1 : 1), y + effect.notes[1] * scale].map(toView),
+            scale: toView(effect.scale * scale)
+        }
+    };
+}
+
+/** What lies over the room, back to front. All shadows come first: none may fall on another thing. */
+function paintOrder(room, objectPictures, slots) {
+    const nodesOf = (part) => room.objects.flatMap(({ id, files, spot }) => {
+        if (spot) return slots.get(id)?.nodes[part] ?? [];
+        return files.filter((file) => file.endsWith('-shadow') === (part === 'shadow'))
+            .map((file) => objectPictures.get(file).img);
+    });
+    return [...new Set([...nodesOf('shadow'), ...nodesOf('main')])]; // two objects may share a file
 }
 
 function createPin([x, y]) {
@@ -301,9 +367,8 @@ function createGlow(room, name) {
         svgEl('circle', { cx, cy, r, fill: `url(#${glowLightId(room)})` }));
 }
 
-/** What moves in front of an object: firelight, steam or music notes. */
-function createEffect(room, id) {
-    const { embers = [], steam, notes, scale } = room.effects[id];
+/** What moves in front of an object or a piece: firelight, steam or music notes. */
+function createEffect(room, id, { embers = [], steam, notes, scale }) {
     const el = svgEl('g', { class: 'heart-effect', 'data-effect': id, 'aria-hidden': 'true', 'pointer-events': 'none' },
         ...embers.map(([cx, cy, rx, ry]) =>
             svgEl('ellipse', { class: 'heart-ember', cx, cy, rx, ry, fill: `url(#${emberLightId(room)})` })));
@@ -321,6 +386,17 @@ function createEffect(room, id) {
                 svgEl('ellipse', { cx: -15, cy: -16, rx: 4, ry: 3 }), stem('M-11.5 -16v-14', 2))));
     }
     return el;
+}
+
+/** Points out a spot: a ring around its foot, or a frame around its free space on the wall. */
+function createSpotMark({ id, kind, foot, free }) {
+    const [[x, y], [width, height]] = [foot, free].map((pair) => pair.map(toView));
+    const shape = () => (kind === 'wall'
+        ? svgEl('rect', { x: x - width / 2, y: y - height / 2, width, height, rx: 3 })
+        : svgEl('ellipse', { cx: x, cy: y, rx: width / 2, ry: width / 5 }));
+    return svgEl('g', {
+        class: 'heart-spot-mark', 'data-spot': id, 'data-kind': kind, 'aria-hidden': 'true', 'pointer-events': 'none'
+    }, shape(), shape());
 }
 
 function createLight(id, color, opacity) {
@@ -349,14 +425,17 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
     cam.className = 'heart-cam';
     const roomObjects = room.objects.filter(({ spot }) => !spot);
     const objectPictures = createObjectPictures(room, roomObjects);
-    const objectImgs = [...objectPictures.values()].map(({ img }) => img);
+    const slots = new Map(room.objects.filter(({ spot }) => spot)
+        .map(({ id }) => room.spots.find((spot) => spot.id === id))
+        .filter((spot) => spot && !spot.object).map((spot) => [spot.id, createSlot(spot)]));
     const svg = createSvg(room);
     // All layers from the start: one added with its color would appear without a fade, before the others.
     const tints = Object.entries(room.tints).map(([group, tint]) =>
         ({ group, els: createTint(group, tint), wanted: null, hasFailed: false }));
     // Themes are added later, on both sides of the tints.
     const [tintsStart, tintsEnd] = [document.createComment('tints'), document.createComment('objects')];
-    cam.append(tintsStart, ...tints.flatMap(({ els }) => els), tintsEnd, ...objectImgs, svg);
+    cam.append(tintsStart, ...tints.flatMap(({ els }) => els), tintsEnd,
+        ...paintOrder(room, objectPictures, slots), svg);
     frame.append(cam);
 
     const themes = new Map();
@@ -364,9 +443,11 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
     const outlines = new Map();
     const glows = new Map();
     const effects = new Map();
-    const extraTimers = new Set(); // one for each object or mask on its way
+    const extraTimers = new Set(); // one for each object, piece or mask on its way
     let layers = new Set();  // the ones the latest show() wants
     let objects = new Set(); // the same
+    let places = [];         // the same: [{ spot, piece }]
+    let spotMark = null;
     let skinShown;       // id of the reader's skin; null: none could be had; undefined: no reader yet
     let selectable = true;
     let request = 0;     // only the latest show() may change which theme is visible
@@ -428,7 +509,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
     /** Add or remove a glow or an effect; `drawn` holds the ones there now. */
     function drawLight(drawn, name, visible, create) {
         if (visible && !drawn.has(name)) {
-            const el = create(room, name);
+            const el = create();
             drawn.set(name, el);
             svg.querySelector('defs').after(el); // under the outlines
         } else if (!visible && drawn.has(name)) {
@@ -520,10 +601,71 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
                 drawn.add(id);
                 files.forEach((file) => wantedFiles.add(file));
             }
-            if (room.effects[id]) drawLight(effects, id, visible, createEffect);
+            if (room.effects[id]) drawLight(effects, id, visible, () => createEffect(room, id, room.effects[id]));
+            const ownPlace = ownPlaceOf(room, object);
+            if (!ownPlace) return;
+            const hasLeft = !places.some(({ spot }) => spot === ownPlace.id);
+            files.forEach((file) => objectPictures.get(file).img.classList.toggle('heart-object--left', hasLeft));
         });
         objectPictures.forEach(({ img, status }, file) =>
             img.classList.toggle('on', wantedFiles.has(file) && status === 'loaded'));
+    }
+
+    function wantedPiece({ spot, pieces }) {
+        const id = places.find((place) => place.spot === spot.id)?.piece;
+        if (id && !pieces.has(id)) pieces.set(id, createPiece(spot, id));
+        return pieces.get(id) ?? null;
+    }
+
+    function loadPieces() {
+        [...slots.values()].map(wantedPiece).filter(Boolean).forEach(({ main, shadow }) =>
+            [main, shadow].forEach((picture) => loadExtra(picture, drawPieces)));
+    }
+
+    const isStanding = ({ current }) => Boolean(current?.main.img.classList.contains('on'));
+
+    /** Put a loaded piece in its spot, in place of the one before. */
+    function setPiece(slot, piece) {
+        if (slot.current === piece) return;
+        const isReplacing = isStanding(slot);
+        const { nodes } = slot;
+        slot.current = piece;
+        for (const part of ['shadow', 'main']) {
+            const { img, status } = piece[part];
+            // One that comes after another is there at once: two would show if they faded.
+            img.classList.toggle('on', isReplacing && status === 'loaded');
+            nodes[part].replaceWith(img);
+            nodes[part] = img;
+        }
+        void piece.main.img.offsetWidth; // or the browser would skip the fade of one that is new
+    }
+
+    /** Show the wanted pieces that have loaded. Runs again as each picture arrives. */
+    function drawPieces() {
+        slots.forEach((slot) => {
+            const wanted = wantedPiece(slot);
+            const isLoaded = wanted?.main.status === 'loaded';
+            if (isLoaded) setPiece(slot, wanted);
+            const { current, spot } = slot;
+            if (!current) return;
+            const mayStay = isStanding(slot) && wanted && !hasGivenUp(wanted.main)
+                && !places.some(({ piece }) => piece === current.id);
+            const isOn = isLoaded || mayStay;
+            for (const { img, status } of [current.main, current.shadow]) img.classList.toggle('on', isOn && status === 'loaded');
+            slot.pieces.forEach((piece) => {
+                if (!piece?.effect) return;
+                drawLight(effects, `${spot.id} ${piece.id}`, isOn && piece === current, () => createEffect(room, piece.id, piece.effect));
+            });
+        });
+    }
+
+    function drawSpotMark(id) {
+        if (spotMark?.dataset.spot === id) return;
+        spotMark?.remove();
+        const spot = room.spots.find((other) => other.id === id);
+        spotMark = spot ? createSpotMark(spot) : null;
+        // Over the lights, which are added right after defs, and under the outlines.
+        if (spotMark) svg.insertBefore(spotMark, svg.querySelector('.heart-outline'));
     }
 
     function drawLayers({ pictures, choices }) {
@@ -578,12 +720,14 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         drawTint(tint);
     }
 
-    function draw({ tints: looks, projects, selectedId }) {
+    function draw({ tints: looks, projects, selectedId, markedSpot }) {
         themes.forEach(drawLayers);
         tints.forEach((tint) => setTint(tint, looks.find(({ group }) => group === tint.group)));
         drawObjects();
-        Object.keys(room.glows).forEach((name) => drawLight(glows, name, layers.has(name), createGlow));
+        drawPieces();
+        Object.keys(room.glows).forEach((name) => drawLight(glows, name, layers.has(name), () => createGlow(room, name)));
         projects.forEach((project) => drawOutline(project, selectedId));
+        drawSpotMark(markedSpot);
     }
 
     function delayCandles({ pictures }) {
@@ -643,9 +787,10 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         const current = request;
         const theme = themeFor(view.theme);
         theme.pictures.filter(({ status }) => status === 'failed').forEach((picture) => picture.load());
-        ({ layers, objects, selectable = true } = view);
+        ({ layers, objects, places = [], selectable = true } = view);
         loadChoices(theme);
         loadObjects();
+        loadPieces();
 
         const candles = lightChandelier && Boolean(room.lights) && !prefersReducedMotion();
         if (candles) delayCandles(theme);

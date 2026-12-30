@@ -96,6 +96,10 @@
     },
     "objects": [
         { "id": "painting", "files": ["painting-shadow", "painting"], "item": "Gilded Painting" },
+        { "id": "wall-1", "spot": true },
+        { "id": "wall-2", "spot": true },
+        { "id": "wall-3", "spot": true },
+        { "id": "wall-4", "spot": true },
         { "id": "gnome", "files": ["gnome-shadow", "gnome"], "item": "Garden Gnome" },
         { "id": "excavation", "files": ["excavation-shadow", "excavation"], "buff": "the-excavation" },
         { "id": "fire", "files": ["fire"], "buff": "the-cozy-hearth" },
@@ -111,10 +115,14 @@
         { "id": "cat", "files": ["cat-shadow", "cat"], "item": "Tome-Bound Cat", "standIn": "cat-awake", "shows": { "all": ["create-cozy-nooks"] } },
         { "id": "cat-awake", "files": ["cat-awake-shadow", "cat-awake"], "item": "Tome-Bound Cat", "standIn": "cat", "shows": { "all": ["create-cozy-nooks"] } },
         { "id": "tea", "files": ["tea-shadow", "tea"], "buff": "the-herbalists-nook" },
+        { "id": "floor-1", "spot": true },
         { "id": "music", "files": ["music-shadow", "music"], "buff": "the-soundscape-spire" },
+        { "id": "floor-2", "spot": true },
         { "id": "clouds", "files": ["clouds-shadow", "clouds"], "buff": "head-in-the-clouds" },
         { "id": "nature", "files": ["nature-shadow", "nature"], "buff": "the-soaking-in-nature" },
+        { "id": "floor-3", "spot": true },
         { "id": "wanderer", "files": ["wanderer-shadow", "wanderer"], "buff": "the-wanderers-path" },
+        { "id": "floor-4", "spot": true },
         { "id": "moth", "files": ["moth-shadow", "moth"], "item": "Mystical Moth" }
     ],
     "tints": {

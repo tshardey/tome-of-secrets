@@ -55,7 +55,7 @@ describe('validateRoom', () => {
         ['a folder without its last slash', (room) => { room.imageBase = 'assets/images/heart/v1'; }, /imageBase does not end with a slash/],
         ['a spot without a name', (room) => { delete room.spots[0].name; }, /spot "floor-1" has no name/],
         ['a spot without its flip', (room) => { delete room.spots[0].flip; }, /spot "floor-1" does not say whether to flip/],
-        ['a spot called like an object', (room) => { room.spots[0].id = 'tea'; }, /object "tea" has the id of a spot/],
+        ['a spot called like an object', (room) => { room.objects.find(({ id }) => id === 'floor-1').id = 'tea'; room.spots[0].id = 'tea'; }, /more than one object is called "tea"/, 2],
         ['a layer painted twice', (room) => { room.stack.push('desk'); }, /layer "desk" is painted more than once/],
         ['a layer both below and above the colors', (room) => { room.over.push('desk'); }, /layer "desk" is painted more than once/],
         ['an unknown project in `shows`', (room) => { room.shows.desk.all = ['paint-the-roof']; }, /shows\.desk names "paint-the-roof", which is no project of this room/],
@@ -75,10 +75,11 @@ describe('validateRoom', () => {
         ['a spot below the room', (room) => { room.spots[0].foot = [1185, 2049]; }, /spot "floor-1" is not inside the room/],
         ['a wall spot too near the top', (room) => { room.spots[4].foot = [590, 100]; }, /spot "wall-1" is not inside the room/],
         ['a spot with half a foot', (room) => { room.spots[0].foot = [1185]; }, /spot "floor-1" is not inside the room/],
-        ['two spots with one id', (room) => { room.spots[1].id = 'floor-1'; }, /more than one spot is called "floor-1"/],
+        ['two spots with one id', (room) => { room.spots.push({ ...room.spots[0] }); }, /more than one spot is called "floor-1"/],
         ['a spot of an unknown kind', (room) => { room.spots[0].kind = 'ceiling'; }, /spot "floor-1" is neither floor nor wall/],
         ['a spot without a size', (room) => { room.spots[0].scale = 0; }, /spot "floor-1" has no scale/],
         ['a painted spot that does not exist', (room) => { room.objects.push({ id: 'floor-9', spot: true }); }, /object "floor-9" is no spot of this room/],
+        ['a spot that no object paints', (room) => { room.objects = room.objects.filter(({ id }) => id !== 'floor-3'); }, /spot "floor-3" is painted nowhere/],
         ['an unknown atmosphere left out', (room) => { room.without = ['the-cold-hearth']; }, /without names unknown atmospheric buff "the-cold-hearth"/],
         ['a color missing from the palette', (room) => { delete room.palette.accent; }, /palette\.accent is not a full hex color/],
         ['a palette without the edge color', (room) => { delete room.palette.edge; }, /palette\.edge is not a full hex color/],
@@ -110,6 +111,13 @@ describe('validateRoom', () => {
         const found = problems(breakIt);
         expect(found[0]).toMatch(message);
         expect(found).toHaveLength(more);
+    });
+
+    test('an own place needs no paint order of its own: it draws its object', () => {
+        const paints = (id) => testRoom.objects.some((object) => object.spot && object.id === id);
+        expect([paints('floor-1'), paints('own-raven')]).toEqual([true, false]);
+        expect(testRoomProblems((room) => { room.objects = room.objects.filter(({ id }) => id !== 'wall-1'); }))
+            .toEqual([expect.stringMatching(/spot "wall-1" is painted nowhere/)]);
     });
 
     test('a project of the room that its file forgets is reported', () => {
