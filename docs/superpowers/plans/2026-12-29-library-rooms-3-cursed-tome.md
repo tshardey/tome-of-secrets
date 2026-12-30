@@ -177,7 +177,7 @@ Files are `dark-<layer>.webp`. Bottom to top:
 | `vault` | Vault | Alcove, case, gates, chains, lit candles |
 | `full` | all three | The finished picture, so no seam is left |
 | `window-stained` | Repair, and that `choice` | The bought glass, inside the same frame, asked for only when used |
-| *over the wall color:* `statue-raven` | Repair, and that `choice` | The bought statue, cut tight and covering the warden's whole outline, so the wall's mask needs no version for it |
+| *over the wall color:* `statue-angel` | Repair, and that `choice` | The bought statue, cut tight and covering the warden's whole outline, so the wall's mask needs no version for it |
 | `clutter` | not Declutter | Rubble, cobwebs, fallen books, loose pages |
 | `glow` | Vault | Flames and light of the wall candles |
 | `glow-furniture` | Vault and Repair | Flames and light on cabinet, bookcase, statue and floor stack |
@@ -215,7 +215,7 @@ The last three names are in a floor spot *only if the player puts them there*. T
 | Group | Choices | Price | Opens |
 |---|---|---|---|
 | `tome-walls`, "Stone" | Painted stone (free), `tome-walls-light-grey` `#867d74`, `-dark-grey` `#4a4a4a`, `-red` `#7a3730`, `-wine` `#4d3131` | 60 each | always |
-| `tome-statue`, "Statue" | The hooded warden (free), `tome-statue-raven`, "The raven keeper" | 80 | Repair |
+| `tome-statue`, "Statue" | The hooded warden (free), `tome-statue-angel`, "The weeping angel" | 80 | Repair |
 | `tome-window`, "Window" | Leaded glass (free), `tome-window-stained`, "Stained glass" | 80 | Repair |
 
 `stone: { dodge, multiply }` for each color comes from the export: with `g = color / lit stone` per channel, `dodge = 1 - 1 / max(g, 1)` and `multiply = min(g, 1)`, where *lit stone* is the 75th percentile of the final wall's brightness (`round3/work/tint6.py`). Everything bought is paid through `buyDecoration`, as in the Heart.
@@ -242,13 +242,13 @@ Panel `#211f20`, border `#4a4a4a`, text `#d8d2c8`, bright `#efe7da`, muted `#aaa
 | 1. The finished room: no stand, empty table, seated candles, a staff that can be seen | `source/cursed-tome/restored.png` | 3 |
 | 2. The same room ruined and **swept** | `ruined.png` | 5 |
 | 3. Clutter drawn over the swept ruin, then cut out as its difference | `cluttered.png` | 3 |
-| 4. Statue "raven keeper" and stained glass, into close-ups of the finished room | | 4 |
+| 4. Statue "weeping angel" and stained glass, into close-ups of the finished room | | 4 |
 | 5. Brazier; gramophone on a shelf; candle and cup from the Heart's | | 4 |
 | 6. Reader in the chair | | 2 |
 | 7. Two quest cards, in the style of the wing's existing ones | `card-face-restoration-<project id>.png` | 3 |
 | **Together** | | **24, about $1.20 at $0.05 each. Stop and ask at 36 ($1.80)**, this plan's share of the agreed budget |
 
-The statue is described in words only; the maintainer's reference picture is never opened or given to the generator. The raven keeper is our own design too: a hooded figure of stone with a raven on its arm. Its outline must cover the warden's, staff included. Always state a skin tone for the reader.
+The statue is described in words only; the maintainer's reference picture is never opened or given to the generator. The bought statue is the weeping angel (changed 2026-12-30: the maintainer found the first design, a raven keeper, too similar to the warden): a winged stone angel with its hands over its face, the common graveyard figure, drawn from words only and from no other artist's or series' picture. Its outline must cover the warden's, staff included. Always state a skin tone for the reader.
 
 **Upload folder `assets/images/cursed-tome/v1/`:**
 
