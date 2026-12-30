@@ -78,7 +78,7 @@ export const testRoom = {
         { id: 'wall-1', kind: 'wall', name: 'Above the door', foot: [366, 717], scale: 0.9, flip: false, free: [201, 297] }
     ],
     palette: {
-        accent: '#c98a7c', panel: '#211f20', border: '#4a4a4a', text: '#d8d2c8',
+        accent: '#c98a7c', edge: '#8b5a50', panel: '#211f20', border: '#4a4a4a', text: '#d8d2c8',
         bright: '#efe7da', muted: '#aaa29a', back: '#10151d'
     },
     projects: {

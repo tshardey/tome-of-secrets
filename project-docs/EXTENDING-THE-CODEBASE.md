@@ -618,7 +618,7 @@ The `heart` section draws a room that improves with each repair. Its parts:
 | `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json`. Checks that every name in that file leads somewhere, every layer is painted once, no mask is left over, and every box and spot lies inside the room. It does not look at the pictures. |
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
 | `assets/js/viewModels/roomViewModel.js` | Pure: from a room and saved values to a description of what it shows, with its layers, objects, colors and projects. |
-| `assets/js/components/HeartRoomScene.js` | Draws that description, loads the pictures and moves the camera. Knows nothing about the save. Its header lists what `heart-room.css` must provide. |
+| `assets/js/components/RoomScene.js` | Draws any room from its data and that description, loads the pictures and moves the camera. Knows nothing about the save. Its header lists what `heart-room.css` must provide. |
 | `assets/js/controllers/HeartRoomController.js` | Reads the save, plays finished repairs, and decides whether the sprint, Decorate or playback has the room, in that order. `SprintPanel.js` and `DecoratePanel.js` draw the two screens beside the picture. |
 
 The room must work with no pictures at all: a layer that fails shows a message, and an object or a color

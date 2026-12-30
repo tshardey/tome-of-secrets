@@ -159,9 +159,10 @@ describe('the room and the shop (decorConfig.js) agree', () => {
         expect(sorted(Object.keys(room.tints))).toEqual(sorted(DECOR_GROUPS.map(({ id }) => id)));
     });
 
-    test("the Heart's palette is made of the colors its stylesheet has", () => {
+    test("the stylesheet's own colors are the Heart's palette", () => {
         const css = fs.readFileSync(path.join(__dirname, '../assets/css/heart-room.css'), 'utf8');
-        Object.values(room.palette).forEach((color) => expect(css).toContain(color));
+        const defaults = [...css.matchAll(/^ {4}--room-(\w+): (#[0-9a-f]{6});/gm)].map(([, name, color]) => [name, color]);
+        expect(Object.fromEntries(defaults)).toEqual(room.palette);
     });
 
     test('every skin tone has its picture, and every such picture its tone', () => {

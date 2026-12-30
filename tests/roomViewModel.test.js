@@ -482,7 +482,7 @@ describe('heartRoom.json', () => {
     };
 
     test('no pin covers an atmosphere or an item', () => {
-        const [radius, bob] = [13, 5]; // .heart-pin: drawn and animated by HeartRoomScene and heart-room.css
+        const [radius, bob] = [13, 5]; // .heart-pin: drawn and animated by RoomScene and heart-room.css
         const files = heartRoom.objects.filter(({ buff, item }) => buff || item).map(({ id }) => id)
             .filter((id) => !id.startsWith('cat')); // the cat comes with the repaired booth, and so without its pin
         for (const { pin: [x, y] } of Object.values(heartRoom.projects)) {

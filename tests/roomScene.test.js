@@ -1,4 +1,4 @@
-import { createHeartRoomScene } from '../assets/js/components/HeartRoomScene.js';
+import { createRoomScene } from '../assets/js/components/RoomScene.js';
 import { createRoomViewModel } from '../assets/js/viewModels/roomViewModel.js';
 import { heartRoom } from '../assets/js/character-sheet/data.js';
 import { RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
@@ -76,7 +76,7 @@ beforeEach(() => {
         decodes.push(this.src);
         return decodePicture(this);
     };
-    scene = createHeartRoomScene({ frame, onSelect, onTint });
+    scene = createRoomScene({ room: heartRoom, frame, onSelect, onTint });
 });
 
 afterEach(() => {
@@ -133,7 +133,7 @@ describe('pictures', () => {
     test('pictures are decorative and come from the configured image host', async () => {
         scene.destroy();
         window.__IMAGES_CDN_BASE = 'https://cdn.example/images';
-        scene = createHeartRoomScene({ frame, onSelect });
+        scene = createRoomScene({ room: heartRoom, frame, onSelect });
         await scene.show(view({ cat: true }));
         expect(all('img').every((i) => i.getAttribute('alt') === '')).toBe(true);
         expect(layer('desk').src).toBe('https://cdn.example/images/heart/v1/dark-desk.webp');
@@ -255,7 +255,7 @@ describe('objects in the room', () => {
             expect(decodes.some((src) => src.includes('cat-awake'))).toBe(false);
 
             scene.destroy();
-            scene = createHeartRoomScene({ frame, onSelect });
+            scene = createRoomScene({ room: heartRoom, frame, onSelect });
             failing('cat');
             await scene.show(save('reading'));
             await flush();
@@ -387,7 +387,7 @@ describe('objects in the room', () => {
             expect(el.getAttribute('pointer-events')).toBe('none');
             ALL.forEach((id) => expect(el.compareDocumentPosition(outline(id))).toBe(Node.DOCUMENT_POSITION_FOLLOWING));
         });
-        expect(frame.querySelector('defs #heart-ember-light')).not.toBeNull();
+        expect(frame.querySelector('defs #heart-ember-light-heart')).not.toBeNull();
     });
 
     test('an object arriving after destroy() is left alone', async () => {
@@ -752,7 +752,7 @@ describe('tints', () => {
 
     test('a scene without onTint still shows its colors', async () => {
         scene.destroy();
-        scene = createHeartRoomScene({ frame, onSelect });
+        scene = createRoomScene({ room: heartRoom, frame, onSelect });
         await scene.show(papered());
         await flush();
         expect(isOn()).toBe(true);
@@ -1139,7 +1139,7 @@ describe('camera', () => {
     });
 
     test('an unknown camera is named in the error', () => {
-        expect(() => scene.lookAt('attic')).toThrow('Unknown Heart room camera: attic');
+        expect(() => scene.lookAt('attic')).toThrow('Heart of the Library has no camera "attic"');
     });
 
     test('the camera never shows past the edge of the picture', () => {
