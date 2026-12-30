@@ -717,10 +717,21 @@ Both are asked again at every state change. Pass them where `character-sheet.js`
 4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if
    the way back is not "Back to Restoration", `back`. Include that file in `character-sheet.md`.
 5. **Things to buy:** its groups in `DECOR_GROUPS`, each with the room's key. See the next part.
-6. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
-7. **Tests:** a table of the layers for every mix of repairs, as for the Heart in `roomViewModel.test.js`. `rooms.test.js`, `roomData.test.js` and
-   `decorRules.test.js` expect only the Heart, so they change too.
-8. **Look at it** in each theme, with no, some and all repairs, every spot filled, at 1280, 390 and 320 px.
+6. **The way in:** after the steps above the room works at its own address, but nothing on the map leads to it.
+   `LibraryPanel.js` draws "Enter the room" only for the Heart's wing (`wing.isHeart`), with a fixed `#heart`, and
+   `libraryRenderer.js` has only `enterHeart()`. A dungeon room needs that link in its own panel (`roomHtml()`), to its own
+   section, and `enterHeart()` has to learn which room it enters if the map should move there first.
+7. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
+8. **Tests:** a table of the layers for every mix of repairs, as for the Heart in `roomViewModel.test.js`, and the item count and
+   prices of its groups in `decorRules.test.js`. The other tests do not count rooms, groups or pieces, and should stay so:
+   - What `inUse` holds when nothing was chosen is `PLAIN_LOOK` in `tests/helpers/plainLook.js`, made from the config.
+   - The room in `tests/helpers/testRoom.js` has a key that no real room can have. `two-rooms.spec.js` adds it to the real page beside
+     every built room. If it stops with "no longer declares", the name it uses in `rooms.js` or `RoomController.js` was changed.
+   - In a browser test, look for a room's parts inside its own section (`[data-tab-panel="heart"]`): each room has the same ones.
+   - Room 4 changes one line on purpose: `inventory-slots.spec.js` expects "Can be shown in the Heart until that room opens." for its slot.
+9. **Look at it** in each theme, with no, some and all repairs, every spot filled, at 1280, 390 and 320 px.
+10. **Upload its pictures** before the merge, each file once, and check them online: "Put the pictures online" in
+    `scripts/heart-art/README.md`. It is public, so it is the maintainer's to run or approve. Until then the room has no pictures on the live site.
 
 #### Adding a piece
 
@@ -734,6 +745,7 @@ A piece is the drawing of one item or atmosphere, for any room. Until it has one
    `effect: { notes: [x, y], scale }`, measured from the foot, draws music notes.
 3. Run the generator and `validate-data`. No code, room file or migration changes.
 4. **Look at it** on every spot of its kind, in both themes, at 390 px and in the reading view.
+5. **Upload the two pictures** before the merge, as for a room (step 10 above), to the folder in `imageBase`.
 
 An atmosphere needs either a fixed object in a built room, a piece, or a mention in that room's `without`; `validate-data` reports
 one that has none. An atmosphere with a fixed place in a room is never offered in that room's spots.

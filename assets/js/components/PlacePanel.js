@@ -24,7 +24,7 @@ const NO_PICTURE = 'No picture yet. Its bonus still works.';
 const KINDS = [
     {
         kind: 'floor', heading: 'On the floor', verb: 'now stands',
-        nothing: "Equip a familiar, or put one in this room's slot, and you can place it here."
+        nothing: "Equip a familiar, or put one in this room's slot, and you can place it here. Some of the month's atmospheres can stand here too."
     },
     {
         kind: 'wall', heading: 'On the wall', verb: 'now hangs',

@@ -737,7 +737,7 @@ export function validateReadingSprints(raw) {
 }
 
 /**
- * A decoration bought for the Heart room (schema v25). The record is both the payment and the
+ * A decoration bought for a room (schema v25). The record is both the payment and the
  * proof of ownership.
  * @typedef {Object} RoomPurchase
  * @property {string} id - the item's id in decorConfig.js

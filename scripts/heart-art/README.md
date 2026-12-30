@@ -3,8 +3,8 @@
 How the room's pictures were made, so more can be made the same way. **No art is committed.** It lives in `.superpowers/heart-of-the-library/` in the main checkout, which git and Jekyll both ignore:
 
 - `source/`: generated pictures (PNG, about 150 MB). **This is the only copy inside this project, so back it up.**
-- `hall/`: exported layers (WebP, about 5 MB), online as `heart/v1`
-- `hall-v2/`: the same room with bare walls, for `heart/v2`. See [The gallery wall](#the-gallery-wall).
+- `hall/`: exported layers (WebP, about 5 MB), online as `heart/v1`, the set before the gallery wall
+- `hall-v2/`: the same room with bare walls, online as `heart/v2`. See [The gallery wall](#the-gallery-wall).
 - `source/pieces/` and `pieces/export/`: the display pieces' pictures and their finished files. See [Display pieces](#display-pieces).
 - `map/`: the library map, plans and candidates (PNG). Also the only copy. See [The library map](#the-library-map).
 - `index.html`: a copy of the mockup, next to its art
@@ -281,7 +281,7 @@ To bring a changed picture to the page, start with the change in `map/` in the m
    ```
 
 5. **Look at it on the page,** at phone and computer width: all locked, all restored, and a mix. `validate-data` does not look at the pictures.
-6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `library-map/v2` where it says `heart/v1`. It is public, so it is the maintainer's to run or approve.
+6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `library-map/v2` where it says `heart/v2`. It is public, so it is the maintainer's to run or approve.
 
 The 57 files are:
 
@@ -304,95 +304,66 @@ The seven files this changed (`fire`, `candle`, `tea`, `music` and the last thre
 
 ## Put the pictures online
 
-The site loads the room from the public bucket, at the path in `imageBase` (`assets/data/heartRoom.json`): `assets/images/heart/v1/` there is `heart/v1/` in the bucket. **Uploading is public and needs the maintainer's storage key, so it is theirs to run or approve.** Do it before merging anything that needs the pictures.
+The site loads pictures from the public bucket, at the path in `imageBase`: `assets/images/heart/v2/` is `heart/v2/` in the bucket. **Uploading is public, so it is the maintainer's to run or approve.** Do it before merging anything that needs the pictures.
 
-### 1. Fill the `v1` folder
+| Folder | `imageBase` is in | Filled from | Files | Online since |
+|---|---|---|---|---|
+| `heart/v2` | `heartRoom.json` | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
+| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece | 24, 0.4 MB | 2026-12-29 |
+| `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
+| `heart/v1` | nothing, once `heart/v2` is merged | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
 
-`assets/images/heart/` is ignored by git. From the root of the checkout, with `hall/` in the main checkout:
+**Leave `heart/v1` online until `heart/v2` is merged:** the live site asks for it.
 
-```bash
-mkdir -p assets/images/heart/v1
-cp <main checkout>/.superpowers/heart-of-the-library/hall/*.webp assets/images/heart/v1/
-cd assets/images/heart/v1
-rm -f tint-walls.webp tint-booth.webp hearth.webp hearth-shadow.webp clouds-{angled,chair,ottoman}*.webp gnome-stone*.webp
-cd -
-```
+### 1. Fill the folder, in the main checkout
 
-That leaves 79 files, 5.0 MB. Check that `clouds.webp` equals `hall/clouds-angled-d.webp`, and the same for the shadow (see above).
-
-- **The room (32, online):** 15 layers for each theme (`dark-*`, `light-*`), `cat-awake` and `cat-awake-shadow`.
-- **Reading sprints (13, online):** `reader`, `reader-shadow`, `reader-toe`, `skin-brown`, `cat`, `cat-shadow`, `fire`, and `candle`, `tea` and `music`, each with its `-shadow`.
-- **Reading sprints and items (14, 0.3 MB, online since 2026-12-27):** `excavation`, `nature`, `wanderer`, `clouds`, `gnome`, `moth` and `painting`, each with its `-shadow`.
-- **The other skin tones (5, online):** `skin-deep`, `skin-fair`, `skin-honey`, `skin-tan` and `skin-umber`. Each loads when it is chosen in Decorate.
-- **Color masks (15, 0.26 MB, online since 2026-12-28):** the 14 from `export_masks.py`, and `tint-rug`. They are listed under [The color masks](#the-color-masks).
-
-Leave out `tint-walls.webp` and `tint-booth.webp`, the first masks, which the new ones replaced, `hearth.webp` and `hearth-shadow.webp`, which nothing uses (the fire is `fire.webp`), and the armchairs and gnome that were not chosen. Adding a new file to `v1` later is fine. Changing one is not (step 3).
-
-### 2. Dry run, then upload
-
-This uploads the whole folder, for a new one such as `v2`. To add files to a folder that is already online, copy just those with the Supabase CLI, as at the end of this step.
-
-| Setting | Value |
-|---|---|
-| `LOCAL_IMAGES_DIR` | `assets/images/heart/v1` (never `source/`) |
-| `OBJECT_PREFIX` | `heart/v1`, with no slash in front: Git Bash would turn `/heart/v1` into a Windows path |
-| `CACHE_CONTROL` | `max-age=31536000`, one year |
-| `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | The storage key. Type it when asked, so it stays out of the shell history. |
-
-The dry run uploads nothing, but it does need the key and connects, to check that the bucket exists. Run from the root of the checkout, with Node 20.19+ or 22.12+.
-
-Bash:
+Git ignores `assets/images/heart/` and `assets/images/pieces/`. From the main checkout's root:
 
 ```bash
-export SUPABASE_URL="https://<project-ref>.supabase.co"
-read -rs -p "Storage key: " SUPABASE_SERVICE_ROLE_KEY; export SUPABASE_SERVICE_ROLE_KEY
-export LOCAL_IMAGES_DIR=assets/images/heart/v1 OBJECT_PREFIX=heart/v1 CACHE_CONTROL=max-age=31536000
-
-DRY_RUN=1 node scripts/upload-images-to-supabase.mjs   # check the list
-node scripts/upload-images-to-supabase.mjs             # upload
-
-unset SUPABASE_SERVICE_ROLE_KEY SUPABASE_URL LOCAL_IMAGES_DIR OBJECT_PREFIX CACHE_CONTROL
+mkdir -p assets/images/heart/v2 assets/images/pieces/v1
+cp .superpowers/heart-of-the-library/hall-v2/*.webp assets/images/heart/v2/
+for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/data/displayPieces.json', encoding='utf8'))['pieces'])" | tr -d '\r'); do
+  cp .superpowers/heart-of-the-library/pieces/export/$id{,-shadow}.webp assets/images/pieces/v1/
+done
+ls assets/images/heart/v2 | wc -l; ls assets/images/pieces/v1 | wc -l   # 73 and 24
 ```
 
-PowerShell:
+`<checkout>` is the one with the pieces' entries, so nothing of `pieces/export/` that was not chosen comes along. Never upload `source/`.
 
-```powershell
-$env:SUPABASE_URL = 'https://<project-ref>.supabase.co'
-$key = Read-Host 'Storage key' -AsSecureString
-$env:SUPABASE_SERVICE_ROLE_KEY = [Net.NetworkCredential]::new('', $key).Password
-$env:LOCAL_IMAGES_DIR = 'assets/images/heart/v1'
-$env:OBJECT_PREFIX = 'heart/v1'
-$env:CACHE_CONTROL = 'max-age=31536000'
+### 2. Upload, each file once
 
-$env:DRY_RUN = '1'; node scripts/upload-images-to-supabase.mjs   # check the list
-Remove-Item Env:DRY_RUN; node scripts/upload-images-to-supabase.mjs   # upload
-
-Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY, Env:SUPABASE_URL, Env:LOCAL_IMAGES_DIR, Env:OBJECT_PREFIX, Env:CACHE_CONTROL
-```
-
-The dry run should print `Object prefix: heart/v1` and `Cache-Control: max-age=31536000`, then one line per file, each ending in `heart/v1/<name>.webp (image/webp, … bytes)`. Stop if any line shows a `.png` or a path outside `heart/v1/`: that is a source picture or the wrong folder.
-
-**The 64 files that are not color masks were uploaded on 2026-12-27** (the first 50 with the hall, the 14 above with the reading sprints), with the Supabase CLI instead of the script, because the CLI was already logged in and needs no storage key. From a `docker compose run --rm dev` shell, in `/workspace`, once per file:
+The Supabase CLI in the Docker image needs no storage key, because it is logged in. **Run it from the main checkout and without `-p`:** the login lies in a volume of the default Docker project. With another project name the volume is a new, empty one, and every file fails.
 
 ```bash
-supabase storage cp assets/images/heart/v1/<name>.webp ss:///tome-of-secrets-images/heart/v1/<name>.webp \
-  --remote --experimental --yes --cache-control "max-age=31536000"
+docker compose run --rm -T dev bash -c 'cd /workspace && for f in assets/images/heart/v2/*.webp; do
+  supabase storage cp "$f" "ss:///tome-of-secrets-images/heart/v2/$(basename "$f")" \
+    --remote --experimental --yes --cache-control "max-age=31536000" || echo "FAILED $f"
+done'
 ```
 
-Seven of them (`fire`, `candle`, `candle-shadow`, `tea`, `tea-shadow`, `music`, `music-shadow`) were replaced the same day with cleaned-up versions, which was safe only because no page loaded them yet. `storage cp` cannot overwrite (`KeyAlreadyExists`): remove the object first with `supabase storage rm <ss path> --remote --experimental --yes`, then copy. Once a page loads a file, change it only through a new folder (step 3).
+Then the same with `pieces/v1` in both paths. Try one file first and check it (step 3). For a file that failed, run its line again, not the whole loop: `storage cp` does not overwrite, so a file that is already there answers `KeyAlreadyExists`.
 
-To check a file online, use a real download, not `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: private, no-cache` whatever was set, and a `GET` with the real `public, max-age=31536000`.
+With a storage key instead of the login, `scripts/upload-images-to-supabase.mjs` uploads a whole folder. Set `LOCAL_IMAGES_DIR=assets/images/heart/v2`, `OBJECT_PREFIX=heart/v2` (no slash in front, or Git Bash makes it a Windows path) and `CACHE_CONTROL=max-age=31536000`, and run it with `DRY_RUN=1` first. The other settings are at the top of the script. Type the key with `read -rs`, so it stays out of the shell history.
+
+### 3. Check every file with a real download
+
+Not with `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: private, no-cache` whatever was set. From the main checkout's root, with `images_cdn_base` from `_config.supabase.yml`:
 
 ```bash
-curl -s -o /dev/null -D - <images_cdn_base>/heart/v1/dark-rundown.webp
+CDN=<images_cdn_base>
+for f in assets/images/heart/v2/*.webp assets/images/pieces/v1/*.webp; do
+  curl -s -D /tmp/head -o /tmp/body -H "Origin: https://tome-of-secrets.com" "$CDN/${f#assets/images/}"
+  grep -q '^HTTP[^ ]* 200' /tmp/head && grep -qi '^content-type: image/webp' /tmp/head \
+    && grep -qi '^cache-control:.*max-age=31536000' /tmp/head && grep -qi '^access-control-allow-origin:' /tmp/head \
+    && [ "$(sha256sum < /tmp/body)" = "$(sha256sum < "$f")" ] || echo "WRONG $f"
+done
 ```
 
-For a mask, add `-H "Origin: https://tome-of-secrets.com"` and look for `Access-Control-Allow-Origin` in the answer. Browsers refuse a mask from another site without it, and the room then keeps its original color.
+It prints nothing when every file has status 200, the type `image/webp`, a year in the cache header, the CORS header and the bytes of the local file. Browsers refuse a mask from another site without the CORS header, and the room then keeps its original color.
 
-### 3. Changing a picture later
+### 4. Changing a picture later
 
-Browsers keep `v1` for a year, so a replaced file would not reach anyone who has seen the old one. Put the whole set, with the change, in a new folder `v2`, upload it with `OBJECT_PREFIX=heart/v2`, and change `imageBase` to `assets/images/heart/v2/` in the same PR. **The next set is `hall-v2/`:** copy all of it, with nothing to leave out.
+Browsers keep a file for a year, so a replaced one would not reach anyone who has seen the old one. **Once a page loads a folder, never change a file in it.** Put the whole set, with the change, in a new folder (`heart/v3`, `pieces/v2`), upload that, and change `imageBase` in the same PR. Adding a new file to a folder that is online is fine.
 
 ## The color masks
 
@@ -429,4 +400,4 @@ python scripts/heart-art/export_masks.py --old     # check the first mask, tint-
 
 **Nothing can make `tint-rug.webp` again.** `tints()` in `export_hall.py` made it, and was removed because its wallpaper mask missed paper around the candles, the bookcase and the doors. The rug's mask was good and is kept as it is, so back it up with `source/`.
 
-**The 15 files were uploaded on 2026-12-28.** A changed mask needs a new file name or a new folder (step 3 above), because browsers keep the old one for a year.
+**The 15 files were uploaded on 2026-12-28.** A changed mask needs a new file name or a new folder ([step 4](#4-changing-a-picture-later)), because browsers keep the old one for a year.
