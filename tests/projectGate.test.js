@@ -8,15 +8,13 @@ import * as data from '../assets/js/character-sheet/data.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
-import { OtherQuestDeckController } from '../assets/js/controllers/OtherQuestDeckController.js';
-import { createUpdateDeckActionsLabel } from '../assets/js/character-sheet/deckActions.js';
 import { QuestController } from '../assets/js/controllers/QuestController.js';
 import { RestorationController } from '../assets/js/controllers/RestorationController.js';
 import { RestorationQuestHandler } from '../assets/js/quest-handlers/RestorationQuestHandler.js';
 import { closedText, gateSaveOf, isProjectOpen, isRoomOpen, openProjectIds } from '../assets/js/restoration/projectGate.js';
 import { createRestorationQuest, startFailureMessage, startRestorationProject } from '../assets/js/restoration/startProject.js';
 import { getAvailableProjects, isWingReadyForRestoration } from '../assets/js/restoration/wingProgress.js';
-import { createRestorationDeckViewModel } from '../assets/js/viewModels/questDeckViewModel.js';
+import { createLibraryMapViewModel, WHOLE_LIBRARY } from '../assets/js/viewModels/libraryMapViewModel.js';
 import { validateDataWith } from './helpers/validateData.js';
 
 const { dungeonRooms, restorationProjects, wings } = data;
@@ -223,12 +221,16 @@ function projectsInForm() {
     });
 }
 
-function projectsInDeck() {
-    return Object.keys(wings).flatMap((wingId) => {
-        const { wings: cards, projects } = createRestorationDeckViewModel(characterState, wingId);
-        expect(cards.find((card) => card.wingId === wingId).unlocked).toBe(projects.length > 0);
-        return projects.map(({ projectId }) => projectId);
+/** What the lists below the map offer, or show as begun. */
+function projectsInLibrary() {
+    const { wingsData, blueprints, completedWings } = new RestorationController(stateAdapter, null, {}).getLibraryState();
+    const { wings: listed } = createLibraryMapViewModel({
+        wingsData, blueprints, completedWings, place: WHOLE_LIBRARY, repairsInRoom: [], getBook: () => null,
+        activeQuests: stateAdapter.getActiveAssignments(), completedQuests: stateAdapter.getCompletedQuests()
     });
+    return listed.flatMap(({ projects }) => projects ?? [])
+        .filter(({ state }) => ['ready', 'in-progress'].includes(state))
+        .map(({ id }) => id);
 }
 
 /** What the quest form's check says about a project, whatever the lists show: a form may be a stale one. */
@@ -261,7 +263,7 @@ describe('the same answer everywhere', () => {
         expect(Object.keys(wings).flatMap((wingId) => openProjectIds(wingId, gateSaveOf(stateAdapter))).sort()).toEqual(expected);
         expect(getAvailableProjects(stateAdapter.getCompletedRestorationProjects()).map(({ id }) => id).sort()).toEqual(expected);
         expect(projectsInForm().sort()).toEqual(expected);
-        expect(projectsInDeck().sort()).toEqual(expected);
+        expect(projectsInLibrary().sort()).toEqual(expected);
 
         // The form's check: an open project passes, a closed one is refused with the gate's text.
         const started = (id) => save.active?.some(({ restorationData }) => restorationData?.projectId === id);
@@ -301,74 +303,6 @@ describe('a closed project', () => {
         controller.handleRestorationWingChange();
         expect(valuesOf(controller.restorationProjectSelect)).toEqual([]);
         expect(controller.restorationProjectSelect.style.display).toBe('none');
-    });
-});
-
-function questDeck() {
-    document.body.innerHTML = ['extra-credit-deck-container', 'extra-credit-drawn-card-display', 'restoration-entry-container',
-        'restoration-expandable', 'restoration-wing-cards-container', 'restoration-drawn-card-display']
-        .map((id) => `<div id="${id}"></div>`).join('');
-    const deck = new OtherQuestDeckController(stateAdapter, null, { ui: { renderActiveAssignments() {} }, saveState() {} });
-    deck.initialize();
-    return deck;
-}
-
-// A finished quest leaves the tracker first and enters the finished list second, with an event for each.
-test('the deck keeps offering the wing when the quest that opened the room is finished', () => {
-    play({ active: [challenge(TOME)] });
-    questDeck();
-    const isOffered = () => document.querySelector('[data-wing-id="5"]').classList.contains('available');
-    stateAdapter.emit('activeAssignmentsChanged', []);
-    expect(isOffered()).toBe(true);
-    stateAdapter.moveQuest(STORAGE_KEYS.ACTIVE_ASSIGNMENTS, 0, STORAGE_KEYS.COMPLETED_QUESTS);
-    expect(isOffered()).toBe(true);
-});
-
-describe('a step selected in the deck', () => {
-    const cardOf = (id) => [...document.querySelectorAll('#restoration-drawn-card-display > *')]
-        .find((card) => card.textContent.includes(restorationProjects[id].name));
-    const selected = () => [SWEEP, MEND, VAULT].filter((id) => cardOf(id)?.classList.contains('selected'));
-    const press = (id, options) => cardOf(id).dispatchEvent(new MouseEvent('click', { bubbles: true, ...options }));
-    const started = () => stateAdapter.getActiveAssignments().map(({ restorationData }) => restorationData?.projectId).filter(Boolean);
-
-    test('stays the same one when the vault opens and is listed before it', () => {
-        play({ finished: [encounter(TOME, 0)], active: [encounter(TOME, 1)] });
-        const deck = questDeck();
-        deck.handleWingSelect('5');
-        press(SWEEP);
-        expect(selected()).toEqual([SWEEP]);
-        stateAdapter.moveQuest(STORAGE_KEYS.ACTIVE_ASSIGNMENTS, 0, STORAGE_KEYS.COMPLETED_QUESTS);
-        expect(cardOf(VAULT)).toBeDefined();
-        expect(selected()).toEqual([SWEEP]);
-        deck.handleAddRestorationFromCard();
-        expect(started()).toEqual([SWEEP]);
-    });
-
-    test('is not added, nor another in its place, once it has closed', () => {
-        play({ active: [challenge(TOME)] });
-        const deck = questDeck();
-        deck.handleWingSelect('5');
-        press(SWEEP);
-        stateAdapter.removeQuest(STORAGE_KEYS.ACTIVE_ASSIGNMENTS, 0);
-        deck.handleAddRestorationFromCard();
-        expect(started()).toEqual([]);
-    });
-
-    test('Ctrl adds a second one and takes it away again', () => {
-        play({ active: [challenge(TOME)] });
-        const deck = questDeck();
-        const button = document.createElement('button');
-        const label = createUpdateDeckActionsLabel(button, {
-            genreQuestDeck: {}, sideQuestDeck: {}, atmosphericBuffDeck: {}, dungeonDeck: {}, otherQuestDeck: deck
-        });
-        deck.handleWingSelect('5');
-        press(SWEEP);
-        press(MEND, { ctrlKey: true });
-        expect(selected()).toEqual([SWEEP, MEND]);
-        label();
-        expect(button.textContent).toBe('Add selected (2)');
-        press(SWEEP, { ctrlKey: true });
-        expect(selected()).toEqual([MEND]);
     });
 });
 

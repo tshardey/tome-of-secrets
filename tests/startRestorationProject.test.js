@@ -8,10 +8,12 @@ import {
     startRestorationProject
 } from '../assets/js/restoration/startProject.js';
 import * as libraryRenderer from '../assets/js/page-renderers/libraryRenderer.js';
-import { RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
+import { computeQuestCompletion, RESTORATION_QUEST_TYPE } from '../assets/js/services/completionCore.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
+import { restorationProjects, wings } from '../assets/js/character-sheet/data.js';
+import { validateCharacterState } from '../assets/js/character-sheet/dataValidator.js';
 
 const DOORS = 'restore-grand-entrance'; // Heart of the Library, costs 20
 const DESK = 'repair-front-desk';
@@ -85,6 +87,64 @@ describe('startRestorationProject', () => {
         expect(start(DOORS)).toEqual({ ok: false, reason: 'in-progress' });
         expect(start(DESK)).toEqual({ ok: false, reason: 'completed' });
     });
+});
+
+describe('the quest it writes', () => {
+    /** What the quest deck wrote until it stopped offering projects (OtherQuestDeckController, 7e13c41). */
+    const written = (month, year) => ({
+        id: expect.any(String), status: 'active', type: '🔨 Restoration Project',
+        prompt: `${restorationProjects[DOORS].name}: ${restorationProjects[DOORS].completionPrompt}`,
+        rewards: { xp: 0, dollars: 0, blueprints: 0, items: [] }, buffs: [],
+        dateAdded: '2026-12-30T12:00:00.000Z', book: '', bookAuthor: '', bookId: null,
+        restorationData: {
+            wingId: '6', wingName: wings['6'].name, projectId: DOORS, projectName: restorationProjects[DOORS].name,
+            cost: restorationProjects[DOORS].cost, rewardType: restorationProjects[DOORS].reward.type,
+            rewardSuggestedItems: restorationProjects[DOORS].reward.suggestedItems || []
+        },
+        month, year
+    });
+    const tracker = (month, year) => {
+        document.body.innerHTML = `<select id="quest-month"><option value=""></option><option>January</option><option>March</option></select>
+            <select id="quest-year"><option value=""></option><option>2026</option><option>2027</option></select>`;
+        document.getElementById('quest-month').value = month;
+        document.getElementById('quest-year').value = year;
+    };
+    beforeEach(() => jest.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z') }));
+    afterEach(() => {
+        jest.useRealTimers();
+        document.body.innerHTML = '';
+    });
+
+    test.each([['March', '2026'], ['January', '2027']])('has the tracker\'s %s %s, and the day it was added', (month, year) => {
+        tracker(month, year);
+        start();
+        expect(stateAdapter.getActiveAssignments()).toEqual([written(month, year)]);
+    });
+
+    test.each([['', ''], ['March', ''], ['', '2026']])('with "%s" and "%s" in the tracker, today\'s month by name', (month, year) => {
+        tracker(month, year);
+        start();
+        expect(stateAdapter.getActiveAssignments()).toEqual([written('December', '2026')]);
+    });
+
+    test('without a tracker on the page, today\'s month too', () => {
+        start();
+        expect(stateAdapter.getActiveAssignments()).toEqual([written('December', '2026')]);
+    });
+});
+
+test('an older quest saved with a month\'s number: a load gives it the name, and it finishes either way', () => {
+    const { month: _month, year: _year, dateAdded: _dateAdded, ...quest } = createRestorationQuest(DOORS, '6');
+    const old = { ...quest, id: 'old', month: '12', year: '2026' };
+    const [loaded] = validateCharacterState({ [STORAGE_KEYS.ACTIVE_ASSIGNMENTS]: [old] })[STORAGE_KEYS.ACTIVE_ASSIGNMENTS];
+    expect([loaded.month, loaded.year, loaded.dateAdded]).toEqual(['December', '2026', null]);
+    setBlueprints(100);
+    for (const [saved, month] of [[old, '12'], [loaded, 'December']]) {
+        const { completedQuest, blocked } = computeQuestCompletion(saved, { stateAdapter, background: '', wizardSchool: '' });
+        expect(blocked).toBeNull();
+        expect(completedQuest).toMatchObject({ id: 'old', month, year: '2026', restorationData: { projectId: DOORS } });
+        expect(completedQuest.dateCompleted).toEqual(expect.any(String));
+    }
 });
 
 describe('findRestorationQuest', () => {

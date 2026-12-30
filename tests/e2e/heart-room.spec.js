@@ -287,6 +287,8 @@ test.describe('Without pictures', () => {
         await expect(page).toHaveURL(/#quests$/);
         await expect(questCards(page, DESK)).toHaveCount(1);
         await expect(questCards(page, DESK)).toBeVisible();
+        await expect(questCards(page, DESK).locator('.quest-date')).toContainText(await page.locator('#quest-month').inputValue());
+        await expect(questCards(page, DESK).locator('.quest-date')).toHaveText(/^[A-Z][a-z]+ \d{4}$/);
         expect(await shownRepairs(page)).toEqual([]);
 
         art.fail = false;

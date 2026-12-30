@@ -27,6 +27,7 @@ import { RestorationController } from '../controllers/RestorationController.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { getActiveTab, switchToTab } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
+import { isFocusLost } from '../ui/returnFocus.js';
 import { PHONE_QUERY } from '../ui/shellNav.js';
 import { toast } from '../ui/toast.js';
 import { createLibraryMapViewModel, WHOLE_LIBRARY } from '../viewModels/libraryMapViewModel.js';
@@ -39,9 +40,6 @@ const AT_ONCE = 'tab-panel--at-once';
 const ZOOM_QUERY = `${PHONE_QUERY}, (pointer: coarse)`;
 /** Wide enough for a picked room's picture beside its text. The same width as in library-map.css. */
 const PICTURE_QUERY = '(min-width: 1200px)';
-
-/** The panels of ui/DrawerManager.js. Not sheets and dialogs, which can stay open and keep focus. */
-const DRAWERS = '.info-drawer, .quest-edit-drawer, .table-overlay-panel';
 
 /** State changes that alter the map, the list or the progress lines. */
 const RERENDER_EVENTS = [
@@ -234,16 +232,6 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         if (event.defaultPrevented) return; // with reduced motion, still the press that entered
         if (event.key === ' ' && event.repeat) event.preventDefault();
         else document.removeEventListener('keydown', stopHeldSpace);
-    }
-
-    /**
-     * On nothing, on something another section has hidden, on the page's content as a whole, or in a
-     * drawer: that closes on this same event, and would give focus to its button in the hidden section.
-     */
-    function isFocusLost() {
-        const { activeElement } = document;
-        return !activeElement || activeElement === document.body || activeElement.id === 'main'
-            || activeElement.closest(`[data-tab-panel]:not(.active), ${DRAWERS}`) !== null;
     }
 
     /** After Back or Forward. A link to the section focuses #main right after this, and wins. */

@@ -365,6 +365,11 @@
     color: #cca352;
 }
 
+/* A locked wing: below the projects that are open already. */
+.projects-grid + .library-panel__projects-state {
+    margin-top: 16px;
+}
+
 /* A room's own piece of the map. */
 .library-panel__picture {
     height: 200px;

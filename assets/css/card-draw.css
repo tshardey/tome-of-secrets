@@ -145,64 +145,39 @@
     object-fit: cover;
 }
 
-/* Restoration entry card (card-back-restoration.png) - click to expand wings */
+/* The card that leads to Library Restoration: a link among the decks */
 .restoration-entry-card {
-    cursor: pointer;
-}
-.restoration-expandable {
-    margin-top: 12px;
-}
-
-/* Restoration Projects: wing card backs row */
-.restoration-wing-cards {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    justify-content: center;
-    margin-bottom: 12px;
-}
-
-.restoration-wing-card {
-    position: relative;
-    cursor: pointer;
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    transition: transform 0.2s ease, opacity 0.2s ease;
-    max-width: 120px;
-}
-
-.restoration-wing-card.available:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
-}
-
-.restoration-wing-card.locked {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.restoration-wing-card .cardback-image {
     display: block;
-    width: 100%;
-    height: auto;
-    border-radius: 8px;
+    min-height: 124px; /* without its picture: room for three lines of its name above the caption */
+    /* Brought into view, it lands clear of the site header, and on phones of the bottom bar. */
+    scroll-margin: calc(var(--shell-header-h) + 12px) 0 12px;
 }
 
-.restoration-wing-label {
-    display: block;
-    font-size: 0.75rem;
-    text-align: center;
-    padding: 4px 6px;
-    color: #b89f62;
-    background: rgba(42, 35, 29, 0.9);
+@media (max-width: 768px) {
+    .restoration-entry-card {
+        scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
+    }
 }
 
-.deck-hint {
+.restoration-entry-card,
+.restoration-entry-card:hover {
+    border-bottom: none; /* style.scss underlines links with it */
+}
+
+/* It leads elsewhere, unlike the decks. On the picture, so that nothing around the card moves. */
+.restoration-entry-card__caption {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 6px;
+    background: rgba(42, 35, 29, 0.92);
+    color: #e8dcc0;
     font-size: 0.85rem;
-    color: #8a7a61;
-    margin: 0 0 8px 0;
     text-align: center;
+}
+
+.restoration-entry-card:focus-visible {
+    outline: 3px solid #e8dcc0;
+    outline-offset: 3px;
 }
 
 /* Selectable card wrapper (click / Ctrl+click to select multiple) */

@@ -3,12 +3,14 @@
  * Blueprints are checked here but spent only when the quest is completed (QuestController).
  */
 
+import { inTrackerPeriod } from '../character-sheet/calendarPeriod.js';
 import { restorationProjects, wings } from '../character-sheet/data.js';
 import { RESTORATION_QUEST_TYPE } from '../services/completionCore.js';
 import { closedText, gateSaveOf } from './projectGate.js';
 
 /**
- * Build a restoration project's active quest (the shape the quest system expects).
+ * Build a restoration project's active quest, in the month and year chosen in the Monthly Tracker.
+ * StateAdapter.addActiveQuests() gives it its id and status.
  * @returns {Object|null}
  */
 export function createRestorationQuest(projectId, wingId, now = new Date()) {
@@ -16,15 +18,13 @@ export function createRestorationQuest(projectId, wingId, now = new Date()) {
     const wing = wings[wingId];
     if (!project || !wing) return null;
 
-    return {
-        month: String(now.getMonth() + 1),
-        year: String(now.getFullYear()),
+    return inTrackerPeriod({
         type: RESTORATION_QUEST_TYPE,
         prompt: `${project.name}: ${project.completionPrompt}`,
         book: '',
         bookAuthor: '',
-        notes: '',
-        status: 'active',
+        bookId: null,
+        dateAdded: now.toISOString(),
         rewards: {
             xp: 0,
             dollars: 0,
@@ -41,7 +41,7 @@ export function createRestorationQuest(projectId, wingId, now = new Date()) {
             rewardType: project.reward?.type || null,
             rewardSuggestedItems: project.reward?.suggestedItems || []
         }
-    };
+    });
 }
 
 /**

@@ -135,6 +135,80 @@ test.describe('Starting a project from the wing panel', () => {
     });
 });
 
+test.describe("The quest deck's restoration card", () => {
+    const card = (page) => page.getByRole('link', { name: 'Restoration Projects: open Library Restoration' });
+
+    test('leads to the map; a project is added there, and Back returns to the card', async ({ page }, testInfo) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await seedBlueprints(page, 50);
+        await page.goto(`${SHEET}#quests`);
+        await waitForAppReady(page);
+        await expect(card(page).getByText('Open Library Restoration ›')).toBeVisible();
+        await page.locator('#quest-month').selectOption('March');
+        const year = await page.locator('#quest-year').inputValue();
+        await card(page).scrollIntoViewIfNeeded();
+        const scrolled = await page.evaluate(() => window.scrollY);
+        expect(scrolled).toBeGreaterThan(0);
+        if (testInfo.project.name === 'phone') await card(page).tap();
+        else await card(page).click();
+        await expect(page).toHaveURL(/#restoration$/);
+        await expect(frame(page)).toBeVisible();
+        await expect(page.locator('#main')).toBeFocused();
+
+        await waitUntilClicksWork(page);
+        await openWing(page, '6');
+        await doorsButton(page).click();
+        await expect(page).toHaveURL(/#quests$/);
+        // As the deck wrote it, and without a reload: the month chosen in the tracker, by name, and the day.
+        const quest = page.locator('#active-assignments-container .quest-card').filter({ hasText: 'Restore the Grand Entrance' });
+        await expect(quest.locator('.quest-date')).toHaveText(`March ${year}`);
+        await expect(quest.locator('.quest-date-info')).toHaveText(/^Added: \w{3} \d{1,2}, \d{4}$/);
+        await waitUntilClicksWork(page);
+        await quest.getByRole('button', { name: 'Edit' }).click();
+        await expect(page.locator('#edit-quest-month')).toHaveValue('March');
+        await expect(page.locator('#edit-quest-year')).toHaveValue(year);
+        await page.locator('#cancel-quest-edit-btn').click();
+
+        await page.goBack();
+        await expect(doorsCard(page)).toContainText('In progress');
+        await page.goBack();
+        await expect(page).toHaveURL(/#quests$/);
+        await expect(card(page)).toBeFocused();
+        await expect(card(page)).toBeInViewport({ ratio: 0.95 });
+    });
+
+    test('a project moved to next January with Edit is still there after a reload', async ({ page }) => {
+        const nextYear = String(new Date().getFullYear() + 1);
+        await seedBlueprints(page, 50);
+        await page.goto(`${SHEET}#restoration`);
+        await openWing(page, '6');
+        await doorsButton(page).click();
+        await expect(page).toHaveURL(/#quests$/);
+        await waitUntilClicksWork(page);
+        const quest = page.locator('#active-assignments-container .quest-card').filter({ hasText: 'Restore the Grand Entrance' });
+        await quest.getByRole('button', { name: 'Edit' }).click();
+        await page.locator('#edit-quest-month').selectOption('January');
+        await page.locator('#edit-quest-year').selectOption(nextYear);
+        await page.locator('#save-quest-changes-btn').click();
+        await expect(quest.locator('.quest-date')).toHaveText(`January ${nextYear}`);
+        for (let load = 0; load < 2; load++) { // the first load saves what it corrected
+            await page.reload();
+            await waitForAppReady(page);
+            await expect(quest.locator('.quest-date')).toHaveText(`January ${nextYear}`);
+        }
+    });
+
+    test('by keyboard: Enter opens the map, and Back returns to the card', async ({ page }) => {
+        await page.goto(`${SHEET}#quests`);
+        await waitForAppReady(page);
+        await card(page).press('Enter');
+        await expect(frame(page)).toBeVisible();
+        await page.goBack();
+        await expect(card(page)).toBeFocused();
+        await expect(page.locator('#restoration-deck-group').locator('a, button, [tabindex]')).toHaveCount(1);
+    });
+});
+
 test.describe('The Heart of the Library', () => {
     test("wing 6's panel leads into the room, and Back returns", async ({ page }) => {
         await page.goto(`${SHEET}#restoration`);
@@ -1288,15 +1362,21 @@ test.describe('A room with steps', () => {
         await expect(stepCard(page, VAULT).locator('button, a')).toHaveCount(0);
         await stepCard(page, SWEEP).locator('button').click();
         await expect(page).toHaveURL(/#quests$/);
-        await expect(page.locator('#active-assignments-container')).toContainText(restorationProjects[SWEEP].name);
+        const month = await page.locator('#quest-month').inputValue();
+        const quest = page.locator('#active-assignments-container .quest-card').filter({ hasText: restorationProjects[SWEEP].name });
+        expect(month).toMatch(/^[A-Z][a-z]+$/);
+        await expect(quest.locator('.quest-date')).toContainText(month);
         await page.goBack();
         await expectTome(page);
         await expect(stepCard(page, SWEEP)).toContainText('In progress');
 
         await waitUntilClicksWork(page);
         await part(page, 'panel').locator('.library-panel__to-wing').click();
-        await expect(part(page, 'panel')).toContainText('Complete all dungeon rooms in this wing to unlock restoration projects.');
-        await expect(part(page, 'panel').locator('.project-card')).toHaveCount(2);
+        const cards = part(page, 'panel').locator('.projects-grid');
+        const others = part(page, 'panel').getByText("Complete all dungeon rooms in this wing to unlock the wing's other restoration projects.");
+        await expect(cards.locator('.project-card')).toHaveCount(2);
+        const [above, below] = [await cards.boundingBox(), await others.boundingBox()];
+        expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
         await expect(stepCard(page, SWEEP)).toContainText('In progress');
         await waitUntilClicksWork(page);
         await stepCard(page, MEND).getByRole('link', { name: 'Enter the room' }).click();

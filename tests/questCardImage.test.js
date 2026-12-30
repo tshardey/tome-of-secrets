@@ -198,16 +198,6 @@ describe('questCardImage', () => {
       expect(result).toBe('assets/images/other-quests/card-extra-credit.png');
     });
 
-    it('getRestorationWingCardbackImage returns wing cardback path', () => {
-      const result = questCardImage.getRestorationWingCardbackImage('heart-of-library');
-      expect(result).toBe('assets/images/other-quests/card-back-wing-heart-of-library.png');
-    });
-
-    it('getRestorationWingCardbackImage normalizes wing id', () => {
-      const result = questCardImage.getRestorationWingCardbackImage('  Scholarly Archives ');
-      expect(result).toBe('assets/images/other-quests/card-back-wing-scholarly-archives.png');
-    });
-
     it('getRestorationProjectCardFaceImage returns project face path', () => {
       const result = questCardImage.getRestorationProjectCardFaceImage('restore-card-catalog');
       expect(result).toBe('assets/images/other-quests/card-face-restoration-restore-card-catalog.png');

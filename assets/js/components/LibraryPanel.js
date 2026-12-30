@@ -13,7 +13,8 @@
  * - A picture that failed stays hidden until the player goes to another place, or until open().
  * - A project the player cannot afford has a button too, which says what is missing. It reports a press
  *   like any other: the caller refuses it and says why.
- * - A locked wing lists only the projects that may start already. With `projects: null` it shows only the counts.
+ * - A locked wing lists only the projects that may start already, and below them what the others wait for.
+ *   With `projects: null` it shows only the counts and that text.
  * - "Enter the room" is drawn for whatever has an `enter`: the Heart's wing, a room, a project's card.
  * - The panel is inside the sheet's form, which saves every field with an id: nothing here may have one.
  */
@@ -113,7 +114,9 @@ function newProjectsText(projects) {
 
 /** What the wing's projects are waiting for. */
 function projectsStateText({ isLocked, isHeart, isRestored, projects }, heart) {
-    if (isLocked) return 'Complete all dungeon rooms in this wing to unlock restoration projects.';
+    if (isLocked) {
+        return `Complete all dungeon rooms in this wing to unlock ${projects ? "the wing's other " : ''}restoration projects.`;
+    }
     const unfinished = projects.filter(({ state }) => state !== 'completed');
     if (isRestored && unfinished.length > 0) return newProjectsText(unfinished);
     if (isHeart && isRestored && heart.look !== 'restored') return 'Every repair is done. Enter the room to see it finished.';
@@ -132,6 +135,8 @@ function roomRowHtml(room) {
 }
 
 function wingHtml(wing, { heart }) {
+    const state = `<p class="library-panel__projects-state">${projectsStateText(wing, heart)}</p>`;
+    const cards = wing.projects ? projectsHtml(wing.projects, { withEnter: !wing.enter }) : '';
     return `
         <p class="library-panel__state">${signHtml(wingLook(wing))} ${wingStateText(wing)} • ${countsText(wing)}</p>
         <p class="library-panel__theme">${escapeHtml(wing.theme)}</p>
@@ -140,8 +145,7 @@ function wingHtml(wing, { heart }) {
         ${wing.rooms.length > 0 ? `<h4 class="library-panel__subheading">Dungeon Rooms</h4>
         <ul class="library-rows">${wing.rooms.map(roomRowHtml).join('')}</ul>` : ''}
         <h4 class="library-panel__subheading">Restoration Projects</h4>
-        <p class="library-panel__projects-state">${projectsStateText(wing, heart)}</p>
-        ${wing.projects ? projectsHtml(wing.projects, { withEnter: !wing.enter }) : ''}`;
+        ${wing.isLocked ? cards + state : state + cards}`;
 }
 
 /** The room's own piece of the map. Its box keeps its height whether or not the piece loads. */

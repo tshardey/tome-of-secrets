@@ -1,312 +1,161 @@
 /**
  * @jest-environment jsdom
  *
- * Tests for OtherQuestDeckController: Extra Credit deck draw/add and Restoration wing/project selection.
+ * OtherQuestDeckController on the page's own markup: the Extra Credit deck, and the card that leads to
+ * Library Restoration.
  */
+import { OtherQuestDeckController } from '../assets/js/controllers/OtherQuestDeckController.js';
+import { initializeTabs, switchToTab } from '../assets/js/tabs.js';
+import { ignorePointerClicks } from '../assets/js/ui/ignorePointerClicks.js';
 
-describe('OtherQuestDeckController', () => {
-    test('initialize returns early when required DOM elements are missing', () => {
-        jest.isolateModules(() => {
-            jest.doMock('../assets/js/character-sheet/state.js', () => ({ characterState: {} }));
-            jest.doMock('../assets/js/viewModels/questDeckViewModel.js', () => ({
-                createExtraCreditDeckViewModel: jest.fn(),
-                createRestorationDeckViewModel: jest.fn()
-            }));
-            jest.doMock('../assets/js/character-sheet/cardRenderer.js', () => ({
-                renderCardback: jest.fn(() => document.createElement('div')),
-                renderExtraCreditCard: jest.fn(() => document.createElement('div')),
-                renderRestorationProjectCard: jest.fn(() => null),
-                renderRestorationWingCardback: jest.fn(() => document.createElement('div')),
-                wrapCardSelectable: jest.fn((el) => el)
-            }));
-            jest.doMock('../assets/js/utils/questCardImage.js', () => ({
-                getExtraCreditCardImage: jest.fn(() => 'card.png'),
-                getRestorationCardbackImage: jest.fn(() => 'restoration-back.png')
-            }));
+jest.mock('../assets/js/ui/ignorePointerClicks.js', () => ({ ignorePointerClicks: jest.fn() }));
 
-            const { OtherQuestDeckController } = require('../assets/js/controllers/OtherQuestDeckController.js');
+const $ = (selector) => document.querySelector(selector);
+const drawn = () => document.querySelectorAll('#extra-credit-drawn-card-display > *');
 
-            document.body.innerHTML = `
-                <form id="character-sheet">
-                    <div id="extra-credit-deck-container"></div>
-                </form>
-            `;
+let controller;
+let stateAdapter;
+let dependencies;
 
-            const form = document.getElementById('character-sheet');
-            const stateAdapter = { on: jest.fn() };
-            const dependencies = { ui: {}, saveState: jest.fn(), updateDeckActionsLabel: jest.fn() };
+function mount() {
+    stateAdapter = { on: jest.fn(), addActiveQuests: jest.fn() };
+    dependencies = { ui: { renderActiveAssignments: jest.fn() }, saveState: jest.fn(), updateDeckActionsLabel: jest.fn() };
+    controller = new OtherQuestDeckController(stateAdapter, null, dependencies);
+    controller.initialize();
+}
 
-            const controller = new OtherQuestDeckController(stateAdapter, form, dependencies);
-            controller.initialize();
+beforeEach(() => {
+    window.scrollTo = jest.fn();
+    loadHTML('_includes/character-sheet/tabs/quests.html');
+    mount();
+});
+afterEach(() => {
+    controller.destroy();
+    jest.clearAllMocks();
+});
 
-            expect(controller.extraCreditDeckContainer).toBeUndefined();
-            expect(controller.extraCreditDrawnDisplay).toBeUndefined();
-        });
+test('without its elements on the page it does nothing', () => {
+    controller.destroy();
+    document.body.innerHTML = '<div id="extra-credit-deck-container"></div>';
+    mount();
+    expect($('#extra-credit-deck-container').children).toHaveLength(0);
+});
+
+describe('Extra Credit', () => {
+    test('each click on the deck draws one card and selects it', () => {
+        $('#extra-credit-deck-container').click();
+        expect(drawn()).toHaveLength(1);
+        $('#extra-credit-deck-container').click();
+        expect(drawn()).toHaveLength(2);
+        expect([...controller.selectedIndicesExtraCredit]).toEqual([0, 1]);
     });
 
-    test('handleExtraCreditDeckClick adds one card to drawnExtraCredit and selects it', () => {
-        jest.isolateModules(() => {
-            jest.doMock('../assets/js/character-sheet/state.js', () => ({ characterState: {} }));
-            jest.doMock('../assets/js/viewModels/questDeckViewModel.js', () => ({
-                createExtraCreditDeckViewModel: jest.fn((drawn) => ({
-                    deck: { cardbackImage: 'back.png', available: true, availableCount: 1 },
-                    drawnCards: (drawn || []).map((item) => ({ cardImage: item?.cardImage || 'card.png' }))
-                })),
-                createRestorationDeckViewModel: jest.fn(() => ({ wings: [], projects: [] }))
-            }));
-            jest.doMock('../assets/js/character-sheet/cardRenderer.js', () => ({
-                renderCardback: jest.fn(() => document.createElement('div')),
-                renderExtraCreditCard: jest.fn(() => document.createElement('div')),
-                renderRestorationProjectCard: jest.fn(() => null),
-                renderRestorationWingCardback: jest.fn(() => document.createElement('div')),
-                wrapCardSelectable: jest.fn((el) => el)
-            }));
-            jest.doMock('../assets/js/utils/questCardImage.js', () => ({
-                getExtraCreditCardImage: jest.fn(() => 'extra-credit.png'),
-                getRestorationCardbackImage: jest.fn(() => 'restoration-back.png')
-            }));
-
-            const { OtherQuestDeckController } = require('../assets/js/controllers/OtherQuestDeckController.js');
-
-            document.body.innerHTML = `
-                <form id="character-sheet">
-                    <div id="extra-credit-deck-container"></div>
-                    <div id="extra-credit-drawn-card-display"></div>
-                    <div id="restoration-entry-container"></div>
-                    <div id="restoration-expandable" style="display: none;"></div>
-                    <div id="restoration-wing-cards-container"></div>
-                    <div id="restoration-drawn-card-display"></div>
-                </form>
-            `;
-
-            const form = document.getElementById('character-sheet');
-            const stateAdapter = { on: jest.fn() };
-            const dependencies = { ui: { renderActiveAssignments: jest.fn() }, saveState: jest.fn(), updateDeckActionsLabel: jest.fn() };
-
-            const controller = new OtherQuestDeckController(stateAdapter, form, dependencies);
-            controller.initialize();
-
-            expect(controller.drawnExtraCredit).toHaveLength(0);
-
-            controller.handleExtraCreditDeckClick();
-
-            expect(controller.drawnExtraCredit).toHaveLength(1);
-            expect(controller.drawnExtraCredit[0].cardImage).toBe('extra-credit.png');
-            expect(controller.selectedIndicesExtraCredit.has(0)).toBe(true);
-
-            controller.handleExtraCreditDeckClick();
-
-            expect(controller.drawnExtraCredit).toHaveLength(2);
-            expect(controller.selectedIndicesExtraCredit.has(1)).toBe(true);
-        });
+    test('the selected cards become quests, and the drawn ones are cleared', () => {
+        $('#quest-year').add(new Option('2031'));
+        $('#quest-month').value = 'March';
+        $('#quest-year').value = '2031';
+        $('#extra-credit-deck-container').click();
+        $('#extra-credit-deck-container').click();
+        controller.handleAddExtraCreditFromCard();
+        expect(stateAdapter.addActiveQuests).toHaveBeenCalledTimes(1);
+        const [added] = stateAdapter.addActiveQuests.mock.calls[0];
+        const quest = expect.objectContaining({ type: '⭐ Extra Credit', month: 'March', year: '2031' });
+        expect(added).toEqual([quest, quest]);
+        expect(dependencies.saveState).toHaveBeenCalledTimes(1);
+        expect(drawn()).toHaveLength(0);
+        expect(controller.selectedIndicesExtraCredit.size).toBe(0);
     });
 
-    test('handleAddExtraCreditFromCard adds quests and clears drawn Extra Credit', () => {
-        jest.isolateModules(() => {
-            const characterState = {};
-            jest.doMock('../assets/js/character-sheet/state.js', () => ({ characterState }));
-            jest.doMock('../assets/js/viewModels/questDeckViewModel.js', () => ({
-                createExtraCreditDeckViewModel: jest.fn((drawn) => ({
-                    deck: { cardbackImage: 'back.png', available: true, availableCount: 1 },
-                    drawnCards: (drawn || []).map((item) => ({ cardImage: item?.cardImage || 'card.png' }))
-                })),
-                createRestorationDeckViewModel: jest.fn(() => ({ wings: [], projects: [] }))
-            }));
-            jest.doMock('../assets/js/character-sheet/cardRenderer.js', () => ({
-                renderCardback: jest.fn(() => document.createElement('div')),
-                renderExtraCreditCard: jest.fn(() => document.createElement('div')),
-                renderRestorationProjectCard: jest.fn(() => null),
-                renderRestorationWingCardback: jest.fn(() => document.createElement('div')),
-                wrapCardSelectable: jest.fn((el) => el)
-            }));
-            jest.doMock('../assets/js/utils/questCardImage.js', () => ({
-                getExtraCreditCardImage: jest.fn(() => 'extra-credit.png'),
-                getRestorationCardbackImage: jest.fn(() => 'restoration-back.png')
-            }));
+    test('Clear draw clears the cards and their selection', () => {
+        $('#extra-credit-deck-container').click();
+        controller.handleClearDraw();
+        expect(drawn()).toHaveLength(0);
+        expect(controller.selectedIndicesExtraCredit.size).toBe(0);
+    });
+});
 
-            const { OtherQuestDeckController } = require('../assets/js/controllers/OtherQuestDeckController.js');
+describe('the restoration card', () => {
+    const group = () => $('#restoration-deck-group');
+    const card = () => group().querySelector('a');
 
-            document.body.innerHTML = `
-                <form id="character-sheet">
-                    <div id="extra-credit-deck-container"></div>
-                    <div id="extra-credit-drawn-card-display"></div>
-                    <div id="restoration-entry-container"></div>
-                    <div id="restoration-expandable" style="display: none;"></div>
-                    <div id="restoration-wing-cards-container"></div>
-                    <div id="restoration-drawn-card-display"></div>
-                </form>
-            `;
+    /** The three places of a visit; jsdom follows no Back, so the history entry is put back by hand. */
+    function openPage() {
+        const quests = document.body.innerHTML;
+        controller.destroy();
+        document.body.innerHTML = `<main id="main" tabindex="-1">${quests}
+            <div data-tab-panel="restoration"><button type="button" id="on-the-map"></button></div>
+            <div data-tab-panel="today"></div></main>`;
+        mount();
+        history.replaceState(null, '', '#quests');
+        initializeTabs();
+    }
+    function backToQuests(state) {
+        history.replaceState(state, '', '#quests');
+        switchToTab('quests', { updateHash: false, scroll: false });
+    }
 
-            const form = document.getElementById('character-sheet');
-            const addActiveQuests = jest.fn();
-            const stateAdapter = { on: jest.fn(), addActiveQuests };
-            const dependencies = { ui: { renderActiveAssignments: jest.fn() }, saveState: jest.fn(), updateDeckActionsLabel: jest.fn() };
-
-            const controller = new OtherQuestDeckController(stateAdapter, form, dependencies);
-            controller.initialize();
-
-            controller.drawnExtraCredit = [
-                { cardImage: 'extra-credit.png' },
-                { cardImage: 'extra-credit.png' }
-            ];
-            controller.selectedIndicesExtraCredit = new Set([0, 1]);
-
-            controller.handleAddExtraCreditFromCard();
-
-            expect(addActiveQuests).toHaveBeenCalledTimes(1);
-            const added = addActiveQuests.mock.calls[0][0];
-            expect(Array.isArray(added)).toBe(true);
-            expect(added).toHaveLength(2);
-            expect(added[0].type).toBe('⭐ Extra Credit');
-            expect(added[1].type).toBe('⭐ Extra Credit');
-            expect(controller.drawnExtraCredit).toHaveLength(0);
-            expect(controller.selectedIndicesExtraCredit.size).toBe(0);
-        });
+    test('is one link to the section, with a name and a picture, and nothing to expand', () => {
+        expect(group().querySelectorAll('a, button, [role="button"], [tabindex]')).toHaveLength(1);
+        expect(card().dataset.navSection).toBe('restoration');
+        expect(card().getAttribute('href')).toMatch(/character-sheet\.html#restoration$/);
+        expect(card().hasAttribute('aria-expanded')).toBe(false);
+        expect(card().querySelector('img').alt).toBe('Restoration Projects: open Library Restoration');
+        expect(card().querySelector('[aria-hidden="true"]').textContent).toBe('Open Library Restoration ›');
+        expect(card().querySelector('img').getAttribute('src')).toContain('card-back-restoration.png');
+        card().click();
+        expect(group().querySelectorAll('img')).toHaveLength(1); // no wing and no project
+        expect(document.querySelectorAll('[data-wing-id]')).toHaveLength(0);
     });
 
-    test('handleClearDraw clears both Extra Credit and Restoration state', () => {
-        jest.isolateModules(() => {
-            jest.doMock('../assets/js/character-sheet/state.js', () => ({ characterState: {} }));
-            jest.doMock('../assets/js/viewModels/questDeckViewModel.js', () => ({
-                createExtraCreditDeckViewModel: jest.fn(() => ({
-                    deck: { cardbackImage: 'back.png', available: true, availableCount: 1 },
-                    drawnCards: []
-                })),
-                createRestorationDeckViewModel: jest.fn(() => ({ wings: [], projects: [] }))
-            }));
-            jest.doMock('../assets/js/character-sheet/cardRenderer.js', () => ({
-                renderCardback: jest.fn(() => document.createElement('div')),
-                renderExtraCreditCard: jest.fn(() => document.createElement('div')),
-                renderRestorationProjectCard: jest.fn(() => null),
-                renderRestorationWingCardback: jest.fn(() => document.createElement('div')),
-                wrapCardSelectable: jest.fn((el) => el)
-            }));
-            jest.doMock('../assets/js/utils/questCardImage.js', () => ({
-                getExtraCreditCardImage: jest.fn(() => 'extra-credit.png'),
-                getRestorationCardbackImage: jest.fn(() => 'restoration-back.png')
-            }));
-
-            const { OtherQuestDeckController } = require('../assets/js/controllers/OtherQuestDeckController.js');
-
-            document.body.innerHTML = `
-                <form id="character-sheet">
-                    <div id="extra-credit-deck-container"></div>
-                    <div id="extra-credit-drawn-card-display"></div>
-                    <div id="restoration-entry-container"></div>
-                    <div id="restoration-expandable" style="display: none;"></div>
-                    <div id="restoration-wing-cards-container"></div>
-                    <div id="restoration-drawn-card-display"></div>
-                </form>
-            `;
-
-            const form = document.getElementById('character-sheet');
-            const stateAdapter = { on: jest.fn() };
-            const dependencies = { ui: {}, saveState: jest.fn(), updateDeckActionsLabel: jest.fn() };
-
-            const controller = new OtherQuestDeckController(stateAdapter, form, dependencies);
-            controller.initialize();
-
-            controller.drawnExtraCredit = [{ cardImage: 'x.png' }];
-            controller.selectedIndicesExtraCredit = new Set([0]);
-            controller.selectedWingId = '6';
-            controller.selectedProjectIds = new Set(['restore-grand-entrance']);
-
-            controller.handleClearDraw();
-
-            expect(controller.drawnExtraCredit).toHaveLength(0);
-            expect(controller.selectedIndicesExtraCredit.size).toBe(0);
-            expect(controller.selectedWingId).toBeNull();
-            expect(controller.selectedProjectIds.size).toBe(0);
-        });
+    test('a press opens the section and guards what is under the finger there', () => {
+        openPage();
+        card().click();
+        expect($('[data-tab-panel="restoration"]').classList).toContain('active');
+        expect(location.hash).toBe('#restoration');
+        expect(ignorePointerClicks).toHaveBeenCalledTimes(1);
     });
 
-    test('handleWingSelect sets selectedWingId and clears the selected restoration projects', () => {
-        jest.isolateModules(() => {
-            jest.doMock('../assets/js/character-sheet/state.js', () => ({ characterState: {} }));
-            jest.doMock('../assets/js/viewModels/questDeckViewModel.js', () => ({
-                createExtraCreditDeckViewModel: jest.fn(() => ({
-                    deck: { cardbackImage: 'back.png', available: true, availableCount: 1 },
-                    drawnCards: []
-                })),
-                createRestorationDeckViewModel: jest.fn(() => ({ wings: [{ wingId: '6', name: 'Heart' }], projects: [] }))
-            }));
-            jest.doMock('../assets/js/character-sheet/cardRenderer.js', () => ({
-                renderCardback: jest.fn(() => document.createElement('div')),
-                renderExtraCreditCard: jest.fn(() => document.createElement('div')),
-                renderRestorationProjectCard: jest.fn(() => null),
-                renderRestorationWingCardback: jest.fn(() => document.createElement('div')),
-                wrapCardSelectable: jest.fn((el) => el)
-            }));
-            jest.doMock('../assets/js/utils/questCardImage.js', () => ({
-                getExtraCreditCardImage: jest.fn(() => 'extra-credit.png'),
-                getRestorationCardbackImage: jest.fn(() => 'restoration-back.png')
-            }));
-
-            const { OtherQuestDeckController } = require('../assets/js/controllers/OtherQuestDeckController.js');
-
-            document.body.innerHTML = `
-                <form id="character-sheet">
-                    <div id="extra-credit-deck-container"></div>
-                    <div id="extra-credit-drawn-card-display"></div>
-                    <div id="restoration-entry-container"></div>
-                    <div id="restoration-expandable" style="display: none;"></div>
-                    <div id="restoration-wing-cards-container"></div>
-                    <div id="restoration-drawn-card-display"></div>
-                </form>
-            `;
-
-            const form = document.getElementById('character-sheet');
-            const stateAdapter = { on: jest.fn() };
-            const dependencies = { ui: {}, saveState: jest.fn(), updateDeckActionsLabel: jest.fn() };
-
-            const controller = new OtherQuestDeckController(stateAdapter, form, dependencies);
-            controller.initialize();
-
-            controller.selectedProjectIds = new Set(['restore-grand-entrance']);
-            controller.handleWingSelect('6');
-
-            expect(controller.selectedWingId).toBe('6');
-            expect(controller.selectedProjectIds.size).toBe(0);
-        });
+    test.each(['ctrlKey', 'metaKey', 'shiftKey', 'altKey'])('a click with %s leaves this page as it is', (key) => {
+        openPage();
+        const before = history.state;
+        card().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [key]: true }));
+        expect(history.state).toEqual(before);
+        expect(location.hash).toBe('#quests');
+        expect(ignorePointerClicks).not.toHaveBeenCalled();
     });
 
-    test('handleAddRestorationFromCard skips a project that is already an active quest', () => {
-        jest.isolateModules(() => {
-            const PROJECT = 'restore-grand-entrance';
-            const characterState = {};
-            jest.doMock('../assets/js/character-sheet/state.js', () => ({ characterState }));
-            jest.doMock('../assets/js/viewModels/questDeckViewModel.js', () => ({
-                createExtraCreditDeckViewModel: jest.fn(),
-                createRestorationDeckViewModel: jest.fn(() => ({
-                    wings: [],
-                    projects: [{
-                        projectId: PROJECT,
-                        project: { name: 'Restore the Grand Entrance', completionPrompt: 'Read.', cost: 20 }
-                    }]
-                }))
-            }));
+    test('Back to the entry it was pressed in gives it focus, once', async () => {
+        openPage();
+        const replaceState = jest.spyOn(history, 'replaceState');
+        card().click();
+        const left = replaceState.mock.calls.at(-1)[0]; // what tabs.js leaves in the entry
+        replaceState.mockRestore();
+        expect(left).toEqual({ leftByRestorationCard: true, tabScrollY: expect.any(Number) });
 
-            const { OtherQuestDeckController } = require('../assets/js/controllers/OtherQuestDeckController.js');
-            const { STORAGE_KEYS } = require('../assets/js/character-sheet/storageKeys.js');
-            const { toast } = require('../assets/js/ui/toast.js');
-            const warning = jest.spyOn(toast, 'warning').mockImplementation(() => {});
+        $('#on-the-map').focus();
+        switchToTab('quests'); // a project was started: a new entry, where nothing is given focus
+        expect(document.activeElement).not.toBe(card());
 
-            const stateAdapter = { on: jest.fn(), addActiveQuests: jest.fn() };
-            const controller = new OtherQuestDeckController(stateAdapter, null, { saveState: jest.fn() });
-            const addWith = (type) => {
-                characterState[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] = [{ type, restorationData: { projectId: PROJECT } }];
-                controller.selectedWingId = '6';
-                controller.selectedProjectIds = new Set([PROJECT]);
-                controller.handleAddRestorationFromCard();
-            };
+        switchToTab('restoration');
+        $('#on-the-map').focus();
+        card().scrollIntoView = jest.fn();
+        backToQuests(left);
+        expect(document.activeElement).toBe(card());
+        expect(card().scrollIntoView).not.toHaveBeenCalled(); // tabs.js scrolls after this
+        await null;
+        expect(card().scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(history.state).toEqual({ tabScrollY: left.tabScrollY });
+    });
 
-            addWith('🔨 Restoration Project');
-            expect(stateAdapter.addActiveQuests).not.toHaveBeenCalled();
-            expect(warning.mock.calls).toEqual([['"Restore the Grand Entrance" is already in your quest log.']]);
+    test('Back takes focus from nothing that still has it, and other ways back do not move it', () => {
+        openPage();
+        $('#quest-month').focus();
+        backToQuests({ leftByRestorationCard: true });
+        expect(document.activeElement).toBe($('#quest-month'));
 
-            // Only a restoration quest counts as the project being in progress.
-            addWith('⭐ Extra Credit');
-            expect(stateAdapter.addActiveQuests).toHaveBeenCalledTimes(1);
-        });
+        switchToTab('today');
+        $('#main').focus();
+        backToQuests({ tabScrollY: 0 });
+        expect(document.activeElement).toBe($('#main'));
     });
 });
