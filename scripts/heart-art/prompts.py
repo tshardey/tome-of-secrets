@@ -1162,3 +1162,43 @@ plants_round_21 = {
         "model": "gemini-nano-banana-3", "aspect_ratio": "4:3", "image_size": "2K",
     },
 }
+
+
+# Round 22: the Cursed Tome, room 4 of the Shadow Quarter. The finished room is the picked concept with two close-ups drawn again:
+# finish_cursed_tome.py sketches the changes, and lays only the changed parts back into the whole room.
+# The statue is described in words only; no other artist's picture is ever a reference.
+_TOME = ".superpowers/heart-of-the-library/source/cursed-tome/"
+_TOME_KEEP = (
+    "Same camera, framing, scale and drawing: every edge that is not named below stays exactly where it is, to the pixel. Same art style: bold black ink outlines of the same weight, muted matte color, crisp two-tone shadows, fine paper grain. "
+    "No people, no animals, no bottles, jars or flasks, no text, letters or symbols. No cobwebs, dust or damage. "
+)
+cursed_tome_round_22 = {
+    "right-1": {
+        "prompt": (
+            "Edit the image, a close-up of a game room in which some pieces were pasted in roughly. Finish the pasted pieces so that they look originally drawn. " + _TOME_KEEP +
+            "1. THE STATUE on the plinth, a hooded stone warden with an empty dark hood, a crown of branches and one raised palm, stands exactly where it is pasted, at that size. Draw its outlines clean and whole. "
+            "Its tall staff, with one plain open ring at the top, is thick, solid, nearly BLACK iron with a thin light edge, upright, held in the hand, its foot resting on the plinth. "
+            "The whole staff, from ring to foot, stands in front of plain, evenly lit gray stone wall: a clear strip of bare wall lies between the staff and the dark wooden pilaster at its left, and between the staff's ring and the window. Through the ring one sees the gray wall. "
+            "2. THE WALL behind the statue: replace every smear, blur and gray patch with the same plain stone blocks and dark mortar lines as around it, in straight continuous courses, with one soft shadow of the statue to its right. The pilaster's wood runs straight down to its base. "
+            "3. THE PLINTH keeps its place and shape and is plain stone. The two lit candles stand firmly on its top, before the robe, each in its own small flat pool of wax; no wax hangs over the plinth's edge; only a small soft glow around each flame. "
+            "4. THE BOOKCASE SHELF with the two lit candles: the candles are short and stout and stand upright well BACK on the shelf board, each on a small flat black iron saucer that lies completely on the board. A clear strip of the board's top shows in front of the saucers, and the board's front edge runs on unbroken before them. No wax hangs down. "
+            "The books, the dark back of the case and the shelf boards around them are drawn clean. "
+            "5. THE TOP OF THE BOOKCASE: three old human skulls and three lit candles stand on the flat wooden top BEHIND the low carved crest, in one row from left to right: skull, candle, skull, candle, candle, skull. They rest on the wood; the crest passes in front of them and hides only their lowest edge. No candle and no wax lies on or hangs before the crest. The crest and its pointed finials are whole and clean. "
+            "The window, the raven's skull, the skull on the lower shelf, the hourglass, the feather, the books, the cupboards and the floor stay exactly as they are."
+        ),
+        "reference_image": _TOME + "plan-right.png",
+        "model": "gemini-nano-banana-3", "aspect_ratio": "1:1", "image_size": "2K",
+    },
+    "left-1": {
+        "prompt": (
+            "Edit the image, a close-up of a game room in which some pieces were left rough. Finish them so that they look originally drawn. " + _TOME_KEEP +
+            "1. THE SMALL ROUND TABLE beside the armchair is EMPTY: nothing at all stands or lies on it. Its whole round top is bare, polished dark wood with a little grain and one soft highlight, with the same rim, leg and feet as now. The floor and rug behind it are clean, with no glow. "
+            "2. THE TWO STACKS OF OLD BLACK BOOKS at the front left stay where they are, at that size: three books in each, closed, plain, with clean, whole outlines and cream page edges on every side. The stacks stand firmly on the floor, with one dark contact shadow. "
+            "On the left stack three lit black candles stand upright on the top cover, each in its own small pool of black wax that lies completely on the book. Around the flames lies one small, soft, round glow that fades to nothing: no hard edge and no pale rectangle. On the right stack rests the human skull, flat on the top cover. "
+            "3. THE STONE FLOOR is clean: the dark smudges are gone, and the tiles and their joints run on straight. "
+            "The armchair with its cushion and blanket, the round rug, the door, the cabinet's feet and the dark border stay exactly as they are."
+        ),
+        "reference_image": _TOME + "plan-left.png",
+        "model": "gemini-nano-banana-3", "aspect_ratio": "1:1", "image_size": "2K",
+    },
+}

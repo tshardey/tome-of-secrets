@@ -32,6 +32,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
 | `export_pieces.py` | The 12 display pieces and their shadows, in `pieces/export/`, with their sizes and feet. See [Display pieces](#display-pieces). |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
+| `finish_cursed_tome.py` | The Cursed Tome's finished room, from the concept and two close-ups, and its outline against the Heart's. No AI. See [The Cursed Tome](#the-cursed-tome). |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
 | `export_map.py` | The map's pieces for the page, in `map/export/`, with a check. No AI. See [The chosen map](#round-16-the-chosen-map-restored-and-ruined). |
@@ -115,6 +116,21 @@ The maintainer chose the oil lamp (`moth-4`); the lantern (`moth-5`) is only use
 **Upload only the 24 files of the twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
+
+## The Cursed Tome
+
+Room 4 of the Shadow Quarter. Its pictures lie in `source/cursed-tome/`; back it up with the rest of `source/`. `restored.png` is the finished room, and every later picture of the room is an edit of it (round 22, 2 pictures, about $0.10).
+
+```bash
+python <checkout>/scripts/heart-art/finish_cursed_tome.py plans     # plan-right.png and plan-left.png, to draw over; from the main checkout's root
+python <checkout>/scripts/heart-art/finish_cursed_tome.py join      # restored.png, from concept.png, right-1.png and left-1.png
+python <checkout>/scripts/heart-art/finish_cursed_tome.py measure   # the room's outline against the Heart's; fails above 2 px
+```
+
+- **Two close-ups instead of a new whole room.** Each change was sketched on the real picture, drawn once at almost three times the size, and only the changed parts were laid back. Everything else is still the concept's own pixels.
+- **"Nearly black" was not enough:** the staff came out as gray as the wall. `join` darkens it, and also removes a gold mark that looked like a digit and two smudges on the floor.
+- **Lay back the old places too,** not only the new ones: the statue moved, so a tight cut-out left its old crown and ring on the wall.
+- **Measure the outline by its corners.** Comparing pieces of a straight edge is no use: they match anywhere along it.
 
 ## Hanging plants
 
