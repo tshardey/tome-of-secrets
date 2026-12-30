@@ -135,18 +135,20 @@ python <checkout>/scripts/heart-art/finish_cursed_tome.py measure   # the room's
 
 ### Ruin, clutter and choices (round 23)
 
-`ruin_cursed_tome.py` runs in this order, with the pictures of round 23 in between: `plans`, `mend`, `ruin`, `clutter`, `cards`. `try_cursed_tome.py` then checks that nothing moved and that no clutter lies on a spot, and writes try-ons to `source/cursed-tome/tries/`.
+`ruin_cursed_tome.py` runs in this order, with the pictures of round 23 in between: `plans`, `angel`, `mend`, `ruin`, `clutter`, `cards`. `try_cursed_tome.py` then checks that nothing moved and that no clutter lies on a spot, and writes try-ons to `source/cursed-tome/tries/`.
 
 | Picture | What it is |
 |---|---|
 | `ruined.png` | Broken but swept: `ruined-1`, mended in code, with the armless chair of `chair-ruined-1` |
 | `cluttered.png` | `ruined.png` with the rubble, books and pages of `cluttered-2` and the webs of `webs-1` |
-| `keeper-1`, `glass-1`, `reader-1` | Close-ups of the finished room, at `KEEPER`, `GLASS` and `CHAIR` |
+| `angel-2`, `glass-1`, `reader-1` | Close-ups of the finished room, at `STATUE`, `GLASS` and `CHAIR` |
 | `brazier-1`, `gramophone-1`, `candle-cup-1` | On magenta, since they stand in the ruin and in the finished room |
 | `card-face-restoration-*.png` | The two quest cards, 848 x 1264, 256 colors |
 
 - **Do not sketch cobwebs.** The model keeps ruled lines ruled. Drawn from words alone they hang well.
-- The keeper's crown is widened in code so that it covers the warden's branches.
+- **The bought statue is a weeping angel.** The raven keeper (`keeper-1`) was dropped: too like the warden.
+- **The angel's wings hide the warden's staff, ring and crown,** because its layer lies over the painted wall and cannot bring wall back. The model twice drew the left wing too low, so `grown_wing` raises it. The check prints how much of the warden stays uncovered.
+- **Its wall shadow only adds to the warden's:** `angel_layers` takes the darkness that `angel-2` has more than the finished room.
 - The candles in `ruined.png` stand exactly where the finished ones do: they are the unlit version.
 
 ## Hanging plants

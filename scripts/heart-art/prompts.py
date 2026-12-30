@@ -1244,6 +1244,7 @@ cursed_tome_round_23 = {
         "Nothing floats in the air. The light is cold, dim and blue-gray. Melancholy, not frightening: no blood, bodies, monsters or faces. No people, no animals, no bottles or flasks, no text or symbols. "
         "Plain dark navy background outside the border.",
         "restored"),
+    # Dropped by the maintainer for angel-2; its sketch is no longer in the code.
     "keeper-1": _tome(
         _TOME_ADD +
         "THE STATUE on the plinth becomes 'the raven keeper', a hooded keeper of pale gray carved stone, in the same place and just as large. Finish the flat gray and dark shapes: "
@@ -1255,6 +1256,31 @@ cursed_tome_round_23 = {
         "5. The face stays an empty dark hood. The robe falls in the same long folds. "
         "The plinth and its two lit candles, the wall, the window, the pilaster and the bookcase stay exactly as they are; on the wall lies one soft shadow of the statue.",
         "plan-keeper"),
+    # The maintainer found the keeper too like the warden: the bought statue is this angel instead.
+    "angel-1": _tome(
+        _TOME_ADD +
+        "THE STATUE on the plinth becomes a WEEPING ANGEL of weathered gray stone, the common figure of old graveyards, standing where the flat gray shapes are sketched, exactly as tall and as wide. Finish the shapes: "
+        "1. THE WINGS are the most striking thing: two big, tall feathered stone wings, folded close behind the shoulders. Their rounded tops rise higher than the head at its left and its right, and their long tips reach down to the plinth. "
+        "Carved in clear layers: short scale-like feathers at the top, long straight ones below. They keep exactly the outline that is sketched, closed and solid, without gaps, and are a little lighter than the wall, so that the pair of wings reads even in a tiny picture. "
+        "2. THE HEAD is bowed deeply, turned a little to the left like the plinth's front. Simple carved hair, parted and tied at the neck; no hood, no crown, no halo, no veil. "
+        "3. BOTH HANDS are raised and pressed flat over the face, fingers side by side, so that the face is completely hidden: no eyes, no mouth. The two forearms rise from the elbows in front of the chest; plain sleeves have slipped to the elbows. "
+        "4. THE ROBE is long and plain, with a simple cord at the waist, and falls in deep straight folds to the plinth, where its hem lies as sketched. "
+        "All of it is carved from the same gray stone as the plinth, with a few fine cracks, one chipped feather, dark stains below the hands like old rain, and small patches of dull gray-green lichen on wings and shoulders. Sad and eerie, still. No staff, no weapon, no blood. "
+        "The plinth and its two lit candles in front of the robe, the wall, the window, the pilaster and the bookcase stay exactly as they are. On the wall to the right lies one soft shadow of the wings.",
+        "plan-angel"),
+    # angel-1's wings left the warden's ring and crown uncovered, and its mouth showed. The wings were stretched in code.
+    "angel-2": _tome(
+        "Edit the image, a close-up of a game room. Redraw ONLY the stone angel on the plinth, cleanly, in the same place, size and outline; everything else, camera, framing, and the position, size, outline and color of every other object, stays exactly as it is. "
+        "Same art style: confident near-black ink outlines of the same weight as the bookcase's, crisp two-tone shadows, muted, softly textured color. No text, letters or symbols. "
+        "1. THE WINGS were stretched roughly. Draw them anew at exactly this size, with their outer outline and their high rounded tops where they are now: two very large feathered stone wings, folded close, that MEET behind the head. "
+        "The whole space between the two wings, above and beside the head and the shoulders, is filled with carved feathers; no wall shows between wing and head or between the wings, only a small notch at the very top. Beside the robe the long feathers lie close against it. "
+        "The left wing's long tip stands on the plinth behind the taller candle. "
+        "2. THE HANDS are pressed close together, side by side, and cover the whole face from forehead to chin: no nose, mouth, chin or eye shows. "
+        "3. THE HEAD is bowed further down. The hair is long, straight and loose, parted in the middle, and hangs down in heavy carved strands on both sides of the hands to the chest. No band, no curls, no knot. "
+        "4. THE ROBE is one plain, loose burial gown without any belt, cord or sash, falling in long straight folds from the shoulders to the plinth; its wide sleeves hang from the raised forearms. "
+        "All is carved from the same gray, weathered stone as the plinth and about as dark, with a few cracks, one chipped feather, dark rain stains below the hands and small patches of dull lichen. Sad, eerie and still. No hood, crown, halo, staff, weapon or blood. "
+        "The two lit candles stand in front of the robe, unchanged. On the wall to the right of the wings lies one soft shadow of the wings.",
+        "plan-angel-2"),
     "glass-1": _tome(
         "Edit the image, a close-up of a game room. Change ONLY the glass inside the small pointed window; its stone frame, its sill, its stone tracery and its exact outline stay, and everything else in the picture stays exactly as it is, in the same position, size and color. "
         "Same art style: confident near-black ink outlines, crisp shadows, muted, softly textured color. "
