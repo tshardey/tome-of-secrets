@@ -12,25 +12,15 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from finish_cursed_tome import DIR, mask
-from ruin_cursed_tome import CANDLES, CHAIR, GLASS, STATUE, V, lay_back
+from ruin_cursed_tome import ARMS, CANDLES, CHAIR, FAR_WING, GLASS, HAIR, NEAR_WING, ROBE, STATUE, V, curve, lay_back
 
 OUT = DIR + "tries/"
-# The weeping angel, traced loosely in angel-2 as seen at 1932 px; angel_cut finds the ink outline inside.
-ANGEL = [(236, 830), (240, 560), (262, 440), (300, 360), (360, 280), (430, 240), (500, 230), (548, 250), (566, 290), (564, 350), (590, 352), (590, 290), (608, 258), (660, 238), (720, 244), (800, 290), (860, 370), (905, 480), (930, 590), (940, 830), (926, 900), (908, 1090), (888, 1280), (868, 1412), (856, 1422),
-         (836, 1450), (815, 1482), (730, 1506), (640, 1530), (575, 1520), (577, 1476), (540, 1466), (500, 1470), (468, 1460), (466, 1395), (440, 1385), (410, 1360), (375, 1396), (350, 1440), (316, 1470), (298, 1462), (290, 1290), (270, 1080), (258, 960), (249, 850)]
-# The figure in front of the left wing, and the gap between the hands, where nose and mouth showed.
-FRONT = [(566, 356), (520, 372), (492, 405), (480, 450), (476, 540), (456, 610), (455, 640), (436, 670), (425, 730), (412, 780), (415, 850), (436, 925), (475, 942), (482, 960), (460, 1100), (450, 1240), (436, 1300), (440, 1600), (1000, 1600), (1000, 200), (595, 200), (590, 356)]
-HANDS_GAP = [(555, 503), (564, 499), (579, 502), (576, 512), (572, 523), (576, 562), (577, 621), (564, 621), (560, 562), (562, 525), (559, 511)]
-# The left wing's outer edge as (y, x) after growing, around the warden's ring, and its tip's inner edge, over the foot of the staff.
-WING_OUT = [(168, 420), (180, 378), (190, 346), (205, 316), (225, 283), (250, 264), (280, 256), (340, 254), (420, 250), (830, 247)]
-TIP_IN = [(1395, 374), (1440, 370), (1460, 362), (1470, 340)]
-NOTCH = [(530, 262), (548, 256), (562, 270), (578, 274), (592, 278), (625, 300), (625, 420), (470, 640), (462, 640), (470, 430), (500, 330)]  # dark stone between the wings, behind the head
-PILASTER = [(225, 846), (253, 846), (257, 940), (262, 1006), (225, 1006)]  # its ink runs into the wing's
+# The weeping angel is cut along its own sketch, plus the hem that the generator let spread to the left (seen at 1932 px).
+HEM = [(330, 1330), (290, 1360), (258, 1398), (256, 1418), (272, 1438), (300, 1446), (306, 1468), (340, 1492), (400, 1512), (480, 1500), (480, 1330)]
+WALL_SHADOW = [(700, 230), (1005, 330), (1005, 1420), (870, 1400)]
 # What the angel must hide, in room px: the warden's ring, staff, fist, crown and robe.
 WARDEN = [[(1384, 857), (1398, 862), (1404, 877), (1398, 891), (1384, 897), (1370, 891), (1364, 877), (1370, 862)], [(1378, 895), (1390, 895), (1390, 1208), (1378, 1208)], [(1375, 1020), (1396, 1020), (1396, 1046), (1378, 1046)],
           [(1427, 910), (1438, 905), (1452, 896), (1466, 906), (1485, 905), (1502, 917), (1490, 950), (1442, 950)], [(1440, 955), (1468, 955), (1475, 985), (1510, 1010), (1515, 1075), (1500, 1110), (1512, 1170), (1526, 1197), (1505, 1213), (1474, 1222), (1450, 1216), (1420, 1180), (1424, 1030), (1435, 985)]]
-WING_TOP, WING_FIRM = (238, 170), 640  # the crest rises from the first to the second; below the last row nothing rises
-WALL_SHADOW = [(700, 230), (1012, 330), (1012, 1420), (870, 1400)]
 # Fixed things: picture, what part of it, height in room px, and where its foot stands. The plan's brazier place lies on the frame; the floor ends at y 1820 here.
 THINGS = {
     "brazier": ("brazier-1", None, 212, (1335, 1768)),
@@ -90,7 +80,7 @@ def stand(room, thing, spot=None, dim=1.0):
     return out.convert("RGB")
 
 
-def along_ink(gray, loose, reach=(-12, 26), half=3.5):
+def along_ink(gray, loose, reach, half):
     """A loosely traced closed outline (px) pulled onto the ink line near it, then moved out by half the line's width."""
     p = np.asarray(loose, np.float32)
     step = np.linalg.norm(np.roll(p, -1, 0) - p, axis=1)
@@ -119,56 +109,29 @@ def along_ink(gray, loose, reach=(-12, 26), half=3.5):
 
 
 def angel_cut():
-    """angel-2 without its wall, as RGBA at 2048 px for the close-up, cut along the outside of its ink line."""
-    im = Image.open(DIR + "angel-2.png").convert("RGB")
-    big = lambda pts: [(x * V, y * V) for x, y in pts]
-    edge = along_ink(np.asarray(im.convert("L"), np.float32), big(ANGEL))
-    ImageDraw.Draw(im).polygon(big(HANDS_GAP), fill=(25, 24, 24))
-    cut = np.asarray(mask(im.size, [tuple(p) for p in edge.tolist()], soft=1.2), np.float32) / 255
-    cut *= 1 - np.asarray(mask(im.size, big(PILASTER), soft=1.2), np.float32) / 255
-    return np.dstack([np.asarray(im, np.float32), cut])
-
-
-def grown_wing(fig):
-    """The left wing alone, its crest raised and widened so that it covers the warden's ring."""
-    front = np.asarray(mask((2048, 2048), [(x * V, y * V) for x, y in FRONT], soft=0)) > 128
-    alpha = np.where(front, 0, fig[..., 3])
-    top, new, firm = (v * V for v in (*WING_TOP, WING_FIRM))
-    y, x = np.mgrid[:2048, :2048].astype(np.float32)
-    s = (firm - y) / (firm - new)  # 0 at the firm row, 1 at the crest; eased, so that no feather bends
-    y = np.where(y < firm, y + (top - new) * s * s * (3 - 2 * s).clip(0, 3), y).astype(np.float32)
-    wing = cv2.remap(np.dstack([fig[..., :3], alpha]).astype(np.float32), x, y, cv2.INTER_LINEAR)
-    for row in range(2048):
-        inside = np.flatnonzero(wing[row, :, 3] > .5)
-        if len(inside) < 12:
-            wing[row, :, 3] = 0
-            continue
-        a, b = inside[0], inside[-1]
-        left = min(a, np.interp(row, *np.array(WING_OUT).T * V)) if row < 830 * V else a
-        right = max(b, np.interp(row, *np.array(TIP_IN).T * V)) if row > TIP_IN[0][0] * V else b
-        x[row] = a + (x[row] - left) * (b - a) / max(right - left, 1)
-    return cv2.remap(wing, x, np.mgrid[:2048, :2048][0].astype(np.float32), cv2.INTER_LINEAR)
+    """angel-4 without its wall, as RGBA at 2048 px for the close-up, cut along the outside of its ink line."""
+    im = Image.open(DIR + "angel-4.png").convert("RGB")
+    k = 2048 / (STATUE[2] - STATUE[0])
+    whole = Image.new("L", im.size)
+    d = ImageDraw.Draw(whole)
+    for part in (FAR_WING, NEAR_WING, ROBE, HAIR, *ARMS):
+        d.polygon([((x - STATUE[0]) * k, (y - STATUE[1]) * k) for x, y in curve(part)], fill=255)
+    d.polygon([(x * V, y * V) for x, y in HEM], fill=255)
+    edges, _ = cv2.findContours(np.asarray(whole), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    edge = along_ink(np.asarray(im.convert("L"), np.float32), max(edges, key=len)[:, 0], reach=(-3, 14), half=4.5)
+    return np.dstack([np.asarray(im, np.float32), np.asarray(mask(im.size, [tuple(p) for p in edge.tolist()], soft=1.2), np.float32) / 255])
 
 
 def angel_layers(room):
     """The angel as premultiplied RGBA and the shadow it adds to the wall, both in the close-up's room px."""
     fig, close = angel_cut(), np.asarray(room.crop(STATUE).resize((2048, 2048), Image.LANCZOS).convert("L"), np.float32)
-    wing = grown_wing(fig)
-    front = fig[..., 3] * np.asarray(mask((2048, 2048), [(x * V, y * V) for x, y in FRONT], soft=1), np.float32) / 255
-    low_wing = fig[..., 3] * (1 - front)
-    low_wing[:round(WING_FIRM * V)] = 0
-    rgb, alpha = np.zeros((2048, 2048, 3), np.float32), np.zeros((2048, 2048), np.float32)
-    notch = np.asarray(mask((2048, 2048), [(x * V, y * V) for x, y in NOTCH], soft=1.2), np.float32) / 255
-    dark = np.full_like(rgb, (52, 50, 47))
-    for color, m in ((dark, notch), (wing[..., :3], wing[..., 3]), (fig[..., :3], low_wing * (wing[..., 3] < .5)), (fig[..., :3], front)):  # from back to front
-        rgb, alpha = rgb * (1 - m[..., None]) + color * m[..., None], alpha * (1 - m) + m
-    drawn = np.asarray(Image.open(DIR + "angel-2.png").convert("L"), np.float32)
+    drawn = np.asarray(Image.open(DIR + "angel-4.png").convert("L"), np.float32)
     ratio = cv2.GaussianBlur(drawn, (0, 0), 5) / cv2.GaussianBlur(close, (0, 0), 5)
     wall = np.asarray(mask((2048, 2048), [(x * V, y * V) for x, y in WALL_SHADOW], soft=4), np.float32) / 255
     w = STATUE[2] - STATUE[0]
     shadow = cv2.GaussianBlur(np.clip(1.0 - ratio - .03, 0, .3), (0, 0), 3) * wall
     small = lambda v: cv2.resize(v, (w, w), interpolation=cv2.INTER_AREA)
-    return small(np.dstack([rgb, alpha])), small(shadow)
+    return small(np.dstack([fig[..., :3] * fig[..., 3:], fig[..., 3]])), small(shadow)
 
 
 def angel(room):
@@ -243,7 +206,7 @@ if __name__ == "__main__":
     worst = shifts(g(ruin), g(room), {"door": (240, 920, 450, 1410), "left pillar": (680, 260, 735, 640), "right pillar": (1310, 260, 1370, 640), "arch": (830, 320, 1220, 620),
                                       "case": (930, 620, 1120, 760), "window frame": (1400, 460, 1530, 860), "cabinet side": (500, 850, 560, 1290), "bookcase": (1560, 780, 1890, 960),
                                       "plinth": (1320, 1240, 1545, 1335), "chair feet": (935, 1540, 1110, 1630), "skull on stack": (565, 1580, 635, 1650)}, "ruined")
-    worst = max(worst, moved("angel-2", STATUE, {"plinth": (1320, 1240, 1545, 1330), "bookcase": (1580, 880, 1810, 1330), "pillar foot": (1300, 1100, 1360, 1180)}, room),
+    worst = max(worst, moved("angel-4", STATUE, {"plinth": (1320, 1240, 1545, 1330), "bookcase": (1580, 880, 1810, 1330), "pillar foot": (1300, 1100, 1360, 1180)}, room),
                 moved("glass-1", GLASS, {"window frame": (1396, 560, 1424, 790), "sconce": (1290, 640, 1345, 730), "skull": (1600, 770, 1680, 830)}, room),
                 moved("reader-1", CHAIR, {"table": (775, 1440, 900, 1610), "rug": (1140, 1430, 1300, 1720), "chair's foot": (935, 1585, 968, 1630)}, room))
     angel(room).save(OUT + "angel.png")

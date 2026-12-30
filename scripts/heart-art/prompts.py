@@ -1281,6 +1281,33 @@ cursed_tome_round_23 = {
         "All is carved from the same gray, weathered stone as the plinth and about as dark, with a few cracks, one chipped feather, dark rain stains below the hands and small patches of dull lichen. Sad, eerie and still. No hood, crown, halo, staff, weapon or blood. "
         "The two lit candles stand in front of the robe, unchanged. On the wall to the right of the wings lies one soft shadow of the wings.",
         "plan-angel-2"),
+    # The maintainer wanted the angel in the room's own view, not looking at the viewer, with better wings: a new sketch, plan_angel.
+    "angel-3": _tome(
+        _TOME_ADD +
+        "On the plinth a STONE ANGEL is sketched, a weathered grave statue. Draw it finished, exactly inside the sketched outline. "
+        "ITS DIRECTION is the most important: the picture is an isometric view from above, and the statue stands square on its square plinth with its back to the wall behind it. It faces straight out from that wall, toward the LOWER LEFT of the picture, in the direction of the plinth's lower left side. "
+        "So we see it in three-quarter view, from its left side and a little from above: chest, bowed head, hands and feet all point to the lower left; we see the side and the back of its hair, its left shoulder and its left arm nearest to us. It does NOT face the viewer. "
+        "THE WINGS, two alike, grow from its shoulder blades and are folded behind it, along the wall: the NEAR wing at the right is the larger, the FAR wing at the left is partly hidden behind head and arm. "
+        "Each has one clean, smooth, rounded top edge and a clean unbroken outline, and carved feathers in orderly, even rows: three rows of short rounded ones, then long straight quills that lie side by side down to a pointed tip. "
+        "The two wings overlap behind the head, so that only carved feathers are seen there: no gap, no dark patch. "
+        "THE HANDS: both are raised to the bowed face and lie over it, one over the other, all fingers closed tightly side by side. The hands and the falling hair hide the face completely; no gap or dark slit between fingers or hands, no eye, nose or mouth. "
+        "THE HAIR is long, plain and loose and falls over the shoulder. THE ROBE is one plain, loose gown without belt, in long straight folds, its hem spread on the plinth as sketched. "
+        "THE STONE is the same dull, dark gray as the plinth and no lighter, with soft two-tone shading, a few hairline cracks and faint stains; no moss on the outline. The edges of the feathers catch a little light, so that the wings read even in a tiny picture. "
+        "Sad, eerie, still. No hood, crown, halo, staff, weapon or blood. "
+        "The plinth and the two lit candles in front of the robe, the wall, the window, the pilaster and the bookcase stay exactly as they are. On the wall to the right lies one soft shadow of the wings.",
+        "plan-angel-3"),
+    # angel-3 had the right turn, place and outline, but the sketch's ruled feathers, thick arms and a tiny hand.
+    "angel-4": _tome(
+        "Edit the image, a close-up of a game room. Redraw ONLY the inside of the stone angel's wings, and its arms and hands. The angel's outer outline, its turn to the lower left, its place, size and gray stone color, its head, hair and robe, "
+        "and everything else in the picture, camera, framing, plinth, candles, wall, window, pilaster and bookcase, stay exactly as they are. "
+        "Same art style: confident, hand-drawn near-black ink lines, crisp two-tone shadows, muted, softly textured color. No text, letters or symbols. "
+        "1. THE WINGS: now their feathers are stiff, ruled lines with little spikes. Draw them as a sculptor would carve them, both wings alike: below the smooth rounded rim three orderly, overlapping rows of rounded feathers, each feather a separate shape with a fine central shaft, a lighter edge and a small shadow under it, "
+        "each row a little longer than the one above; below them five or six long, broad flight feathers, gently curved, lying side by side like closed fan blades, each with its own rounded end, the longest forming the wing's tip. No spikes, no line that ends in the middle of nothing, no flat cut across the tip. "
+        "2. THE ARMS: slender, natural forearms of an adult woman, narrower at the wrists, rising from the wide sleeves. "
+        "3. THE HANDS: two graceful, adult hands with long fingers, large enough to cover the face from forehead to chin, as big as the face. The near hand lies flat over the face with its fingers closed side by side; of the far hand only the fingers show behind it. "
+        "The face is bowed into the palms and hidden completely: no eye, nose, mouth or chin, and no gap or dark slit between hands, fingers and hair. "
+        "Sad, eerie and still.",
+        "angel-3"),
     "glass-1": _tome(
         "Edit the image, a close-up of a game room. Change ONLY the glass inside the small pointed window; its stone frame, its sill, its stone tracery and its exact outline stay, and everything else in the picture stays exactly as it is, in the same position, size and color. "
         "Same art style: confident near-black ink outlines, crisp shadows, muted, softly textured color. "
