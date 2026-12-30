@@ -3,7 +3,9 @@
 How the room's pictures were made, so more can be made the same way. **No art is committed.** It lives in `.superpowers/heart-of-the-library/` in the main checkout, which git and Jekyll both ignore:
 
 - `source/`: generated pictures (PNG, about 150 MB). **This is the only copy inside this project, so back it up.**
-- `hall/`: exported layers (WebP, about 5 MB)
+- `hall/`: exported layers (WebP, about 5 MB), online as `heart/v1`
+- `hall-v2/`: the same room with bare walls, for `heart/v2`. See [The gallery wall](#the-gallery-wall).
+- `source/pieces/` and `pieces/export/`: the display pieces' pictures and their finished files. See [Display pieces](#display-pieces).
 - `map/`: the library map, plans and candidates (PNG). Also the only copy. See [The library map](#the-library-map).
 - `index.html`: a copy of the mockup, next to its art
 
@@ -23,10 +25,12 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `prompts.py` | The prompts, in order, with the pictures each one needs |
 | `export_hall.py` | Room layers for both themes, and the fire. Prints positions as percentages. |
 | `export_masks.py` | The 14 masks that let Decorate color the wallpaper and the booth's leather, with contact sheets and a check. See [The color masks](#the-color-masks). |
+| `export_gallery_wall.py` | `hall-v2/`: the room without its mirror and four frames, with a check. No AI. See [The gallery wall](#the-gallery-wall). |
 | `export_figures.py` | Reader, six skin tones and both cats. Prints positions. **Never import from it:** it has no `__main__` guard, so an import runs the whole export and rewrites 13 files in `hall/`. |
 | `export_atmospheres.py` | Fire, candles, tea and gramophone. Prints positions. |
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
+| `export_pieces.py` | The 12 display pieces and their shadows, in `pieces/export/`, with their sizes and feet. See [Display pieces](#display-pieces). |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
@@ -56,7 +60,7 @@ Rounds 11 and 12 in `prompts.py`: three pictures, one try each. Round 11 made tw
 | Shown for | Object | File in `hall/` |
 |---|---|---|
 | The Excavation | Broom, and a box with a feather duster and cloth | `excavation` |
-| The Soaking in Nature | Potted fern and ivy | `nature` |
+| The Soaking in Nature | Six hanging plants (`heart/v2`); a potted fern and ivy (`heart/v1`) | `nature` |
 | The Wanderer's Path | Travelling case, rolled map and walking stick | `wanderer` |
 | Head in the Clouds | Worn green wingback armchair, pillow and throw | `clouds` |
 | Garden Gnome | Painted gnome with a seedling, in the middle of the window sill | `gnome` |
@@ -72,6 +76,84 @@ The straight chair was first chosen at 130% of its drawn size, over 100% and 115
 Round 13 turned the chair toward the round table, as four candidates (`clouds-angled-a` to `-d`). **The maintainer chose D**: turned about 52 degrees and standing further from the table, which reads as placed on purpose. It is position `[37.408, 57.924, 11.122, 16.051]`, shadow `[36.088, 56.254, 13.573, 19.148]` (left, top, width, height, in percent of the room). `hall/clouds.webp` and `clouds-shadow.webp` are copies of `clouds-angled-d`; `export_nook_props.py clouds` would write the straight chair back over them, so copy D again after running it. The straight chair at 130% is kept as `clouds-chair-130.webp`, which `sketch_chair.py` reads for its swatch. D overlaps the cleaning props only when both of those buffs are active, which the maintainer accepted. **To set an angle, sketch it as solid blocks on the picture** and give the materials as a close crop. Shown the whole finished chair as well, the model copied its old angle. The drawn turn still comes out about 10 degrees short of the sketch.
 
 The sill, the desk lamp and the floor are there in both the ruined and finished rooms, so nothing waits for a repair. The script also lays every prop over the ruined room (`contact-*-rundown-*.png`).
+
+## Display pieces
+
+Familiars, items and atmosphere props that a player can stand in any room. Each has `<id>.webp` and `<id>-shadow.webp`, both in the same box, named after its `id` in `allItems.json` or its atmosphere.
+
+```bash
+python <checkout>/scripts/heart-art/export_pieces.py                  # all 12, about 20 seconds; from the main checkout's root
+python <checkout>/scripts/heart-art/export_pieces.py mystical-moth    # only this one
+```
+
+It also needs `opencv-python-headless`. It prints each piece's `size` and `foot` in room px and stops with an error if a file is over 60 KB, all together are over 450 KB, magenta is left, or a glow or shadow is cut off by the box. `PIECES` at the top holds each piece's picture, height and foot. For a wall piece, the foot is the middle of what is seen.
+
+**To make another piece**
+
+1. Give the generator the item's card, for who or what it is, and `style-floor.png` or `style-wall.png`, for ink, color and camera only. Name the details that must stay.
+2. Have it drawn alone and large on flat magenta, with heavy ink, matte color and light from the upper left, seen from above. No shadow and no glow: the script makes both.
+3. For a wall piece, draw it for the left wall, whose lines rise to the right at 30 degrees. A mirrored copy works on the right wall. A new thing on a shelf starts from `plan-shelf-empty.png`, so every shelf is the same.
+4. Add a line to `PIECES`. Look at it in both themes in a room 390 px wide: a floor piece is then only about 30 px tall.
+
+**What worked in round 19** (7 pictures, about $0.35)
+
+- **A plain, dark shape against a light one** is what a phone shows: dark wings against a lit lamp, a thick, dark ring around a pale lens. Upright on a base, the glass looked like a hand mirror, so its handle slants.
+- **A block model fixes size and place at the first try, but its straight edges are copied too.** The moth's wings needed a second picture, an edit that only rounded them.
+- **"Hang it flat" went too far:** `cloak-2` reads as a curtain. `cloak-3` starts from the first cloak and moves it to two hooks.
+- **In code, without a new picture:** the painting's bent waist (`straighter`), a larger mask on a shorter post (`nearer`), the wall seen through the lens (`see_through`).
+
+**Round 20** (3 pictures, about $0.15) redid two pieces after the maintainer saw them. The glass was too large and seemed to need a stand; now it is smaller, without clouds, and a dark fork holds its neck (`glass-3`). The moth was too straight on, and its lamp too modern.
+
+- **To turn a thing, say what is not equal:** "not flat, not symmetrical", which wing is near and wide, which is far and narrow. That worked without a block model.
+- **For two choices, edit the first picture.** `moth-5` is `moth-4` with another lamp. Because the moth is the same in both, `larger_moth` can tell it from the lamp and draw it 22 percent larger.
+- **Glass on magenta turns pink inside,** where the key does not reach. `"amber"` takes it out.
+
+The maintainer chose the oil lamp (`moth-4`); the lantern (`moth-5`) is only used to tell the moth from its lamp.
+
+**New sizes on 2026-12-29,** in code only: the raven at 50 percent of its first size (was 60), the moth with its lamp at 80 percent of round 20's, and the dragon 12 percent larger on a telescope 12 percent smaller. `larger_dragon` cuts the dragon off along its claws and lets it grow from a point on the line where it meets the tube, so its claws stay on the tube. The maintainer chose all three sizes from a sheet.
+
+**Upload only the 24 files of the twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
+
+The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
+
+## Hanging plants
+
+The Soaking in Nature moves from two pots on the floor to six hanging plants near the ceiling, three above the doors and three by the window, so that the floor by the hearth is free. `export_plants.py` makes them from one picture, `source/plants/plants-1.png` (round 21, about $0.05).
+
+```bash
+python <checkout>/scripts/heart-art/export_plants.py             # into source/plants/both/, about 25 seconds; from the main checkout's root
+python <checkout>/scripts/heart-art/export_plants.py --take      # from there into hall-v2/, as nature and nature-shadow
+```
+
+- **Four separate plants in one picture,** each on a straight chain. The script tells them apart, shortens the chains and hangs them where `PROPOSALS` says, so a plant can move without a new picture.
+- **The iron brackets are drawn in code,** because the arm points the other way on the right wall, and a mirrored picture would have its light on the wrong side.
+- **The leaves are 17 percent lighter than the pieces' tone** (`LIFT`). With the usual tone they sink into the green wallpaper on a phone.
+- **All six are one picture pair,** so the scene still has one object. The shadow is saved at half the size, because it is soft anyway.
+- `--take` keeps the potted plants as `source/plants/old-nature*.webp`. The new boxes are in `both/boxes.json` and belong in `heartRoom.json`.
+- **Run `export_gallery_wall.py` before `--take`, never after:** it copies the potted plants from `hall/` into `hall-v2/` again.
+
+## The gallery wall
+
+Players hang their own things on the left wall, so the mirror and the four frames came off it on 2026-12-29. `export_gallery_wall.py` paints the paper behind them and writes `hall-v2/`, the complete set for `heart/v2`. It took no generated picture.
+
+```bash
+python <checkout>/scripts/heart-art/export_gallery_wall.py            # everything, about 1.5 minutes; from the main checkout's root
+python <checkout>/scripts/heart-art/export_gallery_wall.py --check    # only the check; writes nothing
+```
+
+It also needs `opencv-python-headless`. It reads `source/` and `hall/`, changes neither, and writes the bare pictures to `source/gallery/`.
+
+- **The paper comes from `grand-dark-shell.png`,** the same hall with nothing in it. Its damask lies exactly where the finished and the ruined rooms have theirs, so the pattern runs through.
+- **Its tone comes from the edge.** The script measures how far the paper around a place differs from the shell's, and spreads that smoothly across the place, so no step is left. Averaging the paper nearby instead left the mirror's shape on the wall.
+- **What hangs or stands in front is traced:** the ring, chain and crystals before the print, and the bust before the mirror. The print's cream is told from the grey crystals in the unlit picture, because candlelight makes both yellow.
+- **`grand-dark-rundown.png` is older and has the doors where the mirror is.** Only its chandelier is used, so only the print comes off it.
+- **The masks** are made by `export_masks.py`'s own functions, from the new pictures and without the frames' outlines.
+
+Of the 73 files, 18 layers and 7 masks changed; the others are copied byte for byte. `painting`, `music` and `wanderer` are gone, because players place them now. The cat, the moth and the gnome keep their own places. **Do not run `export_hall.py` or `export_masks.py` for this set:** they would write the frames back into `hall/`, and `tint-rug` cannot be made again.
+
+The check fails if a picture differs by even 1 outside the five places, if a file is missing, left over or more than 5% larger than before, if the folder is over 5.0 MB, or if a wallpaper color misses paper or lands on furniture.
+
+**Left as it was in `v1`:** with a colored wallpaper and few repairs, a green streak by the plaster above the card catalog and a small tick at the lamp's last crystal; without the lamp's repair, a faint crystal on the wall and, in the light theme, a darker patch of wall around the lamp.
 
 ## The library map
 
@@ -310,7 +392,7 @@ For a mask, add `-H "Origin: https://tome-of-secrets.com"` and look for `Access-
 
 ### 3. Changing a picture later
 
-Browsers keep `v1` for a year, so a replaced file would not reach anyone who has seen the old one. Put the whole set, with the change, in a new folder `v2`, upload it with `OBJECT_PREFIX=heart/v2`, and change `imageBase` to `assets/images/heart/v2/` in the same PR.
+Browsers keep `v1` for a year, so a replaced file would not reach anyone who has seen the old one. Put the whole set, with the change, in a new folder `v2`, upload it with `OBJECT_PREFIX=heart/v2`, and change `imageBase` to `assets/images/heart/v2/` in the same PR. **The next set is `hall-v2/`:** copy all of it, with nothing to leave out.
 
 ## The color masks
 
