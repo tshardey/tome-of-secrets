@@ -20,7 +20,7 @@ import { characterState } from '../character-sheet/state.js';
 import { safeGetJSON, safeSetJSON } from '../utils/storage.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import * as data from '../character-sheet/data.js';
-import { isWingReadyForRestoration } from '../restoration/wingProgress.js';
+import { gateSaveOf, openProjectIds } from '../restoration/projectGate.js';
 import { applyBlueprintRewardToQuest } from '../services/QuestRewardService.js';
 import { assignQuestToPeriod, PERIOD_TYPES } from '../services/PeriodService.js';
 import { toast } from '../ui/toast.js';
@@ -317,70 +317,28 @@ export class QuestController extends BaseController {
     }
 
     /**
-     * Check if a wing is unlocked for restoration
-     * A wing is unlocked if it has alwaysAccessible=true OR all its dungeon rooms are completed
-     * @param {Object} wing - Wing data object
-     * @param {string} wingId - Wing ID
-     * @returns {boolean}
-     */
-    isWingUnlocked(wing, wingId) {
-        // Wing 6 (Heart of the Library) is always accessible
-        if (wing.alwaysAccessible) return true;
-        
-        // Other wings require all dungeon rooms to be completed
-        return isWingReadyForRestoration(wingId);
-    }
-
-    /**
      * Populate the restoration wings dropdown
-     * Only shows wings that are unlocked and have uncompleted projects
+     * Only shows wings with an unfinished project that may start (projectGate.js)
      */
     populateRestorationWings() {
         if (!this.restorationWingSelect || !data.wings) return;
-        
-        this.restorationWingSelect.innerHTML = '<option value="">-- Select a Wing --</option>';
-        
-        // Get completed projects to filter out already completed ones
-        const completedProjects = this.stateAdapter.getCompletedRestorationProjects() || [];
-        
-        for (const wingId in data.wings) {
-            const wing = data.wings[wingId];
-            
-            // Skip wings that are not unlocked
-            if (!this.isWingUnlocked(wing, wingId)) continue;
-            
-            // Check if wing has any uncompleted projects
-            const wingProjects = this.getProjectsForWing(wingId);
-            const hasUncompletedProjects = wingProjects.some(p => !completedProjects.includes(p.id));
-            
-            if (hasUncompletedProjects) {
-                const option = document.createElement('option');
-                option.value = wingId;
-                option.textContent = wing.name;
-                this.restorationWingSelect.appendChild(option);
-            }
-        }
-    }
 
-    /**
-     * Get all projects for a specific wing
-     */
-    getProjectsForWing(wingId) {
-        if (!data.restorationProjects) return [];
-        
-        const projects = [];
-        for (const projectId in data.restorationProjects) {
-            const project = data.restorationProjects[projectId];
-            if (project.wingId === wingId) {
-                projects.push({ id: projectId, ...project });
-            }
+        this.restorationWingSelect.innerHTML = '<option value="">-- Select a Wing --</option>';
+
+        const save = gateSaveOf(this.stateAdapter);
+        for (const wingId in data.wings) {
+            if (openProjectIds(wingId, save).length === 0) continue;
+
+            const option = document.createElement('option');
+            option.value = wingId;
+            option.textContent = data.wings[wingId].name;
+            this.restorationWingSelect.appendChild(option);
         }
-        return projects;
     }
 
     /**
      * Handle restoration wing selection
-     * Only shows projects the player can afford
+     * Only shows projects that may start and that the player can afford
      */
     handleRestorationWingChange() {
         const selectedWingId = this.restorationWingSelect?.value;
@@ -388,35 +346,26 @@ export class QuestController extends BaseController {
 
         this.restorationProjectSelect.innerHTML = '<option value="">-- Select a Project --</option>';
 
-        if (selectedWingId) {
-            // Verify wing is still unlocked (double-check)
-            const wing = data.wings?.[selectedWingId];
-            if (!wing || !this.isWingUnlocked(wing, selectedWingId)) {
-                this.restorationProjectSelect.style.display = 'none';
-                return;
-            }
-
-            const completedProjects = this.stateAdapter.getCompletedRestorationProjects() || [];
-            const currentBlueprints = this.stateAdapter.getDustyBlueprints();
-            const projects = this.getProjectsForWing(selectedWingId);
-            
-            for (const project of projects) {
-                // Skip already completed projects
-                if (completedProjects.includes(project.id)) continue;
-                
-                // Skip projects the player can't afford
-                const cost = project.cost || 0;
-                if (currentBlueprints < cost) continue;
-                
-                const option = document.createElement('option');
-                option.value = project.id;
-                option.textContent = `${project.name} (📜 ${cost})`;
-                this.restorationProjectSelect.appendChild(option);
-            }
-            this.restorationProjectSelect.style.display = 'block';
-        } else {
+        // Asked again: the save may have changed since the wings were listed
+        const projectIds = selectedWingId ? openProjectIds(selectedWingId, gateSaveOf(this.stateAdapter)) : [];
+        if (projectIds.length === 0) {
             this.restorationProjectSelect.style.display = 'none';
+            return;
         }
+
+        const currentBlueprints = this.stateAdapter.getDustyBlueprints();
+        for (const projectId of projectIds) {
+            const { name, cost = 0 } = data.restorationProjects[projectId];
+
+            // Skip projects the player can't afford
+            if (currentBlueprints < cost) continue;
+
+            const option = document.createElement('option');
+            option.value = projectId;
+            option.textContent = `${name} (📜 ${cost})`;
+            this.restorationProjectSelect.appendChild(option);
+        }
+        this.restorationProjectSelect.style.display = 'block';
     }
 
     resetQuestForm() {

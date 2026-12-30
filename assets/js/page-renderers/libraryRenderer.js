@@ -256,7 +256,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     /* ---- Projects ---- */
 
     function startProject(projectId) {
-        // startRestorationProject() does not ask whether the wing is open: this button may be a stale one.
+        // This button may be a stale one: what the page no longer offers is redrawn, not explained.
         const isOffered = createView(controller.getLibraryState()).wings
             .some(({ projects }) => projects?.some(({ id }) => id === projectId));
         if (!isOffered) {

@@ -162,6 +162,7 @@
         "id": "seal-cursed-vault",
         "wingId": "5",
         "room": "4",
+        "opens": "room-encounters",
         "name": "Seal the Cursed Vault",
         "cost": 40,
         "description": "Dark magic seeps from the vault doors. Proper wards and seals are needed.",
@@ -172,6 +173,34 @@
                 "Warding Candle",
                 "Raven Familiar"
             ]
+        }
+    },
+    "declutter-cursed-tome": {
+        "id": "declutter-cursed-tome",
+        "wingId": "5",
+        "room": "4",
+        "opens": "room-unlocked",
+        "name": "Clear the Tome's Chamber",
+        "cost": 20,
+        "description": "Rubble, cobwebs and loose pages bury the chamber floor. Sweep it clean before something nests there.",
+        "completionPrompt": "Read a true story that is wilder than fiction.",
+        "reward": {
+            "type": "resources",
+            "monsterXp": 2
+        }
+    },
+    "repair-cursed-tome": {
+        "id": "repair-cursed-tome",
+        "wingId": "5",
+        "room": "4",
+        "opens": "room-unlocked",
+        "name": "Mend the Chamber's Furniture",
+        "cost": 30,
+        "description": "The chair is torn, the cabinet shattered, and the stone warden has lost a hand. Mend them with care.",
+        "completionPrompt": "Read a book with a vintage cover.",
+        "reward": {
+            "type": "resources",
+            "dollars": 30
         }
     },
     "cleanse-darkened-halls": {

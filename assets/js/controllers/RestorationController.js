@@ -15,10 +15,10 @@ import {
     getWingProgress, 
     getAllWingsProgress, 
     getWingRestorationProjects,
-    isWingReadyForRestoration,
     getOverallProgress,
     getAvailableProjects
 } from '../restoration/wingProgress.js';
+import { closedText, gateSaveOf } from '../restoration/projectGate.js';
 
 export class RestorationController extends BaseController {
     constructor(stateAdapter, form, dependencies) {
@@ -74,9 +74,9 @@ export class RestorationController extends BaseController {
             return { success: false, error: 'Project already completed' };
         }
 
-        // Check if wing is ready for restoration
-        if (!isWingReadyForRestoration(project.wingId)) {
-            return { success: false, error: 'Wing rooms not yet completed' };
+        const closed = closedText(projectId, gateSaveOf(this.stateAdapter));
+        if (closed !== null) {
+            return { success: false, error: closed };
         }
 
         // Check if player can afford it

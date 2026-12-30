@@ -28,7 +28,8 @@ import {
     getRestorationWingCardbackImage,
     getRestorationProjectCardFaceImage
 } from '../utils/questCardImage.js';
-import { isWingReadyForRestoration } from '../restoration/wingProgress.js';
+import { openProjectIds } from '../restoration/projectGate.js';
+import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
 
 /**
  * Create view model for atmospheric buff deck UI
@@ -145,6 +146,7 @@ export function createExtraCreditDeckViewModel(drawnCards = []) {
 
 /**
  * Create view model for Restoration Projects: wings (card backs) and projects for selected wing (card faces)
+ * A wing is unlocked when it has an unfinished project that may start (projectGate.js); only those are listed.
  * @param {Object} state - Character state object
  * @param {string|null} selectedWingId - Numeric wing key (e.g. '1', '6') when a wing is selected
  * @returns {Object} View model: { wings: Array<{wingId, name, cardbackImage, unlocked}>, projects: Array<{projectId, name, description, cardImage, project, wing}> }
@@ -152,30 +154,31 @@ export function createExtraCreditDeckViewModel(drawnCards = []) {
 export function createRestorationDeckViewModel(state, selectedWingId = null) {
     const wingsData = data.wings || {};
     const projectsData = data.restorationProjects || {};
-    const completedProjects = (state && state.completedRestorationProjects) || [];
+    const save = {
+        completedQuests: state?.[STORAGE_KEYS.COMPLETED_QUESTS] || [],
+        activeQuests: state?.[STORAGE_KEYS.ACTIVE_ASSIGNMENTS] || [],
+        completedProjects: state?.[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] || []
+    };
     const dustyBlueprints = (state && typeof state.dustyBlueprints === 'number') ? state.dustyBlueprints : 0;
 
     const wings = [];
     for (const numericId in wingsData) {
         const wing = wingsData[numericId];
-        const unlocked = wing.alwaysAccessible === true || isWingReadyForRestoration(numericId);
         wings.push({
             wingId: numericId,
             numericId,
             name: wing.name,
             id: wing.id,
             cardbackImage: getRestorationWingCardbackImage(wing.id),
-            unlocked
+            unlocked: openProjectIds(numericId, save).length > 0
         });
     }
 
     let projects = [];
     if (selectedWingId && wingsData[selectedWingId]) {
         const wing = wingsData[selectedWingId];
-        for (const projectId in projectsData) {
+        for (const projectId of openProjectIds(selectedWingId, save)) {
             const project = projectsData[projectId];
-            if (project.wingId !== selectedWingId) continue;
-            if (completedProjects.includes(projectId)) continue;
             const cost = project.cost || 0;
             if (dustyBlueprints < cost) continue;
             projects.push({

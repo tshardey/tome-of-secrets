@@ -136,6 +136,10 @@ export class OtherQuestDeckController extends BaseController {
         stateAdapter.on(STATE_EVENTS.ACTIVE_ASSIGNMENTS_CHANGED, () => {
             this.renderRestoration();
         });
+        // Finished dungeon quests open projects; this event comes after the tracker's, which is too early
+        stateAdapter.on(STATE_EVENTS.COMPLETED_QUESTS_CHANGED, () => {
+            this.renderRestoration();
+        });
         stateAdapter.on(STATE_EVENTS.COMPLETED_RESTORATION_PROJECTS_CHANGED, () => {
             this.renderRestoration();
         });
