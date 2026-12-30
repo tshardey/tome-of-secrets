@@ -388,10 +388,11 @@ export function wingPayout(wingId)      // → { xp, dollars }
 
 **Files:** `OtherQuestDeckController.js`, `tabs/quests.html`, `LibraryPanel.js`, and those the removal touches. Tests: `otherQuestDeckController`, `questDeckViewModel`, `projectGate`, `libraryRoomSteps`, `e2e/restoration.spec.js`.
 
-- [x] **One card.** It is a plain link to `#restoration`, which `tabs.js` follows like every other. Browser Back to the deck gives the card focus again, also after a project was started on the way.
+- [x] **One card.** It is a plain link to `#restoration`, which `tabs.js` follows like every other, with the words "Open Library Restoration ›" on its picture. Browser Back to the deck gives the card focus again, also after a project was started on the way.
 - [x] **Removed:** the wing card backs, the drawn project faces and adding them with "Add selected"; `createRestorationDeckViewModel`, `renderRestorationWingCardback`, `renderRestorationProjectCard`, `getRestorationWingCardbackImage`, their styles and tests; the deck's listeners to the save. `getRestorationProjectCardFaceImage` stays: the tracker and the archive show a project's card face, so the two cards of Task A2 are still needed. The files `card-back-wing-*.png` online are no longer used.
 - [x] **The sentence of a locked wing.** With open steps it stands below them: "Complete all dungeon rooms in this wing to unlock the wing's other restoration projects." Without one, "Complete all dungeon rooms in this wing to unlock restoration projects." stays below the heading. `closedText` in `projectGate.js` keeps its own sentence.
-- [x] No change to the save. Quests that came from the deck stay as they are.
+- [x] **A project started in the Library is written as the deck wrote it:** the month and year chosen in the Monthly Tracker, the month by name, and the day it was added. One function does it for the lists and the rooms (`createRestorationQuest`).
+- [x] No change to the save's schema. Quests that came from the deck stay as they are.
 
 ### Task 4: The room
 

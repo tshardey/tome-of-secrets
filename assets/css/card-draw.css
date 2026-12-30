@@ -148,6 +148,7 @@
 /* The card that leads to Library Restoration: a link among the decks */
 .restoration-entry-card {
     display: block;
+    min-height: 96px; /* without its picture: room for the name above the caption */
     /* Brought into view, it lands clear of the site header, and on phones of the bottom bar. */
     scroll-margin: calc(var(--shell-header-h) + 12px) 0 12px;
 }
@@ -161,6 +162,17 @@
 .restoration-entry-card,
 .restoration-entry-card:hover {
     border-bottom: none; /* style.scss underlines links with it */
+}
+
+/* It leads elsewhere, unlike the decks. On the picture, so that nothing around the card moves. */
+.restoration-entry-card__caption {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 6px;
+    background: rgba(42, 35, 29, 0.92);
+    color: #e8dcc0;
+    font-size: 0.85rem;
+    text-align: center;
 }
 
 .restoration-entry-card:focus-visible {

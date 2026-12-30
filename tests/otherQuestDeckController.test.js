@@ -96,6 +96,7 @@ describe('the restoration card', () => {
         expect(card().getAttribute('href')).toMatch(/character-sheet\.html#restoration$/);
         expect(card().hasAttribute('aria-expanded')).toBe(false);
         expect(card().querySelector('img').alt).toBe('Restoration Projects: open Library Restoration');
+        expect(card().querySelector('[aria-hidden="true"]').textContent).toBe('Open Library Restoration ›');
         expect(card().querySelector('img').getAttribute('src')).toContain('card-back-restoration.png');
         card().click();
         expect(group().querySelectorAll('img')).toHaveLength(1); // no wing and no project

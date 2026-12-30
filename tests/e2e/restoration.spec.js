@@ -143,6 +143,9 @@ test.describe("The quest deck's restoration card", () => {
         await seedBlueprints(page, 50);
         await page.goto(`${SHEET}#quests`);
         await waitForAppReady(page);
+        await expect(card(page).getByText('Open Library Restoration ›')).toBeVisible();
+        await page.locator('#quest-month').selectOption('March');
+        const year = await page.locator('#quest-year').inputValue();
         await card(page).scrollIntoViewIfNeeded();
         const scrolled = await page.evaluate(() => window.scrollY);
         expect(scrolled).toBeGreaterThan(0);
@@ -156,7 +159,15 @@ test.describe("The quest deck's restoration card", () => {
         await openWing(page, '6');
         await doorsButton(page).click();
         await expect(page).toHaveURL(/#quests$/);
-        await expect(page.locator('#active-assignments-container')).toContainText('Restore the Grand Entrance');
+        // As the deck wrote it, and without a reload: the month chosen in the tracker, by name, and the day.
+        const quest = page.locator('#active-assignments-container .quest-card').filter({ hasText: 'Restore the Grand Entrance' });
+        await expect(quest.locator('.quest-date')).toHaveText(`March ${year}`);
+        await expect(quest.locator('.quest-date-info')).toHaveText(/^Added: \w{3} \d{1,2}, \d{4}$/);
+        await waitUntilClicksWork(page);
+        await quest.getByRole('button', { name: 'Edit' }).click();
+        await expect(page.locator('#edit-quest-month')).toHaveValue('March');
+        await expect(page.locator('#edit-quest-year')).toHaveValue(year);
+        await page.locator('#cancel-quest-edit-btn').click();
 
         await page.goBack();
         await expect(doorsCard(page)).toContainText('In progress');
@@ -1330,7 +1341,10 @@ test.describe('A room with steps', () => {
         await expect(stepCard(page, VAULT).locator('button, a')).toHaveCount(0);
         await stepCard(page, SWEEP).locator('button').click();
         await expect(page).toHaveURL(/#quests$/);
-        await expect(page.locator('#active-assignments-container')).toContainText(restorationProjects[SWEEP].name);
+        const month = await page.locator('#quest-month').inputValue();
+        const quest = page.locator('#active-assignments-container .quest-card').filter({ hasText: restorationProjects[SWEEP].name });
+        expect(month).toMatch(/^[A-Z][a-z]+$/);
+        await expect(quest.locator('.quest-date')).toContainText(month);
         await page.goBack();
         await expectTome(page);
         await expect(stepCard(page, SWEEP)).toContainText('In progress');
