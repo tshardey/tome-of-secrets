@@ -27,11 +27,11 @@ MAX_FILE, MAX_ALL = 60_000, 450_000
 
 # id: picture, height seen in room px, and for the floor the foot's ellipse (cx, cy, rx, ry) in px of the picture.
 PIECES = {
-    "raven-familiar": {"from": "raven-1", "high": 145, "foot": (1162, 1848, 281, 132)},
+    "raven-familiar": {"from": "raven-1", "high": 121, "foot": (1162, 1848, 281, 132)},
     "tome-bound-cat": {"from": "cat-1", "high": 150, "foot": (1022, 1703, 607, 266)},
-    "mystical-moth": {"from": "moth-4", "high": 200, "foot": (1024, 1892, 285, 92), "glow": (1020, 640, 800, .62), "amber": True, "moth": 1.22},
+    "mystical-moth": {"from": "moth-4", "high": 170, "foot": (1024, 1892, 285, 92), "glow": (1020, 640, 800, .62), "amber": True, "moth": 1.22},
     "garden-gnome": {"from": "hall/gnome", "high": 132, "foot": (57, 238, 54, 14)},
-    "pocket-dragon": {"from": "dragon-2", "high": 183, "foot": (920, 1732, 453, 215)},
+    "pocket-dragon": {"from": "dragon-2", "high": 182, "foot": (920, 1732 + 280, 453, 215), "dragon": 1.12 / .88},
     "gilded-painting": {"from": "painting-1", "high": 283, "ink": .8, "waist": .15},
     "detectives-magnifying-glass": {"from": "glass-3", "high": 244, "glass": [(1075, 720), (800, 800)]},
     "warding-candle": {"from": "candle-1", "high": 265, "glow": (1024, 150, 420, .5)},
@@ -40,9 +40,10 @@ PIECES = {
     "the-soundscape-spire": {"from": "hall/music", "high": 229, "foot": (88, 402, 62, 22)},
     "the-wanderers-path": {"from": "hall/wanderer", "high": 175, "foot": (128, 285, 118, 40)},
 }
-# Made only when named on the command line: a second lamp for the moth, until the maintainer has chosen.
+# Made only when named on the command line: the smaller of two sizes, until the maintainer has chosen.
 CHOICES = {
-    "mystical-moth-lantern": {"from": "moth-5", "high": 196, "foot": (1024, 1892, 285, 92), "glow": (970, 860, 800, .55), "amber": True, "moth": 1.22},
+    "raven-familiar-45": PIECES["raven-familiar"] | {"high": 109},
+    "mystical-moth-80": PIECES["mystical-moth"] | {"high": 160},
 }
 
 
@@ -113,6 +114,35 @@ def larger_moth(rgba, k):
     return np.dstack([((front[..., :3] + rgba[..., :3] * under_al * (1 - al)) / np.maximum(out, 1e-3)).clip(0, 255), out * 255])
 
 
+# The dragon in dragon-2.png: around it on the ground, and close along its claws and belly on the telescope.
+DRAGON = [(698, 856), (672, 815), (648, 760), (636, 700), (480, 420), (480, 330), (560, 330), (600, 0), (1800, 0), (1800, 990), (1300, 990), (1290, 960), (1286, 985), (1275, 1010), (1262, 1028),
+          (1230, 1017), (1200, 1003), (1150, 1002), (1110, 988), (1075, 976), (1062, 983), (1048, 1001), (1040, 1003), (1032, 986), (1028, 963), (1020, 969), (1006, 986), (992, 1001), (984, 1001), (976, 986), (976, 961), (950, 973), (930, 985), (918, 981), (917, 968), (929, 948), (940, 935), (895, 921), (873, 913),
+          (881, 935), (882, 960), (876, 977), (866, 977), (857, 963), (846, 947), (843, 957), (836, 970), (824, 979), (814, 975), (808, 955), (805, 938), (795, 946), (775, 952), (763, 963), (756, 961), (756, 952), (738, 971), (731, 971), (726, 962), (726, 949), (700, 951), (689, 951), (690, 946), (668, 949), (652, 952), (643, 947), (650, 935), (633, 934), (628, 928), (655, 911), (676, 898), (700, 896), (714, 896), (712, 880)]
+
+
+def larger_dragon(rgba, k, above=280):
+    """The dragon drawn k times as large on its telescope, on a picture `above` px higher. It grows from a point on the line
+    where it meets the tube, so its claws stay on the tube."""
+    m = np.zeros(rgba.shape[:2], np.uint8)
+    cv2.fillPoly(m, [np.int32(DRAGON)], 255, cv2.LINE_AA)
+    m = blur(m / 255, .8)
+    tube = rgba.copy()
+    hole = ((m > .02) & (np.mgrid[:2048, :2048][0] > 850 + (np.mgrid[:2048, :2048][1] - 700) * .304)).astype("uint8")   # where it sat on the tube
+    hole = cv2.dilate(hole, np.ones((5, 5)))
+    tube[..., :3] = np.where(hole[..., None] > 0, cv2.inpaint(rgba[..., :3].clip(0, 255).astype("uint8"), hole, 9, cv2.INPAINT_TELEA), rgba[..., :3])
+    tube[..., 3] = np.where(hole > 0, 255, rgba[..., 3] * (1 - m))
+    dragon = np.dstack([rgba[..., :3] * (rgba[..., 3:] / 255) * m[..., None], rgba[..., 3] * m])
+    x, y = 960, 934
+    dragon = cv2.warpAffine(dragon.astype("float32"), np.float32([[k, 0, x * (1 - k)], [0, k, y * (1 - k) + above]]), (2048, 2048 + above), flags=cv2.INTER_CUBIC).clip(0, 255)
+    tube = np.pad(tube, ((above, 0), (0, 0), (0, 0)))
+    al, under_al = dragon[..., 3:] / 255, tube[..., 3:] / 255
+    cast = np.zeros_like(al[..., 0])
+    cast[16:, 6:] = al[:-16, :-6, 0]
+    tube[..., :3] *= 1 - .38 * blur(cast, 7)[..., None]                       # its shadow on the tube
+    out = al + under_al * (1 - al)
+    return np.dstack([((dragon[..., :3] + tube[..., :3] * under_al * (1 - al)) / np.maximum(out, 1e-3)).clip(0, 255), out * 255])
+
+
 def see_through(rgba, points, keep=.72):
     """The clear part of a lens lets the wall through; its highlights stay."""
     rgb = rgba[..., :3].astype("float32")
@@ -171,6 +201,8 @@ def make(name, spec):
             rgba[..., 2] -= rosy * np.maximum(blue - green * .86, 0)
         if "moth" in spec:
             rgba = larger_moth(rgba, spec["moth"])
+        if "dragon" in spec:
+            rgba = larger_dragon(rgba, spec["dragon"])
         if "nearer" in spec:
             rgba = nearer(rgba, spec["nearer"])
         if "glass" in spec:

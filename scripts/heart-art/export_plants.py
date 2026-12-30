@@ -1,7 +1,8 @@
 """The Soaking in Nature as hanging plants: cut them from source/plants/plants-1.png, hang them on iron brackets. No AI.
 
-  python <checkout>/scripts/heart-art/export_plants.py             # both proposals into source/plants/proposal-a/ and -b/
-  python <checkout>/scripts/heart-art/export_plants.py --take a    # the chosen one into hall-v2/, as nature and nature-shadow
+  python <checkout>/scripts/heart-art/export_plants.py             # all six plants into source/plants/both/
+  python <checkout>/scripts/heart-art/export_plants.py --take      # from there into hall-v2/, as nature and nature-shadow
+  python <checkout>/scripts/heart-art/export_plants.py a b         # only those above the doors (a), only those by the window (b)
 
 Run from the main checkout's root (needs numpy, pillow and opencv-python-headless). Before --take writes, the potted plants
 are kept as source/plants/old-nature.webp and old-nature-shadow.webp. boxes.json has the boxes in percent of the room.
@@ -22,7 +23,7 @@ PLANTS, HALL = ART / "source/plants", ART / "hall-v2"
 N, X = 2048, 2                                # the room's width, and saved pixels per room pixel
 LIFT = 1.17                                   # the leaves are a little lighter than the pieces, or they sink into the green wall
 QUALITY = 84
-MAX_FILE, MAX_HALL = 90_000, 5_000_000
+MAX_FILE, MAX_HALL = 200_000, 5_000_000
 ORDER = ["fern", "ivy", "vine", "small"]      # from left to right in plants-1.png
 IRON, IRON_LIGHT = (54, 50, 49), (118, 112, 108)
 
@@ -31,8 +32,9 @@ IRON, IRON_LIGHT = (54, 50, 49), (118, 112, 108)
 ARM = 38
 PROPOSALS = {
     "a": [("fern", (182, 612), .215, 3, 1), ("small", (294, 550), .205, 0, 1), ("vine", (396, 496), .205, 14, 1)],
-    "b": [("fern", (766, 290), .185, 0, 1), ("ivy", (1256, 298), .215, 8, -1), ("small", (1612, 500), .200, 6, -1)],
+    "b": [("fern-mirrored", (766, 290), .185, 0, 1), ("ivy", (1256, 298), .215, 8, -1), ("small", (1612, 500), .200, 6, -1)],
 }
+PROPOSALS["both"] = PROPOSALS["a"] + PROPOSALS["b"]        # what the Heart has: one picture pair, so the scene has one object
 
 
 def cut_apart():
@@ -103,7 +105,9 @@ def hang(which):
     all_of_it = np.zeros(((y1 - y0) * X, (x1 - x0) * X, 4))
     shade = np.zeros(all_of_it.shape[:2], "float32")
     for name, wall, scale, chain, side in group:
-        rgba, cx, ring, top = plants[name]
+        rgba, cx, ring, top = plants[name.split("-")[0]]
+        if name.endswith("mirrored"):                               # so that the two ferns are not twins
+            rgba, cx = rgba[:, ::-1], rgba.shape[1] - 1 - cx
         one, (hx, hy) = bracket(np.zeros_like(all_of_it), (wall[0] - x0, wall[1] - y0), side)
         start = max(int(ring - chain / scale), top + 2)
         s = scale * X
@@ -134,29 +138,32 @@ def hang(which):
 
 
 def proposal(which):
-    folder = PLANTS / f"proposal-{which}"
+    folder = PLANTS / ("both" if which == "both" else f"proposal-{which}")
     folder.mkdir(exist_ok=True)
     boxes, notes, bad = {}, [], False
     for n, (p, box) in hang(which).items():
         f = folder / f"{n}.webp"
-        Image.fromarray(p.round().clip(0, 255).astype("uint8")).save(f, quality=QUALITY, method=6)
+        im = Image.fromarray(p.round().clip(0, 255).astype("uint8"))
+        if n == "nature-shadow":
+            im = im.resize((im.width // X, im.height // X), Image.BOX)       # soft anyway, so one pixel per room pixel is enough
+        im.save(f, quality=QUALITY, method=6)
         left = pink(p) if n == "nature" else 0
         bad |= left > 0 or f.stat().st_size > MAX_FILE
         boxes[n] = box
-        notes.append(f"{which} {n}: box {box}, {p.shape[1]} x {p.shape[0]} px, {f.stat().st_size} bytes, pink pixels {left}")
+        notes.append(f"{which} {n}: box {box}, {im.width} x {im.height} px, {f.stat().st_size} bytes, pink pixels {left}")
     (folder / "boxes.json").write_text(json.dumps(boxes, indent=1) + "\n", encoding="utf8")
     return notes, bad
 
 
-def take(which):
+def take():
     for n in ("nature", "nature-shadow"):
         old = PLANTS / f"old-{n}.webp"
         if not old.exists():
             shutil.copy2(HALL / f"{n}.webp", old)
-        shutil.copy2(PLANTS / f"proposal-{which}" / f"{n}.webp", HALL / f"{n}.webp")
+        shutil.copy2(PLANTS / "both" / f"{n}.webp", HALL / f"{n}.webp")
     files = list(HALL.glob("*.webp"))
     total = sum(f.stat().st_size for f in files)
-    print((PLANTS / f"proposal-{which}/boxes.json").read_text(encoding="utf8"))
+    print((PLANTS / "both/boxes.json").read_text(encoding="utf8"))
     print(f"hall-v2: {len(files)} files, {total} bytes of {MAX_HALL}")
     return total > MAX_HALL
 
@@ -165,8 +172,8 @@ if __name__ == "__main__":
     if not (PLANTS / "plants-1.png").exists():
         sys.exit("Run this from the main checkout's root")
     if sys.argv[1:2] == ["--take"]:
-        sys.exit(take(sys.argv[2]))
+        sys.exit(take())
     with ProcessPoolExecutor(2) as pool:
-        results = list(pool.map(proposal, PROPOSALS))
+        results = list(pool.map(proposal, sys.argv[1:] or ["both"]))
     print("\n".join(line for notes, _ in results for line in notes))
     sys.exit(any(bad for _, bad in results))

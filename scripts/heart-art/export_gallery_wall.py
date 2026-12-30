@@ -272,6 +272,10 @@ def check_files():
     for n in there:
         if same(NEW + n, OLD + n):
             continue
+        if n in ("nature.webp", "nature-shadow.webp"):                  # put there by export_plants.py --take
+            hanging = f"{ART}source/plants/both/{n}"
+            out.append((os.path.exists(hanging) and same(NEW + n, hanging), f"{n} is the hanging plants, {os.path.getsize(NEW + n):,} bytes"))
+            continue
         a, b = os.path.getsize(NEW + n), os.path.getsize(OLD + n)
         p, q = read(NEW + n), read(OLD + n)
         ok = p.shape == q.shape and a <= b * 1.05

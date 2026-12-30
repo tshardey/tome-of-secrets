@@ -1137,6 +1137,8 @@ display_round_20 = {
 }
 
 
+# After round 20 the raven, the moth and the dragon got new sizes. That is done in export_pieces.py; no picture was made for it.
+
 # Round 21: hanging plants for The Soaking in Nature, in place of the pots on the floor. export_plants.py cuts and hangs them.
 # The style pictures are crops of the finished room.
 _PLANTS = ".superpowers/heart-of-the-library/source/plants/"

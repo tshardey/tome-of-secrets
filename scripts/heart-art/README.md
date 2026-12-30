@@ -60,7 +60,7 @@ Rounds 11 and 12 in `prompts.py`: three pictures, one try each. Round 11 made tw
 | Shown for | Object | File in `hall/` |
 |---|---|---|
 | The Excavation | Broom, and a box with a feather duster and cloth | `excavation` |
-| The Soaking in Nature | Potted fern and ivy | `nature` |
+| The Soaking in Nature | Six hanging plants (`heart/v2`); a potted fern and ivy (`heart/v1`) | `nature` |
 | The Wanderer's Path | Travelling case, rolled map and walking stick | `wanderer` |
 | Head in the Clouds | Worn green wingback armchair, pillow and throw | `clouds` |
 | Garden Gnome | Painted gnome with a seedling, in the middle of the window sill | `gnome` |
@@ -108,23 +108,28 @@ It also needs `opencv-python-headless`. It prints each piece's `size` and `foot`
 - **For two choices, edit the first picture.** `moth-5` is `moth-4` with another lamp. Because the moth is the same in both, `larger_moth` can tell it from the lamp and draw it 22 percent larger.
 - **Glass on magenta turns pink inside,** where the key does not reach. `"amber"` takes it out.
 
-The maintainer chose the oil lamp, which is `mystical-moth`. `mystical-moth-lantern` is made only when named, and is not used. In `pieces/export/`, `old-*.webp` and `old-pieces.json` are round 19's glass and moth: **do not upload them**, nor the choice that was not taken.
+The maintainer chose the oil lamp (`moth-4`); the lantern (`moth-5`) is only used to tell the moth from its lamp.
+
+**New sizes on 2026-12-29,** in code only: the raven at 50 percent of its first size (was 60), the moth with its lamp at 85 percent of round 20's, and the dragon 12 percent larger on a telescope 12 percent smaller. `larger_dragon` cuts the dragon off along its claws and lets it grow from a point on the line where it meets the tube, so its claws stay on the tube. `raven-familiar-45` and `mystical-moth-80` are the smaller choices, made only when named.
+
+**Upload only the 24 files of the twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*`.
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
 
 ## Hanging plants
 
-The Soaking in Nature moves from two pots on the floor to three hanging plants near the ceiling, so that the floor by the hearth is free. `export_plants.py` makes them from one picture, `source/plants/plants-1.png` (round 21, about $0.05).
+The Soaking in Nature moves from two pots on the floor to six hanging plants near the ceiling, three above the doors and three by the window, so that the floor by the hearth is free. `export_plants.py` makes them from one picture, `source/plants/plants-1.png` (round 21, about $0.05).
 
 ```bash
-python <checkout>/scripts/heart-art/export_plants.py             # both proposals, about 25 seconds; from the main checkout's root
-python <checkout>/scripts/heart-art/export_plants.py --take a    # the chosen place into hall-v2/, as nature and nature-shadow
+python <checkout>/scripts/heart-art/export_plants.py             # into source/plants/both/, about 25 seconds; from the main checkout's root
+python <checkout>/scripts/heart-art/export_plants.py --take      # from there into hall-v2/, as nature and nature-shadow
 ```
 
 - **Four separate plants in one picture,** each on a straight chain. The script tells them apart, shortens the chains and hangs them where `PROPOSALS` says, so a plant can move without a new picture.
 - **The iron brackets are drawn in code,** because the arm points the other way on the right wall, and a mirrored picture would have its light on the wrong side.
 - **The leaves are 17 percent lighter than the pieces' tone** (`LIFT`). With the usual tone they sink into the green wallpaper on a phone.
-- `--take` keeps the potted plants as `source/plants/old-nature*.webp`. The new boxes are in `proposal-<a or b>/boxes.json` and belong in `heartRoom.json`.
+- **All six are one picture pair,** so the scene still has one object. The shadow is saved at half the size, because it is soft anyway.
+- `--take` keeps the potted plants as `source/plants/old-nature*.webp`. The new boxes are in `both/boxes.json` and belong in `heartRoom.json`.
 - **Run `export_gallery_wall.py` before `--take`, never after:** it copies the potted plants from `hall/` into `hall-v2/` again.
 
 ## The gallery wall
