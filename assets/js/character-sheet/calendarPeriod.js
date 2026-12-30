@@ -4,6 +4,8 @@
  * quest month/year dropdowns if they are empty.
  */
 
+import { assignQuestToPeriod, PERIOD_TYPES } from '../services/PeriodService.js';
+
 export function getCurrentCalendarPeriod() {
     const now = new Date();
     const monthNames = [
@@ -14,6 +16,18 @@ export function getCurrentCalendarPeriod() {
         month: monthNames[now.getMonth()],
         year: String(now.getFullYear())
     };
+}
+
+/**
+ * A new quest with its reading period: the month and year chosen in the Monthly Tracker, or, while one of
+ * them is empty, those of its `dateAdded`.
+ * @param {Object} quest
+ * @returns {Object} A copy with `month` (a name, "December") and `year`
+ */
+export function inTrackerPeriod(quest) {
+    const chosen = (id) => document.getElementById(id)?.value?.trim?.() || '';
+    const [month, year] = [chosen('quest-month'), chosen('quest-year')];
+    return month && year ? { ...quest, month, year } : assignQuestToPeriod(quest, PERIOD_TYPES.MONTHLY);
 }
 
 export function defaultQuestMonthYearIfEmpty() {

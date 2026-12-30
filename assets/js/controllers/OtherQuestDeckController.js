@@ -9,7 +9,7 @@
 
 import { BaseController } from './BaseController.js';
 import { RewardCalculator } from '../services/RewardCalculator.js';
-import { assignQuestToPeriod, PERIOD_TYPES } from '../services/PeriodService.js';
+import { inTrackerPeriod } from '../character-sheet/calendarPeriod.js';
 import { getExtraCreditCardImage, getRestorationCardbackImage } from '../utils/questCardImage.js';
 import { createExtraCreditDeckViewModel } from '../viewModels/questDeckViewModel.js';
 import { renderCardback, renderExtraCreditCard, wrapCardSelectable } from '../character-sheet/cardRenderer.js';
@@ -23,35 +23,6 @@ import {
     DIVINATION_DIE_HELPER_TOAST,
     consumedHelperIsDivinationSchoolDie
 } from '../services/QuestDrawBoost.js';
-
-/** Month names for fallback when assignQuestToPeriod does not set month/year (e.g. invalid period). */
-const MONTH_NAMES = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-];
-
-/**
- * Resolve month and year for a quest. Uses assigned period when present; otherwise current date.
- * @param {{ month?: string, year?: string }} assigned - Return value of assignQuestToPeriod
- * @returns {{ month: string, year: string }}
- */
-function resolveQuestPeriod(assigned) {
-    const monthEl = document.getElementById('quest-month');
-    const yearEl = document.getElementById('quest-year');
-    const trackerMonth = monthEl?.value?.trim?.() || '';
-    const trackerYear = yearEl?.value?.trim?.() || '';
-    if (trackerMonth && trackerYear) {
-        return { month: trackerMonth, year: trackerYear };
-    }
-    if (assigned && assigned.month != null && assigned.year != null) {
-        return { month: assigned.month, year: String(assigned.year) };
-    }
-    const now = new Date();
-    return {
-        month: MONTH_NAMES[now.getMonth()],
-        year: String(now.getFullYear())
-    };
-}
 
 function generateQuestId() {
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -181,7 +152,7 @@ export class OtherQuestDeckController extends BaseController {
         const questJSONs = [];
 
         for (let i = 0; i < toAdd.length; i++) {
-            const quest = {
+            questJSONs.push(inTrackerPeriod({
                 id: generateQuestId(),
                 type: '⭐ Extra Credit',
                 prompt: '',
@@ -191,10 +162,7 @@ export class OtherQuestDeckController extends BaseController {
                 book: '',
                 bookAuthor: '',
                 bookId: null
-            };
-            const assigned = assignQuestToPeriod(quest, PERIOD_TYPES.MONTHLY);
-            const { month, year } = resolveQuestPeriod(assigned);
-            questJSONs.push({ ...quest, month, year });
+            }));
         }
 
         this.stateAdapter.addActiveQuests(questJSONs);
