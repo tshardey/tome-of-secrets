@@ -35,7 +35,7 @@ async function openPanel(page) {
         const spotOf = (id, kind, name) => ({ id, kind, name });
         const spots = [
             spotOf('floor-1', 'floor', 'Beside the tea table'), spotOf('floor-2', 'floor', 'Right of the hearth'),
-            spotOf('floor-3', 'floor', 'By the entrance'), spotOf('floor-4', 'floor', 'In front of the rug'),
+            spotOf('floor-3', 'floor', 'By the entrance'), spotOf('floor-4', 'floor', 'On the corner of the rug'),
             spotOf('wall-1', 'wall', 'Above the mantel, high'), spotOf('wall-2', 'wall', 'Above the mantel, low'),
             spotOf('wall-3', 'wall', 'Beside the window, high'), spotOf('wall-4', 'wall', 'Beside the window, low'),
             spotOf('own-cat', 'own', "On the booth's blanket")
