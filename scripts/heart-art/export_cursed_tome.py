@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from cut_cursed_tome import BOOKCASE, CABINET, CROWN, DOOR, FLAMES, N, OWNS, ROBE, SCONCE, SCONCE_RIGHT, SIZE, STAFF, VAULT, WINDOW, changed, cold_room, dim, grown, low, pic, soft, wall
+from cut_cursed_tome import BOOKCASE, CABINET, CROWN, DOOR, FLAMES, N, OWNS, ROBE, SCONCE, SCONCE_RIGHT, SIZE, STAFF, VAULT, WINDOW, black_wick, changed, cold_room, dim, grown, low, pic, soft, wall
 from finish_cursed_tome import DIR, HEXAGON, mask
 from ivy_cursed_tome import PART as IVY, ivy
 from ruin_cursed_tome import ART, CANDLES, CHAIR, GLASS, HEAPS, STATUE, V, WEB_BOXES
@@ -32,6 +32,7 @@ OVER = ["statue-angel", "clutter", "glow", "glow-furniture"]
 REPAIRED = ["window", "cabinet", "bookcase", "statue", "chair"]
 # Only these change the outline of the wall: its holes, the cabinet's open door, the statue's staff.
 MASKED = ["shell", "cabinet", "statue"]
+OVERLAP = 12  # px of the room; at 390 px a px on the screen is five of them
 PALE_STROKE = (1332, 672, 1341, 730)  # beside the right sconce's plate, on the wood of the pillar
 FLOOR_STACK = [(425, 1470), (560, 1470), (700, 1600), (700, 1740), (600, 1745), (425, 1640)]
 
@@ -123,14 +124,19 @@ def angel(room, ruin, cold, times=ANGEL):
     for x, y, _ in flames:  # drawn in candlelight: gray again near the flames
         near = np.exp(-(((xx - x) / 26) ** 2 + ((yy - y + 8) / 30) ** 2))[..., None]
         rgb += (rgb.mean(2, keepdims=True) * .88 - rgb) * near * .8
+    for x, y, high in flames:  # the robe where the flame was
+        x0, y0, x1, y1 = x - 40, y - 60, x + 40, y + 12
+        flame = np.zeros(SIZE, "uint8")
+        cv2.ellipse(flame, (x, y - high // 2 + 2), (5, high // 2 + 2), 0, 0, 360, 255, -1)
+        rgb[y0:y1, x0:x1] = cv2.inpaint(rgb[y0:y1, x0:x1].clip(0, 255).astype("uint8"), flame[y0:y1, x0:x1], 5, cv2.INPAINT_TELEA)
     rgb = lighter(rgb, times)
+    for x, y, _ in flames:
+        black_wick(rgb, x, y)
     shadow = np.zeros(SIZE, np.float32)
-    shadow[y0:y1, x0:x1] = shade
+    shadow[STATUE[1]:STATUE[3], STATUE[0]:STATUE[2]] = shade
     alpha = a + shadow * (1 - a)
     rgb = rgb * (a / np.maximum(alpha, 1e-4))[..., None]
     candle = np.maximum(soft(CANDLES[0], by=.7) * (rows() > 1187), soft(CANDLES[1], by=.7) * (rows() > 1212))
-    for x, y, _ in flames:
-        candle = np.maximum(candle, soft([(x - 1, y - 12), (x + 2, y - 12), (x + 2, y + 1), (x - 1, y + 1)], by=.5))
     return rgb * (1 - candle[..., None]) + cold * candle[..., None], np.maximum(alpha, candle)
 
 
@@ -191,7 +197,10 @@ def stone_masks(whole, broken, layers):
                 mine &= ~((layers[others][1] > layers[piece][1]) & (layers[others][1] > .02))
         for name, target in ((f"stone-{piece}", whole), (f"stone-{piece}-ruined", broken)):
             add = (target - always) / np.maximum(1 - always, .02) * mine
-            out[name] = np.where(add > .06, add, 0)
+            add = np.where(add > .06, add, 0)
+            # The browser scales and places each mask on its own, so they must overlap where both are wall, or a line shows between them.
+            around = cv2.dilate((add > .5).astype("uint8"), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * OVERLAP + 1,) * 2)) > 0
+            out[name] = np.where(around & (target > .98), 1, add)
     return out
 
 

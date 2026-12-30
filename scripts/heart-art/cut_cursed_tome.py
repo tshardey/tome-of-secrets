@@ -111,6 +111,12 @@ def dim(room, ruin):
     return g.clip(.45, 1.15)
 
 
+def black_wick(im, x, y):
+    """Draws a burnt wick into the picture where a flame stood."""
+    wick = cv2.resize(cv2.line(np.zeros((320, 320), "uint8"), (160, 242), (163, 208), 255, 9), (80, 80), interpolation=cv2.INTER_AREA)
+    im[y - 60:y + 20, x - 40:x + 40] *= 1 - .92 * (wick[..., None] / 255)
+
+
 def unlit_candles(cold, ruin):
     """The candles that the ruin does not have, put out by hand: no flame, a wick, and none of the light close to it."""
     out = cold.copy()
@@ -130,8 +136,7 @@ def unlit_candles(cold, ruin):
             flame = np.zeros(SIZE, "uint8")
             cv2.ellipse(flame, (x, y - high // 2 - 1), (6, high // 2 + 2), 0, 0, 360, 255, -1)
             out[y0:y1, x0:x1] = cv2.inpaint(out[y0:y1, x0:x1].clip(0, 255).astype("uint8"), flame[y0:y1, x0:x1], 5, cv2.INPAINT_TELEA)
-        wick = cv2.resize(cv2.line(np.zeros((320, 320), "uint8"), (160, 242), (163, 208), 255, 9), (80, 80), interpolation=cv2.INTER_AREA)
-        out[y0:y1, x0:x1] *= 1 - .92 * (wick[..., None] / 255)
+        black_wick(out, x, y)
     return out
 
 
@@ -182,6 +187,8 @@ def wall(pic, ruined):
         walls[r < 23] = 0
         things[(r < 18) & (r > 15)] = 1
         walls[r < 9] = 1
+    things &= 1 - solid(BESIDE_CASE)
+    cv2.polylines(walls, [np.array(BESIDE_CASE_WALL)], False, 1, 1)
     out = meet_on_ink(gray, walls, things) & inside
     if ruined:
         glass = cv2.dilate(((pic[..., 2] > pic[..., 0] + 7) & (gray > 78)).astype("uint8"), np.ones((5, 5), "uint8"))
@@ -192,6 +199,9 @@ def wall(pic, ruined):
     return low(out.astype(np.float32), .8)
 
 
+# The bookcase's outline is a few px too wide under its top's left end: this is wall.
+BESIDE_CASE = [(1554, 826), (1562, 826), (1564, 831), (1566, 836), (1569, 838), (1570, 850), (1554, 850)]
+BESIDE_CASE_WALL = [(1561, 828), (1562, 832), (1563, 835), (1565, 838), (1567, 840), (1567, 848)]
 HOLES = [(490, 510, 640, 620), (1620, 600, 1790, 760)]  # where the ruin's walls are broken through
 
 

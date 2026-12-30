@@ -168,6 +168,7 @@ The export fails when a size budget breaks. `room.json` holds the room's file, t
 - **Only `shell`, `cabinet` and `statue` have masks of their own.** They change the outline of the wall: its holes, the cabinet's open door, the staff.
 - **A mask spreads from both sides and meets on the ink** (`meet_on_ink`). Growing the wall alone leaked over the skulls.
 - **Judge masks on wine, at 200% or more.** A gray rim that nobody sees on gray stone shows at once. Some of it was painted into the ruin; `no_rim` takes it away.
+- **Masks must overlap** (`OVERLAP`). The browser scales and places each one on its own; where two only touched, a pale line showed at some sizes, though not at 1:1.
 - **The angel's stone is 1.5 times as light as it was drawn** (`ANGEL`); its ink, plinth and candles are not. Give another number as the argument to try it.
 
 ### The ivy
