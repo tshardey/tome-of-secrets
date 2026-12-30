@@ -37,6 +37,15 @@ export function roomOfSection(section) {
 }
 
 /**
+ * Where a sprint is read: its record may name no room, or one this version does not have.
+ * @param {string|null} [key] - A room's key
+ * @returns {string|undefined} That room's section, or the Heart's
+ */
+export function sectionOrHeart(key) {
+    return (getRoom(key) ?? getRoom(HEART))?.section;
+}
+
+/**
  * @param {string} projectId
  * @returns {string|null} The room's key, built or not; null when the project has none or is unknown
  */

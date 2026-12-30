@@ -101,11 +101,13 @@ export const TEST_GROUPS = [
         items: [{ id: 'test-walls-red', name: 'Red', price: 60, swatch: '#7a3730', stone: { dodge: '#0a0000', multiply: '#ff7364' } }]
     },
     {
-        id: 'test-statue', room: '4', name: 'Statue', swaps: true, needs: { project: SEAL }, original: { name: 'The warden', swatch: '#4a4a4a' },
+        id: 'test-statue', room: '4', name: 'Statue', swaps: true, camera: 'vault', needs: { project: SEAL },
+        lockedText: 'Seal the vault to choose the statue.', original: { name: 'The warden', swatch: '#4a4a4a' },
         items: [{ id: 'test-statue-raven', name: 'The raven keeper', price: 80, swatch: '#333333' }]
     },
     {
-        id: 'test-window', room: '4', name: 'Window', swaps: true, needs: { project: SEAL }, original: { name: 'Leaded glass', swatch: '#8a8a8a' },
+        id: 'test-window', room: '4', name: 'Window', swaps: true, needs: { project: SEAL },
+        lockedText: 'Finish 1 repair to choose the window. You have {have}.', original: { name: 'Leaded glass', swatch: '#8a8a8a' },
         items: [{ id: 'test-window-stained', name: 'Stained glass', price: 80, swatch: '#7a3730' }]
     }
 ];

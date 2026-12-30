@@ -16,19 +16,22 @@ window.confirm = () => true; // Mock the confirm function to always return true
  * @param {string} filePath - The path to the HTML/Markdown file relative to the project root.
  */
 global.loadHTML = (filePath) => {
-  const projectRoot = path.resolve(__dirname, '..');
-  const absolutePath = path.resolve(projectRoot, filePath);
-  let html = fs.readFileSync(absolutePath, 'utf8');
-  // Resolve Jekyll {% include %} tags by inlining the included file content
-  html = html.replace(/\{%[-\s]*include\s+([\w/.-]+)\s*[-\s]*%\}/g, (match, includePath) => {
-    const includeAbsPath = path.resolve(projectRoot, '_includes', includePath);
-    if (fs.existsSync(includeAbsPath)) {
-      return fs.readFileSync(includeAbsPath, 'utf8');
-    }
-    return match;
-  });
-  document.body.innerHTML = html;
+  const absolutePath = path.resolve(__dirname, '..', filePath);
+  document.body.innerHTML = resolveIncludes(fs.readFileSync(absolutePath, 'utf8'));
 };
+/**
+ * Resolve Jekyll {% include %} tags by inlining the included file, also inside included files, with
+ * its {{ include.name }} replaced by the tag's name="value" parameters.
+ * @param {string} html
+ * @returns {string}
+ */
+global.resolveIncludes = (html) => html.replace(/\{%[-\s]*include\s+([\w/.-]+)((?:\s+\w+="[^"]*")*)[-\s]*%\}/g, (match, includePath, parameters) => {
+  const includeAbsPath = path.resolve(__dirname, '../_includes', includePath);
+  if (!fs.existsSync(includeAbsPath)) return match;
+  const values = Object.fromEntries([...parameters.matchAll(/(\w+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
+  return resolveIncludes(fs.readFileSync(includeAbsPath, 'utf8')
+    .replace(/\{\{\s*include\.(\w+)\s*\}\}/g, (_, name) => values[name] ?? ''));
+});
 /**
  * Append one shell sheet from _includes/shell/sheets.html (the layout include the Markdown pages
  * don't inline) to the body, with its Liquid tags stripped.

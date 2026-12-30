@@ -4,6 +4,7 @@
 import { DECOR_GROUPS, DEFAULT_SKIN_TONE, ORIGINAL, SKIN_TONES } from '../assets/js/config/decorConfig.js';
 import { findItem, groupsOf, isGroupUnlocked, lookOf, repairsInRoom } from '../assets/js/services/decorRules.js';
 import { restorationProjects } from '../assets/js/character-sheet/data.js';
+import { getRoom } from '../assets/js/restoration/rooms.js';
 
 const NOOK = 'create-cozy-nooks';
 const WITHOUT_NOOK = ['restore-grand-entrance', 'repair-front-desk', 'restore-main-catalog', 'polish-grand-chandelier'];
@@ -50,6 +51,22 @@ describe('the shop', () => {
         expect(findItem('rug-emerald'))
             .toEqual({ group: 'rug', id: 'rug-emerald', name: 'Emerald', price: 40, swatch: '#1f5a40', tint: '#40705a' });
         for (const id of [ORIGINAL, 'rug-gold', 'rug', '', undefined, null]) expect(findItem(id)).toBeNull();
+    });
+});
+
+describe('what the Decorate screen reads of a group', () => {
+    test('its camera is one of its room, and the leather is seen from the nook', () => {
+        DECOR_GROUPS.forEach(({ room, camera = 'room' }) => expect(getRoom(room).cameras).toHaveProperty(camera));
+        expect(DECOR_GROUPS.filter(({ camera }) => camera).map(({ id, camera }) => [id, camera])).toEqual([['booth', 'nook']]);
+    });
+
+    test('one that has to be opened says how, with the right number', () => {
+        DECOR_GROUPS.filter(({ needs }) => needs).forEach(({ needs, lockedText }) => {
+            expect(lockedText).toEqual(expect.any(String));
+            if (!needs.repairs) return;
+            expect(lockedText).toContain(`Finish ${needs.repairs} repairs `);
+            expect(lockedText).toContain('{have}');
+        });
     });
 });
 

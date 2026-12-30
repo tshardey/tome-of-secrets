@@ -68,6 +68,17 @@ function onNavClick(event) {
     }
 }
 
+/**
+ * Point a link of the page at another section. Its address keeps everything before the hash.
+ * @param {HTMLAnchorElement} link
+ * @param {string} section
+ */
+export function pointLinkAt(link, section) {
+    if (!section || link.hash === `#${section}`) return;
+    link.setAttribute('href', `${link.getAttribute('href').split('#')[0]}#${section}`);
+    if (link.dataset.navSection) link.dataset.navSection = section;
+}
+
 function onLegacyButtonClick(event) {
     const target = event.target instanceof Element ? event.target : null;
     const button = target?.closest('[data-tab-target]');

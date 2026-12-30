@@ -14,7 +14,7 @@ import {
 import { createPurchaseSheet, resetPurchaseSheetForTests } from '../assets/js/ui/purchaseSheet.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState } from '../assets/js/character-sheet/storageKeys.js';
-import { initializeTabs } from '../assets/js/tabs.js';
+import { initializeTabs, switchToTab } from '../assets/js/tabs.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 
 const ROOT = path.resolve(__dirname, '..');
@@ -236,7 +236,7 @@ describe('shellNav', () => {
 
     describe('reading-sprint quick action', () => {
         const ACTION = '<a id="qa-sprint" href="/character-sheet.html#heart" data-quick-action="reading-sprint">Start a reading sprint</a>';
-        const ROOM = `<div class="tab-panel" data-tab-panel="heart">
+        const ROOM = `<div class="tab-panel" data-tab-panel="heart" data-room="heart" aria-labelledby="heart-title">
             <h3 data-sprint="heading" tabindex="-1">Read here</h3><button type="button" id="start">Start reading</button>
             <h2 id="heart-title">Heart of the Library</h2></div>`;
 
@@ -297,12 +297,45 @@ describe('shellNav', () => {
         });
 
         test('without the sprint panel it focuses the room title, never the ＋ button', () => {
-            bootRoom('<div class="tab-panel" data-tab-panel="heart"><h2 id="heart-title">Heart</h2></div>');
+            bootRoom('<div class="tab-panel" data-tab-panel="heart" aria-labelledby="heart-title"><h2 id="heart-title">Heart</h2></div>');
             const plus = document.getElementById('plus-btn');
             plus.focus();
             click(plus);
             click(document.getElementById('qa-sprint'));
             expect(document.activeElement.id).toBe('heart-title');
+        });
+
+        describe('with a second room', () => {
+            const SECOND = `<div class="tab-panel" data-tab-panel="test-room" data-room="4" aria-labelledby="test-title">
+                <h3 data-sprint="heading" tabindex="-1">Read here</h3><h2 id="test-title">The Test Chamber</h2></div>`;
+            const sprintFrom = (section, change = () => {}) => {
+                bootRoom(ROOM + SECOND);
+                change(document.querySelector('[data-tab-panel="test-room"]'));
+                switchToTab(section);
+                click(document.getElementById('qa-sprint'));
+                return [activePanel(), location.hash, document.activeElement.closest('[data-tab-panel]')?.dataset.tabPanel];
+            };
+
+            test('in a room it stays there', () => {
+                expect(sprintFrom('test-room')).toEqual(['test-room', '#test-room', 'test-room']);
+            });
+
+            test.each(['heart', 'quests'])('from %s it opens the Heart', (section) => {
+                expect(sprintFrom(section)).toEqual(['heart', '#heart', 'heart']);
+            });
+
+            test('in a room that is still locked it opens the Heart', () => {
+                expect(sprintFrom('test-room', (panel) => { panel.dataset.roomLocked = ''; })).toEqual(['heart', '#heart', 'heart']);
+            });
+
+            test('a link that names another room opens that one, from outside', () => {
+                bootRoom(ROOM + SECOND);
+                switchToTab('quests');
+                const link = document.getElementById('qa-sprint');
+                link.setAttribute('href', '/character-sheet.html#test-room');
+                click(link);
+                expect(activePanel()).toBe('test-room');
+            });
         });
 
         test('on a page without sections the link navigates', () => {

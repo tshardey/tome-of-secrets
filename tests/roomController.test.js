@@ -4,7 +4,7 @@
 import fs from 'fs';
 import path from 'path';
 import { displayCalculationReceipt } from '../assets/js/character-sheet/ui.js';
-import { HeartRoomController } from '../assets/js/controllers/HeartRoomController.js';
+import { RoomController } from '../assets/js/controllers/RoomController.js';
 import { StateAdapter, STATE_EVENTS } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { dungeonRooms, heartRoom, restorationProjects, wings } from '../assets/js/character-sheet/data.js';
@@ -85,8 +85,8 @@ const buildAtmosphereRows = () => createAtmosphericBuffViewModel(stateAdapter.st
 function mount() {
     session?.destroy();
     session = createSprintSession({ stateAdapter, getForcedBuffIds: () => [] });
-    controller = new HeartRoomController(stateAdapter, document.querySelector('form'), {
-        createScene, saveState, onQuestStarted, sprintSession: session, ui: { buildAtmosphereRows }
+    controller = new RoomController(stateAdapter, document.querySelector('form'), {
+        createScene, saveState, onQuestStarted, sprintSession: session, ui: { buildAtmosphereRows }, room: heartRoom
     });
     controller.initialize();
 }

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   A room of the library, first the Heart (_includes/character-sheet/tabs/heart.html): its picture
-   beside the reading sprint and the project list, or the Decorate screen. HeartRoomController.js
+   A room of the library, first the Heart (_includes/character-sheet/room.html): its picture
+   beside the reading sprint and the project list, or the Decorate screen. RoomController.js
    fills the list, components/SprintPanel.js the sprint and components/DecoratePanel.js Decorate;
    components/RoomScene.js draws the picture, and its header comment lists what these rules must
    provide. Every room shares these rules; the class names keep the Heart's name.
@@ -85,6 +85,11 @@
     grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
     gap: 20px;
     align-items: start;
+}
+
+/* A room still locked */
+.heart-room .heart-room__layout[hidden] {
+    display: none;
 }
 
 /* --------------------------------------------------------------------------

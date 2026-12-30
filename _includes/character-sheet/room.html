@@ -1,0 +1,50 @@
+<!-- One room of the library (RoomController.js draws it, components/RoomScene.js owns the picture).
+     Each room's own file in tabs/ includes this, with `section` (as in the room's data), `title_id`
+     and `title`. The class names and data-heart are the same in every room.
+     Opened from Restoration; not in the nav groups.
+     Whatever is marked data-heart-rest is hidden during a reading sprint, and with the value
+     "undecorated" also while Decorate is open. -->
+<section class="tab-panel" data-tab-panel="{{ include.section }}" aria-labelledby="{{ include.title_id }}">
+<div class="heart-room">
+    <div class="heart-room__bar">
+        <a class="rpg-btn rpg-btn-secondary heart-room__link" data-nav-section="restoration" href="{{ site.baseurl }}/character-sheet.html#restoration">Back to Restoration</a>
+        <button type="button" class="rpg-btn rpg-btn-secondary" data-heart="theme" data-heart-rest>Light theme</button>
+        <button type="button" class="rpg-btn rpg-btn-secondary" data-heart="decorate-open" data-heart-rest="undecorated">Decorate</button>
+    </div>
+
+    <!-- While the room may not be entered yet, this stands in place of everything below. -->
+    <div data-heart="locked" hidden>
+        <h2 class="heart-room__title">{{ include.title }}</h2>
+        <p>This room is still locked.</p>
+    </div>
+
+    <div class="heart-room__layout" data-heart="open">
+        <div class="heart-room__picture">
+            <div class="heart-frame" data-heart="frame">
+                <!-- The scene adds the room after these. -->
+                <div data-heart-rest>
+                    <button type="button" class="rpg-btn rpg-btn-secondary heart-frame__control" data-heart="look">Look closer</button>
+                    <button type="button" class="rpg-btn rpg-btn-secondary heart-frame__control" data-heart="skip" hidden>Skip</button>
+                </div>
+                <!-- Shown by heart-room.css when the scene marks the frame .heart-frame--no-art -->
+                <p class="heart-frame__message">The room's pictures didn't load.<span data-heart-rest="undecorated"> You can still see and start repairs here.</span></p>
+            </div>
+        </div>
+
+        <div class="heart-room__side">
+            <!-- components/SprintPanel.js fills this. Nothing in it may have an id: the sheet's form
+                 saves every element with one. -->
+            <section class="heart-sprint" data-heart="sprint" aria-label="Reading sprint"></section>
+            <!-- components/DecoratePanel.js fills this. No ids here either. -->
+            <section class="heart-decorate" data-heart="decorate" aria-label="Decorate the room" hidden></section>
+            <div data-heart-rest="undecorated">
+                <h2 class="heart-room__title" id="{{ include.title_id }}">{{ include.title }}</h2>
+                <p class="heart-room__progress" data-heart="progress"></p>
+                <ul class="heart-projects" data-heart="projects"></ul>
+            </div>
+        </div>
+    </div>
+
+    <p class="visually-hidden" aria-live="polite" data-heart="live"></p>
+</div>
+</section>

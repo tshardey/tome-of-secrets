@@ -92,16 +92,20 @@ function initSidebar() {
 // --- Quick actions (＋ sheet) ----------------------------------------------
 
 const QUICK_ACTIONS = {
-    'reading-sprint': () => {
-        // Opens the setup (or the sprint in progress); it never starts one.
-        if (!switchToTab('heart', { scroll: false })) return false;
+    'reading-sprint': (link) => {
+        // Opens the setup (or the sprint in progress); it never starts one. In a room it stays there;
+        // from anywhere else, or a room still locked, it goes where the link does.
+        const here = document.querySelector('[data-tab-panel].active[data-room]:not([data-room-locked])');
+        const section = here?.dataset.tabPanel ?? link.hash.slice(1);
+        if (!switchToTab(section, { scroll: false })) return false;
         window.dispatchEvent(new CustomEvent(READING_SPRINT_EVENT));
         // The panel comes first in the room, right below the picture that the phone pins over the
         // scrolling part, so the top of the page is where it can be seen. At once: focus() then
         // scrolls only if a very low window still hides it.
         window.scrollTo({ top: 0, behavior: 'instant' });
-        const heading = document.querySelector('[data-tab-panel="heart"] [data-sprint="heading"]')
-            || document.getElementById('heart-title');
+        const panel = document.querySelector('[data-tab-panel].active');
+        const heading = panel.querySelector('[data-sprint="heading"]')
+            || document.getElementById(panel.getAttribute('aria-labelledby'));
         if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1;
         // A heading, not a button: a held Enter must not press anything.
         heading?.focus();
@@ -170,7 +174,7 @@ function onQuickAction(event, link) {
     event.preventDefault();
     closeSheet('plus-sheet');
     // A section that isn't on this page also falls back to navigating.
-    if (!action()) window.location.href = link.href;
+    if (!action(link)) window.location.href = link.href;
 }
 
 // --- Wiring ----------------------------------------------------------------

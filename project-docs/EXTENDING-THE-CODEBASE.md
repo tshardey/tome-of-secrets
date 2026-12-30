@@ -489,7 +489,7 @@ The character sheet now uses a **controller-based architecture** for better main
 - `QuestController` - Quest management (adding, editing, completing, discarding)
 - `FundController` - Fund balance, deduct form, and deduction receipt log
 - `BuffController` - Temporary and atmospheric buffs
-- `HeartRoomController` - The Heart of the Library room (see [below](#the-heart-of-the-library-room))
+- `RoomController` - A room of the library, one controller for each built room (see [below](#the-heart-of-the-library-room))
 - `EndOfMonthController` - End of month processing
 - `DungeonDeckController` - Dungeon room/encounter card draw
 - `AtmosphericBuffDeckController` - Atmospheric buff card draw
@@ -619,7 +619,7 @@ The `heart` section draws a room that improves with each repair. Its parts:
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
 | `assets/js/viewModels/roomViewModel.js` | Pure: from a room and saved values to a description of what it shows, with its layers, objects, colors and projects. |
 | `assets/js/components/RoomScene.js` | Draws any room from its data and that description, loads the pictures and moves the camera. Knows nothing about the save. Its header lists what `heart-room.css` must provide. |
-| `assets/js/controllers/HeartRoomController.js` | Reads the save, plays finished repairs, and decides whether the sprint, Decorate or playback has the room, in that order. `SprintPanel.js` and `DecoratePanel.js` draw the two screens beside the picture. |
+| `assets/js/controllers/RoomController.js`, `_includes/character-sheet/room.html` | One controller and one markup file for every room; `character-sheet.js` builds a controller for each of `builtRooms()`. Reads the save, plays finished repairs, and decides whether the sprint, Decorate or playback has the room, in that order. `SprintPanel.js` and `DecoratePanel.js` draw the two screens beside the picture. |
 
 The room must work with no pictures at all: a layer that fails shows a message, and an object or a color
 that fails is left out. The panels are inside the character sheet's form, which saves every field that
@@ -647,9 +647,9 @@ If an item is removed, players keep their purchase record and its points stay sp
 the original look.
 
 A new *group* is more work: its entry in `DECOR_GROUPS`, with the key of its `room`, its mask and an entry in `tints` and `masks` in
-`heartRoom.json`, its text in `LOCKED_TEXTS` and its camera in `pickDecor()` in `HeartRoomController.js`
-(every group but `booth` shows the whole room), and a new schema version, since `roomDecor.inUse` gains
-a field.
+`heartRoom.json`. With `needs` it also has a `lockedText`, where `{have}` becomes the number of repairs shown,
+and `camera` names the camera to choose it with (without one, the whole room shows). No migration is needed:
+the save keeps the choice of any group.
 
 ### The library map
 
