@@ -2,7 +2,7 @@
  * decorConfig and decorRules: what can be bought, what is unlocked and which colors show.
  */
 import { DECOR_GROUPS, DEFAULT_SKIN_TONE, ORIGINAL, SKIN_TONES } from '../assets/js/config/decorConfig.js';
-import { findItem, isGroupUnlocked, lookOf, repairsInRoom } from '../assets/js/services/decorRules.js';
+import { findItem, groupsOf, isGroupUnlocked, lookOf, repairsInRoom } from '../assets/js/services/decorRules.js';
 import { restorationProjects } from '../assets/js/character-sheet/data.js';
 
 const NOOK = 'create-cozy-nooks';
@@ -13,7 +13,11 @@ const HEX = /^#[0-9a-f]{6}$/;
 
 const PLAIN = { walls: ORIGINAL, rug: ORIGINAL, booth: ORIGINAL };
 const NOTHING = { walls: null, rug: null, booth: null };
-const look = (options) => lookOf({ inUse: PLAIN, ownedIds: [], preview: null, repairedIds: ALL, ...options });
+/** The color of each group's look; null is the original. */
+const look = (options) => {
+    const shown = lookOf('heart', { inUse: PLAIN, ownedIds: [], preview: null, repairedIds: ALL, ...options });
+    return Object.fromEntries(Object.entries(shown).map(([group, item]) => [group, item && item.tint]));
+};
 
 describe('the shop', () => {
     test('the eight items cost 410 and every id is unique', () => {
@@ -74,6 +78,12 @@ describe('unlocking', () => {
         expect(isGroupUnlocked('walls', [...elsewhere, 'no-such-project'])).toBe(false);
     });
 
+    test('every group belongs to the Heart, and no other room has any yet', () => {
+        expect(groupsOf('heart')).toEqual(DECOR_GROUPS);
+        expect(groupsOf('4')).toEqual([]);
+        expect(groupsOf(undefined)).toEqual([]);
+    });
+
     test('an unknown group and no repairs are locked', () => {
         expect(isGroupUnlocked('ceiling', ALL)).toBe(false);
         expect(isGroupUnlocked('rug', undefined)).toBe(false);
@@ -87,6 +97,10 @@ describe('lookOf', () => {
     test('owned items in use show their tint; the original look is null', () => {
         expect(look({ inUse: IN_USE, ownedIds: OWNED })).toEqual({ walls: '#67506f', rug: '#40705a', booth: '#465a80' });
         expect(look({ ownedIds: OWNED })).toEqual(NOTHING);
+    });
+
+    test('a look is the whole item, as findItem gives it', () => {
+        expect(lookOf('heart', { inUse: IN_USE, ownedIds: OWNED, preview: null, repairedIds: ALL }).rug).toEqual(findItem('rug-emerald'));
     });
 
     test('a preview wins, owned or not, and only in its own group', () => {

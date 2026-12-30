@@ -161,6 +161,7 @@
     "seal-cursed-vault": {
         "id": "seal-cursed-vault",
         "wingId": "5",
+        "room": "4",
         "name": "Seal the Cursed Vault",
         "cost": 40,
         "description": "Dark magic seeps from the vault doors. Proper wards and seals are needed.",
@@ -176,6 +177,7 @@
     "cleanse-darkened-halls": {
         "id": "cleanse-darkened-halls",
         "wingId": "5",
+        "room": "1",
         "name": "Cleanse the Darkened Halls",
         "cost": 35,
         "description": "Shadows cling too thickly here. Light and purification rituals are needed.",
@@ -190,6 +192,7 @@
     "restore-protective-wards": {
         "id": "restore-protective-wards",
         "wingId": "5",
+        "room": "11",
         "name": "Restore the Protective Wards",
         "cost": 45,
         "description": "Ancient symbols carved into doorframes and windowsills need to be retraced and empowered.",
@@ -202,6 +205,7 @@
     "restore-grand-entrance": {
         "id": "restore-grand-entrance",
         "wingId": "6",
+        "room": "heart",
         "name": "Restore the Grand Entrance",
         "cost": 20,
         "description": "The grand double doors and welcome mat need attention. First impressions matter.",
@@ -214,6 +218,7 @@
     "repair-front-desk": {
         "id": "repair-front-desk",
         "wingId": "6",
+        "room": "heart",
         "name": "Repair the Front Desk",
         "cost": 25,
         "description": "Where books are checked in and out. The desk needs refinishing and organization.",
@@ -226,6 +231,7 @@
     "create-cozy-nooks": {
         "id": "create-cozy-nooks",
         "wingId": "6",
+        "room": "heart",
         "name": "Create Cozy Reading Nooks",
         "cost": 30,
         "description": "Comfortable chairs, good lighting, and spaces designed for getting lost in stories.",
@@ -238,6 +244,7 @@
     "restore-main-catalog": {
         "id": "restore-main-catalog",
         "wingId": "6",
+        "room": "heart",
         "name": "Restore the Main Card Catalog",
         "cost": 35,
         "description": "The central organizational system for the entire library. Massive and crucial.",
@@ -252,6 +259,7 @@
     "polish-grand-chandelier": {
         "id": "polish-grand-chandelier",
         "wingId": "6",
+        "room": "heart",
         "name": "Polish the Grand Chandelier",
         "cost": 40,
         "description": "A stunning centerpiece that lights the heart of the library. Each crystal must sparkle.",

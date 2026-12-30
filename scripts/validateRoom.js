@@ -1,0 +1,216 @@
+/**
+ * Checks the description of one library room (assets/data/heartRoom.json and its siblings): every
+ * name in it leads somewhere, every layer is painted once, no object or spot appears twice, no mask
+ * is left over, and everything lies inside the room.
+ *
+ * Pure functions, shared by scripts/validate-data.js and the Jest suite, so the rules live in one
+ * place.
+ */
+
+/** The width and height of a room's picture, in which its spots are measured. */
+const ROOM_SIZE = 2048;
+const SECTIONS = ['key', 'section', 'name', 'themes', 'imageBase', 'stack', 'over', 'shows', 'layers', 'figures',
+    'objects', 'tints', 'masks', 'effects', 'glows', 'cameras', 'readingCamera', 'without', 'spots', 'palette', 'projects'];
+const RULE_PARTS = ['all', 'none', 'atLeast', 'choice'];
+const THEMES = ['dark', 'light'];
+const isHex = (value) => /^#[0-9a-f]{6}$/i.test(value);
+/** What an item must have for each `blend` of a tint. */
+const BLENDS = {
+    color: ({ tint }) => isHex(tint),
+    stone: ({ stone }) => isHex(stone?.dodge) && isHex(stone?.multiply)
+};
+const PALETTE = ['accent', 'panel', 'border', 'text', 'bright', 'muted', 'back'];
+const ORIGINAL = 'original';
+
+const isPoint = (value) => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
+
+/** [left, top, width, height] in percent of the room. */
+function isInsideRoom(box) {
+    if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite)) return false;
+    const [left, top, width, height] = box;
+    return left >= 0 && top >= 0 && width > 0 && height > 0 && left + width <= 100 && top + height <= 100;
+}
+
+/** The space around a spot: above its foot on the floor, around its center on the wall. */
+function isSpotInsideRoom({ kind, foot, free }) {
+    if (!isPoint(foot) || !isPoint(free)) return false;
+    const percent = (n) => (n / ROOM_SIZE) * 100;
+    const [[x, y], [width, height]] = [foot, free];
+    return isInsideRoom([x - width / 2, kind === 'wall' ? y - height / 2 : y - height, width, height].map(percent));
+}
+
+/**
+ * @param {Object} room - the parsed file
+ * @param {Object} catalogs - what it refers to
+ * @param {Object} catalogs.items - allItems.json, by name
+ * @param {Object} catalogs.atmosphericBuffs
+ * @param {Object} catalogs.restorationProjects - by id
+ * @param {Object[]} catalogs.decorGroups - DECOR_GROUPS from decorConfig.js
+ * @returns {string[]} One message per problem
+ */
+export function validateRoom(room, { items, atmosphericBuffs, restorationProjects, decorGroups }) {
+    const { key, themes, imageBase, stack, over, shows, layers, figures, objects, tints, masks, effects, cameras,
+        readingCamera, lights, without, spots, palette, projects } = room;
+    const errors = [];
+    const check = (isValid, message) => {
+        if (!isValid) errors.push(message);
+    };
+
+    SECTIONS.forEach((section) => check(room[section], `${section} is missing`));
+    if (errors.length > 0) return errors;
+
+    check(Array.isArray(themes) && themes.length > 0, 'themes is not a list with at least one theme');
+    for (const theme of themes) check(THEMES.includes(theme), `unknown theme "${theme}"`);
+    check(imageBase.endsWith('/'), 'imageBase does not end with a slash');
+    for (const [section, boxes] of Object.entries({ layers, figures, masks })) {
+        for (const [name, box] of Object.entries(boxes)) {
+            check(isInsideRoom(box), `${section}.${name} is not a box inside the room (0 to 100 percent)`);
+        }
+    }
+
+    const painted = [...stack, ...over];
+    for (const layer of new Set(painted)) {
+        check(painted.filter((other) => other === layer).length === 1, `layer "${layer}" is painted more than once`);
+    }
+    for (const layer of new Set([...Object.keys(layers), ...Object.keys(shows)])) {
+        check(painted.includes(layer), `layer "${layer}" is in neither stack nor over`);
+    }
+    // Only the base picture fills the room and always shows. Any other such layer is a typo.
+    for (const layer of new Set(painted)) {
+        check(layer === stack[0] || Object.hasOwn(layers, layer) || Object.hasOwn(shows, layer),
+            `layer "${layer}" has neither a box in layers nor a rule in shows`);
+    }
+
+    const projectIds = Object.keys(projects);
+    const roomGroups = decorGroups.filter((group) => group.room === key);
+    for (const { id, needs } of roomGroups) {
+        check(!needs?.project || projectIds.includes(needs.project),
+            `group "${id}" needs "${needs?.project}", which is no project of this room`);
+        check(!needs?.repairs || needs.repairs <= projectIds.length,
+            `group "${id}" needs ${needs?.repairs} repairs, more than this room has`);
+    }
+    /** Who carries the rule, for the message; `rule` is one `shows`, see the plan of the rooms. */
+    const checkRule = (owner, rule) => {
+        if (rule === null || typeof rule !== 'object') {
+            check(false, `${owner} has a rule that is not an object`);
+            return;
+        }
+        Object.keys(rule).forEach((part) => check(RULE_PARTS.includes(part), `${owner} has unknown part "${part}"`));
+        for (const part of ['all', 'none']) {
+            if (rule[part] === undefined) continue;
+            if (!Array.isArray(rule[part])) {
+                check(false, `${owner} has an "${part}" that is not a list`);
+                continue;
+            }
+            rule[part].forEach((id) => check(projectIds.includes(id), `${owner} names "${id}", which is no project of this room`));
+        }
+        if (rule.atLeast !== undefined) {
+            check(Number.isInteger(rule.atLeast) && rule.atLeast >= 1 && rule.atLeast <= projectIds.length,
+                `${owner} has atLeast ${rule.atLeast}, not a number from 1 to ${projectIds.length}`);
+        }
+        if (rule.choice === undefined) return;
+        if (!Array.isArray(rule.choice) || rule.choice.length !== 2) {
+            check(false, `${owner} has a choice that is not [group, item]`);
+            return;
+        }
+        const [groupId, itemId] = rule.choice;
+        const group = roomGroups.find(({ id, swaps }) => id === groupId && swaps);
+        check(group, `${owner} has a choice of "${groupId}", which is no group of this room that swaps pictures`);
+        check(!group || itemId === ORIGINAL || group.items.some(({ id }) => id === itemId), `${owner} has unknown choice "${itemId}"`);
+    };
+    Object.entries(shows).forEach(([layer, rule]) => checkRule(`shows.${layer}`, rule));
+
+    const buffIds = new Set(Object.values(atmosphericBuffs).map(({ id }) => id));
+    const spotIds = new Set(spots.map(({ id }) => id));
+    const objectIds = new Set(objects.map(({ id }) => id));
+    for (const id of objectIds) {
+        check(objects.filter((object) => object.id === id).length === 1, `more than one object is called "${id}"`);
+    }
+    for (const { id, spot, picture = id, files = [], buff, item, needs, standIn, shows: rule } of objects) {
+        if (spot) {
+            check(spotIds.has(id), `object "${id}" is no spot of this room`);
+            continue;
+        }
+        check(!spotIds.has(id), `object "${id}" has the id of a spot`);
+        // The scene waits for this picture.
+        check(files.includes(picture), `object "${id}" has no file of its own name, "${picture}"`);
+        for (const file of files) {
+            check(Object.hasOwn(figures, file), `object "${id}" uses "${file}", which has no place in figures`);
+        }
+        check(!buff || buffIds.has(buff), `object "${id}" has unknown atmospheric buff "${buff}"`);
+        check(!item || Object.hasOwn(items, item), `object "${id}" has unknown item "${item}"`);
+        check(!needs || objectIds.has(needs), `object "${id}" needs unknown object "${needs}"`);
+        check(!standIn || objectIds.has(standIn), `object "${id}" has unknown stand-in "${standIn}"`);
+        if (rule !== undefined) checkRule(`object "${id}"`, rule);
+    }
+    without.forEach((buff) => check(buffIds.has(buff), `without names unknown atmospheric buff "${buff}"`));
+
+    for (const id of spotIds) {
+        check(spots.filter((spot) => spot.id === id).length === 1, `more than one spot is called "${id}"`);
+    }
+    for (const spot of spots) {
+        check(['floor', 'wall'].includes(spot.kind), `spot "${spot.id}" is neither floor nor wall`);
+        check(isSpotInsideRoom(spot), `spot "${spot.id}" is not inside the room, with its free space`);
+        check(spot.scale > 0, `spot "${spot.id}" has no scale`);
+        check(spot.name, `spot "${spot.id}" has no name`);
+        check(typeof spot.flip === 'boolean', `spot "${spot.id}" does not say whether to flip`);
+    }
+
+    for (const [group, { blend, always, maskPrefix, pieces = [] }] of Object.entries(tints)) {
+        const hasPaint = Object.hasOwn(BLENDS, blend) ? BLENDS[blend] : null;
+        check(hasPaint, `tint "${group}" has unknown blend "${blend}"`);
+        const sold = roomGroups.find(({ id, swaps }) => id === group && !swaps);
+        check(sold, `tint "${group}" is no group of this room that lays a color`);
+        for (const item of (hasPaint && sold?.items) || []) {
+            check(hasPaint(item), `item "${item.id}" lacks the colors that the blend "${blend}" of its tint needs`);
+        }
+        check(Object.hasOwn(masks, always), `tint "${group}" uses "${always}", which has no place in masks`);
+        check(pieces.length === 0 || maskPrefix, `tint "${group}" has pieces but no maskPrefix`);
+        for (const piece of pieces) {
+            check(Object.hasOwn(layers, piece), `tint "${group}" has piece "${piece}", which has no place in layers`);
+        }
+    }
+
+    const usedMasks = Object.values(tints).map(({ always }) => always);
+    for (const name of Object.keys(masks)) {
+        check(usedMasks.includes(name), `masks.${name} is used by no tint`);
+    }
+
+    for (const id of Object.keys(effects)) {
+        check(objectIds.has(id), `effect "${id}" belongs to no object`);
+    }
+    for (const [name, camera] of Object.entries(cameras)) {
+        check(Array.isArray(camera) && camera.length === 3 && camera.every(Number.isFinite),
+            `camera "${name}" is not three numbers (x, y, zoom)`);
+    }
+    check(Object.hasOwn(cameras, 'room'), 'camera "room" is missing');
+    check(Object.hasOwn(cameras, readingCamera), `unknown reading camera "${readingCamera}"`);
+    PALETTE.forEach((name) => check(isHex(palette[name]), `palette.${name} is not a full hex color`));
+
+    for (const [id, { camera, pin, outline }] of Object.entries(projects)) {
+        check(isPoint(pin) && outline, `project "${id}" has no pin or no outline`);
+        const project = Object.hasOwn(restorationProjects, id) ? restorationProjects[id] : null;
+        check(project, `unknown restoration project "${id}"`);
+        check(!project || project.room === key, `project "${id}" belongs to room "${project?.room}", not to this one`);
+        check(Object.hasOwn(cameras, camera), `project "${id}" has unknown camera "${camera}"`);
+    }
+    for (const [id, project] of Object.entries(restorationProjects)) {
+        check(project.room !== key || Object.hasOwn(projects, id), `project "${id}" of this room is missing from projects`);
+    }
+    check(!lights || room.flames?.length > 0, 'lights has no flames to light');
+    check(!lights || projectIds.includes(lights), `lights names "${lights}", which is no project of this room`);
+    return errors;
+}
+
+/**
+ * The `room` of each restoration project: the Heart, or a dungeon room, built or not.
+ * @param {Object} restorationProjects
+ * @param {Object} dungeonRooms
+ * @returns {string[]} One message per problem
+ */
+export function validateProjectRooms(restorationProjects, dungeonRooms) {
+    return Object.entries(restorationProjects)
+        .filter(([, { room }]) => room !== undefined && room !== 'heart'
+            && !(typeof room === 'string' && Object.hasOwn(dungeonRooms, room)))
+        .map(([id, { room }]) => `Restoration project "${id}" has unknown room "${room}"`);
+}

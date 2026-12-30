@@ -1,14 +1,33 @@
 /**
- * decorRules - the pure rules of decorating the Heart room: what is unlocked, and which colors
- * are on show. Buying is StateAdapter.buyDecoration; prices and names are in decorConfig.js.
+ * decorRules - the pure rules of decorating the library's rooms: what is unlocked, and what is on
+ * show. Buying is StateAdapter.buyDecoration; prices and names are in decorConfig.js.
  */
 
 import { DECOR_GROUPS } from '../config/decorConfig.js';
-import { isHeartProject } from '../restoration/heartWing.js';
+import { roomOfProject } from '../restoration/rooms.js';
+
+/**
+ * @param {string} roomKey
+ * @returns {Object[]} The groups of decorConfig.js for that room, in its order
+ */
+export function groupsOf(roomKey) {
+    return DECOR_GROUPS.filter(({ room }) => room === roomKey);
+}
+
+/**
+ * @typedef {Object} DecorItem
+ * @property {string} group
+ * @property {string} id
+ * @property {string} name
+ * @property {number} price
+ * @property {string} swatch
+ * @property {string} [tint]
+ * @property {{ dodge: string, multiply: string }} [stone]
+ */
 
 /**
  * @param {string} itemId
- * @returns {{ group: string, id: string, name: string, price: number, swatch: string, tint: string }|null}
+ * @returns {DecorItem|null}
  *   null for an item the shop does not sell, and for the free original look
  */
 export function findItem(itemId) {
@@ -31,33 +50,37 @@ export function repairsInRoom(completedIds, shownIds) {
 }
 
 /**
+ * Counts the repairs of the group's own room; other rooms' do not count.
  * @param {string} groupId
- * @param {string[]} repairedIds - Repairs the room has shown; other wings' projects do not count
- * @returns {boolean}
+ * @param {string[]} repairedIds - Repairs their rooms have shown
+ * @returns {boolean} Always true for a group without `needs`
  */
 export function isGroupUnlocked(groupId, repairedIds) {
-    const needs = DECOR_GROUPS.find(({ id }) => id === groupId)?.needs;
-    if (!needs) return false;
-    const repaired = new Set((repairedIds || []).filter(isHeartProject));
+    const group = DECOR_GROUPS.find(({ id }) => id === groupId);
+    if (!group) return false;
+    const { needs, room } = group;
+    if (!needs) return true;
+    const repaired = new Set((repairedIds || []).filter((id) => roomOfProject(id) === room));
     return needs.project ? repaired.has(needs.project) : repaired.size >= needs.repairs;
 }
 
 /**
- * The tint of each group, or null for its original look: also when the group is locked, the item
- * is unknown or from another group, or the one in use is not owned.
+ * The item each of a room's groups shows, or null for the original look: also when the group is
+ * locked, the item is unknown or from another group, or the one in use is not owned.
+ * @param {string} roomKey
  * @param {{ inUse: Object<string, string>, ownedIds: string[],
  *   preview: { group: string, itemId: string }|null, repairedIds: string[] }} options
  *   `preview`: the item being tried. It wins over `inUse` and need not be owned.
- * @returns {{ walls: string|null, rug: string|null, booth: string|null }}
+ * @returns {Object<string, DecorItem|null>} By group id
  */
-export function lookOf({ inUse, ownedIds, preview, repairedIds }) {
-    return Object.fromEntries(DECOR_GROUPS.map(({ id: group }) => {
+export function lookOf(roomKey, { inUse, ownedIds, preview, repairedIds }) {
+    return Object.fromEntries(groupsOf(roomKey).map(({ id: group }) => {
         const trying = preview?.group === group;
         const itemId = trying ? preview.itemId : inUse?.[group];
         const item = findItem(itemId);
         const shows = item?.group === group
             && (trying || (ownedIds || []).includes(itemId))
             && isGroupUnlocked(group, repairedIds);
-        return [group, shows ? item.tint : null];
+        return [group, shows ? item : null];
     }));
 }

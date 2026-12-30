@@ -2,7 +2,7 @@
  * HeartRoomScene - the picture of the Heart of the Library: a stack of layers that line up,
  * the objects in front of them, a camera, and an outline to select each repair.
  *
- * It draws what heartRoomViewModel describes and knows nothing about the save. Positions come
+ * It draws what roomViewModel describes and knows nothing about the save. Positions come
  * from heartRoom.json; looks and fades from heart-room.css.
  *
  * NOTES FOR THE CONTROLLER
@@ -495,7 +495,7 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
             tint.el.classList.remove('on');
             return;
         }
-        tint.el.style.backgroundColor = look.color;
+        tint.el.style.backgroundColor = look.paint[0].color; // the Heart's tints have one layer
         tint.wanted.forEach((mask) => loadExtra(mask, () => tints.forEach(drawTint)));
         drawTint(tint);
     }
@@ -552,7 +552,7 @@ export function createHeartRoomScene({ frame, onSelect, onTint = () => {} }) {
     }
 
     /**
-     * Draw a view from createHeartRoomViewModel, plus `selectedId`.
+     * Draw a view from createRoomViewModel, plus `selectedId`.
      *
      * Resolves once the room is visible or, with `lightChandelier`, when the candles have
      * finished catching. See the notes for the controller at the top of this file.

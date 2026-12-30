@@ -1,9 +1,4 @@
-import {
-    createHeartRoomViewModel,
-    layersAddedBy,
-    pendingRepairs,
-    visibleLayers
-} from '../assets/js/viewModels/heartRoomViewModel.js';
+import * as roomViewModel from '../assets/js/viewModels/roomViewModel.js';
 import { createRestorationQuest } from '../assets/js/page-renderers/libraryRenderer.js';
 import { getRewardText } from '../assets/js/restoration/rewardText.js';
 import { getEquippedOrDisplayedItemNames } from '../assets/js/services/RoomVisualizationService.js';
@@ -15,9 +10,14 @@ const [DOORS, DESK, NOOK, CATALOG, LIGHT] = ['restore-grand-entrance', 'repair-f
 const ALL = [DOORS, DESK, NOOK, CATALOG, LIGHT];
 const OTHER_WING = 'restore-card-catalog';
 
+/** This file is about the Heart; rooms.test.js has another room. */
+const visibleLayers = (...args) => roomViewModel.visibleLayers(heartRoom, ...args);
+const layersAddedBy = (...args) => roomViewModel.layersAddedBy(heartRoom, ...args);
+const pendingRepairs = (...args) => roomViewModel.pendingRepairs(heartRoom, ...args);
+
 const layers = (...ids) => [...visibleLayers(ids)].sort();
 const flames = Array.from({ length: 15 }, (_, i) => `flame${i}`);
-const model = (save = {}) => createHeartRoomViewModel({
+const model = (save = {}) => roomViewModel.createRoomViewModel(heartRoom, {
     completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...save
 });
 /** Ids of the objects in the room, sorted. */
@@ -30,7 +30,58 @@ const questFor = (id) => createRestorationQuest(id, '6');
 const COMBINATIONS = Array.from({ length: 2 ** ALL.length }, (_, bits) =>
     ALL.filter((_id, i) => bits & (1 << i)));
 
+/**
+ * The layers for each mix of repairs, written down from the code before rooms were described in
+ * data (2026-12-29). `flames` stands for flame0 to flame14.
+ */
+const LAYERS_BEFORE = [
+    ['', 'rundown'],
+    ['doors', 'doors rundown'],
+    ['desk', 'desk rundown'],
+    ['doors desk', 'desk deskclean doors floor rundown'],
+    ['nook', 'hearth nook rundown'],
+    ['doors nook', 'doors floor hearth hearthclean nook nookclean rundown'],
+    ['desk nook', 'desk deskclean floor hearth hearthclean nook nookclean rundown'],
+    ['doors desk nook', 'desk deskclean doors floor hearth hearthclean nook nookclean rundown walls'],
+    ['catalog', 'catalog rundown'],
+    ['doors catalog', 'catalog doors floor rundown'],
+    ['desk catalog', 'catalog desk deskclean floor rundown'],
+    ['doors desk catalog', 'catalog desk deskclean doors floor rundown walls'],
+    ['nook catalog', 'catalog floor hearth hearthclean nook nookclean rundown'],
+    ['doors nook catalog', 'catalog doors floor hearth hearthclean nook nookclean rundown walls'],
+    ['desk nook catalog', 'catalog desk deskclean floor hearth hearthclean nook nookclean rundown walls'],
+    ['doors desk nook catalog', 'bookcase catalog desk deskclean doors floor hearth hearthclean nook nookclean rundown walls'],
+    ['light', 'chandelier flames rundown unlit'],
+    ['doors light', 'chandelier doors flames floor rundown unlit'],
+    ['desk light', 'chandelier desk deskclean flames floor rundown unlit'],
+    ['doors desk light', 'chandelier desk deskclean doors flames floor rundown unlit walls'],
+    ['nook light', 'chandelier flames floor hearth hearthclean nook nookclean rundown unlit'],
+    ['doors nook light', 'chandelier doors flames floor hearth hearthclean nook nookclean rundown unlit walls'],
+    ['desk nook light', 'chandelier desk deskclean flames floor hearth hearthclean nook nookclean rundown unlit walls'],
+    ['doors desk nook light', 'bookcase chandelier desk deskclean doors flames floor hearth hearthclean nook nookclean rundown unlit walls'],
+    ['catalog light', 'catalog chandelier flames floor rundown unlit'],
+    ['doors catalog light', 'catalog chandelier doors flames floor rundown unlit walls'],
+    ['desk catalog light', 'catalog chandelier desk deskclean flames floor rundown unlit walls'],
+    ['doors desk catalog light', 'bookcase catalog chandelier desk deskclean doors flames floor rundown unlit walls'],
+    ['nook catalog light', 'catalog chandelier flames floor hearth hearthclean nook nookclean rundown unlit walls'],
+    ['doors nook catalog light', 'bookcase catalog chandelier doors flames floor hearth hearthclean nook nookclean rundown unlit walls'],
+    ['desk nook catalog light', 'bookcase catalog chandelier desk deskclean flames floor hearth hearthclean nook nookclean rundown unlit walls'],
+    ['doors desk nook catalog light', 'bookcase catalog chandelier desk deskclean doors flames floor full hearth hearthclean nook nookclean rundown unlit walls']
+];
+
 describe('visibleLayers', () => {
+    test('the Heart shows the same layers as before for all 32 mixes of its repairs', () => {
+        const names = { doors: DOORS, desk: DESK, nook: NOOK, catalog: CATALOG, light: LIGHT };
+        const words = (text) => text.split(' ').filter(Boolean);
+        expect(new Set(LAYERS_BEFORE.map(([repairs]) => repairs)).size).toBe(32);
+        for (const [repairs, expected] of LAYERS_BEFORE) {
+            const ids = words(repairs).map((name) => names[name]);
+            const all = words(expected).flatMap((name) => (name === 'flames' ? flames : name)).sort();
+            expect([repairs, layers(...ids)]).toEqual([repairs, all]);
+            expect([repairs, layers(...ids.reverse())]).toEqual([repairs, all]);
+        }
+    });
+
     test.each([
         ['nothing', [], ['rundown']],
         ['one repair leaves the floor dirty', [DESK], ['desk', 'rundown']],
@@ -104,7 +155,7 @@ describe('pendingRepairs', () => {
     });
 });
 
-describe('createHeartRoomViewModel', () => {
+describe('createRoomViewModel', () => {
     test('a repair the save no longer has is not shown', () => {
         const m = model({ completed: [], shown: [DESK] });
         expect(m.repairedCount).toBe(0);
@@ -198,7 +249,8 @@ describe('createHeartRoomViewModel', () => {
     });
 
     describe('tints', () => {
-        const RED = '#7a2430';
+        const RED = { tint: '#7a2430' };
+        const flat = (color) => [{ blend: 'color', color }];
         const tints = (look, ...repairs) => model({ completed: repairs, shown: repairs, look }).tints;
         const walls = (...repairs) => {
             const [{ masks }] = tints({ walls: RED, rug: null, booth: null }, ...repairs);
@@ -211,15 +263,15 @@ describe('createHeartRoomViewModel', () => {
         });
 
         test('each group has its own color; the rug and the leather have one mask, whatever is repaired', () => {
-            const look = { walls: null, rug: '#123456', booth: '#654321' };
+            const look = { walls: null, rug: { tint: '#123456' }, booth: { tint: '#654321' } };
             const expected = [
-                { group: 'rug', color: '#123456', masks: ['tint-rug'] },
-                { group: 'booth', color: '#654321', masks: ['leather-booth'] }
+                { group: 'rug', paint: flat('#123456'), masks: ['tint-rug'] },
+                { group: 'booth', paint: flat('#654321'), masks: ['leather-booth'] }
             ];
             expect(tints(look)).toEqual(expected);
             expect(tints(look, ...ALL)).toEqual(expected);
-            expect(tints({ ...look, walls: RED }, ...ALL).map(({ group, color }) => [group, color]))
-                .toEqual([['walls', RED], ['rug', '#123456'], ['booth', '#654321']]);
+            expect(tints({ ...look, walls: RED }, ...ALL).map(({ group, paint }) => [group, paint]))
+                .toEqual([['walls', flat(RED.tint)], ['rug', flat('#123456')], ['booth', flat('#654321')]]);
         });
 
         test('wallpaper uses the ruined mask beside each piece not yet repaired', () => {
@@ -314,6 +366,18 @@ describe('getRewardText', () => {
 
 describe('heartRoom.json', () => {
     const inFrame = (n) => n >= 0 && n <= 100;
+
+    test('every layer is painted once, and the reading view is the nook', () => {
+        expect(new Set(heartRoom.stack).size).toBe(heartRoom.stack.length);
+        expect(heartRoom.over).toEqual([]);
+        expect(heartRoom.readingCamera).toBe('nook');
+        expect(heartRoom.lights).toBe(LIGHT);
+    });
+
+    test('there are four places on the floor and four on the wall', () => {
+        expect(heartRoom.spots.map(({ id, kind }) => [id, kind])).toEqual(
+            ['floor', 'wall'].flatMap((kind) => [1, 2, 3, 4].map((n) => [`${kind}-${n}`, kind])));
+    });
 
     test('every Heart project in wings data has room data', () => {
         const heartIds = Object.values(restorationProjects).filter((p) => p.wingId === '6').map((p) => p.id);

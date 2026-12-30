@@ -10,7 +10,7 @@
  * - Type validation
  * - Duplicate display names
  * - Dollar-economy catalog bans (no MULTIPLY, no Ink/Paper, no retired wording; see catalogBans.js)
- * - The Heart room's references and boxes (see validateHeartRoom.js)
+ * - Each library room's references, boxes and rules (see validateRoom.js)
  * - The library map's rooms, hallways and outlines (see validateLibraryMap.js)
  */
 
@@ -18,8 +18,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { findCatalogBanViolations } from './catalogBans.js';
-import { validateHeartRoom } from './validateHeartRoom.js';
+import { validateProjectRooms, validateRoom } from './validateRoom.js';
 import { validateLibraryMap } from './validateLibraryMap.js';
+import { DECOR_GROUPS } from '../assets/js/config/decorConfig.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -539,7 +540,6 @@ function validateAll() {
     const temporaryBuffsFromRewards = loadJSON('temporaryBuffsFromRewards.json');
     const restorationProjects = loadJSON('restorationProjects.json');
     const expansions = loadJSON('expansions.json');
-    const heartRoom = loadJSON('heartRoom.json');
     const libraryMap = loadJSON('libraryMap.json');
 
     if (!items || !genreQuests || !sideQuests || !dungeonRooms || !wings || !expansions) {
@@ -642,10 +642,18 @@ function validateAll() {
     });
     results.validated.push({ category: 'Expansions', count: Object.keys(expansions.expansions || {}).length + 1 });
 
-    if (heartRoom && atmosphericBuffs && restorationProjects) {
-        console.log(`${BLUE}Validating the Heart room...${RESET}`);
-        results.errors.push(...validateHeartRoom(heartRoom, { items, atmosphericBuffs, restorationProjects }));
-        results.validated.push({ category: 'Heart room objects', count: heartRoom.objects?.length ?? 0 });
+    if (atmosphericBuffs && restorationProjects) {
+        console.log(`${BLUE}Validating the library's rooms...${RESET}`);
+        // By name, so a new room is checked without being listed here.
+        const roomFiles = fs.readdirSync(DATA_DIR).filter((name) => /Room\.json$/.test(name));
+        if (roomFiles.length === 0) results.errors.push('No room file (*Room.json) found in assets/data');
+        const catalogs = { items, atmosphericBuffs, restorationProjects, decorGroups: DECOR_GROUPS };
+        for (const filename of roomFiles) {
+            const room = loadJSON(filename);
+            if (room) results.errors.push(...validateRoom(room, catalogs).map((message) => `${filename}: ${message}`));
+        }
+        results.errors.push(...validateProjectRooms(restorationProjects, dungeonRooms));
+        results.validated.push({ category: 'Library rooms with a picture', count: roomFiles.length });
     }
 
     if (libraryMap && dungeonRooms && wings) {

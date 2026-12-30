@@ -2011,7 +2011,7 @@ describe('decorating', () => {
     const buyButton = (groupId = 'walls') => inGroup(groupId, 'buy');
     const isVisible = (el) => !el.closest('[hidden]');
     const isOpen = () => !decorate().hidden;
-    const colorOf = (groupId, view = lastView()) => view.tints.find((tint) => tint.group === groupId)?.color ?? null;
+    const colorOf = (groupId, view = lastView()) => view.tints.find((tint) => tint.group === groupId)?.paint[0].color ?? null;
     const sprintPart = (name) => part('sprint').querySelector(`[data-sprint="${name}"]`);
     /** Each button has a place of its own, as on a screen: the panel compares where taps land. */
     const tap = (el) => el.dispatchEvent(new MouseEvent('click', {
