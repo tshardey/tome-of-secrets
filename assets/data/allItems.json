@@ -90,21 +90,21 @@
         "name": "Blood Fury Tattoo",
         "type": "Wearable",
         "img": "assets/images/rewards/blood-fury-tattoo.png",
-        "bonus": "Earn a +$3 bonus for your next book in a series.",
-        "passiveBonus": "Earn a +$1 bonus for series continuations (passive).",
+        "bonus": "Earn a +$4 bonus for a book featuring rage or retribution for oppressed people.",
+        "passiveBonus": "Earn a +$2 bonus for books featuring rage or retribution for oppressed people (passive).",
         "rewardModifier": {},
         "passiveRewardModifier": {},
         "effects": [
             {
                 "trigger": "ON_QUEST_COMPLETED",
-                "condition": { "tagMatch": [["series"]] },
-                "modifier": { "type": "ADD_FLAT", "resource": "dollars", "value": 3 },
+                "condition": { "tagMatch": [["rage-retribution"]] },
+                "modifier": { "type": "ADD_FLAT", "resource": "dollars", "value": 4 },
                 "slot": "equipped"
             },
             {
                 "trigger": "ON_QUEST_COMPLETED",
-                "condition": { "tagMatch": [["series"]] },
-                "modifier": { "type": "ADD_FLAT", "resource": "dollars", "value": 1 },
+                "condition": { "tagMatch": [["rage-retribution"]] },
+                "modifier": { "type": "ADD_FLAT", "resource": "dollars", "value": 2 },
                 "slot": "passive"
             }
         ]

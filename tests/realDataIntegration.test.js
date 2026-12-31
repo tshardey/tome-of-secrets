@@ -264,7 +264,7 @@ describe('Dollar economy: catalog values match the spec tables', () => {
     // [item, equipped, passive]: spec "Item conversion rule" and "Former Worn Page and journaling" tables
     test.each([
         ["Librarian's Compass", 4, 2], ['Amulet of Duality', 3, 1], ['Cloak of the Story-Weaver', 2, 1],
-        ['Blood Fury Tattoo', 3, 1], ["The Bookwyrm's Scale", 2, 1], ['Key of the Archive', 3, 1],
+        ['Blood Fury Tattoo', 4, 2], ["The Bookwyrm's Scale", 2, 1], ['Key of the Archive', 3, 1],
         ['Tome of Potential', 10, 5], ['Page Sprite', 3, 1], ['Crystal Sprite', 5, 2], ['Pocket Dragon', 4, 2],
         ['Coffee Elemental', 2, 1], ['Lab Assistant Automaton', 3, 1], ['Temporal Sprite', 4, 2],
         ['Ingredient Sprite', 3, 1], ['Herb Dragon', 3, 1], ['Dancing Shoes', 5, 2], ['Dragon Fang', 4, 2],
@@ -276,6 +276,23 @@ describe('Dollar economy: catalog values match the spec tables', () => {
     ])('%s pays +$%i equipped and +$%i passive', (itemName, equipped, passive) => {
         expect(itemDollars(itemName, 'equipped')).toBe(equipped);
         expect(itemDollars(itemName, 'passive')).toBe(passive);
+    });
+
+    // [book tags, equipped, passive]
+    test.each([
+        [['rage-retribution'], 4, 2],
+        [['series', 'rage-retribution'], 4, 2],
+        [['series'], 0, 0],
+        [['fantasy', 'dark', 'series'], 0, 0]
+    ])('Blood Fury Tattoo on a book tagged %j pays +$%i equipped and +$%i passive', (tags, equipped, passive) => {
+        const dollarsWith = (slotState) => resolveWithRealData({
+            trigger: TRIGGERS.ON_QUEST_COMPLETED,
+            payload: TriggerPayload.questCompleted({ questType: 'genre_quest', tags }),
+            baseReward: new Reward({ dollars: 15 }),
+            state: { ...emptyState(), ...slotState }
+        }).dollars;
+        expect(dollarsWith({ [STORAGE_KEYS.EQUIPPED_ITEMS]: [{ name: 'Blood Fury Tattoo' }] })).toBe(15 + equipped);
+        expect(dollarsWith({ [STORAGE_KEYS.PASSIVE_ITEM_SLOTS]: [{ itemName: 'Blood Fury Tattoo' }] })).toBe(15 + passive);
     });
 
     test('Tome of Potential pays nothing on a book under 400 pages', () => {
