@@ -18,13 +18,20 @@ async function drawEveryCard() {
     };
     window.cardPresses = 0;
     window.actions = [];
+    // A room and its encounter share a slot, as in DungeonDeckController: it makes them narrower on a phone
+    const addSlot = (...cards) => {
+        const slot = document.createElement('div');
+        slot.className = 'dungeon-slot-wrapper';
+        slot.append(...cards);
+        add('drawn-card-display', slot);
+    };
     for (const [number, room] of Object.entries(data.dungeonRooms)) {
-        add('drawn-card-display', render.renderRoomCard(dungeon.createDrawnCardViewModel(number).room));
+        addSlot(render.renderRoomCard(dungeon.createDrawnCardViewModel(number).room));
         for (const encounter of room.encountersDetailed) {
             for (const action of ['befriend', 'defeat'].filter((one) => encounter[one])) {
-                add('drawn-card-display', render.renderEncounterCard(
-                    dungeon.createDrawnCardViewModel(number, encounter, action).encounter,
-                    { selectedAction: action, onActionChange: (next) => window.actions.push(next) }
+                const drawn = dungeon.createDrawnCardViewModel(number, encounter, action);
+                addSlot(render.renderRoomCard(drawn.room), render.renderEncounterCard(
+                    drawn.encounter, { selectedAction: action, onActionChange: (next) => window.actions.push(next) }
                 ));
             }
         }
