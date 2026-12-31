@@ -32,7 +32,7 @@ const objectOf = (room, id) => room.objects.find((object) => object.id === id);
 describe('validateRoom', () => {
     test('the real files and the test room are valid', () => {
         expect(problems()).toEqual([]);
-        expect(validateRoom(read('cursedTomeRoom.json'), catalogs)).toEqual([]);
+        for (const name of ['cursedTomeRoom.json', 'hallOfWhispersRoom.json']) expect(validateRoom(read(name), catalogs)).toEqual([]);
         expect(testRoomProblems()).toEqual([]);
     });
 
@@ -295,7 +295,7 @@ describe('the room and the shop (decorConfig.js) agree', () => {
     const room = read('heartRoom.json');
     const sorted = (ids) => [...ids].sort();
 
-    test.each(['heartRoom.json', 'cursedTomeRoom.json'])('%s: every group for sale has its tint or its pictures, and every tint its group', (name) => {
+    test.each(['heartRoom.json', 'cursedTomeRoom.json', 'hallOfWhispersRoom.json'])('%s: every group for sale has its tint or its pictures, and every tint its group', (name) => {
         const { key, tints, shows } = read(name);
         const groups = DECOR_GROUPS.filter((group) => group.room === key);
         expect(sorted(Object.keys(tints))).toEqual(sorted(groups.filter(({ swaps }) => !swaps).map(({ id }) => id)));
@@ -319,7 +319,7 @@ describe('the room and the shop (decorConfig.js) agree', () => {
         expect(css.match(/color: #2a231d;/g)).toHaveLength(1);
     });
 
-    test.each(['heartRoom.json', 'cursedTomeRoom.json'])('%s: every skin tone has its picture, and every such picture its tone', (name) => {
+    test.each(['heartRoom.json', 'cursedTomeRoom.json', 'hallOfWhispersRoom.json'])('%s: every skin tone has its picture, and every such picture its tone', (name) => {
         const tones = read(name).objects.filter(({ skin }) => skin).map(({ skin }) => skin);
         expect(sorted(tones)).toEqual(sorted(SKIN_TONES.map(([id]) => id)));
     });

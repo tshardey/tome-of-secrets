@@ -25,6 +25,7 @@ import {
     roomThemes,
     heartRoom,
     cursedTomeRoom,
+    hallOfWhispersRoom,
     displayPieces,
     libraryMap,
     bookTags
@@ -42,7 +43,7 @@ export const allGenres = (() => {
 })();
 
 // Re-export JSON data for backward compatibility
-export { expansions, xpLevels, permanentBonuses, atmosphericBuffs, schoolBenefits, sanctumBenefits, keeperBackgrounds, allItems, dungeonRooms, masteryAbilities, dungeonRewards, dungeonCompletionRewards, seriesCompletionRewards, genreQuests, extraCreditRewards, sideQuestsDetailed, temporaryBuffsFromRewards, temporaryBuffs, levelRewards, wings, restorationProjects, roomThemes, heartRoom, cursedTomeRoom, displayPieces, libraryMap, bookTags };
+export { expansions, xpLevels, permanentBonuses, atmosphericBuffs, schoolBenefits, sanctumBenefits, keeperBackgrounds, allItems, dungeonRooms, masteryAbilities, dungeonRewards, dungeonCompletionRewards, seriesCompletionRewards, genreQuests, extraCreditRewards, sideQuestsDetailed, temporaryBuffsFromRewards, temporaryBuffs, levelRewards, wings, restorationProjects, roomThemes, heartRoom, cursedTomeRoom, hallOfWhispersRoom, displayPieces, libraryMap, bookTags };
 
 // atmosphericBuffs and other data are now imported from JSON exports above
 

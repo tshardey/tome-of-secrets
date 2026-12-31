@@ -63,6 +63,33 @@ export const DECOR_GROUPS = Object.freeze([
         original: { name: 'Leaded glass', swatch: '#9fb4c0' },
         lockedText: 'Repair furniture to choose the window.', camera: 'chamber',
         items: [{ id: 'tome-window-stained', name: 'Stained glass', price: 80, swatch: '#8e2b3a' }]
+    },
+    {
+        id: 'whispers-walls', room: '1', name: 'Stone', original: { name: 'Painted stone', swatch: '#6b6864' },
+        items: [
+            { id: 'whispers-walls-light-grey', name: 'Light grey', price: 60, swatch: '#867d74', stone: { dodge: '#473a2b', multiply: '#ffffff' } },
+            { id: 'whispers-walls-dark-grey', name: 'Dark grey', price: 60, swatch: '#4a4a4a', stone: { dodge: '#000000', multiply: '#c3c3c3' } },
+            { id: 'whispers-walls-red', name: 'Red', price: 60, swatch: '#7a3730', stone: { dodge: '#350000', multiply: '#ff917f' } },
+            { id: 'whispers-walls-wine', name: 'Wine', price: 60, swatch: '#4d3131', stone: { dodge: '#000000', multiply: '#cb8181' } }
+        ]
+    },
+    {
+        id: 'whispers-mirrors', room: '1', name: 'Mirrors', swaps: true, needs: { project: 'fuse-shattered-glass' },
+        original: { name: 'Gilded arches', swatch: '#8a6a42' },
+        lockedText: 'Fuse the glass to choose the mirrors.', camera: 'mirrors',
+        items: [
+            { id: 'whispers-mirrors-thorns', name: 'Iron thorns', price: 80, swatch: '#37343a' },
+            { id: 'whispers-mirrors-moons', name: 'Silver moons', price: 80, swatch: '#a9b2ba' }
+        ]
+    },
+    {
+        id: 'whispers-benches', room: '1', name: 'Benches', swaps: true, needs: { project: 'repair-hall-of-whispers' },
+        original: { name: 'Oak and red velvet', swatch: '#7a2628' },
+        lockedText: 'Mend the furnishings to choose the benches.', camera: 'benches',
+        items: [
+            { id: 'whispers-benches-stone', name: 'Carved stone', price: 80, swatch: '#a39c90' },
+            { id: 'whispers-benches-iron', name: 'Wrought iron', price: 80, swatch: '#2f2f34' }
+        ]
     }
 ]);
 

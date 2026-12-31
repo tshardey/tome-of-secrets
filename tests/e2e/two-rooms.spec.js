@@ -1,5 +1,6 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { seed, serveArt } = require('./helpers/heartRoom');
+const { spotSight } = require('./helpers/spotSight');
 const { addTestRoom } = require('./helpers/testRoomPage');
 const { SEAL, testRoom, wideTestRoom } = require('../helpers/testRoom');
 
@@ -226,37 +227,11 @@ test.describe('A wide room', () => {
         await page.clock.runFor(600);
     }
 
-    /** What the player sees of a spot whose list was just opened. */
-    const sight = (page, id) => page.evaluate(([section, spotId]) => {
-        const room = document.querySelector(`[data-tab-panel="${section}"]`);
-        const boxOf = (el) => el.getBoundingClientRect();
-        const [picture, frame] = ['.heart-room__picture', '.heart-frame'].map((selector) => boxOf(room.querySelector(selector)));
-        const place = room.querySelector(`[data-place-spot="${spotId}"]`);
-        const toggle = boxOf(place.querySelector('button'));
-        const first = place.querySelector('[data-place="thing"]');
-        const mark = room.querySelector('.heart-spot-mark');
-        if (!first || mark?.dataset.spot !== spotId) return 'no list or no mark';
-        const spotMark = boxOf(mark);
-        const middle = [(spotMark.left + spotMark.right) / 2, (spotMark.top + spotMark.bottom) / 2]; // floor-4 stands at the edge
-        const { left, width, top, bottom } = boxOf(first);
-        const free = document.querySelector('.bottom-bar').getClientRects().length > 0 ? boxOf(document.querySelector('.bottom-bar')).top : window.innerHeight;
-        const problems = {
-            'the picture is not in the window': frame.top < 0 || frame.bottom > window.innerHeight,
-            'the picture is too low': frame.height <= 140,
-            'the spot is not in the picture': middle[0] < frame.left || middle[0] > frame.right || middle[1] < frame.top || middle[1] > frame.bottom,
-            'the row is behind the picture': toggle.top < picture.bottom - 1 && toggle.left < picture.right,
-            'the row is too small': toggle.height < 43.5 || toggle.width < 200,
-            'the first thing is too low': bottom > free + 0.5,
-            'the first thing is covered': [top + 2, bottom - 2].some((y) => !first.contains(document.elementFromPoint(left + width / 2, y)))
-        };
-        return Object.keys(problems).filter((name) => problems[name]).join('; ');
-    }, [TEST, id]);
-
     async function expectEverySpotInSight(page) {
         await openDecorate(page);
         for (const { id } of FULL.spots) {
             await spot(page, id).click();
-            await expect.poll(() => sight(page, id), id).toBe('');
+            await expect.poll(() => spotSight(page, TEST, id), id).toBe('');
             await page.clock.runFor(600);
         }
     }
@@ -412,7 +387,7 @@ test.describe('A wide room', () => {
         expect(decorate.left).toBeGreaterThan(frame.right);
         expect([places.left, places.width]).toEqual([decorate.left, decorate.width]);
         await spot(page, 'wall-1').click();
-        await expect.poll(() => sight(page, 'wall-1')).toBe('');
+        await expect.poll(() => spotSight(page, TEST, 'wall-1')).toBe('');
         await page.clock.runFor(600);
         await part(page, TEST, 'decorate').locator('[data-decor="done"]').click();
         await page.clock.runFor(600);

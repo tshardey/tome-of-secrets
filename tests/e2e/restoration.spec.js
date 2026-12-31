@@ -515,7 +515,7 @@ test.describe('The map and its list', () => {
         await expect(cards).toHaveCount(2);
         await section('restoration');
         await expect(lock).toHaveCount(0);
-        await expect(mapRoom(page, '1')).toHaveAttribute('class', 'library-map__room');
+        await expect(mapRoom(page, '1')).toHaveAttribute('class', /^library-map__room( library-map__room--open)?$/); // on a phone it opens in its wing
 
         await section('quests');
         for (const [left, title] of [[1, 'The Star Garden'], [0, 'The Moon Garden']]) {
