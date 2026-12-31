@@ -109,7 +109,7 @@ const expectColor = async (page, id, color) => {
         return;
     }
     await expect(tint(page, id)).toHaveClass(/\bon\b/);
-    await expect(tint(page, id)).toHaveCSS('background-color', color);
+    await expect(tint(page, id)).toHaveCSS('color', color);
 };
 
 test.describe('Points into colors', () => {

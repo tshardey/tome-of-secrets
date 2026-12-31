@@ -652,6 +652,9 @@ A room is 2048 x 2048 px, unless its file has a `size`. Only `assets/js/restorat
 ask it, and never divide by a size of your own.
 
 - Boxes in `layers`, `figures` and `masks` are `[left, top, width, height]` in percent of the room's own width and height.
+  `RoomScene.js` places each by a transform, because a browser rounds `left`, `top`, `width`, `height` and the place of a
+  mask to whole px, and the camera would enlarge that to steps in the lines. Place anything new in the picture with its `placer`,
+  or draw it in the SVG. `tests/e2e/room-layers.spec.js` measures what is painted.
 - Spots and pieces are in the room's px.
 - Cameras, pins, outlines, `effects` and `glows` are in view units. Every room is 640 of them wide, and as high as its shape
   gives: 640 in a square room, 360 in one of 2720 x 1530 px, where one unit is 4.25 px. The whole room is the camera

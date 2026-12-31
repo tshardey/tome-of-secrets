@@ -419,7 +419,7 @@ test.describe('Decorating', () => {
         await reload(page);
         await expect.poll(() => shownLayers(page)).toEqual(inPaintOrder(['ruined', ...FURNITURE, 'clutter', 'statue-angel', 'window-stained']));
         await expect(tints(page).nth(0)).toHaveClass(/\bon\b/);
-        await expect(tints(page).nth(1)).toHaveCSS('background-color', 'rgb(197, 125, 125)');
+        await expect(tints(page).nth(1)).toHaveCSS('color', 'rgb(197, 125, 125)');
         expect((await saved(page, 'roomDecor')).inUse).toMatchObject({
             'tome-walls': 'tome-walls-wine', 'tome-statue': ANGEL, 'tome-window': STAINED
         });
@@ -436,7 +436,7 @@ test.describe('Decorating', () => {
             await expect(tints(page)).toHaveCount(2);
             for (const i of [0, 1]) await expect(tints(page).nth(i)).toHaveClass(/\bon\b/);
             await page.waitForTimeout(600); // the color fades for half a second
-            seen.add((await tints(page).evaluateAll((all) => all.map((el) => getComputedStyle(el).backgroundColor))).join());
+            seen.add((await tints(page).evaluateAll((all) => all.map((el) => getComputedStyle(el).color))).join());
         }
         expect(seen.size).toBe(4);
         expect(await tints(page).evaluateAll((all) => all.map((el) => getComputedStyle(el).mixBlendMode))).toEqual(['color-dodge', 'multiply']);

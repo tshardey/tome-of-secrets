@@ -1,5 +1,6 @@
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { seed, serveArt } = require('./helpers/heartRoom');
+const { openScene } = require('./helpers/sceneFrame');
 const { SEAL, testRoom } = require('../helpers/testRoom');
 const heartRoom = require('../../assets/data/heartRoom.json');
 const { pieces: PIECES } = require('../../assets/data/displayPieces.json');
@@ -382,49 +383,6 @@ test.describe('Objects in the room', () => {
         expect(await shownRepairs(page)).toEqual([DESK]);
     });
 
-    /**
-     * Nothing in the room chooses atmospheres yet, so these draw the real scene in a frame of
-     * their own, over the page, with the site's modules and styles. `room` replaces the Heart.
-     */
-    async function openScene(page, room = null) {
-        await page.goto(SHEET);
-        await waitForAppReady(page);
-        await page.evaluate(async (otherRoom) => {
-            const load = (path) => import(new URL(`assets/js/${path}`, document.baseURI).href);
-            const [{ createRoomScene }, { createRoomViewModel }, { getRoom, HEART }] = await Promise.all([
-                load('components/RoomScene.js'), load('viewModels/roomViewModel.js'), load('restoration/rooms.js')
-            ]);
-            const shownRoom = otherRoom ?? getRoom(HEART);
-            const el = document.createElement('div');
-            el.id = 'test-frame';
-            el.className = 'heart-frame';
-            el.style.cssText = 'position: fixed; inset: 0 auto auto 0; width: 380px; z-index: 9999;';
-            document.body.append(el);
-            window.picked = [];
-            window.tinted = [];
-            const scene = createRoomScene({
-                room: shownRoom,
-                frame: el,
-                onSelect: (id) => window.picked.push(id),
-                onTint: (...news) => window.tinted.push(news)
-            });
-            window.lookAt = scene.lookAt;
-            window.showRoom = ({ selectable, ...save }) => scene.show({
-                ...createRoomViewModel(shownRoom, {
-                    completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...save
-                }),
-                selectable
-            });
-        }, room);
-        const root = page.locator('#test-frame');
-        return {
-            root,
-            show: (save) => page.evaluate((s) => window.showRoom(s), save),
-            startShowing: (save) => page.evaluate((s) => { void window.showRoom(s); }, save),
-            object: (file) => root.locator(`.heart-object[data-object="${file}"]`),
-            effect: (id) => root.locator(`.heart-effect[data-effect="${id}"]`),
-        };
-    }
     const animation = (locator) => locator.evaluate((el) => getComputedStyle(el).animationName);
 
     test('three atmospheres at once around the reader, in the ruined room', async ({ page }) => {
@@ -547,7 +505,10 @@ test.describe('Objects in the room', () => {
                 for (const width of [1280, 390, 320]) {
                     await page.setViewportSize({ width, height: 800 });
                     // As wide as the room's own frame is there (heart-room.css).
-                    await root.evaluate((el, px) => { el.style.width = `${px}px`; }, width === 1280 ? 700 : width - 58);
+                    await root.evaluate(async (el, px) => {
+                        el.style.width = `${px}px`;
+                        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))); // drawn at that size
+                    }, width === 1280 ? 700 : width - 58);
                     for (const camera of Object.keys(cameras)) {
                         await page.evaluate((to) => window.lookAt(to), camera);
                         const boxes = await root.evaluate((el) => {
@@ -562,8 +523,8 @@ test.describe('Objects in the room', () => {
                             const across = foot[0] / size[0];
                             const where = `${piece} at ${width}, ${camera}`;
                             const isAt = left + (flip && !isShadow ? 1 - across : across) * w;
-                            expect(Math.abs(isAt - (boxes.cam.left + (x / 2048) * boxes.cam.w)), where).toBeLessThan(1);
-                            expect(Math.abs(top + (foot[1] / size[1]) * h - (boxes.cam.top + (y / 2048) * boxes.cam.h)), where).toBeLessThan(1);
+                            expect(Math.abs(isAt - (boxes.cam.left + (x / 2048) * boxes.cam.w)), where).toBeLessThan(0.05);
+                            expect(Math.abs(top + (foot[1] / size[1]) * h - (boxes.cam.top + (y / 2048) * boxes.cam.h)), where).toBeLessThan(0.05);
                         }
                     }
                 }
@@ -857,7 +818,7 @@ test.describe('Objects in the room', () => {
             });
             await withoutMasks('**/heart-room.css*', (css) => css.replaceAll('mask-', 'nomask-'));
             await withoutMasks('**/RoomScene.js*', (js) => js.replaceAll('webkitMask', 'noMask')
-                .replaceAll('`mask${', '`noMask${').replaceAll('.maskImage', '.noMaskImage'));
+                .replaceAll('.maskImage', '.noMaskImage'));
             await serveArt(page, 'test-room/v1');
             for (const [room, look] of [[null, BURGUNDY], [testRoom, { 'test-walls': { stone: { dodge: '#664d33', multiply: '#867d74' } } }]]) {
                 const { root, show } = await openGreyScene(page, room);
@@ -865,7 +826,7 @@ test.describe('Objects in the room', () => {
                 expect(await tinted(page)).toHaveLength(1);
                 const tint = root.locator('.heart-tint.on');
                 await expect(tint).toHaveCount(room ? 2 : 1);
-                await expect(tint.first()).toHaveCSS('mask-image', 'none'); // or this tests nothing
+                await expect(tint.first().locator('.heart-tint__cut').first()).toHaveCSS('mask-image', 'none'); // or this tests nothing
                 expectGrey(await colorsAt(page, root, [...ON_WALL, ...OFF_WALL]));
             }
         });
@@ -875,7 +836,7 @@ test.describe('Objects in the room', () => {
             const { root, show } = await openScene(page);
             await show({ look: BURGUNDY });
             const walls = root.locator('.heart-tint[data-tint="walls"]');
-            await expect(walls).toHaveCSS('transition-property', 'opacity, background-color');
+            await expect(walls).toHaveCSS('transition-property', 'opacity, color');
             await expect(walls).toHaveCSS('transition-duration', '0.5s, 0.5s');
             await page.emulateMedia({ reducedMotion: 'reduce' });
             await expect(walls).toHaveCSS('transition-duration', '0s');

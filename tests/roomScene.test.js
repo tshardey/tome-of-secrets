@@ -559,7 +559,8 @@ describe('tints', () => {
     const papered = ({ walls = RED, ...save } = {}) => view({ look: { walls, rug: null, booth: null }, ...save });
     const tint = (group = 'walls') => frame.querySelector(`.heart-tint[data-tint="${group}"]`);
     const isOn = (group) => tint(group).classList.contains('on');
-    const filesOf = (group = 'walls') => [...(tint(group).style.maskImage || '').matchAll(/([^/]+)\.webp/g)].map(([, file]) => file);
+    const cutsOf = (group = 'walls') => [...tint(group).children];
+    const filesOf = (group) => cutsOf(group).map(({ style }) => style.maskImage.match(/([^/]+)\.webp/)[1]);
     const RUINED = ['paper-walls', ...heartRoom.tints.walls.pieces.map((piece) => `paper-${piece}-ruined`)];
     const asked = (file) => decodes.filter((src) => src.endsWith(`/${file}.webp`)).length;
 
@@ -597,7 +598,7 @@ describe('tints', () => {
         await flush();
         expect(isOn()).toBe(true);
         expect(filesOf()).toEqual(RUINED);
-        expect(tint().style.backgroundColor).toBe(RED);
+        expect(tint().style.color).toBe(RED);
         expect(onTint.mock.calls).toEqual([['walls', true]]);
         expect([isOn('rug'), isOn('booth')]).toEqual([false, false]);
     });
@@ -605,18 +606,21 @@ describe('tints', () => {
     test('each mask is placed from the data, a piece in the box of its layer', async () => {
         await scene.show(papered({ repaired: [DOORS] }));
         await flush();
-        const { style } = tint();
         expect(filesOf()[1]).toBe('paper-doors');
-        const pairs = (value) => value.split(', ').map((pair) => pair.split(' ').map(parseFloat));
         const boxes = [heartRoom.masks['paper-walls'], ...heartRoom.tints.walls.pieces.map((piece) => heartRoom.layers[piece])];
-        expect(pairs(style.maskSize)).toEqual(boxes.map(([, , width, height]) => [width, height]));
-        // Back from CSS: the mask covers `position` percent of the space it leaves free.
-        pairs(style.maskPosition).forEach(([x, y], i) => {
-            const [left, top, width, height] = boxes[i];
-            expect((x / 100) * (100 - width)).toBeCloseTo(left, 6);
-            expect((y / 100) * (100 - height)).toBeCloseTo(top, 6);
-        });
-        ['Image', 'Position', 'Size'].forEach((name) => expect(style[`webkitMask${name}`]).toBe(style[`mask${name}`]));
+        expect(cutsOf().map(({ style }) => [style.left, style.top, style.width, style.height])).toEqual(boxes.map((box) => box.map((n) => `${n}%`)));
+        cutsOf().forEach(({ style }) => expect(style.webkitMaskImage).toBe(style.maskImage));
+    });
+
+    test('a mask that stays keeps its element when another changes', async () => {
+        await scene.show(papered());
+        await flush();
+        const before = cutsOf();
+        await scene.show(papered({ walls: BLUE }));
+        expect(cutsOf()).toEqual(before);
+        await scene.show(papered({ repaired: [DOORS] }));
+        await flush();
+        expect(cutsOf().map((cut, i) => cut === before[i])).toEqual(RUINED.map((file) => file !== 'paper-doors-ruined'));
     });
 
     test('masks are asked for the way CSS asks, so the download is reused', async () => {
@@ -680,10 +684,10 @@ describe('tints', () => {
         await scene.show(papered());
         await flush();
         void scene.show(papered({ walls: BLUE }));
-        expect([isOn(), tint().style.backgroundColor]).toEqual([true, BLUE]);
+        expect([isOn(), tint().style.color]).toEqual([true, BLUE]);
         hold('/paper-doors.webp');
         void scene.show(papered({ walls: RED, repaired: [DOORS] }));
-        expect([isOn(), tint().style.backgroundColor]).toEqual([true, RED]);
+        expect([isOn(), tint().style.color]).toEqual([true, RED]);
     });
 
     test('the original look returns at once, and masks that arrive later change nothing', async () => {
