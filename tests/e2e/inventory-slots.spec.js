@@ -140,6 +140,9 @@ for (const size of [{ width: 390, height: 650 }, { width: 320, height: 568 }]) {
     test(`fits a screen of ${size.width} px, with targets of 44 px`, async ({ page }) => {
         await page.setViewportSize(size);
         await open(page);
+        // Measure at rest. While the section slides in, a box that lies across y = 4096 px, where the
+        // browser's 32-bit coordinates get coarser, reads 43.9998 px for 44.
+        await page.waitForFunction(() => document.getAnimations().length === 0);
         for (const target of [list(page, VAULT_SLOT), putButton(page, VAULT_SLOT)]) {
             const box = await target.boundingBox();
             expect(box.height).toBeGreaterThanOrEqual(44);
