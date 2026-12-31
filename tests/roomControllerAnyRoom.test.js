@@ -200,6 +200,14 @@ describe('two rooms', () => {
         expect(lastView('heart').theme).toBe('light');
     });
 
+    test("the panel carries the room's ratio", () => {
+        const ratioOf = (section) => panel(section).style.getPropertyValue('--room-ratio');
+        expect([ratioOf('heart'), ratioOf('test-room')]).toEqual(['1', '1']);
+        controllers.find(({ room }) => room.key === KEY).room = { ...testRoom, size: [2720, 1530] };
+        controllers.find(({ room }) => room.key === KEY).dressPanel();
+        expect(Number(ratioOf('test-room'))).toBeCloseTo(16 / 9, 5);
+    });
+
     test('palette sets the variables on the room only', () => {
         for (const [section, { palette }] of [['heart', heartRoom], ['test-room', testRoom]]) {
             expect(Object.keys(palette)).toHaveLength(8);

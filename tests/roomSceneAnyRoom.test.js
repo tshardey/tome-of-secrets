@@ -6,13 +6,29 @@
 
 import { createRoomScene } from '../assets/js/components/RoomScene.js';
 import { createRoomViewModel } from '../assets/js/viewModels/roomViewModel.js';
-import { heartRoom } from '../assets/js/character-sheet/data.js';
-import { MEND, SEAL, SWEEP, TEST_GROUPS, testRoom } from './helpers/testRoom.js';
+import { cursedTomeRoom, heartRoom } from '../assets/js/character-sheet/data.js';
+import { MEND, SEAL, SWEEP, TEST_GROUPS, testRoom, wideTestRoom } from './helpers/testRoom.js';
 
 const RAVEN = { 'test-statue': 'test-statue-raven' };
 const STAINED = { 'test-window': 'test-window-stained' };
 const [RED] = TEST_GROUPS.find(({ id }) => id === 'test-walls').items;
 const CANDLE = 'the-candlight-study';
+
+/** Written out: these rooms may never move. */
+const HEART_CAMERAS = {
+    room: 'translate(0%, 0%) scale(1)',
+    nook: 'translate(-45.484%, -54.344%) scale(2.1)',
+    entrance: 'translate(0%, -39.781%) scale(1.7)',
+    desk: 'translate(-98.5%, -109.5%) scale(2.2)',
+    catalog: 'translate(-129.969%, -93.406%) scale(2.6)',
+    chandelier: 'translate(-80%, -20.313%) scale(2)'
+};
+const TOME_CAMERAS = {
+    room: 'translate(0%, 0%) scale(1)',
+    reading: 'translate(-35%, -56.25%) scale(1.7)',
+    chamber: 'translate(-15%, -27.187%) scale(1.3)',
+    vault: 'translate(-60%, -29.75%) scale(2.2)'
+};
 
 let scenes, onTint, decodes, decodePicture;
 
@@ -85,6 +101,65 @@ test('draws the stack of the room it is given', async () => {
 test('the picture is named after the room', () => {
     const names = [testRoom, heartRoom].map((room) => mount(room).frame.querySelector('svg').getAttribute('aria-label'));
     expect(names).toEqual(['The Test Chamber', 'Heart of the Library']);
+});
+
+describe("a room's own shape", () => {
+    const viewBox = ({ frame }) => frame.querySelector('svg').getAttribute('viewBox');
+    const lookThrough = ({ frame, scene }, camera) => {
+        scene.lookAt(camera);
+        return frame.querySelector('.heart-cam').style.transform;
+    };
+
+    test("the outlines use the room's own view", () => {
+        const wide = mount(wideTestRoom);
+        expect(viewBox(wide)).toBe('0 0 640 360');
+        // The frame's border leaves a box that is not quite 16:9, which the pictures fill.
+        expect(wide.frame.querySelector('svg').getAttribute('preserveAspectRatio')).toBe('none');
+    });
+
+    test('a camera in a wide room centers its own middle', () => {
+        const wide = mount(wideTestRoom);
+        expect(lookThrough(wide, 'room')).toBe('translate(0%, 0%) scale(1)');
+        expect(lookThrough(wide, 'reading')).toBe('translate(-50%, -100%) scale(2)');
+    });
+
+    test("a spot's mark stands on its foot", async () => {
+        const { scene, frame } = mount(wideTestRoom);
+        const markOf = async (id) => {
+            await scene.show({
+                ...createRoomViewModel(wideTestRoom, {
+                    completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', markedSpot: id
+                }), selectedId: null
+            });
+            const { attributes } = frame.querySelector('.heart-spot-mark :last-child');
+            return Object.fromEntries([...attributes].map(({ name, value }) => [name, Number(value)]));
+        };
+        const ring = await markOf('floor-1');
+        expect([ring.cx * 4.25, ring.cy * 4.25, ring.rx * 2 * 4.25].map(Math.round)).toEqual([1360, 811, 208]);
+        const { x, y, width, height } = await markOf('wall-1');
+        expect([(x + width / 2) * 4.25, (y + height / 2) * 4.25, width * 4.25, height * 4.25].map(Math.round)).toEqual([2516, 535, 185, 260]);
+    });
+
+    test('steam and notes take their scale', async () => {
+        const placeOf = async (effect) => {
+            const { show, frame } = mount({ ...wideTestRoom, effects: { candle: effect } });
+            await show({ repaired: [MEND], atmospheres: [CANDLE] });
+            await flush();
+            return frame.querySelector('.heart-effect [transform]').getAttribute('transform');
+        };
+        expect(await placeOf({ steam: [300, 200], scale: 0.7 })).toBe('translate(300 200) scale(0.7)');
+        expect(await placeOf({ steam: [300, 200] })).toBe('translate(300 200)');
+        expect(await placeOf({ notes: [300, 200], scale: 0.3 })).toBe('translate(300 200) scale(0.3)');
+    });
+
+    test.each([
+        ['the Heart', heartRoom, HEART_CAMERAS],
+        ['the Cursed Tome', cursedTomeRoom, TOME_CAMERAS]
+    ])('%s is as square as it always was', (_name, room, expected) => {
+        const square = mount(room);
+        expect(viewBox(square)).toBe('0 0 640 640');
+        expect(Object.fromEntries(Object.keys(room.cameras).map((name) => [name, lookThrough(square, name)]))).toEqual(expected);
+    });
 });
 
 test('two scenes on one page have no id in common, and each uses its own', async () => {

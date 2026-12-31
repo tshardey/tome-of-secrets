@@ -4,7 +4,16 @@ import os from 'os';
 import path from 'path';
 
 const ROOT = path.join(__dirname, '../..');
-const DECOR_CONFIG = 'assets/js/config/decorConfig.js'; // the script imports it
+/** What the script imports of the page's own code. */
+const PAGE_FILES = ['assets/js/config/decorConfig.js', 'assets/js/restoration/roomShape.js'];
+
+/** @param {string} copy - The folder the script's copy runs in */
+export function copyPageFiles(copy) {
+    for (const file of PAGE_FILES) {
+        fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true });
+        fs.copyFileSync(path.join(ROOT, file), path.join(copy, file));
+    }
+}
 
 /**
  * Run the real scripts/validate-data.js on a copy of the data.
@@ -19,8 +28,7 @@ export function validateDataWith(file, change) {
         fs.mkdirSync(path.join(copy, 'scripts'));
         fs.readdirSync(path.join(ROOT, 'scripts')).filter((name) => name.endsWith('.js'))
             .forEach((name) => fs.copyFileSync(path.join(ROOT, 'scripts', name), path.join(copy, 'scripts', name)));
-        fs.mkdirSync(path.dirname(path.join(copy, DECOR_CONFIG)), { recursive: true });
-        fs.copyFileSync(path.join(ROOT, DECOR_CONFIG), path.join(copy, DECOR_CONFIG));
+        copyPageFiles(copy);
         fs.cpSync(path.join(ROOT, 'assets/data'), path.join(copy, 'assets/data'), { recursive: true });
         if (file) {
             const target = path.join(copy, 'assets/data', file);

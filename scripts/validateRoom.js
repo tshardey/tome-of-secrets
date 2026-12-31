@@ -8,8 +8,8 @@
  * place.
  */
 
-/** The width and height of a room's picture, in which its spots are measured. */
-const ROOM_SIZE = 2048;
+import { roomShape } from '../assets/js/restoration/roomShape.js';
+
 const SECTIONS = ['key', 'section', 'name', 'themes', 'imageBase', 'stack', 'over', 'shows', 'layers', 'figures',
     'objects', 'tints', 'masks', 'effects', 'glows', 'cameras', 'readingCamera', 'without', 'spots', 'palette', 'projects'];
 const RULE_PARTS = ['all', 'none', 'atLeast', 'choice'];
@@ -33,11 +33,13 @@ function isInsideRoom(box) {
 }
 
 /** The space around a spot: above its foot on the floor, around its center on the wall. */
-function isSpotInsideRoom({ kind, foot, free }) {
+function isSpotInsideRoom(room, { kind, foot, free }) {
     if (!isPoint(foot) || !isPoint(free)) return false;
-    const percent = (n) => (n / ROOM_SIZE) * 100;
+    const shape = roomShape(room);
+    const across = (px) => (px / shape.width) * 100;
+    const down = (px) => (px / shape.height) * 100;
     const [[x, y], [width, height]] = [foot, free];
-    return isInsideRoom([x - width / 2, kind === 'wall' ? y - height / 2 : y - height, width, height].map(percent));
+    return isInsideRoom([across(x - width / 2), down(kind === 'wall' ? y - height / 2 : y - height), across(width), down(height)]);
 }
 
 /**
@@ -59,7 +61,10 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
     };
 
     SECTIONS.forEach((section) => check(room[section], `${section} is missing`));
-    if (errors.length > 0) return errors;
+    const { size } = room;
+    check(size === undefined || (isPoint(size) && size.every((side) => Number.isInteger(side) && side > 0)),
+        'size is not two positive whole numbers (width, height)');
+    if (errors.length > 0) return errors; // without a size no spot can be checked
 
     check(Array.isArray(themes) && themes.length > 0, 'themes is not a list with at least one theme');
     for (const theme of themes) check(THEMES.includes(theme), `unknown theme "${theme}"`);
@@ -162,7 +167,7 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
     }
     for (const spot of spots) {
         check(['floor', 'wall'].includes(spot.kind), `spot "${spot.id}" is neither floor nor wall`);
-        check(isSpotInsideRoom(spot), `spot "${spot.id}" is not inside the room, with its free space`);
+        check(isSpotInsideRoom(room, spot), `spot "${spot.id}" is not inside the room, with its free space`);
         check(spot.scale > 0, `spot "${spot.id}" has no scale`);
         check(spot.name, `spot "${spot.id}" has no name`);
         check(typeof spot.flip === 'boolean', `spot "${spot.id}" does not say whether to flip`);

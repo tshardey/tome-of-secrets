@@ -54,6 +54,7 @@ import { createPlacePanel } from '../components/PlacePanel.js';
 import { createRoomScene } from '../components/RoomScene.js';
 import { chosenAtmospheres, createSprintPanel } from '../components/SprintPanel.js';
 import { ORIGINAL } from '../config/decorConfig.js';
+import { roomShape } from '../restoration/roomShape.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { findItem, groupsOf, isGroupUnlocked, lookOf, repairsInRoom } from '../services/decorRules.js';
 import { todayIsoDate } from '../services/FundLedgerService.js';
@@ -254,6 +255,7 @@ export class RoomController extends BaseController {
     dressPanel() {
         const { key, themes, palette } = this.room;
         this.panel.dataset.room = key;
+        this.panel.style.setProperty('--room-ratio', roomShape(this.room).ratio);
         Object.entries(palette).forEach(([name, color]) => this.panel.style.setProperty(`--room-${name}`, color));
         if (themes.length < 2) this.part('theme')?.remove();
     }

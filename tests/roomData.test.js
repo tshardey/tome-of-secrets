@@ -4,7 +4,8 @@ import os from 'os';
 import path from 'path';
 import { DECOR_GROUPS, SKIN_TONES } from '../assets/js/config/decorConfig.js';
 import { validateDisplayPieces, validateProjectRooms, validateRoom } from '../scripts/validateRoom.js';
-import { TEST_CATALOG, TEST_GROUPS, testRoom } from './helpers/testRoom.js';
+import { TEST_CATALOG, TEST_GROUPS, testRoom, wideTestRoom } from './helpers/testRoom.js';
+import { copyPageFiles } from './helpers/validateData.js';
 
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/data', name), 'utf8'));
 const catalogs = {
@@ -182,6 +183,33 @@ describe("a room's own places", () => {
     });
 });
 
+describe("a room's own size", () => {
+    const wideProblems = (breakIt = () => {}) => {
+        const room = JSON.parse(JSON.stringify(wideTestRoom));
+        breakIt(room);
+        return validateRoom(room, { ...catalogs, restorationProjects: TEST_CATALOG, decorGroups: TEST_GROUPS });
+    };
+    const standAt = (foot) => (room) => { room.spots[0].foot = foot; };
+
+    test('the wide test room is valid', () => {
+        expect(wideProblems()).toEqual([]);
+    });
+
+    test('a spot is checked on both axes with that size', () => {
+        const outside = [expect.stringMatching(/spot "floor-1" is not inside the room/)];
+        expect(wideProblems(standAt([1360, 1600]))).toEqual(outside);
+        expect(testRoomProblems(standAt([1360, 1600]))).toEqual([]);
+        expect(testRoomProblems(standAt([2500, 1000]))).toEqual(outside);
+        expect(wideProblems(standAt([2500, 1000]))).toEqual([]);
+    });
+
+    test.each([
+        [[2720]], [[2720, 1530, 1]], [[2720, 0]], [[-2720, 1530]], [[2720.5, 1530]], [['2720', '1530']], [2720], [null]
+    ])('%j is not a size', (size) => {
+        expect(wideProblems((room) => { room.size = size; })).toEqual(['size is not two positive whole numbers (width, height)']);
+    });
+});
+
 test('an atmosphere a room has neither a place for nor leaves out is reported, unless it has a piece', () => {
     expect(testRoomProblems((room) => { room.without.shift(); })).toEqual([expect.stringMatching(/"head-in-the-clouds" has no fixed place here and no piece/)]);
     const { 'the-wanderers-path': _suitcase, ...pieces } = catalogs.pieces;
@@ -257,13 +285,6 @@ describe('the room and the shop (decorConfig.js) agree', () => {
     });
 });
 
-/** The script reads the groups for sale from the page's own code. */
-function copyDecorConfig(root, copy) {
-    const file = 'assets/js/config/decorConfig.js';
-    fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true });
-    fs.copyFileSync(path.join(root, file), path.join(copy, file));
-}
-
 describe('validate-data', () => {
     let copy;
     beforeEach(() => { copy = fs.mkdtempSync(path.join(os.tmpdir(), 'heart-room-data-')); });
@@ -276,7 +297,7 @@ describe('validate-data', () => {
         fs.mkdirSync(path.join(copy, 'scripts'), { recursive: true });
         fs.readdirSync(path.join(root, 'scripts')).filter((name) => name.endsWith('.js'))
             .forEach((name) => fs.copyFileSync(path.join(root, 'scripts', name), path.join(copy, 'scripts', name)));
-        copyDecorConfig(root, copy);
+        copyPageFiles(copy);
         fs.cpSync(path.join(root, 'assets/data'), path.join(copy, 'assets/data'), { recursive: true });
         const room = read('heartRoom.json');
         breakIt(room);

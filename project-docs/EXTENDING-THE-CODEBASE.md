@@ -628,6 +628,7 @@ A room's **key** is the one in `libraryMap.json`: `heart`, or the dungeon room's
 | `assets/data/displayPieces.json` | Every drawn thing that may stand in a room. See [Adding a piece](#adding-a-piece). |
 | `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json` and on the pieces. Checks that every name leads somewhere, everything is painted once, no atmosphere is forgotten, and every box and spot lies inside the room. It does not look at the pictures. |
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
+| `assets/js/restoration/roomShape.js` | A room's size and its units. |
 | `assets/js/restoration/projectGate.js` | Whether a project may start, and what it waits for. Also whether a room may be entered. |
 | `assets/js/restoration/restorationRewards.js` | What a project and a wing pay in XP and dollars. |
 | `assets/js/restoration/showRule.js` | The one rule for when a layer, an object or an own place shows. |
@@ -645,12 +646,22 @@ pictures and masks are made and uploaded is in `scripts/heart-art/README.md`.
 
 #### A room's data file
 
-Boxes in `layers`, `figures` and `masks` are `[left, top, width, height]` in percent of the room. Spots and pieces are
-in px of a room 2048 px wide. Cameras, pins, outlines, `effects` and `glows` are in units of 640.
+A room is 2048 x 2048 px, unless its file has a `size`. Only `assets/js/restoration/roomShape.js` knows this and the units below;
+ask it, and never divide by a size of your own.
+
+- Boxes in `layers`, `figures` and `masks` are `[left, top, width, height]` in percent of the room's own width and height.
+- Spots and pieces are in the room's px.
+- Cameras, pins, outlines, `effects` and `glows` are in view units. Every room is 640 of them wide, and as high as its shape
+  gives: 640 in a square room, 360 in one of 2720 x 1530 px, where one unit is 4.25 px. The whole room is the camera
+  `[320, half that height, 1]`.
+
+The controller sets the shape on the room's section as `--room-ratio` (width / height). The stylesheets take
+the frame's height from it: `--heart-frame-height`.
 
 | Field | Meaning |
 |---|---|
 | `key`, `section`, `name` | The room's key; its section's id and hash; the picture's label |
+| `size` | `[width, height]` of the picture in px, whole numbers. Left out: `[2048, 2048]` |
 | `themes` | The first is the default. With only one there is no theme button |
 | `imageBase` | The folder of its pictures, ending in a slash. They are not in the repository |
 | `stack`, `over` | The layers' paint order, bottom to top. `over` lies above the bought colors. A layer is in one of them |
@@ -677,14 +688,15 @@ A palette may name more: the ones for headings (`heading-text`), the main button
 and the other buttons (`plain-face`, `-end`, `-hover`, `-edge`). Without them a room keeps the site's, as the Heart does. Text needs a
 contrast of 4.5 : 1 on every background it lies on; `cursedTome.test.js` checks that room's pairs.
 
-**Effects lie over the pieces.** Keep `effects` and `glows` off the spots, or what stands there looks washed out.
+**Effects lie over the pieces.** An effect's `steam` or `notes` may have a `scale`, for a room drawn smaller. Keep `effects` and `glows` off the spots, or what stands there looks washed out.
 
 #### Spots, own places and the picks
 
 A spot is `{ id, kind, name, foot, scale, flip, free }`. `kind` is `floor` or `wall`; `foot` is where a thing stands, or the
 middle of a wall spot. `free` is the space a thing has, and the size of the ring or frame that marks the spot. The name
-is used inside sentences ("now stands on the corner of the rug"). `flip` mirrors the picture but not its shadow: use it only for a
-wall that slants the other way.
+is used inside sentences ("now stands on the corner of the rug"). `flip` mirrors the picture around its foot. On a wall
+it mirrors the shadow too, which slants with the wall; on the floor the shadow stays, since the light comes from the same side for all.
+Use it for a wall that slants the other way.
 
 - **Floor:** familiars in this room's slots, every equipped familiar, and this month's active atmospheres that have a
   piece and no fixed place in the room. **Wall:** the other items. What a thing *is* decides, not its slot.
@@ -722,8 +734,8 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
 
 #### Adding a room
 
-1. **Data:** `assets/data/<name>Room.json`, with all the fields above (`sameFile`, `lights` and `flames` may be left out). `tests/helpers/testRoom.js` is a small
-   example that uses what the Heart does not.
+1. **Data:** `assets/data/<name>Room.json`, with all the fields above (`size`, `sameFile`, `lights` and `flames` may be left out). `tests/helpers/testRoom.js` is a small
+   example that uses what the Heart does not, and has a wide version of the same room.
 2. **Register it:** one line in `scripts/generate-data.js`, the import and the export in `assets/js/character-sheet/data.js`, and
    `ROOMS` in `rooms.js`. Then run the generator.
 3. **Projects:** `"room": "<key>"` on each of its projects in `restorationProjects.json`. What is in their slots then
