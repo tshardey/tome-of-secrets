@@ -83,7 +83,7 @@ test.describe('Starting a project from the wing panel', () => {
     test('a double tap on the button keeps the new quest', async ({ page }, testInfo) => {
         onlyOn(testInfo, 'phone'); // on desktop the two buttons are not in the same column
         await page.emulateMedia({ reducedMotion: 'reduce' }); // Quests opens already scrolled to the top
-        await page.setViewportSize({ width: 390, height: 1000 }); // Discard shows above the bottom bar
+        await page.setViewportSize({ width: 390, height: 1100 }); // Discard shows above the bottom bar
         await seedBlueprints(page, 50);
         const quests = page.locator('#active-assignments-container .quest-card')
             .filter({ hasText: 'Restore the Grand Entrance' });
