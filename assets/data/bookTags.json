@@ -20,6 +20,7 @@
   { "id": "social", "label": "Social Gatherings / Events", "category": "content" },
   { "id": "philosophical", "label": "Faith / Philosophy / Spirituality", "category": "content" },
   { "id": "dark", "label": "Dark Themes", "category": "content" },
+  { "id": "rage-retribution", "label": "Rage / Retribution of the Oppressed", "category": "content" },
   { "id": "new-author", "label": "New-to-You Author", "category": "content", "scope": "reader" },
   { "id": "celestial", "label": "Celestial Motifs", "category": "content" },
   { "id": "mythology", "label": "Mythology", "category": "content" },

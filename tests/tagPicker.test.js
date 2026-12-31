@@ -68,6 +68,14 @@ describe('renderTagPicker (chips)', () => {
         expect(chip(container, 'fantasy').classList.contains('tag-chip--rewarding')).toBe(false);
     });
 
+    test('the Blood Fury Tattoo tag can be picked', () => {
+        renderTagPicker(container, []);
+        const tag = chip(container, 'rage-retribution');
+        expect(tag.textContent).toContain('Rage / Retribution of the Oppressed');
+        tag.click();
+        expect(readTagPicker(container)).toEqual(['rage-retribution']);
+    });
+
     test('reader-scope note', () => {
         renderTagPicker(container, []);
         expect(chip(container, 'new-author').querySelector('.tag-chip__note').textContent).toBe('just you');
