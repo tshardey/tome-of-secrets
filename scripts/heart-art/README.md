@@ -37,6 +37,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `finish_cursed_tome.py` | The Cursed Tome's finished room, from the concept and two close-ups, and its outline against the Heart's. No AI. See [The Cursed Tome](#the-cursed-tome). |
 | `ruin_cursed_tome.py`, `try_cursed_tome.py` | The Cursed Tome's ruin, clutter and quest cards, and its choices and fixed things tried on their places. No AI. See [Ruin, clutter and choices](#ruin-clutter-and-choices-round-23). |
 | `cut_cursed_tome.py`, `export_cursed_tome.py` | The Cursed Tome's outlines, and its layers, masks, things and JSON in `cursed-tome/`. No AI. See [Layers and masks](#layers-and-masks). |
+| `cut_hall_of_whispers.py` | The Hall of Whispers' finished room, and a check of its wall spots. No AI. See [The Hall of Whispers](#the-hall-of-whispers). |
 | `ivy_cursed_tome.py` | The Cursed Tome's ivy: its sketch, and cutting it out. No AI. See [The ivy](#the-ivy). |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
@@ -188,6 +189,22 @@ python <checkout>/scripts/heart-art/ivy_cursed_tome.py      # plan-ivy.png and s
 - **The strands leave the cobwebs readable.** About a quarter of the threads near the ceiling lie behind leaves.
 - Its color is `TONE`; where strands hang and how far is `STRANDS`, which needs a new picture.
 - Saved at one px for one room px, as the layers are; twice as fine would break the budget.
+
+## The Hall of Whispers
+
+Room 1 of the Shadow Quarter, the first room that is not square: 2720 x 1530 px. Its pictures lie in `source/hall-of-whispers/`; back it up with the rest of `source/`. `restored.png` is the finished room, and every later picture of the room is an edit of it (1 picture so far, about $0.05).
+
+```bash
+python <checkout>/scripts/heart-art/cut_hall_of_whispers.py plan      # keeper-plan.png, to edit; from the main checkout's root
+python <checkout>/scripts/heart-art/cut_hall_of_whispers.py finish    # restored.png, from concept.png and keeper-1.png; about 10 seconds
+python <checkout>/scripts/heart-art/cut_hall_of_whispers.py spots     # whether every wall piece fits at both spots of the left wall; fails if not
+```
+
+- **The portraits came off in code.** The end walls are a regular grid: courses 57.22 px high, blocks 98 px wide, joints that rise by 0.583. Every hidden block is copied whole from another block of the same wall, so its seams fall into the joints. The wall's light is taken out before the copy and put back after it.
+- **Keep the copies off the ink of the arch and of the wall's outer edge.** A few px of either come along as a stray line.
+- **The right wall is the left one mirrored,** so the script turns the picture over and mends it the same way.
+- **The keeper's arm is a close-up of 400 px,** and only the arm is laid back. The script stops if the close-up moved.
+- **`spots` measures only the left wall;** the right wall's spots are its mirror image. It counts a piece's drawn px, without glow and shadow.
 
 ## Hanging plants
 

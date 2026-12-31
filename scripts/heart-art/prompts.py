@@ -1415,3 +1415,20 @@ cursed_tome_round_23 = {
         "The second image shows how our game draws ivy: take only its leaf shapes, line weight and shading. Confident near-black ink outlines, crisp two-tone shadows, muted, softly textured color. No animals, no text, letters or symbols.",
         "plan-ivy", "style-ivy", shape="21:9"),
 }
+
+
+# The Hall of Whispers, room 1 of the Shadow Quarter. Task A1: the concept of round 3 with the keeper's keys further from mirror 4.
+# cut_hall_of_whispers.py makes the close-up, lays the arm back and takes the portraits off the walls.
+_HALL = ".superpowers/heart-of-the-library/source/hall-of-whispers/"
+
+heart_hall_of_whispers = {
+    "keeper-1": {
+        "prompt": "Edit this close-up of a finished game room picture. Keep the camera, framing, art style, light, both golden mirror frames, their glass, the stone wall, the plinth and the statue's face, hair, cloak, gown, "
+        "outline and other hand exactly as they are, in the same place and size. Change ONLY the statue's lowered arm, at the left, with its ring of keys: "
+        "the arm now hangs down close to her body, almost straight, its wide sleeve lying against the skirt, and the hand holds the ring of three keys in FRONT of her skirt, so that the hand, the ring and all three keys lie entirely over the pale gown. "
+        "The ring and the keys keep their size and drawing and stay easy to see: dark ink outlines on the pale stone. "
+        "Where the hand and the keys were, between the golden frame and her cloak, there is now only the bare stone wall, its blocks and joints running through unbroken: a wide, clear strip of empty wall between the mirror's frame and the statue. "
+        "All of the statue, with sleeve, hand and keys, is the same pale gray carved stone. No text, letters or symbols, nothing added.",
+        "reference_image": [_HALL + "keeper-plan.png"], "model": "gemini-nano-banana-3", "image_size": "2K", "aspect_ratio": "1:1",
+    },
+}
