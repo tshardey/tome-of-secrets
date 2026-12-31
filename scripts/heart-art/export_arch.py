@@ -1,6 +1,7 @@
 """Give the Heart's doors back the edge of their stone arch, and cut the picture set hall-v3/. No AI.
 
   python <checkout>/scripts/heart-art/export_arch.py            pictures, layers and masks into hall-v3/, then the check
+  python <checkout>/scripts/heart-art/export_arch.py --overwrite  the same, also over files in hall-v3/ that it did not make
   python <checkout>/scripts/heart-art/export_arch.py --check    only the check; writes nothing
   python <checkout>/scripts/heart-art/export_arch.py --old      check hall-v2/, where the arch is cut; it must fail
 
@@ -10,8 +11,12 @@ the arch, so its outer stone and its ink were left behind. The finished rooms st
 the slide, so the strip is taken from there. The ruined room was drawn with a whole arch, but the layers and masks were
 cut with the same outline; here they get a wider one.
 
-Reads source/ and hall-v2/; writes hall-v3/ and source/arch/, and changes no other folder.
+Reads source/ and hall-v2/; writes hall-v3/ and source/arch/, and changes no other folder. It runs last: hall/, then
+hall-v2/ (export_gallery_wall.py, export_plants.py --take), then hall-v3/. source/arch/made.json holds the SHA-256 of
+every file it wrote, so that it can stop rather than replace one that was changed or added since.
 """
+import hashlib
+import json
 import os
 import shutil
 import sys
@@ -26,6 +31,7 @@ import export_hall as H
 import export_masks as M
 
 OLD, NEW, WHOLE = G.ART + "hall-v2/", G.ART + "hall-v3/", G.ART + "source/arch/"
+MADE = WHOLE + "made.json"
 N, K = H.N, H.K
 BEFORE_THE_SLIDE = {"dark": "academia-dark-grand", "light": "grand-light"}
 
@@ -146,6 +152,24 @@ def cut_masks():
     return changed
 
 
+# ---- What this script made ----
+
+def hashes():
+    if not os.path.isdir(NEW):
+        return {}
+    return {n: hashlib.sha256(open(NEW + n, "rb").read()).hexdigest() for n in sorted(os.listdir(NEW))}
+
+
+def stop_before_foreign_files():
+    """Without a record, as after a run that was broken off, every file counts as foreign."""
+    made = json.load(open(MADE, encoding="utf8")) if os.path.exists(MADE) else {}
+    foreign = [n for n, sha in hashes().items() if made.get(n) != sha]
+    if foreign:
+        raise SystemExit(f"Stopped, nothing written. {len(foreign)} files in {NEW} were not made by this script, or were changed since: "
+                         f"{', '.join(foreign[:8])}{', ...' if len(foreign) > 8 else ''}\n"
+                         "Make the change in hall-v2/ and run this again, or give --overwrite to replace them.")
+
+
 # ---- The check ----
 
 def check_arch(job):
@@ -214,12 +238,16 @@ def check_colors(job):
 if __name__ == "__main__":
     old = "--old" in sys.argv
     if not old and "--check" not in sys.argv:
+        if "--overwrite" not in sys.argv:
+            stop_before_foreign_files()
         os.makedirs(NEW, exist_ok=True); os.makedirs(WHOLE, exist_ok=True)
         for n in os.listdir(OLD):
             shutil.copy2(OLD + n, NEW + n)
         with ProcessPoolExecutor(2) as pool:
             print("layers that change:", list(pool.map(cut, ("dark", "light"))))
         print("masks that change:", cut_masks())
+        with open(MADE, "w", encoding="utf8", newline="\n") as record:
+            json.dump(hashes(), record, indent=1)
     stages = [(t, s) for t in ("dark", "light") for s in M.STAGES]
     with ProcessPoolExecutor(5) as pool, ProcessPoolExecutor(5, max_tasks_per_child=1) as own:
         jobs = [pool.submit(check_arch, (*s, OLD if old else NEW)) for s in stages]

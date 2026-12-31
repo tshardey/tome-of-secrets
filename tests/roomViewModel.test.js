@@ -382,7 +382,7 @@ describe('heartRoom.json', () => {
         ]);
     });
 
-    test('every spot is where the art worker measured it, on the pictures of heart/v2', () => {
+    test('every spot is where the art worker measured it, on the pictures of the Heart', () => {
         // Foot (on a wall: the middle), scale, free width and height. The own places were read off their objects' boxes.
         expect(Object.fromEntries(heartRoom.spots.map(({ id, foot, scale, free }) => [id, [...foot, scale, ...free]]))).toEqual({
             'floor-1': [1185, 1288, 1, 165, 237],

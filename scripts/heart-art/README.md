@@ -195,7 +195,7 @@ The Soaking in Nature moves from two pots on the floor to six hanging plants nea
 
 ```bash
 python <checkout>/scripts/heart-art/export_plants.py             # into source/plants/both/, about 25 seconds; from the main checkout's root
-python <checkout>/scripts/heart-art/export_plants.py --take      # from there into hall-v2/, as nature and nature-shadow
+python <checkout>/scripts/heart-art/export_plants.py --take      # from there into hall-v2/, as nature and nature-shadow; then run export_arch.py
 ```
 
 - **Four separate plants in one picture,** each on a straight chain. The script tells them apart, shortens the chains and hangs them where `PROPOSALS` says, so a plant can move without a new picture.
@@ -204,6 +204,7 @@ python <checkout>/scripts/heart-art/export_plants.py --take      # from there in
 - **All six are one picture pair,** so the scene still has one object. The shadow is saved at half the size, because it is soft anyway.
 - `--take` keeps the potted plants as `source/plants/old-nature*.webp`. The new boxes are in `both/boxes.json` and belong in `heartRoom.json`.
 - **Run `export_gallery_wall.py` before `--take`, never after:** it copies the potted plants from `hall/` into `hall-v2/` again.
+- **Run `export_arch.py` after `--take`:** the page's set is `hall-v3/`, and that script fills it from `hall-v2/`. See [The doors' arch](#the-doors-arch).
 
 ## The gallery wall
 
@@ -241,7 +242,8 @@ python <checkout>/scripts/heart-art/export_arch.py --old      # the arch in hall
 - **The strip comes from the doors before the slide,** in `academia-dark-grand.png` and `grand-light.png`, moved with the formula of the slide. They lie within 0.3 px of today's.
 - **Three outlines changed:** the picture's, the layers' (`WIDE`) and the finished room's masks' (`ARCH`). The ruined arch is a little narrower and keeps `M.ARCH`.
 - **15 of the 73 files changed;** the others are copied byte for byte. The boxes in `heartRoom.json` are the same.
-- **Any later change to the Heart starts from `hall-v3/`.** `export_hall.py`, `export_masks.py` and `export_gallery_wall.py` still make the cut arch.
+- **The order is `hall/`, then `hall-v2/`, then `hall-v3/`:** `export_gallery_wall.py` makes `hall-v2/` from `hall/`, `export_plants.py --take` puts the plants into `hall-v2/`, and `export_arch.py` runs last, after every change to `hall-v2/`. The scripts before it still make the cut arch.
+- **Make no change in `hall-v3/` itself.** `export_arch.py` fills the whole folder anew from `hall-v2/`. It stops, and writes nothing, if a file there is not as it left it; `--overwrite` replaces such files. It knows its own files by `source/arch/made.json`.
 
 ## The library map
 
@@ -401,9 +403,9 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 | `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 26, 0.4 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31 |
 | `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | 2026-12-31 |
 | `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
-| `heart/v1` | nothing, once `heart/v2` is merged | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
+| `heart/v1` | nothing | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
 
-**Leave `heart/v2` online until `heart/v3` is merged:** the live site asks for it.
+**Every published folder stays online for good,** `heart/v1` and `heart/v2` too: a page opened before a change still asks for the old one.
 
 ### 1. Fill the folder, in the main checkout
 
