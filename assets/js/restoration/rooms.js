@@ -8,12 +8,12 @@
  * name a room that is not built yet.
  */
 
-import { heartRoom, restorationProjects } from '../character-sheet/data.js';
+import { cursedTomeRoom, heartRoom, restorationProjects } from '../character-sheet/data.js';
 
 export const HEART = 'heart';
 
 /** The Heart first. A test that mocks data.js without rooms must still be able to import this file. */
-const ROOMS = [heartRoom].filter(Boolean);
+const ROOMS = [heartRoom, cursedTomeRoom].filter(Boolean);
 
 /**
  * @param {string} key

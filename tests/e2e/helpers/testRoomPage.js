@@ -44,13 +44,15 @@ async function addTestRoom(page, { isLocked = false, key = testRoom.key } = {}) 
             .replaceAll('heart-title', 'test-room-title').replaceAll('🏛️ Heart of the Library', 'The Test Chamber');
         return html.replace(heart, () => heart + second);
     });
-    if (isLocked) {
-        // The room's own answer, whatever character-sheet.js passes for the real rooms.
+    if (isLocked || key === testRoom.key) {
+        // The room's own answer. What character-sheet.js passes asks for a dungeon quest, and the
+        // made-up key is no dungeon room's; with a real room's number, that room's rule holds.
+        const isOpen = isLocked ? "localStorage.getItem('test-room-open') === 'yes'" : 'true';
         await extend(page, '/controllers/RoomController.js', 'RoomController', `
             const { initialize } = RoomController.prototype;
             RoomController.prototype.initialize = function () {
                 if (this.dependencies.room.key === '${key}') {
-                    this.dependencies = { ...this.dependencies, isRoomOpen: () => localStorage.getItem('test-room-open') === 'yes' };
+                    this.dependencies = { ...this.dependencies, isRoomOpen: () => ${isOpen} };
                 }
                 return initialize.call(this);
             };`);
