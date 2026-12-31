@@ -511,7 +511,7 @@ test.describe('The map and its list', () => {
         await page.locator('#room-deck-container').click();
         await page.locator('#encounter-deck-container').click();
         await page.locator('#add-selected-cards-btn').click();
-        const cards = page.locator('#active-assignments-container .quest-card').filter({ hasText: /Read in a quiet space without music|Read a book with a ghost-like being/ });
+        const cards = page.locator('#active-assignments-container .quest-card').filter({ hasText: /Read in a quiet space without music|Roll a d10 and read a book from that hundred/ });
         await expect(cards).toHaveCount(2);
         await section('restoration');
         await expect(lock).toHaveCount(0);

@@ -16,6 +16,7 @@ import { calculateBlueprintReward } from '../services/QuestRewardService.js';
 import { createQuestRowViewModel } from '../viewModels/questViewModel.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { questProjectPayText } from '../restoration/restorationRewards.js';
+import { encounterActionOf } from '../utils/encounterPrompts.js';
 import { getEncounterImageFilename } from '../utils/encounterImageMap.js';
 import { getDungeonRoomCardImage } from '../utils/dungeonRoomCardImage.js';
 import {
@@ -502,15 +503,8 @@ export function getEncounterAction(quest) {
     if (quest.isEncounter && quest.roomNumber && quest.encounterName) {
         const roomData = data.dungeonRooms?.[quest.roomNumber];
         if (roomData && roomData.encounters) {
-            const encounter = roomData.encounters[quest.encounterName];
-            if (encounter) {
-                if (encounter.befriend && quest.prompt === encounter.befriend) {
-                    return 'befriend';
-                }
-                if (encounter.defeat && quest.prompt === encounter.defeat) {
-                    return 'defeat';
-                }
-            }
+            const action = encounterActionOf(roomData.encounters[quest.encounterName], quest.prompt);
+            if (action) return action;
         }
     }
     
@@ -523,13 +517,9 @@ export function getEncounterAction(quest) {
             for (const encounterName in room.encounters) {
                 const encounter = room.encounters[encounterName];
                 
-                // Check for exact prompt match
-                if (encounter.befriend && quest.prompt === encounter.befriend) {
-                    return 'befriend';
-                }
-                if (encounter.defeat && quest.prompt === encounter.defeat) {
-                    return 'defeat';
-                }
+                // Check for exact prompt match, also with a text the encounter had before
+                const action = encounterActionOf(encounter, quest.prompt);
+                if (action) return action;
                 
                 // Also check for prompts with name prefix (e.g., "Zombies: Read a book...")
                 if (encounter.befriend && quest.prompt.includes(encounterName) && quest.prompt.includes(encounter.befriend)) {

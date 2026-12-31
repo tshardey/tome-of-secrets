@@ -127,9 +127,11 @@ every image 404, which looks exactly like missing art.
 
 #### Changing a dungeon encounter's prompt
 
-When an encounter's `defeat` text changes in `dungeonRooms.json`, keep the old one beside it in `formerDefeat`. Older quests carry
-no encounter name and are found by their text alone, so without it those stop counting. It holds one text, and `befriend` has no
-such field. `utils/encounterPrompts.js` compares them.
+When an encounter's `defeat` or `befriend` text changes in `dungeonRooms.json`, change it in `encountersDetailed` and in `encounters`
+(there with the creature's name in front), and keep the old one in `encounters` as `formerDefeat` or `formerBefriend`. Older quests
+carry no encounter name and are found by their text alone, so without it those stop counting. Each holds one text, also with the
+name in front. `utils/encounterPrompts.js` compares them; they are never shown or drawn. A new text has no colon: the cards read a
+creature's name from the text before the first one.
 
 ### Stable IDs
 

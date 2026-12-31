@@ -331,10 +331,11 @@ function validateDungeonRooms(rooms, wingsById) {
                     results.push({ type: 'error', message: `Room "${key}" encounter "${encounterName}" has invalid defeat` });
                 }
                 // A text the encounter had before; quests drawn with it still count (utils/encounterPrompts.js)
-                const { formerDefeat } = encounter;
-                if (formerDefeat !== undefined
-                    && (typeof formerDefeat !== 'string' || !formerDefeat || formerDefeat === encounter.defeat)) {
-                    results.push({ type: 'error', message: `Room "${key}" encounter "${encounterName}" needs a formerDefeat that is a text other than its defeat` });
+                for (const [formerKey, action] of [['formerDefeat', 'defeat'], ['formerBefriend', 'befriend']]) {
+                    const former = encounter[formerKey];
+                    if (former !== undefined && (typeof former !== 'string' || !former || former === encounter[action])) {
+                        results.push({ type: 'error', message: `Room "${key}" encounter "${encounterName}" needs a ${formerKey} that is a text other than its ${action}` });
+                    }
                 }
             }
         }

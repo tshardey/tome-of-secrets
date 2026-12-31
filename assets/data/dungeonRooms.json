@@ -16,7 +16,7 @@
                 "name": "Librarian's Spirit",
                 "type": "Friendly Creature",
                 "description": "A gentle ghost flickering with lantern light.",
-                "befriend": "Read a book with a ghost-like being or a mystery.",
+                "befriend": "Roll a d10 and read a book from that hundred of the Dewey Decimal system. A 1 is the 100s, a 2 is the 200s, and a 10 is the 000s.",
                 "rewards": {
                     "xp": 0,
                     "items": []
@@ -36,7 +36,8 @@
         ],
         "encounters": {
             "Librarian's Spirit": {
-                "befriend": "Librarian's Spirit: Read a book with a ghost-like being or a mystery."
+                "befriend": "Librarian's Spirit: Roll a d10 and read a book from that hundred of the Dewey Decimal system. A 1 is the 100s, a 2 is the 200s, and a 10 is the 000s.",
+                "formerBefriend": "Librarian's Spirit: Read a book with a ghost-like being or a mystery."
             },
             "Will-o-wisps": {
                 "defeat": "Will-o-wisps: Read a book that involves fated destiny or a newly revealed path."
