@@ -958,9 +958,10 @@ describe('the map and the list together', () => {
             expect([isDark(), getActiveTab()]).toEqual([true, 'restoration']);
             // The map goes into the pressed room, and into its own dark.
             const [x, y, scale] = frame().querySelector('.library-map__stack').style.transform.match(/-?[\d.]+/g).map(Number);
-            const [centerX, centerY] = libraryMap.rooms['4'].center;
-            expect(x + centerX * scale).toBeCloseTo(200, -1);
-            expect(Math.abs(y + centerY * scale - 150)).toBeLessThan(150);
+            const { center: [centerX, centerY], outline } = libraryMap.rooms['4'];
+            const door = Math.max(...outline.map(([, outlineY]) => outlineY));
+            expect(x + centerX * scale).toBeCloseTo(200, 0);
+            expect(y + ((centerY + door) / 2) * scale).toBeCloseTo(150, 0); // between its middle and its lower door
             expect(frame().style.getPropertyValue('--room-back')).toBe(cursedTomeRoom.palette.back);
             arrive();
             await flush();

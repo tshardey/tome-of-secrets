@@ -159,6 +159,14 @@ test.describe('The way in', () => {
         await expect(veil).toHaveCSS('background-color', 'rgb(16, 21, 29)'); // it went dark in the room's own dark
         await expect(onMap(page)).toBeFocused();
         await expect(list(page).locator('.library-panel__heading')).toHaveText(before);
+
+        if (isPhone()) return; // there its wing filled the map all along
+        // With its wing picked, the wing's other rooms get the wing's line, and this one stays gold.
+        await passClickGuard(page);
+        await list(page).getByRole('button', { name: /Shadow Quarter/ }).first().click();
+        await page.mouse.move(0, 0);
+        await expect(line(map(page).locator('[data-map-room="7"]'))).toHaveCSS('stroke', 'rgb(205, 178, 122)');
+        await expect(line(onMap(page))).toHaveCSS('stroke', 'rgb(224, 173, 79)');
     });
 
     for (const key of ['Enter', 'Space']) {

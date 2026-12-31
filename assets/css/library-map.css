@@ -130,8 +130,8 @@
     stroke: #cdb27a;
 }
 
-/* A press enters it, as it does the Heart. */
-.library-map-frame .library-map__room--open .library-map__line {
+/* A press enters it, as it does the Heart. Its wing is named to win over the picked wing's line above. */
+.library-map-frame .library-map__wing .library-map__room--open .library-map__line {
     stroke: #e0ad4f;
 }
 
