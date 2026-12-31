@@ -380,8 +380,8 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 | Folder | `imageBase` is in | Filled from | Files | Online since |
 |---|---|---|---|---|
 | `heart/v2` | `heartRoom.json` | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
-| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 26, 0.4 MB | 2026-12-29, but `the-excavation` (2 files) not yet |
-| `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | not yet |
+| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 26, 0.4 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31 |
+| `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | 2026-12-31 |
 | `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
 | `heart/v1` | nothing, once `heart/v2` is merged | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
 
