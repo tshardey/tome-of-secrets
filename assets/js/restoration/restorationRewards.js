@@ -3,6 +3,7 @@
  * completion (QuestController), its preview (finishPreview.js) and RestorationController, which pay
  * it once, directly: it is no ADR-003 effect, so no multiplier or item changes it.
  */
+import { restorationProjects } from '../character-sheet/data.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 
 /** @typedef {{ xp: number, dollars: number }} Payout */
@@ -39,4 +40,14 @@ export function wingPayout(wingId) {
  */
 export function payoutParts({ xp, dollars }) {
     return [xp > 0 && `${xp} XP`, dollars > 0 && `$${dollars}`].filter(Boolean);
+}
+
+/**
+ * What a quest's project pays, for the quest's card: '+60 XP'. The quest's own rewards never hold it.
+ * @param {{ restorationData?: { projectId?: string } }} quest
+ * @returns {string} '' when it is no restoration quest, or its project pays nothing of its own
+ */
+export function questProjectPayText(quest) {
+    const project = restorationProjects[quest?.restorationData?.projectId];
+    return payoutParts(projectPayout(project?.reward)).map((part) => `+${part}`).join(' ');
 }

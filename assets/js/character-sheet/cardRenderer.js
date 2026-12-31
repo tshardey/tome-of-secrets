@@ -8,6 +8,7 @@
 import { createElement } from '../utils/domHelpers.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
+import { questProjectPayText } from '../restoration/restorationRewards.js';
 
 /**
  * Wrap a card element so it can be selected via click / Ctrl+click.
@@ -638,7 +639,8 @@ export function renderTomeArchiveCard(quest, index, frontImageUrl, cardTitle) {
 
     const rewards = quest.rewards && typeof quest.rewards === 'object' ? quest.rewards : {};
     // Legacy inkDrops/paperScraps on old completed quests are intentionally not shown.
-    const hasRewards = (rewards.xp > 0) || (rewards.dollars > 0) || (rewards.blueprints > 0);
+    const projectPay = questProjectPayText(quest);
+    const hasRewards = (rewards.xp > 0) || (rewards.dollars > 0) || (rewards.blueprints > 0) || projectPay;
     if (hasRewards) {
         const rewardsRow = createElement('div', { class: 'tome-card-stat-rewards' });
         const parts = [];
@@ -647,6 +649,8 @@ export function renderTomeArchiveCard(quest, index, frontImageUrl, cardTitle) {
         // Side quests are the first content to pay Blueprints, and the archive card
         // silently omitted them while the active card showed them.
         if (rewards.blueprints > 0) parts.push(`+${rewards.blueprints} 📜`);
+        // Paid by the restored project, beside its quest
+        if (projectPay) parts.push(`(project ${projectPay})`);
         rewardsRow.textContent = parts.join(' ');
         back.appendChild(rewardsRow);
     }
