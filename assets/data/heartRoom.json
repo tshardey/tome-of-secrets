@@ -3,7 +3,7 @@
     "section": "heart",
     "name": "Heart of the Library",
     "themes": ["dark", "light"],
-    "imageBase": "assets/images/heart/v2/",
+    "imageBase": "assets/images/heart/v3/",
     "stack": [
         "rundown", "floor", "walls", "doors", "catalog", "bookcase", "hearth", "hearthclean",
         "nook", "nookclean", "desk", "deskclean", "unlit",

@@ -25,7 +25,7 @@ async function serveArt(target, ...folders) {
         art.holds.push({ part, released });
         return release;
     };
-    const isServed = ({ pathname }) => (folders.length ? folders : ['heart/v2', 'pieces/v1'])
+    const isServed = ({ pathname }) => (folders.length ? folders : ['heart/v3', 'pieces/v1'])
         .some((folder) => pathname.includes(`/assets/images/${folder}/`));
     await target.route(isServed, async (route) => {
         const url = route.request().url();

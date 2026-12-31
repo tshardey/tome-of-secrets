@@ -53,7 +53,7 @@ describe('validateRoom', () => {
         ['a project without an outline', (room) => { delete room.projects['repair-front-desk'].outline; }, /project "repair-front-desk" has no pin or no outline/],
         ['lights without flames', (room) => { delete room.flames; }, /lights has no flames/],
         ['an unknown theme', (room) => { room.themes.push('drak'); }, /unknown theme "drak"/],
-        ['a folder without its last slash', (room) => { room.imageBase = 'assets/images/heart/v2'; }, /imageBase does not end with a slash/],
+        ['a folder without its last slash', (room) => { room.imageBase = 'assets/images/heart/v3'; }, /imageBase does not end with a slash/],
         ['a spot without a name', (room) => { delete room.spots[0].name; }, /spot "floor-1" has no name/],
         ['a spot without its flip', (room) => { delete room.spots[0].flip; }, /spot "floor-1" does not say whether to flip/],
         ['a spot called like an object', (room) => { room.objects.find(({ id }) => id === 'floor-1').id = 'tea'; room.spots[0].id = 'tea'; }, /more than one object is called "tea"/, 2],
