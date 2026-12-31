@@ -214,12 +214,8 @@
                     </div>
                     <div class="deck-group" id="restoration-deck-group">
                         <h4 class="deck-title">🔨 Restoration Projects</h4>
-                        <div id="restoration-entry-container" class="card-deck restoration-entry-card available" role="button" tabindex="0" aria-expanded="false" aria-controls="restoration-expandable"></div>
-                        <div id="restoration-expandable" class="restoration-expandable" style="display: none;">
-                            <p class="deck-hint">Select a wing to see its restoration projects, then select cards to add.</p>
-                            <div id="restoration-wing-cards-container" class="restoration-wing-cards"></div>
-                            <div id="restoration-drawn-card-display" class="drawn-card-area"></div>
-                        </div>
+                        <!-- A link, not a deck: projects are started in the Restoration section. OtherQuestDeckController.js sets the picture. -->
+                        <a id="restoration-entry-card" class="card-deck available restoration-entry-card" data-nav-section="restoration" href="{{ site.baseurl }}/character-sheet.html#restoration"><img class="cardback-image" alt=""><span class="restoration-entry-card__caption">Open Library Restoration<span aria-hidden="true"> ›</span></span></a>
                     </div>
                     <div class="deck-group" id="extra-credit-deck-group">
                         <h4 class="deck-title">⭐ Extra Credit</h4>

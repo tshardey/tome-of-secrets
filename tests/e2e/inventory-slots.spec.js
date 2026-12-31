@@ -39,7 +39,8 @@ test('each card says which room its slot is in', async ({ page }) => {
     await open(page);
     await expect(card(page, HEART_SLOT)).toContainText('In the Heart of the Library, from Polish the Grand Chandelier');
     await expect(card(page, VAULT_SLOT)).toContainText('In the Cursed Tome, from Seal the Cursed Vault');
-    await expect(card(page, VAULT_SLOT)).toContainText('Can be shown in the Heart until that room opens.');
+    // Both rooms are built, so neither card sends its familiar elsewhere.
+    for (const id of [HEART_SLOT, VAULT_SLOT]) await expect(card(page, id)).not.toContainText('Can be shown in the Heart');
 });
 
 for (const [first, second] of [[HEART_SLOT, VAULT_SLOT], [VAULT_SLOT, HEART_SLOT]]) {
@@ -139,6 +140,9 @@ for (const size of [{ width: 390, height: 650 }, { width: 320, height: 568 }]) {
     test(`fits a screen of ${size.width} px, with targets of 44 px`, async ({ page }) => {
         await page.setViewportSize(size);
         await open(page);
+        // Measure at rest. While the section slides in, a box that lies across y = 4096 px, where the
+        // browser's 32-bit coordinates get coarser, reads 43.9998 px for 44.
+        await page.waitForFunction(() => document.getAnimations().length === 0);
         for (const target of [list(page, VAULT_SLOT), putButton(page, VAULT_SLOT)]) {
             const box = await target.boundingBox();
             expect(box.height).toBeGreaterThanOrEqual(44);

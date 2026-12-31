@@ -8,6 +8,7 @@
 import { createElement } from '../utils/domHelpers.js';
 import { escapeHtml } from '../utils/sanitize.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
+import { questProjectPayText } from '../restoration/restorationRewards.js';
 
 /**
  * Wrap a card element so it can be selected via click / Ctrl+click.
@@ -451,65 +452,6 @@ export function renderExtraCreditCard(viewModel) {
 }
 
 /**
- * Render a restoration project card (for deck selection)
- * @param {Object} cardData - Project card data from view model { projectId, name, description, cardImage, cost, project, wing }
- * @returns {HTMLElement} Card element
- */
-export function renderRestorationProjectCard(cardData) {
-    if (!cardData) return null;
-    const card = createElement('div', { class: 'card quest-card restoration-project-card' });
-    if (cardData.cardImage) {
-        const cardImg = createElement('img', {
-            class: 'card-image',
-            src: cardData.cardImage,
-            alt: cardData.name || 'Restoration project'
-        });
-        card.appendChild(cardImg);
-    }
-    const content = createElement('div', { class: 'card-content' });
-    const name = createElement('h3', { class: 'card-title' });
-    name.textContent = cardData.name || '';
-    content.appendChild(name);
-    if (cardData.description) {
-        const desc = createElement('p', { class: 'card-description' });
-        desc.textContent = cardData.description;
-        content.appendChild(desc);
-    }
-    if (cardData.cost != null) {
-        const cost = createElement('div', { class: 'card-cost' });
-        cost.textContent = `📜 ${cardData.cost} blueprints`;
-        content.appendChild(cost);
-    }
-    card.appendChild(content);
-    return card;
-}
-
-/**
- * Render a restoration wing cardback (clickable to select wing)
- * @param {Object} wingData - { wingId, name, cardbackImage, unlocked }
- * @returns {HTMLElement} Cardback element
- */
-export function renderRestorationWingCardback(wingData) {
-    if (!wingData) return null;
-    const el = createElement('div', {
-        class: `restoration-wing-card ${wingData.unlocked ? 'available' : 'locked'}`,
-        'data-wing-id': wingData.wingId
-    });
-    if (wingData.cardbackImage) {
-        const img = createElement('img', {
-            class: 'cardback-image',
-            src: wingData.cardbackImage,
-            alt: wingData.name || 'Wing'
-        });
-        el.appendChild(img);
-    }
-    const label = createElement('span', { class: 'restoration-wing-label' });
-    label.textContent = wingData.name || '';
-    el.appendChild(label);
-    return el;
-}
-
-/**
  * Render an archived dungeon quest card (card front only, clickable)
  * @param {Object} quest - Quest object
  * @param {number} index - Quest index
@@ -697,7 +639,10 @@ export function renderTomeArchiveCard(quest, index, frontImageUrl, cardTitle) {
 
     const rewards = quest.rewards && typeof quest.rewards === 'object' ? quest.rewards : {};
     // Legacy inkDrops/paperScraps on old completed quests are intentionally not shown.
-    const hasRewards = (rewards.xp > 0) || (rewards.dollars > 0) || (rewards.blueprints > 0);
+    // The quest does not record what its project paid, so this is the pay in today's data. A second
+    // copy of a quest (from a sync) shows it too, although only the first one finished was paid.
+    const projectPay = questProjectPayText(quest);
+    const hasRewards = (rewards.xp > 0) || (rewards.dollars > 0) || (rewards.blueprints > 0) || projectPay;
     if (hasRewards) {
         const rewardsRow = createElement('div', { class: 'tome-card-stat-rewards' });
         const parts = [];
@@ -706,6 +651,8 @@ export function renderTomeArchiveCard(quest, index, frontImageUrl, cardTitle) {
         // Side quests are the first content to pay Blueprints, and the archive card
         // silently omitted them while the active card showed them.
         if (rewards.blueprints > 0) parts.push(`+${rewards.blueprints} 📜`);
+        // Paid by the restored project, beside its quest
+        if (projectPay) parts.push(`(project ${projectPay})`);
         rewardsRow.textContent = parts.join(' ');
         back.appendChild(rewardsRow);
     }

@@ -20,6 +20,18 @@
     --room-bright: #e8dcc0; /* names (headings have the site's color) */
     --room-muted: #b8ab92;  /* notes */
     --room-back: #17202b;   /* behind the picture */
+
+    /* Headings and buttons: the site's own colors, unless a room's palette names others. */
+    --room-heading-text: var(--room-edge);
+    --room-button-face: var(--room-edge);    /* the main button fades from this ... */
+    --room-button-end: var(--room-accent);   /* ... to this, and pointed at, from this ... */
+    --room-button-hover: #d4b04a;            /* ... to this */
+    --room-button-text: var(--room-panel);
+    --room-button-edge: #8b7355;
+    --room-plain-face: rgba(84, 72, 59, 0.8); /* the other buttons, in the same order */
+    --room-plain-end: rgba(107, 94, 82, 0.9);
+    --room-plain-hover: rgba(139, 115, 85, 0.9);
+    --room-plain-edge: #6b5e52;
 }
 
 .heart-room {
@@ -32,6 +44,34 @@
     gap: 10px;
     justify-content: space-between;
     margin-bottom: 14px;
+}
+
+/* As weak as the site's own rules, which these repeat in the room's colors: what follows still wins. */
+:where(.heart-room) :is(h2, h3, h4) {
+    color: var(--room-heading-text);
+}
+
+:where(.heart-room) .rpg-btn-primary {
+    background: linear-gradient(135deg, var(--room-button-face) 0%, var(--room-button-end) 100%);
+    color: var(--room-button-text);
+    border-color: var(--room-button-edge);
+}
+
+:where(.heart-room) .rpg-btn-primary:hover {
+    background: linear-gradient(135deg, var(--room-button-end) 0%, var(--room-button-hover) 100%);
+    box-shadow: 0 4px 8px color-mix(in srgb, var(--room-edge) 40%, transparent);
+}
+
+:where(.heart-room) .rpg-btn-secondary {
+    background: linear-gradient(135deg, var(--room-plain-face) 0%, var(--room-plain-end) 100%);
+    color: var(--room-text);
+    border-color: var(--room-plain-edge);
+}
+
+:where(.heart-room) .rpg-btn-secondary:hover {
+    background: linear-gradient(135deg, var(--room-plain-end) 0%, var(--room-plain-hover) 100%);
+    color: #f0e6d0;
+    border-color: var(--room-button-edge);
 }
 
 /* Links drawn as buttons (site-wide link rules underline and recolor them otherwise). */

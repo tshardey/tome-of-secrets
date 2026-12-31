@@ -7,6 +7,7 @@
 
 import * as data from '../character-sheet/data.js';
 import { STORAGE_KEYS } from '../character-sheet/storageKeys.js';
+import { encounterHasPrompt } from '../utils/encounterPrompts.js';
 
 /**
  * Check if a dungeon room is fully completed or has active quests
@@ -58,11 +59,7 @@ export function checkRoomCompletionStatus(roomNumber, completedQuests, activeQue
         // Fallback: match encounters by prompt text
         if (canUseFallback && room.encounters) {
             for (const encounterName in room.encounters) {
-                const encounterData = room.encounters[encounterName];
-                if (encounterData.defeat && quest.prompt === encounterData.defeat) {
-                    completedEncounters.add(encounterName);
-                }
-                if (encounterData.befriend && quest.prompt === encounterData.befriend) {
+                if (encounterHasPrompt(room.encounters[encounterName], quest.prompt)) {
                     completedEncounters.add(encounterName);
                 }
             }
@@ -106,11 +103,7 @@ export function checkRoomCompletionStatus(roomNumber, completedQuests, activeQue
         // Fallback: match encounters by prompt text
         if (canUseFallback && room.encounters) {
             for (const encounterName in room.encounters) {
-                const encounterData = room.encounters[encounterName];
-                if (encounterData.defeat && quest.prompt === encounterData.defeat) {
-                    activeEncounters.add(encounterName);
-                }
-                if (encounterData.befriend && quest.prompt === encounterData.befriend) {
+                if (encounterHasPrompt(room.encounters[encounterName], quest.prompt)) {
                     activeEncounters.add(encounterName);
                 }
             }

@@ -24,6 +24,20 @@ export function returnFocus(el) {
     el.focus({ preventScroll: true });
 }
 
+/** The panels of ui/DrawerManager.js. Not sheets and dialogs, which can stay open and keep focus. */
+const DRAWERS = '.info-drawer, .quest-edit-drawer, .table-overlay-panel';
+
+/**
+ * For a section that was just opened: whether focus is on nothing, on something another section has hidden,
+ * on the page's content as a whole, or in a drawer: that closes on this same event, and would give focus to
+ * its button in the hidden section.
+ */
+export function isFocusLost() {
+    const { activeElement } = document;
+    return !activeElement || activeElement === document.body || activeElement.id === 'main'
+        || activeElement.closest(`[data-tab-panel]:not(.active), ${DRAWERS}`) !== null;
+}
+
 /**
  * Whether a click came from a finger or pen, not a key or a mouse. Focusing a text field after one
  * would open the on-screen keyboard. A browser that doesn't say counts any pointer as a tap.

@@ -299,6 +299,7 @@ describe('Library Restoration - Game Config', () => {
     test('should have wing completion rewards', () => {
         expect(GAME_CONFIG.restoration.wingCompletionRewards).toBeDefined();
         expect(GAME_CONFIG.restoration.wingCompletionRewards).toEqual({ dollars: 25, xp: 75 });
+        expect(GAME_CONFIG.restoration.wingCompletionRewardsByWing).toEqual({ '5': { dollars: 100, xp: 500 } });
     });
 
     test('should have blueprint reward values', () => {

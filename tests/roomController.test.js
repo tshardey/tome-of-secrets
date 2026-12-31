@@ -1030,11 +1030,11 @@ describe('the project list', () => {
         const { description, completionPrompt } = restorationProjects[DOORS];
         expect(detail(DOORS).textContent).toContain(description);
         expect(detail(DOORS).textContent).toContain(`To complete: ${completionPrompt}`);
-        expect(detail(DOORS).textContent).toContain('Unlocks: Unlock a display slot');
+        expect(detail(DOORS).textContent).toContain('Reward: Unlock a display slot');
         // One open at a time.
         click(rowButton(LIGHT));
         expect(detail(DOORS).hidden).toBe(true);
-        expect(detail(LIGHT).textContent).toContain('Unlocks: Unlock an adoption slot');
+        expect(detail(LIGHT).textContent).toContain('Reward: Unlock an adoption slot');
         click(rowButton(LIGHT));
         expect(rowButton(LIGHT).getAttribute('aria-expanded')).toBe('false');
         expect(lastView().selectedId).toBeNull();
@@ -1298,7 +1298,7 @@ describe('ways in and out', () => {
         const section = initializeRestorationSection({ root, stateAdapter });
         try {
             const header = root.querySelector('.library-header a[data-nav-section="heart"]');
-            expect(header.textContent).toBe('Enter the room');
+            expect(header.textContent).toBe('Enter the Heart'); // another room may be picked below it
             expect(header.getAttribute('href')).toMatch(/\/character-sheet\.html#heart$/);
             const wingsWithLink = ['1', '2', '3', '4', '5', '6'].filter((id) => {
                 click(root.querySelector(`[data-go-wing="${id}"]`));

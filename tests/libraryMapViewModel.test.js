@@ -42,6 +42,7 @@ function view({
         wingsData, place, blueprints, getBook,
         activeQuests: active,
         completedQuests: finished,
+        completedWings: [],
         repairsInRoom: repairsInRoom(projects, shown)
     });
 }
@@ -294,7 +295,7 @@ describe('projects', () => {
         const { name, cost, description, completionPrompt, reward } = restorationProjects[ENTRANCE];
         expect(project(save)).toEqual({
             id: ENTRANCE, name, cost, description, completionPrompt, rewardText: getRewardText(reward), state,
-            missingBlueprints: state === 'short' ? 1 : 0, completedWith: null
+            missingBlueprints: state === 'short' ? 1 : 0, closedText: null, enter: { section: 'heart', name: 'Heart of the Library' }, completedWith: null
         });
     });
 

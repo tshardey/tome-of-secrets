@@ -5,7 +5,6 @@
  * All calculations and business logic happen here, not in UI functions.
  */
 
-import * as data from '../character-sheet/data.js';
 import {
     getAvailableAtmosphericBuffs,
     drawRandomAtmosphericBuff
@@ -24,11 +23,8 @@ import {
     getSideQuestCardImage,
     getQuestCardbackImage,
     getExtraCreditCardImage,
-    getExtraCreditCardbackImage,
-    getRestorationWingCardbackImage,
-    getRestorationProjectCardFaceImage
+    getExtraCreditCardbackImage
 } from '../utils/questCardImage.js';
-import { isWingReadyForRestoration } from '../restoration/wingProgress.js';
 
 /**
  * Create view model for atmospheric buff deck UI
@@ -141,55 +137,4 @@ export function createExtraCreditDeckViewModel(drawnCards = []) {
             cardImage: item && item.cardImage != null ? item.cardImage : getExtraCreditCardImage()
         }))
     };
-}
-
-/**
- * Create view model for Restoration Projects: wings (card backs) and projects for selected wing (card faces)
- * @param {Object} state - Character state object
- * @param {string|null} selectedWingId - Numeric wing key (e.g. '1', '6') when a wing is selected
- * @returns {Object} View model: { wings: Array<{wingId, name, cardbackImage, unlocked}>, projects: Array<{projectId, name, description, cardImage, project, wing}> }
- */
-export function createRestorationDeckViewModel(state, selectedWingId = null) {
-    const wingsData = data.wings || {};
-    const projectsData = data.restorationProjects || {};
-    const completedProjects = (state && state.completedRestorationProjects) || [];
-    const dustyBlueprints = (state && typeof state.dustyBlueprints === 'number') ? state.dustyBlueprints : 0;
-
-    const wings = [];
-    for (const numericId in wingsData) {
-        const wing = wingsData[numericId];
-        const unlocked = wing.alwaysAccessible === true || isWingReadyForRestoration(numericId);
-        wings.push({
-            wingId: numericId,
-            numericId,
-            name: wing.name,
-            id: wing.id,
-            cardbackImage: getRestorationWingCardbackImage(wing.id),
-            unlocked
-        });
-    }
-
-    let projects = [];
-    if (selectedWingId && wingsData[selectedWingId]) {
-        const wing = wingsData[selectedWingId];
-        for (const projectId in projectsData) {
-            const project = projectsData[projectId];
-            if (project.wingId !== selectedWingId) continue;
-            if (completedProjects.includes(projectId)) continue;
-            const cost = project.cost || 0;
-            if (dustyBlueprints < cost) continue;
-            projects.push({
-                projectId,
-                name: project.name,
-                description: project.description,
-                completionPrompt: project.completionPrompt,
-                cost: project.cost,
-                cardImage: getRestorationProjectCardFaceImage(projectId),
-                project,
-                wing
-            });
-        }
-    }
-
-    return { wings, projects, selectedWingId };
 }

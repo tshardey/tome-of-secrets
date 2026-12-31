@@ -2,6 +2,8 @@ const { test, expect, waitForAppReady } = require('./fixtures');
 const { inDatabase } = require('./helpers/database');
 const { seedDesktopState } = require('./helpers/desktopState');
 
+const PROJECT_COUNT = Object.keys(require('../../assets/data/restorationProjects.json')).length;
+
 /**
  * The Today landing section (layout overhaul stage 2) in a real browser, at phone width
  * (`phone` project, 390x844) and desktop width (`chrome` project).
@@ -229,7 +231,7 @@ test.describe('Today desktop polish', () => {
         const track = (locator) => locator.evaluate((node) => getComputedStyle(node).backgroundColor);
         expect(await track(page.locator('#today-restoration .progress-bar-container').first())).toBe('rgb(30, 24, 19)');
         await expect(page.locator('#today-restoration .today-restoration__meta'))
-            .toHaveText('0 of 6 wings restored · 1 of 20 projects · 📜 42 on hand');
+            .toHaveText(`0 of 6 wings restored · 1 of ${PROJECT_COUNT} projects · 📜 42 on hand`);
 
         // The Restoration section's own bar keeps its parchment track (as on main).
         await page.goto(`${SHEET}#restoration`);

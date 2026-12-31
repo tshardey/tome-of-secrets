@@ -125,6 +125,12 @@ The CDN base strips the `assets/` prefix, so a file requested as
 See the local-development notes in AGENTS.md — serving without `_config.supabase.yml` makes
 every image 404, which looks exactly like missing art.
 
+#### Changing a dungeon encounter's prompt
+
+When an encounter's `defeat` text changes in `dungeonRooms.json`, keep the old one beside it in `formerDefeat`. Older quests carry
+no encounter name and are found by their text alone, so without it those stop counting. It holds one text, and `befriend` has no
+such field. `utils/encounterPrompts.js` compares them.
+
 ### Stable IDs
 
 **All content must have stable kebab-case IDs** for reliable references across expansions and refactoring.
@@ -495,6 +501,7 @@ The character sheet now uses a **controller-based architecture** for better main
 - `AtmosphericBuffDeckController` - Atmospheric buff card draw
 - `GenreQuestDeckController` - Genre quest card draw
 - `SideQuestDeckController` - Side quest card draw
+- `OtherQuestDeckController` - Extra Credit card draw, and the card that leads to the `restoration` section (restoration projects are started there, not drawn)
 
 **Adding a New Feature Controller:**
 
@@ -611,16 +618,18 @@ if (simpleFeatureButton) {
 ### Rooms
 
 A room of the library is a picture that improves with each repair, and in which the player reads and places
-things. The Heart (`#heart`) is the only one built so far. All rooms share the JavaScript, the CSS and the markup.
+things. Two are built: the Heart (`#heart`) and the Cursed Tome (`#cursed-tome`, room 4). All rooms share the JavaScript, the CSS and the markup.
 What differs is in the room's data file and in `decorConfig.js`: **no shared file may ask which room it is in.**
 A room's **key** is the one in `libraryMap.json`: `heart`, or the dungeon room's number as a string (`"4"`).
 
 | File | What it does |
 |---|---|
-| `assets/data/heartRoom.json` | One room: layers, objects, spots, colors, cameras, pins. See [the data file](#a-rooms-data-file). |
+| `assets/data/heartRoom.json`, `cursedTomeRoom.json` | One room each: layers, objects, spots, colors, cameras, pins. See [the data file](#a-rooms-data-file). |
 | `assets/data/displayPieces.json` | Every drawn thing that may stand in a room. See [Adding a piece](#adding-a-piece). |
 | `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json` and on the pieces. Checks that every name leads somewhere, everything is painted once, no atmosphere is forgotten, and every box and spot lies inside the room. It does not look at the pictures. |
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
+| `assets/js/restoration/projectGate.js` | Whether a project may start, and what it waits for. Also whether a room may be entered. |
+| `assets/js/restoration/restorationRewards.js` | What a project and a wing pay in XP and dollars. |
 | `assets/js/restoration/showRule.js` | The one rule for when a layer, an object or an own place shows. |
 | `assets/js/restoration/slotPlace.js` | Where a passive slot is, in words for its card: its project's room, or else its wing. |
 | `assets/js/services/placeRules.js` | Pure: what may stand where, which picks show, the first day, and what a repair moves. |
@@ -653,16 +662,20 @@ in px of a room 2048 px wide. Cameras, pins, outlines, `effects` and `glows` are
 | `tints`, `masks` | The bought colors. `blend` is `color`, or `stone` for gray walls: a `color-dodge` and a `multiply` layer |
 | `cameras`, `readingCamera` | `[x, y, zoom]`; the one for sprints and "Look closer" |
 | `lights`, `flames` | The project whose repair lights the candles one by one, or null |
-| `palette` | The eight colors below |
+| `palette` | The eight colors below, and any others of the room |
 | `projects` | Camera, pin and outline of each of the room's repairs |
 
 **`shows`** is `{ "all": [projects], "none": [projects], "atLeast": n, "choice": [group, item] }`. Every part given must
 hold. `atLeast` counts this room's repairs only. `choice` names a group with `swaps`, and `original` is an item too.
 
-**The eight colors.** `palette` has `accent`, `edge`, `panel`, `border`, `text`, `bright`, `muted` and `back`. The controller
+**The colors.** `palette` has eight that every room must name: `accent`, `edge`, `panel`, `border`, `text`, `bright`, `muted` and `back`. The controller
 sets them on the room's own section as `--room-accent`, `--room-edge` and so on. `edge` is for focus rings and the border of
 what is chosen, so it needs a contrast of 3 : 1 with `panel`. The defaults on `:root` in `heart-room.css` are the Heart's.
-Use the variables in any new rule there and in `place-panel.css`, never a color. Buttons and headings keep the site's.
+Use the variables in any new rule there and in `place-panel.css`, never a color.
+
+A palette may name more: the ones for headings (`heading-text`), the main button (`button-face`, `-end`, `-hover`, `-text`, `-edge`)
+and the other buttons (`plain-face`, `-end`, `-hover`, `-edge`). Without them a room keeps the site's, as the Heart does. Text needs a
+contrast of 4.5 : 1 on every background it lies on; `cursedTome.test.js` checks that room's pairs.
 
 **Effects lie over the pieces.** Keep `effects` and `glows` off the spots, or what stands there looks washed out.
 
@@ -704,7 +717,8 @@ emptied by the player.
   not closed.
 - `closedText(projectId)`: why a project may not start yet, or null. Such a project has no start button and shows this text.
 
-Both are asked again at every state change. Pass them where `character-sheet.js` builds the controllers. The Heart uses neither.
+Both are asked again at every state change. `character-sheet.js` passes them to every room, from
+`restoration/projectGate.js`. The Heart is always open, and so are its projects.
 
 #### Adding a room
 
@@ -714,13 +728,19 @@ Both are asked again at every state change. Pass them where `character-sheet.js`
    `ROOMS` in `rooms.js`. Then run the generator.
 3. **Projects:** `"room": "<key>"` on each of its projects in `restorationProjects.json`. What is in their slots then
    belongs to this room and leaves the Heart's lists by itself.
+   - **When it may start:** `"opens": "room-unlocked"` (once the room is drawn) or `"room-encounters"` (once all the room's
+     encounters are done, or its whole wing's dungeon rooms). Without `opens`, the project waits for its whole wing. `projectGate.js` decides.
+   - **What it gives:** a slot, or `"reward": { "type": "resources", "monsterXp": 2, "dollars": 30 }` with either amount or both.
+     `monsterXp` counts in defeated monsters, so 2 is twice a monster's XP. `restorationRewards.js` pays it, on top of what the quest
+     pays. `validate-data` does not check `reward`: a misspelled amount pays nothing, and no one is told.
+   - **New projects raise the number a wing needs.** A wing already in `completedWings` stays restored and is not paid again.
+     A wing that should pay another amount goes in `wingCompletionRewardsByWing` in `gameConfig.js`.
 4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if
    the way back is not "Back to Restoration", `back`. Include that file in `character-sheet.md`.
 5. **Things to buy:** its groups in `DECOR_GROUPS`, each with the room's key. See the next part.
-6. **The way in:** after the steps above the room works at its own address, but nothing on the map leads to it.
-   `LibraryPanel.js` draws "Enter the room" only for the Heart's wing (`wing.isHeart`), with a fixed `#heart`, and
-   `libraryRenderer.js` has only `enterHeart()`. A dungeon room needs that link in its own panel (`roomHtml()`), to its own
-   section, and `enterHeart()` has to learn which room it enters if the map should move there first.
+6. **The way in** comes by itself: once the room is unlocked, the map's list draws "Enter the room" in its details and on its
+   projects' cards (`enter` in `libraryMapViewModel.js`). In the picture a press only picks a dungeon room; the map moves
+   into the Heart alone (`enterHeart()`). The section's header has a link of its own, "Enter the Heart", whatever is picked.
 7. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
 8. **Tests:** a table of the layers for every mix of repairs, as for the Heart in `roomViewModel.test.js`, and the item count and
    prices of its groups in `decorRules.test.js`. The other tests do not count rooms, groups or pieces, and should stay so:
@@ -728,10 +748,11 @@ Both are asked again at every state change. Pass them where `character-sheet.js`
    - The room in `tests/helpers/testRoom.js` has a key that no real room can have. `two-rooms.spec.js` adds it to the real page beside
      every built room. If it stops with "no longer declares", the name it uses in `rooms.js` or `RoomController.js` was changed.
    - In a browser test, look for a room's parts inside its own section (`[data-tab-panel="heart"]`): each room has the same ones.
-   - Room 4 changes one line on purpose: `inventory-slots.spec.js` expects "Can be shown in the Heart until that room opens." for its slot.
+   - The Cursed Tome's are in `cursedTome.test.js` and `cursed-tome.spec.js`. `serveArt(page, '<name>/v1')` answers a room's pictures there.
 9. **Look at it** in each theme, with no, some and all repairs, every spot filled, at 1280, 390 and 320 px.
 10. **Upload its pictures** before the merge, each file once, and check them online: "Put the pictures online" in
     `scripts/heart-art/README.md`. It is public, so it is the maintainer's to run or approve. Until then the room has no pictures on the live site.
+    Also upload each new project's card, `other-quests/card-face-restoration-<project id>.png`.
 
 #### Adding a piece
 
@@ -791,7 +812,7 @@ player's quests and repairs, and a list below the map says the same in words.
 | `assets/js/restoration/mapLooks.js` | Pure: the one place that decides whether something is locked, in ruins or restored. |
 | `assets/js/viewModels/libraryMapViewModel.js` | Pure: from saved values and the place to a description of the map and the list. |
 | `assets/js/components/LibraryMap.js` | Draws the map in the element with the class `library-map-frame`: pictures, outlines, locks, the zoom, and going dark on the way into the Heart. Knows nothing about the save. Its header lists what `library-map.css` must provide. |
-| `assets/js/components/LibraryPanel.js` | Draws the list: the wings, one wing with its projects, or one room. |
+| `assets/js/components/LibraryPanel.js` | Draws the list: the wings, one wing with its projects, or one room with its steps and the way in. |
 | `assets/js/page-renderers/libraryRenderer.js` | Mounts the section, reads the save, holds the place and handles every press. The markup is `_includes/character-sheet/tabs/restoration.html`. |
 | `assets/js/utils/mapGeometry.js`, `assets/js/ui/ignorePointerClicks.js` | How far to zoom for a wing; ignoring the second tap of a double tap. |
 
@@ -799,6 +820,10 @@ player's quests and repairs, and a list below the map says the same in words.
 holds it. The map and the list report presses, and the renderer draws both again for the new place. It
 is not saved, so a reload starts at the whole library. On phones and touch tablets (`ZOOM_QUERY`) a
 picked wing fills the map. Elsewhere the map never zooms, and a press picks a room directly.
+
+**A room's steps** are its projects that have `opens` in `restorationProjects.json`. They are listed in the room's details once
+it is unlocked, and a locked wing lists those that may start already, with what the others wait for below them. A project with a `room` but no `opens` waits for its
+wing and is listed only there.
 
 **The three looks** come from what is already saved. The map stores nothing of its own.
 
@@ -1049,7 +1074,7 @@ uiModule.renderNewFeature(viewModel);
 - `generalInfoViewModel.js` - Character info UI data
 - `dungeonDeckViewModel.js` - Dungeon card deck UI data
 - `dungeonArchiveCardsViewModel.js` - Archived dungeon quest cards
-- `questDeckViewModel.js` - Quest card decks (atmospheric buffs, genre quests, side quests)
+- `questDeckViewModel.js` - Quest card decks (atmospheric buffs, genre quests, side quests, Extra Credit)
 - `questArchiveCardsViewModel.js` - Archived quest cards (genre quests, side quests)
 
 ---

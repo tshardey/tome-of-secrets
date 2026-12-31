@@ -1,6 +1,8 @@
+import { payoutParts, projectPayout } from './restorationRewards.js';
+
 /**
- * What finishing a restoration project unlocks, in words.
- * @param {{ type?: string, description?: string }} [reward] - `reward` from restorationProjects.json
+ * What finishing a restoration project unlocks or pays, in words.
+ * @param {{ type?: string, description?: string, monsterXp?: number, dollars?: number }} [reward] - `reward` from restorationProjects.json
  * @returns {string}
  */
 export function getRewardText(reward) {
@@ -10,6 +12,8 @@ export function getRewardText(reward) {
             return 'Unlock a display slot';
         case 'passiveFamiliarSlot':
             return 'Unlock an adoption slot';
+        case 'resources':
+            return payoutParts(projectPayout(reward)).join(' and ');
         case 'special':
             return reward.description || 'Special reward';
         default:

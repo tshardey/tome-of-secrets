@@ -32,6 +32,10 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
 | `export_pieces.py` | The 12 display pieces and their shadows, in `pieces/export/`, with their sizes and feet. See [Display pieces](#display-pieces). |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
+| `finish_cursed_tome.py` | The Cursed Tome's finished room, from the concept and two close-ups, and its outline against the Heart's. No AI. See [The Cursed Tome](#the-cursed-tome). |
+| `ruin_cursed_tome.py`, `try_cursed_tome.py` | The Cursed Tome's ruin, clutter and quest cards, and its choices and fixed things tried on their places. No AI. See [Ruin, clutter and choices](#ruin-clutter-and-choices-round-23). |
+| `cut_cursed_tome.py`, `export_cursed_tome.py` | The Cursed Tome's outlines, and its layers, masks, things and JSON in `cursed-tome/`. No AI. See [Layers and masks](#layers-and-masks). |
+| `ivy_cursed_tome.py` | The Cursed Tome's ivy: its sketch, and cutting it out. No AI. See [The ivy](#the-ivy). |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
 | `export_map.py` | The map's pieces for the page, in `map/export/`, with a check. No AI. See [The chosen map](#round-16-the-chosen-map-restored-and-ruined). |
@@ -112,9 +116,76 @@ The maintainer chose the oil lamp (`moth-4`); the lantern (`moth-5`) is only use
 
 **New sizes on 2026-12-29,** in code only: the raven at 50 percent of its first size (was 60), the moth with its lamp at 80 percent of round 20's, and the dragon 12 percent larger on a telescope 12 percent smaller. `larger_dragon` cuts the dragon off along its claws and lets it grow from a point on the line where it meets the tube, so its claws stay on the tube. The maintainer chose all three sizes from a sheet.
 
-**Upload only the 24 files of the twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
+**Upload only the 24 files of these twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
+
+## The Cursed Tome
+
+Room 4 of the Shadow Quarter. Its pictures lie in `source/cursed-tome/`; back it up with the rest of `source/`. `restored.png` is the finished room, and every later picture of the room is an edit of it (round 22, 2 pictures, about $0.10).
+
+```bash
+python <checkout>/scripts/heart-art/finish_cursed_tome.py plans     # plan-right.png and plan-left.png, to draw over; from the main checkout's root
+python <checkout>/scripts/heart-art/finish_cursed_tome.py join      # restored.png, from concept.png, right-1.png and left-1.png
+python <checkout>/scripts/heart-art/finish_cursed_tome.py measure   # the room's outline against the Heart's; fails above 2 px
+```
+
+- **Two close-ups instead of a new whole room.** Each change was sketched on the real picture, drawn once at almost three times the size, and only the changed parts were laid back. Everything else is still the concept's own pixels.
+- **"Nearly black" was not enough:** the staff came out as gray as the wall. `join` darkens it, and also removes a gold mark that looked like a digit and two smudges on the floor.
+- **Lay back the old places too,** not only the new ones: the statue moved, so a tight cut-out left its old crown and ring on the wall.
+- **Measure the outline by its corners.** Comparing pieces of a straight edge is no use: they match anywhere along it.
+
+### Ruin, clutter and choices (round 23)
+
+`ruin_cursed_tome.py` runs in this order, with the pictures of round 23 in between: `plans`, `mend`, `ruin`, `clutter`, `cards`. `try_cursed_tome.py` then checks that nothing moved and that no clutter lies on a spot, and writes try-ons to `source/cursed-tome/tries/`.
+
+| Picture | What it is |
+|---|---|
+| `ruined.png` | Broken but swept: `ruined-1`, mended in code, with the armless chair of `chair-ruined-1` |
+| `cluttered.png` | `ruined.png` with the rubble, books and pages of `cluttered-2` and the webs of `webs-1` |
+| `angel-4`, `glass-1`, `reader-1` | Close-ups of the finished room, at `STATUE`, `GLASS` and `CHAIR` |
+| `brazier-1`, `gramophone-1`, `candle-cup-1` | On magenta, since they stand in the ruin and in the finished room |
+| `card-face-restoration-*.png` | The two quest cards, 848 x 1264, 256 colors |
+
+- **Do not sketch cobwebs.** The model keeps ruled lines ruled. Drawn from words alone they hang well.
+- **The bought statue is a weeping angel.** The raven keeper (`keeper-1`) was dropped: too like the warden.
+- **The angel's wings hide the warden's staff, ring and crown,** because its layer lies over the painted wall and cannot bring wall back. The check prints how much of the warden stays uncovered.
+- **Sketch the shape you want, in the room's view.** Over flat, rough shapes the model drew an angel that looked at the viewer, with wings of its own size (`angel-1`, `angel-2`). Over smooth wings turned to the lower left (`plan_angel`) it kept outline and turn at once (`angel-3`); a second edit replaced the ruled feathers (`angel-4`).
+- **Its wall shadow only adds to the warden's:** `angel_layers` takes the darkness that `angel-4` has more than the finished room.
+- The candles in `ruined.png` stand exactly where the finished ones do: they are the unlit version.
+
+### Layers and masks
+
+```bash
+python <checkout>/scripts/heart-art/cut_cursed_tome.py      # tries/cut-*.png, to judge the outlines and the light
+python <checkout>/scripts/heart-art/export_cursed_tome.py   # cursed-tome/export/, pieces/ and room.json; about 90 s
+```
+
+The export fails when a size budget breaks. `room.json` holds the room's file, the three choices for `decorConfig.js` and the display piece.
+
+**Do not copy `room.json` over the site's files.** `cursedTomeRoom.json` and the room's groups in `decorConfig.js` were adjusted by hand after the export.
+
+- **Every candle is out in the layers under the wall color.** Flames and candlelight are layers of their own above it, so a red wall does not turn the light red, and Repair without the vault stays unlit.
+- **A layer holds only what its step changes.** Elsewhere the ruin shows through, so two steps cannot disagree along an edge. `full` is made from the other layers, not from `restored.png`, so the room does not jump when the last step is done.
+- **Only `shell`, `cabinet` and `statue` have masks of their own.** They change the outline of the wall: its holes, the cabinet's open door, the staff.
+- **A mask spreads from both sides and meets on the ink** (`meet_on_ink`). Growing the wall alone leaked over the skulls.
+- **Judge masks on wine, at 200% or more.** A gray rim that nobody sees on gray stone shows at once. Some of it was painted into the ruin; `no_rim` takes it away.
+- **Masks must overlap** (`OVERLAP`). The browser scales and places each one on its own; where two only touched, a pale line showed at some sizes, though not at 1:1.
+- **The angel's stone is 1.5 times as light as it was drawn** (`ANGEL`); its ink, plinth and candles are not. Give another number as the argument to try it.
+
+### The ivy
+
+The Soaking in Nature is a fixed thing here, as in the Heart: ivy under the carved frieze, `nature` and `nature-shadow`, one pair for every state and stone.
+
+```bash
+python <checkout>/scripts/heart-art/ivy_cursed_tome.py      # plan-ivy.png and style-ivy.png, for `ivy-1`; then run the export
+```
+
+- **Sketch it on the real room with magenta walls.** The ivy came back in the room's view and place, within 0.1 px, and one picture was enough. What must stay free (window, shelf, holes, the spot above the door) stands in the plan, so no leaf grew there.
+- **On the wall the magenta says what is ivy; on the wood, the comparison with the plan without ivy does.**
+- **The strands leave the cobwebs readable.** About a quarter of the threads near the ceiling lie behind leaves.
+- Its color is `TONE`; where strands hang and how far is `STRANDS`, which needs a new picture.
+- Saved at one px for one room px, as the layers are; twice as fine would break the budget.
 
 ## Hanging plants
 
@@ -309,7 +380,8 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 | Folder | `imageBase` is in | Filled from | Files | Online since |
 |---|---|---|---|---|
 | `heart/v2` | `heartRoom.json` | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
-| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece | 24, 0.4 MB | 2026-12-29 |
+| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 26, 0.4 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31 |
+| `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | 2026-12-31 |
 | `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
 | `heart/v1` | nothing, once `heart/v2` is merged | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
 
@@ -317,15 +389,17 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 
 ### 1. Fill the folder, in the main checkout
 
-Git ignores `assets/images/heart/` and `assets/images/pieces/`. From the main checkout's root:
+Git ignores `assets/images/heart/`, `assets/images/pieces/` and `assets/images/cursed-tome/`. From the main checkout's root:
 
 ```bash
-mkdir -p assets/images/heart/v2 assets/images/pieces/v1
+mkdir -p assets/images/heart/v2 assets/images/pieces/v1 assets/images/cursed-tome/v1
 cp .superpowers/heart-of-the-library/hall-v2/*.webp assets/images/heart/v2/
 for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/data/displayPieces.json', encoding='utf8'))['pieces'])" | tr -d '\r'); do
-  cp .superpowers/heart-of-the-library/pieces/export/$id{,-shadow}.webp assets/images/pieces/v1/
+  from=pieces/export; [ $id = the-excavation ] && from=cursed-tome/pieces
+  cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp assets/images/pieces/v1/
 done
-ls assets/images/heart/v2 | wc -l; ls assets/images/pieces/v1 | wc -l   # 73 and 24
+cp .superpowers/heart-of-the-library/cursed-tome/export/*.webp assets/images/cursed-tome/v1/
+for f in heart/v2 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 26 and 39
 ```
 
 `<checkout>` is the one with the pieces' entries, so nothing of `pieces/export/` that was not chosen comes along. Never upload `source/`.
@@ -341,7 +415,7 @@ docker compose run --rm -T dev bash -c 'cd /workspace && for f in assets/images/
 done'
 ```
 
-Then the same with `pieces/v1` in both paths. Try one file first and check it (step 3). For a file that failed, run its line again, not the whole loop: `storage cp` does not overwrite, so a file that is already there answers `KeyAlreadyExists`.
+Then the same with `pieces/v1` and with `cursed-tome/v1` in both paths. Try one file first and check it (step 3). For a file that failed, run its line again, not the whole loop: `storage cp` does not overwrite, so a file that is already there answers `KeyAlreadyExists`.
 
 With a storage key instead of the login, `scripts/upload-images-to-supabase.mjs` uploads a whole folder. Set `LOCAL_IMAGES_DIR=assets/images/heart/v2`, `OBJECT_PREFIX=heart/v2` (no slash in front, or Git Bash makes it a Windows path) and `CACHE_CONTROL=max-age=31536000`, and run it with `DRY_RUN=1` first. The other settings are at the top of the script. Type the key with `read -rs`, so it stays out of the shell history.
 
@@ -351,7 +425,7 @@ Not with `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: pri
 
 ```bash
 CDN=<images_cdn_base>
-for f in assets/images/heart/v2/*.webp assets/images/pieces/v1/*.webp; do
+for f in assets/images/{heart/v2,pieces/v1,cursed-tome/v1}/*.webp; do
   curl -s -D /tmp/head -o /tmp/body -H "Origin: https://tome-of-secrets.com" "$CDN/${f#assets/images/}"
   grep -q '^HTTP[^ ]* 200' /tmp/head && grep -qi '^content-type: image/webp' /tmp/head \
     && grep -qi '^cache-control:.*max-age=31536000' /tmp/head && grep -qi '^access-control-allow-origin:' /tmp/head \

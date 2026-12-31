@@ -75,6 +75,21 @@ Both have `"wingId": "5"`, `"room": "4"`. `seal-cursed-vault` gains `"opens": "r
 - **My recommendation: keep the old text in the data.** Room 4's `encounters.Banshee` gains `"formerDefeat": "Banshee: Read a book with a ghost-like being or a death theme."`. It is only compared, never shown or drawn. Old quests then count for rooms 4 and 7, exactly as today, also in imported files and synced parts. A one-time step that fills the missing fields is worse here: rooms 4 and 7 shared the text, so the step would have to guess one room and take the other away.
 - No card changes: the vault's card shows only names, and the Banshee's only "Banshee" and "Monster".
 
+## Carried over from plan 2 (added 2026-12-30, after it was merged as PR #254)
+
+Plan 2 was built and reviewed; these points come from its reports and reviews and hold over older lines of this plan.
+
+- **Own places exist.** A spot may have `only` and `object` (plan 2, "A room's own places"). This room may use them for a thing that suits it; none is required.
+- **Fixed things in two places.** One picture file can lie in several places through `sameFile`. The candle and the cup (on the tea table, or on the floor before Repair) use it, shadows included, or are exported as two files each.
+- **Colors.** The room's colors are eight variables, the plan's seven and `--room-edge`. `#8B0000` as an edge has only 1.6 : 1 on this room's panel: choose a lighter edge by eye that still reads as the wing's red, and check 3 : 1 for edges and focus rings. Buttons and panel headings do not follow a room's palette yet and keep the site's gold: Task 4 may add variables for them in `heart-room.css`, with today's values as defaults, the Heart pixel-identical.
+- **Glows and effects** stay off the spots, so that nothing a player places is washed out (the Heart needed a fix for this).
+- **The way in.** `LibraryPanel.js` draws "Enter the room" only for the Heart, and `libraryRenderer.js` has only `enterHeart()`: Task 3 generalizes both. `room.html` already takes the way back as a parameter.
+- **The gate meets the controller** through `isRoomOpen` and `closedText`, passed in `character-sheet.js`; `RoomController` already takes both. A room stays open while a sprint that started in it is not closed; the map does not know that, and need not.
+- **Tests.** The test room's key is `test`. `two-rooms.spec.js` adds its own room and must keep passing beside the real one. `inventory-slots.spec.js:38` expects "Can be shown in the Heart until that room opens." for room 4's slot and changes in Task 4. The first room with `swaps` needs a controller test. An effect in a floor spot with a scale other than 1 was never seen on a page.
+- **Docs.** `EXTENDING-THE-CODEBASE.md` has "Adding a room"; follow it and correct it where it is wrong.
+- **Uploads** run from the main checkout with the default Docker project; another `-p` name has no Supabase login.
+- **Baseline on `main` at `32a9b6e`:** Jest 4901 passed, 1 skipped; `validate-data` 0 errors; browser suite 923 passed, 171 skipped, 0 failed.
+
 ## Global Constraints
 
 All of plan 2's constraints hold here, word for word: art never in the repository; uploads only after the maintainer's yes; Docker; one Playwright container at a time with the lock folder; `type="button"` and no `id` on controls; `escapeHtml`; 44 px; 390 × 650 and 320 × 568; reduced motion; both browser projects; no commit to `main`, no `Co-Authored-By`; do not edit the plan; an independent reviewer per task and for the branch. In addition:
@@ -112,9 +127,10 @@ Nothing of this plan reaches `main` before Task 5: the projects must not be live
 | `assets/js/restoration/projectGate.js` (new) | The one place that says whether a project may start and a room may be entered | 1 |
 | `assets/data/restorationProjects.json`, `scripts/validate-data.js` | Two projects, `opens`, the vault's prompt | 1 |
 | `assets/data/dungeonRooms.json`, `assets/js/utils/encounterPrompts.js` (new), `wingProgress.js`, `services/DungeonDeckService.js`, `services/DungeonRewardService.js`, `table-renderer.js` | The Banshee's prompt in room 4, and old quests that still count | 1 |
-| `wingProgress.js`, `startProject.js`, `RestorationQuestHandler.js`, `QuestController.js`, `questDeckViewModel.js`, `RestorationController.js` | Ask the gate | 1 |
+| `wingProgress.js`, `startProject.js`, `RestorationQuestHandler.js`, `QuestController.js`, `RestorationController.js` | Ask the gate (`questDeckViewModel.js` did too, until Task 3b) | 1 |
 | `assets/js/restoration/restorationRewards.js` (new), `gameConfig.js`, `QuestController.js`, `RestorationController.js`, `finishPreview.js`, `rewardText.js`, `core-mechanics.md` | What is paid | 2 |
 | `libraryMapViewModel.js`, `LibraryPanel.js`, `libraryRenderer.js`, `library.css` | Steps and the way in | 3 |
+| `OtherQuestDeckController.js`, `tabs/quests.html`, `questDeckViewModel.js`, `cardRenderer.js`, `questCardImage.js`, `deckActions.js`, `returnFocus.js`, `card-draw.css`, `LibraryPanel.js` | One card in the quest deck that leads to the map; the locked wing's sentence | 3b |
 | `assets/data/cursedTomeRoom.json` (new), `displayPieces.json`, `decorConfig.js`, `rooms.js`, `generate-data.js`, `character-sheet/data.js`, `tabs/cursed-tome.html` (new), `character-sheet.md`, `character-sheet.js`, `.gitignore` | The room | 4 |
 | `scripts/heart-art/export_cursed_tome.py` (new), `prompts.py`, `README.md` | Art scripts | A1 to A3 |
 | `EXTENDING-THE-CODEBASE.md`, `AGENTS.md` | Docs | 5 |
@@ -131,7 +147,7 @@ Nothing of this plan reaches `main` before Task 5: the projects must not be live
 
 "Every encounter" also fits the Mimic's Lair later, which has one. The second encounter can always be drawn: `getAvailableRooms` keeps a room in the deck until all its encounters are done. An old Banshee quest saved without a room number counts for rooms 4 and 7, as on the map today ("The prompts" above).
 
-**A wing in the lists.** The deck and the quest form offer a wing when at least one of its unfinished projects may start, and list only those. On the map, a locked wing stays locked and keeps "Complete all dungeon rooms…"; below it, the steps that are already open are shown. A wing with none shows no project, as decided for the map on 2026-12-28.
+**A wing in the lists.** The quest form offers a wing when at least one of its unfinished projects may start, and lists only those. The quest deck shows no wings (Task 3b). On the map, a locked wing stays locked and lists the steps that are already open; below them it says "Complete all dungeon rooms in this wing to unlock the wing's other restoration projects." A wing with none shows no project, as decided for the map on 2026-12-28.
 
 **A room's details on the map** gain its steps, once the room is unlocked, and an "Enter the room" link like the Heart's. A step that may not start yet shows "Complete both of this room's encounters first." without a button. A locked room shows neither.
 
@@ -161,7 +177,7 @@ Files are `dark-<layer>.webp`. Bottom to top:
 | `vault` | Vault | Alcove, case, gates, chains, lit candles |
 | `full` | all three | The finished picture, so no seam is left |
 | `window-stained` | Repair, and that `choice` | The bought glass, inside the same frame, asked for only when used |
-| *over the wall color:* `statue-raven` | Repair, and that `choice` | The bought statue, cut tight and covering the warden's whole outline, so the wall's mask needs no version for it |
+| *over the wall color:* `statue-angel` | Repair, and that `choice` | The bought statue, cut tight and covering the warden's whole outline, so the wall's mask needs no version for it |
 | `clutter` | not Declutter | Rubble, cobwebs, fallen books, loose pages |
 | `glow` | Vault | Flames and light of the wall candles |
 | `glow-furniture` | Vault and Repair | Flames and light on cabinet, bookcase, statue and floor stack |
@@ -189,17 +205,18 @@ In 2048 px room units, from `display2/REPORT.md`.
 | The Soundscape Spire | Gramophone on a bracket shelf above the bookcase, about (1735, 640) | the same |
 | The Candlight Study | Candle on the tea table | On the floor beside the chair |
 | The Herbalist's Nook | Cup on the tea table | On the floor beside the chair |
-| The Soaking in Nature, The Wanderer's Path, The Excavation | In a floor spot | the same |
+| The Soaking in Nature | Ivy along the top of the walls, under what hangs there | the same |
+| The Wanderer's Path, The Excavation | In a floor spot | the same |
 | Head in the Clouds | Not shown (`without`) | |
 
-The last three names are in a floor spot *only if the player puts them there*. The sprint screen's list of atmospheres does not change.
+The two in a floor spot are there *only if the player puts them there*. The sprint screen's list of atmospheres does not change.
 
 ### Decorating
 
 | Group | Choices | Price | Opens |
 |---|---|---|---|
 | `tome-walls`, "Stone" | Painted stone (free), `tome-walls-light-grey` `#867d74`, `-dark-grey` `#4a4a4a`, `-red` `#7a3730`, `-wine` `#4d3131` | 60 each | always |
-| `tome-statue`, "Statue" | The hooded warden (free), `tome-statue-raven`, "The raven keeper" | 80 | Repair |
+| `tome-statue`, "Statue" | The hooded warden (free), `tome-statue-angel`, "The weeping angel" | 80 | Repair |
 | `tome-window`, "Window" | Leaded glass (free), `tome-window-stained`, "Stained glass" | 80 | Repair |
 
 `stone: { dodge, multiply }` for each color comes from the export: with `g = color / lit stone` per channel, `dodge = 1 - 1 / max(g, 1)` and `multiply = min(g, 1)`, where *lit stone* is the 75th percentile of the final wall's brightness (`round3/work/tint6.py`). Everything bought is paid through `buyDecoration`, as in the Heart.
@@ -226,13 +243,13 @@ Panel `#211f20`, border `#4a4a4a`, text `#d8d2c8`, bright `#efe7da`, muted `#aaa
 | 1. The finished room: no stand, empty table, seated candles, a staff that can be seen | `source/cursed-tome/restored.png` | 3 |
 | 2. The same room ruined and **swept** | `ruined.png` | 5 |
 | 3. Clutter drawn over the swept ruin, then cut out as its difference | `cluttered.png` | 3 |
-| 4. Statue "raven keeper" and stained glass, into close-ups of the finished room | | 4 |
+| 4. Statue "weeping angel" and stained glass, into close-ups of the finished room | | 4 |
 | 5. Brazier; gramophone on a shelf; candle and cup from the Heart's | | 4 |
 | 6. Reader in the chair | | 2 |
 | 7. Two quest cards, in the style of the wing's existing ones | `card-face-restoration-<project id>.png` | 3 |
 | **Together** | | **24, about $1.20 at $0.05 each. Stop and ask at 36 ($1.80)**, this plan's share of the agreed budget |
 
-The statue is described in words only; the maintainer's reference picture is never opened or given to the generator. The raven keeper is our own design too: a hooded figure of stone with a raven on its arm. Its outline must cover the warden's, staff included. Always state a skin tone for the reader.
+The statue is described in words only; the maintainer's reference picture is never opened or given to the generator. The bought statue is the weeping angel (changed 2026-12-30: the maintainer found the first design, a raven keeper, too similar to the warden): a winged stone angel with its hands over its face, the common graveyard figure, drawn from words only and from no other artist's or series' picture. Its outline must cover the warden's, staff included. Always state a skin tone for the reader.
 
 **Upload folder `assets/images/cursed-tome/v1/`:**
 
@@ -240,12 +257,12 @@ The statue is described in words only; the maintainer's reference picture is nev
 |---|---|---|
 | `dark-ruined`, `dark-full` | 2 | 2048 × 2048, 600 KB each |
 | The other 12 layers above | 12 | cropped to their box; 700 KB together |
-| Masks `stone-walls`, and `stone-<piece>` with `stone-<piece>-ruined` for shell, window, cabinet, bookcase, statue and vault | 13 | alpha only, 200 KB together |
+| Masks `stone-walls`, and `stone-<piece>` with `stone-<piece>-ruined` for shell, cabinet and statue (window, bookcase and vault do not change the wall's outline) | 7 | alpha only, 200 KB together |
 | `reader`, `reader-shadow`, six `skin-<tone>` | 8 | 120 KB together |
-| `brazier`, `gramophone`, `candle`, `tea`, each with `-shadow` | 8 | 160 KB together |
-| **Together** | **43** | **at most 2.4 MB**; the first visit loads no more than 2.0 MB |
+| `brazier`, `gramophone`, `candle`, `tea`, `nature` (the ivy), each with `-shadow` | 10 | 160 KB together |
+| **Together** | **39** | **at most 2.4 MB**; the first visit loads no more than 2.0 MB |
 
-Also `pieces/v1/the-soaking-in-nature` and `the-excavation` with shadows (4 files, cut again from the Heart's, 120 KB), and the two cards in `other-quests/`: PNG, 848 × 1264 like the vault's card (1.35 MB), at most 1.4 MB each. The wing's and the project's name are drawn on a card, so a later change of name needs a new card.
+Also `pieces/v1/the-excavation` with its shadow (2 files, cut again from the Heart's, 31 KB), and the two cards in `other-quests/`: PNG, 848 × 1264 like the vault's card (1.35 MB), at most 1.4 MB each. The wing's and the project's name are drawn on a card, so a later change of name needs a new card.
 
 ---
 
@@ -265,7 +282,7 @@ Also `pieces/v1/the-soaking-in-nature` and `the-excavation` with shadows (4 file
 - [ ] Name what broken looks like in every prompt, piece by piece: shards in the case, bent gates, cabinet door hanging, torn seat, staff snapped, pane missing. "Ruined" alone gives dirt.
 - [ ] Ruined and restored line up: shift 0 to 1 px, measured on door, pillars and arch as in round 3.
 - [ ] If the ruin comes in two halves again, the seam runs through the dark pillar.
-- [ ] Contact sheet: finished, swept ruin, cluttered ruin; both statues, both windows; the four fixed things in both states.
+- [ ] Contact sheet: finished, swept ruin, cluttered ruin; both statues, both windows; the five fixed things in both states.
 
 **Accept when:** each of the three steps makes a difference you can see at 390 px; the maintainer says yes to the sheet, and to the two bought choices in particular.
 
@@ -319,7 +336,7 @@ export function encounterHasPrompt(encounter, prompt)    // → boolean
 
 - [ ] Add the two projects and `opens`. `validate-data`: `opens` is one of the two words, needs a `room`, and that room lies in the project's wing; `room-encounters` needs a room with encounters.
 - [ ] Failing tests: each row of "When a project may start"; `one encounter is not enough; both are, without the room's challenge`; `the wing is cleared with one encounter here: the vault is open`; `a step in progress keeps the room open after its dungeon quest is deleted`; `the vault finished long ago opens the other two`; `the other wings' projects follow their wing as before` (all of them, compared with `isWingReadyForRestoration`).
-- [ ] Failing tests for every caller: the quest form (`populateRestorationWings`, `handleRestorationWingChange`), `RestorationQuestHandler.validate`, `createRestorationDeckViewModel`, `startRestorationProject`. **One table test runs six saves through all of them and expects the same answer everywhere.**
+- [ ] Failing tests for every caller: the quest form (`populateRestorationWings`, `handleRestorationWingChange`), `RestorationQuestHandler.validate`, `startRestorationProject`, and the quest deck's `createRestorationDeckViewModel` (removed in Task 3b). **One table test runs six saves through all of them and expects the same answer everywhere.**
 - [ ] The handler's message for a closed project is the gate's text, not "This wing is locked".
 - [ ] No caller outside `projectGate.js` uses `isWingReadyForRestoration` to decide about a project (search for it).
 - [ ] Commit: `feat(restoration): a room's steps open with the room`.
@@ -366,6 +383,18 @@ export function wingPayout(wingId)      // → { xp, dollars }
 
 **The reviewer should try:** a cloud save arriving that locks the room while its details are open.
 
+### Task 3b: Restoration leaves the quest deck (added 2026-12-30)
+
+**Decided by the maintainer, 2026-12-30:** "Let's remove the restoration from the quest deck and just have a card that takes you to the restoration window." The deck knew only two looks for a wing, available and locked, so after Task 1 a fully restored wing looked locked. The map and its lists say the same things better.
+
+**Files:** `OtherQuestDeckController.js`, `tabs/quests.html`, `LibraryPanel.js`, and those the removal touches. Tests: `otherQuestDeckController`, `questDeckViewModel`, `projectGate`, `libraryRoomSteps`, `e2e/restoration.spec.js`.
+
+- [x] **One card.** It is a plain link to `#restoration`, which `tabs.js` follows like every other, with the words "Open Library Restoration ›" on its picture. Browser Back to the deck gives the card focus again, also after a project was started on the way.
+- [x] **Removed:** the wing card backs, the drawn project faces and adding them with "Add selected"; `createRestorationDeckViewModel`, `renderRestorationWingCardback`, `renderRestorationProjectCard`, `getRestorationWingCardbackImage`, their styles and tests; the deck's listeners to the save. `getRestorationProjectCardFaceImage` stays: the tracker and the archive show a project's card face, so the two cards of Task A2 are still needed. The files `card-back-wing-*.png` online are no longer used.
+- [x] **The sentence of a locked wing.** With open steps it stands below them: "Complete all dungeon rooms in this wing to unlock the wing's other restoration projects." Without one, "Complete all dungeon rooms in this wing to unlock restoration projects." stays below the heading. `closedText` in `projectGate.js` keeps its own sentence.
+- [x] **A project started in the Library is written as the deck wrote it:** the month and year chosen in the Monthly Tracker, the month by name, and the day it was added. One function does it for the lists and the rooms (`createRestorationQuest`).
+- [x] No change to the save's schema. Quests that came from the deck stay as they are.
+
 ### Task 4: The room
 
 **Files:** see the table. Tests: `roomData.test.js`, `decorRules.test.js`, new `e2e/cursed-tome.spec.js`; `serveArt` also serves `cursed-tome/v1`.
@@ -385,9 +414,9 @@ export function wingPayout(wingId)      // → { xp, dollars }
 ### Task 5: Real pictures, by eye, online
 
 - [ ] Copy the accepted art into the checkout's git-ignored folders; compare boxes and sizes with the data.
-- [ ] By eye on the real page: eight mixes; five stones; both statues and windows; every spot full and empty; the four fixed things in both states; all six skin tones; whole room and reading view; 1280 × 800, 390 × 844, 390 × 650, 320 × 568. Also the first visit on a slow connection.
+- [ ] By eye on the real page: eight mixes; five stones; both statues and windows; every spot full and empty; the five fixed things in both states; all six skin tones; whole room and reading view; 1280 × 800, 390 × 844, 390 × 650, 320 × 568. Also the first visit on a slow connection.
 - [ ] Show the maintainer the page, and the two projects' descriptions, which they may change now.
-- [ ] **STOP. The coordinator asks the maintainer: may these files go online?** `cursed-tome/v1` (43 files, at most 2.4 MB), 4 more in `pieces/v1`, 2 cards in `other-quests`. After a yes, upload each once with plan 2's command (the cards as `.png`) and check with GET, the masks also for `Access-Control-Allow-Origin`.
+- [ ] **STOP. The coordinator asks the maintainer: may these files go online?** `cursed-tome/v1` (39 files, at most 2.4 MB), 2 more in `pieces/v1`, 2 cards in `other-quests`. After a yes, upload each once with plan 2's command (the cards as `.png`) and check with GET, the masks also for `Access-Control-Allow-Origin`.
 - [ ] Whole Jest suite, `validate-data`, whole e2e suite against the baseline. `tests/e2e/today.spec.js:232` expects "1 of 20 projects": now 22.
 - [ ] Docs: "Adding a room" in `EXTENDING-THE-CODEBASE.md`, corrected by what this room taught; the new data file in `AGENTS.md`.
 - [ ] **Independent review of the whole branch,** both plans together, with the ten Review Focus points of the two plans.

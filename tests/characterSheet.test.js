@@ -3072,7 +3072,88 @@ describe('Character Sheet', () => {
       const p = expectPreviewMatches(q.id);
       expect(p.extras).toHaveLength(1);
       expect(p.extras[0].label).toMatch(/^Wing restored: /);
+      expect(p.extras[0]).toMatchObject({ xp: 75, dollars: 25 });
       expect(characterState[STORAGE_KEYS.COMPLETED_WINGS]).toContain('1');
+    });
+
+    describe('restoration projects that pay', () => {
+      const [SWEEP, MEND] = ['declutter-cursed-tome', 'repair-cursed-tome'];
+      const SLOTS = Object.keys(restorationProjects)
+        .filter((id) => restorationProjects[id].wingId === '5' && id !== SWEEP && id !== MEND);
+      const BOOK_XP = 15;
+      const QUEST_BASE = 15;
+      const SECOND_BASE = 10;
+      /** Finish one book that carries these projects, in a save with `projects` and `wings` done. */
+      const finishBook = (projectIds, { projects = [], wings = [] } = {}) => {
+        characterState[STORAGE_KEYS.DUSTY_BLUEPRINTS] = 200;
+        characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = [...projects];
+        characterState[STORAGE_KEYS.COMPLETED_WINGS] = [...wings];
+        const quests = projectIds.map((id) => restorationQuest('the-test-book', 'The Test Book', id));
+        quests.forEach(addActiveQuestAndRender);
+        linkAll('the-test-book', ...quests);
+        const { totals, extras } = expectPreviewMatches(quests[0].id);
+        return { xp: totals.xp, dollars: totals.dollars, labels: extras.map(({ label }) => label) };
+      };
+      const label = (id) => `Project restored: ${restorationProjects[id].name}`;
+      const WING = 'Wing restored: The Shadow Quarter';
+
+      it('Declutter', () => {
+        expect(finishBook([SWEEP])).toEqual({ xp: BOOK_XP + 60, dollars: QUEST_BASE, labels: [label(SWEEP)] });
+      });
+
+      it('Repair', () => {
+        expect(finishBook([MEND])).toEqual({ xp: BOOK_XP, dollars: QUEST_BASE + 30, labels: [label(MEND)] });
+      });
+
+      it('the third project of the Shadow Quarter pays no wing', () => {
+        expect(finishBook([SLOTS[2]], { projects: SLOTS.slice(0, 2) })).toEqual({ xp: BOOK_XP, dollars: QUEST_BASE, labels: [] });
+      });
+
+      it('the fifth pays 500 XP and $100', () => {
+        expect(finishBook([MEND], { projects: [...SLOTS, SWEEP] }))
+          .toEqual({ xp: BOOK_XP + 500, dollars: QUEST_BASE + 30 + 100, labels: [label(MEND), WING] });
+      });
+
+      it('a wing already completed is not paid again', () => {
+        expect(finishBook([MEND], { projects: [...SLOTS, SWEEP], wings: ['5'] }))
+          .toEqual({ xp: BOOK_XP, dollars: QUEST_BASE + 30, labels: [label(MEND)] });
+      });
+
+      it('two of them finished by one book, the second restoring the wing', () => {
+        const { xp, dollars, labels } = finishBook([SWEEP, MEND], { projects: SLOTS });
+        expect(xp).toBe(BOOK_XP + 60 + 500);
+        expect(dollars).toBe(QUEST_BASE + SECOND_BASE + 30 + 100);
+        expect(labels).toEqual([label(SWEEP), label(MEND), WING]);
+      });
+
+      it('the same project twice on one book pays once', () => {
+        const { xp, labels } = finishBook([SWEEP, SWEEP]);
+        expect(xp).toBe(BOOK_XP + 60);
+        expect(labels).toEqual([label(SWEEP)]);
+      });
+
+      it.each([
+        ['Declutter', '1', '40', [SWEEP], {}, '115 / 100 XP', '15 / 250 XP'],
+        ["the wing's last project", '3', '0', [MEND], { projects: [...SLOTS, SWEEP] }, '515 / 500 XP', '15 / 1000 XP']
+      ])('%s: Level Up is offered at once, and only once', (_name, level, xp, projectIds, save, before, after) => {
+        const button = document.getElementById('level-up-btn');
+        const bar = document.getElementById('rpg-xp-progress-text');
+        document.getElementById('level').value = level;
+        document.getElementById('xp-current').value = xp;
+        ui.updateXpProgressBar();
+        expect(button.disabled).toBe(true);
+        finishBook(projectIds, save);
+        expect(bar.textContent).toBe(before);
+        expect(button.disabled).toBe(false);
+        button.click();
+        expect(document.getElementById('level').value).toBe(String(Number(level) + 1));
+        expect(bar.textContent).toBe(after);
+        expect(button.disabled).toBe(true);
+      });
+
+      it('a project finished before pays nothing more', () => {
+        expect(finishBook([MEND], { projects: [MEND] })).toEqual({ xp: BOOK_XP, dollars: QUEST_BASE, labels: [] });
+      });
     });
 
     it('a cascaded restoration quest short of blueprints stays active and pays nothing', () => {

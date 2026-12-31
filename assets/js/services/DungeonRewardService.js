@@ -6,6 +6,8 @@
  */
 
 import { dungeonRooms, dungeonCompletionRewards, allItems, temporaryBuffs, temporaryBuffsFromRewards } from '../character-sheet/data.js';
+import { encounterHasPrompt } from '../utils/encounterPrompts.js';
+
 /**
  * Check if a dungeon room is completed (challenge + at least one encounter)
  * Pure function: same logic as table-renderer checkDungeonRoomCompletion
@@ -39,11 +41,7 @@ export function checkRoomCompletion(roomNumber, completedQuests, rooms = dungeon
 
         if (canUseFallback && room.encounters) {
             for (const encounterName in room.encounters) {
-                const encounterData = room.encounters[encounterName];
-                if (encounterData.defeat && quest.prompt === encounterData.defeat) {
-                    completedEncounters.add(encounterName);
-                }
-                if (encounterData.befriend && quest.prompt === encounterData.befriend) {
+                if (encounterHasPrompt(room.encounters[encounterName], quest.prompt)) {
                     completedEncounters.add(encounterName);
                 }
             }
