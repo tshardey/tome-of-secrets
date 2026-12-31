@@ -203,6 +203,18 @@ describe('validate-data', () => {
         expect(status).toBe(1);
         expect(stdout).toContain(`Restoration project "${HALL_MEND}" has a resources reward that ${problem}`);
     });
+
+    test.each([
+        ['a misspelled type', { type: 'resource', dollars: 30 }, 'has a reward of unknown type "resource"'],
+        ['no type', { dollars: 30 }, 'has a reward without a type'],
+        ['no reward', null, 'has no reward'],
+        ['money beside a display slot', { type: 'passiveItemSlot', dollars: 30 }, 'has a passiveItemSlot reward with dollars, which only a resources reward pays'],
+        ['XP beside an adoption slot', { type: 'passiveFamiliarSlot', monsterXp: 2 }, 'has a passiveFamiliarSlot reward with monsterXp, which only a resources reward pays']
+    ])('refuses a project with %s', (_name, reward, problem) => {
+        const { status, stdout } = validateDataWith('restorationProjects.json', (projects) => { projects[HALL_MEND].reward = reward; });
+        expect(status).toBe(1);
+        expect(stdout).toContain(`Restoration project "${HALL_MEND}" ${problem}`);
+    });
 });
 
 test('the rewards in words', () => {

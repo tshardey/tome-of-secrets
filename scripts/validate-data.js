@@ -453,6 +453,9 @@ const PROJECT_OPENS = ['room-unlocked', 'room-encounters'];
 /** The amounts of a `resources` reward that are paid out (projectPayout in assets/js/restoration/restorationRewards.js). */
 const PAID_AMOUNTS = ['monsterXp', 'dollars'];
 
+/** What a restoration project may give (processRestorationProjectReward in assets/js/controllers/QuestController.js). */
+const REWARD_TYPES = ['passiveItemSlot', 'passiveFamiliarSlot', 'resources', 'special'];
+
 /**
  * Validate restoration projects
  */
@@ -479,8 +482,21 @@ function validateRestorationProjects(projects, wingsById, dungeonRooms) {
             });
         }
 
-        // A misspelled amount would pay nothing, without a word
-        if (project.reward?.type === 'resources') {
+        // A misspelled type or amount would pay nothing, without a word
+        if (project.reward?.type !== 'resources') {
+            const { reward } = project;
+            const refuse = (problem) => results.push({ type: 'error', message: `Restoration project "${key}" has ${problem}` });
+            if (!reward) {
+                refuse('no reward');
+            } else if (!reward.type) {
+                refuse('a reward without a type');
+            } else if (!REWARD_TYPES.includes(reward.type)) {
+                refuse(`a reward of unknown type "${reward.type}"`);
+            } else {
+                PAID_AMOUNTS.filter((amount) => Object.hasOwn(reward, amount))
+                    .forEach((amount) => refuse(`a ${reward.type} reward with ${amount}, which only a resources reward pays`));
+            }
+        } else {
             const { type: _type, ...amounts } = project.reward;
             const refuse = (problem) => results.push({ type: 'error', message: `Restoration project "${key}" has a resources reward that ${problem}` });
             if (Object.keys(amounts).length === 0) refuse('pays nothing');

@@ -734,7 +734,8 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
      encounters are done, or its whole wing's dungeon rooms). Without `opens`, the project waits for its whole wing. `projectGate.js` decides.
    - **What it gives:** a slot, or `"reward": { "type": "resources", "monsterXp": 2, "dollars": 30 }` with either amount or both.
      `monsterXp` counts in defeated monsters, so 2 is twice a monster's XP. `restorationRewards.js` pays it, on top of what the quest
-     pays. `validate-data` refuses any other amount, and one that is not a positive number.
+     pays. `validate-data` refuses any other amount, one that is not a positive number, an amount
+     beside a slot, and an unknown type.
    - **New projects raise the number a wing needs.** A wing already in `completedWings` stays restored and is not paid again.
      A wing that should pay another amount goes in `wingCompletionRewardsByWing` in `gameConfig.js`.
 4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if
