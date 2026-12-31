@@ -12,10 +12,13 @@ import { createLibraryMapViewModel, WHOLE_LIBRARY } from '../assets/js/viewModel
 const STUDY = '8'; // The one room without encounters
 const ARCHIVES = ['5', '8', '10', '13']; // Wing 1
 const SPIRE = ['6', '17', '18', '19']; // Wing 3
+const projectsIn = (wingId) => Object.keys(restorationProjects).filter((id) => restorationProjects[id].wingId === wingId);
 const HEART_PROJECTS = ['restore-grand-entrance', 'repair-front-desk', 'create-cozy-nooks',
     'restore-main-catalog', 'polish-grand-chandelier'];
 const ENTRANCE = 'restore-grand-entrance'; // Costs 20
 const ARCHIVES_PROJECTS = ['restore-card-catalog', 'repair-reading-desks', 'polish-globe-collection'];
+
+const CLEARED_IN_LOCKED_WING = "In ruins. The room is cleared. To restore it, clear the rest of the wing and finish the wing's restoration projects.";
 
 const DUNGEON = '♠ Dungeon Crawl';
 const challenge = (roomNumber) => ({ type: DUNGEON, roomNumber, isEncounter: false, prompt: dungeonRooms[roomNumber].challenge });
@@ -28,7 +31,7 @@ const projectQuest = (id, book = {}) => ({ ...createRestorationQuest(id, restora
 
 /** The view for a save, by way of the real rules for clearing rooms and opening wings. `change` edits their result. */
 function view({
-    finished = [], active = [], projects = [], shown = [], blueprints = 0, place = WHOLE_LIBRARY, getBook = () => null, change = () => {}
+    finished = [], active = [], projects = [], completedWings = [], shown = [], blueprints = 0, place = WHOLE_LIBRARY, getBook = () => null, change = () => {}
 } = {}) {
     Object.assign(characterState, createEmptyCharacterState(), {
         [STORAGE_KEYS.COMPLETED_QUESTS]: finished,
@@ -42,7 +45,7 @@ function view({
         wingsData, place, blueprints, getBook,
         activeQuests: active,
         completedQuests: finished,
-        completedWings: [],
+        completedWings,
         repairsInRoom: repairsInRoom(projects, shown)
     });
 }
@@ -114,34 +117,64 @@ describe('rooms', () => {
         expect(lookOf({ active: [{ ...challenge('14'), type: '♥ Organize the Stacks' }] }, '14')).toBe('locked');
     });
 
-    test('a cleared room is restored, although its wing is still locked', () => {
+    test('a cleared room is still in ruins, and says that it is cleared', () => {
         const v = view({ finished: clear('5') });
         expect(roomOf(v, '5')).toMatchObject({
-            look: 'restored', challengeDone: true, encountersDone: 1, label: "The Archivist's Riddle, The Scholarly Archives, restored"
+            look: 'ruined', lookText: 'in ruins, cleared', challengeDone: true, encountersDone: 1,
+            label: "The Archivist's Riddle, The Scholarly Archives, in ruins, cleared"
         });
         expect(wingOf(v, '1')).toMatchObject({ isLocked: true, cleared: 1, totalRooms: 4 });
     });
 
-    test('a cleared room stays restored while its other encounter is active', () => {
+    test('a restored room stays restored while its other encounter is active', () => {
         const second = { ...encounter('5'), encounterName: dungeonRooms['5'].encountersDetailed[1].name };
-        expect(lookOf({ finished: clear('5'), active: [second] }, '5')).toBe('restored');
+        expect(lookOf({ finished: clear(...ARCHIVES), projects: ARCHIVES_PROJECTS, active: [second] }, '5')).toBe('restored');
     });
 
-    test('the Author’s Study is restored by its challenge alone and never asks for an encounter', () => {
+    test('a room without projects of its own is restored with its wing, not before', () => {
+        const finished = clear(...ARCHIVES);
+        const looks = (save) => ARCHIVES.map((number) => lookOf(save, number));
+        const ruined = ARCHIVES.map(() => 'ruined');
+        const restored = ARCHIVES.map(() => 'restored');
+        expect(looks({ finished })).toEqual(ruined); // a save from before this rule
+        expect(looks({ finished, projects: ARCHIVES_PROJECTS.slice(1) })).toEqual(ruined);
+        expect(looks({ finished, projects: ARCHIVES_PROJECTS })).toEqual(restored);
+        // Recorded as completed: it stays restored when it gets a new project later.
+        expect(looks({ finished, projects: ARCHIVES_PROJECTS.slice(1), completedWings: ['1'] })).toEqual(restored);
+        expect(looks({ finished, completedWings: ['2'] })).toEqual(ruined);
+    });
+
+    test('a room with a project of its own that waits for the wing is restored by it alone', () => {
+        const own = 'cleanse-darkened-halls'; // room 1's
+        const finished = clear(...wings['5'].rooms);
+        const others = projectsIn('5').filter((id) => id !== own);
+        expect(lookOf({ finished, projects: [own] }, '1')).toBe('restored');
+        expect(lookOf({ finished, projects: others }, '1')).toBe('ruined');
+        expect(lookOf({ finished, projects: [own] }, '7')).toBe('ruined'); // it has none, and the wing is not restored
+        const stateText = (save) => roomOf(view(save), '1').stateText;
+        expect(stateText({ finished: clear('1') }))
+            .toBe('In ruins. The room is cleared. To restore it, clear the rest of the wing and finish "Cleanse the Darkened Halls".');
+        expect(stateText({ finished })).toBe('In ruins. The room is cleared. Finish "Cleanse the Darkened Halls" to restore it.');
+        expect(stateText({ finished, projects: [own] })).toBe("Restored. This wing's other restoration projects are open.");
+        expect(stateText({ finished, projects: [own, ...others] })).toBe('Restored, and so is its wing.');
+    });
+
+    test('the Author’s Study is cleared by its challenge alone and never asks for an encounter', () => {
         const active = roomOf(view({ active: [challenge(STUDY)] }), STUDY);
-        expect([active.look, active.stateText]).toEqual(['ruined', "In ruins. Finish the room's challenge to restore it."]);
+        expect([active.look, active.stateText]).toEqual(['ruined', "In ruins. Finish the room's challenge to clear it."]);
         const done = roomOf(view({ finished: [challenge(STUDY)] }), STUDY);
-        expect([done.look, done.stateText]).toEqual(['restored', 'Restored. Clear the rest of the wing to start its restoration projects.']);
+        expect([done.look, done.stateText]).toEqual(['ruined', CLEARED_IN_LOCKED_WING]);
         expect(roomOf(view(), STUDY).stateText).toBe('Locked. Draw this room from the dungeon deck to unlock it.');
     });
 
     test.each([
         ['locked', {}, 'Locked. Draw this room from the dungeon deck to unlock it.'],
-        ['with only an active quest', { active: [challenge('5')] }, "In ruins. Finish the room's challenge and one encounter to restore it."],
-        ['with its challenge done', { finished: [challenge('5')] }, 'In ruins. The challenge is done. Finish one encounter here to restore the room.'],
-        ['with an encounter done', { finished: [encounter('5')] }, "In ruins. An encounter is done. Finish the room's challenge to restore it."],
-        ['cleared in a locked wing', { finished: clear('5') }, 'Restored. Clear the rest of the wing to start its restoration projects.'],
-        ['cleared in an open wing', { finished: clear(...ARCHIVES) }, "Restored. This wing's restoration projects are open."]
+        ['with only an active quest', { active: [challenge('5')] }, "In ruins. Finish the room's challenge and one encounter to clear it."],
+        ['with its challenge done', { finished: [challenge('5')] }, 'In ruins. The challenge is done. Finish one encounter here to clear the room.'],
+        ['with an encounter done', { finished: [encounter('5')] }, "In ruins. An encounter is done. Finish the room's challenge to clear it."],
+        ['cleared in a locked wing', { finished: clear('5') }, CLEARED_IN_LOCKED_WING],
+        ['cleared in an open wing', { finished: clear(...ARCHIVES) }, "In ruins. The room is cleared. Finish this wing's restoration projects to restore it."],
+        ['in a restored wing', { finished: clear(...ARCHIVES), projects: ARCHIVES_PROJECTS }, 'Restored, and so is its wing.']
     ])('a room %s says so', (_name, save, text) => {
         expect(roomOf(view(save), '5').stateText).toBe(text);
     });
@@ -185,7 +218,7 @@ describe('wings', () => {
             label: 'The Scholarly Archives, locked, 3 of 4 rooms cleared'
         });
         expect(roomOf(v, '13').look).toBe('locked');
-        expect(roomOf(v, '5').stateText).toBe('Restored. Clear the rest of the wing to start its restoration projects.');
+        expect(roomOf(v, '5').stateText).toBe('In ruins. The room is cleared. To restore it, clear the rest of the wing.');
     });
 });
 
@@ -245,14 +278,15 @@ describe('hallways, with a hand-written set of pieces', () => {
         expect(looks({ finished: clear('5', '8', '10'), active: [challenge('13')] })['hall-north']).toBe('ruined');
     });
 
-    test('restored with the last cleared room, and ruined again when that quest is deleted', () => {
-        const finished = clear(...ARCHIVES);
-        expect(looks({ finished })['hall-north']).toBe('restored');
-        expect(looks({ finished: finished.slice(0, -1) })['hall-north']).toBe('ruined');
+    test('ruined with every room cleared, restored with the last project, and ruined again when a room\'s quest is deleted', () => {
+        const [finished, projects] = [clear(...ARCHIVES), ARCHIVES_PROJECTS];
+        expect(looks({ finished })['hall-north']).toBe('ruined');
+        expect(looks({ finished, projects })['hall-north']).toBe('restored');
+        expect(looks({ finished: finished.slice(0, -1), projects })['hall-north']).toBe('ruined');
     });
 
     test('two pieces of one wing change together', () => {
-        for (const [save, look] of [[{}, 'locked'], [{ active: [encounter('6')] }, 'ruined'], [{ finished: clear(...SPIRE) }, 'restored']]) {
+        for (const [save, look] of [[{}, 'locked'], [{ active: [encounter('6')] }, 'ruined'], [{ finished: clear(...SPIRE), projects: projectsIn('3') }, 'restored']]) {
             expect(looks(save)).toMatchObject({ 'hall-west': look, 'hall-spire': look, 'hall-north': 'locked' });
         }
     });
@@ -343,9 +377,18 @@ describe('mapLooks', () => {
         expect(isUnlocked('99', { ...none, activeQuests: [challenge('5')] })).toBe(false);
     });
 
-    test('cleared wins over everything else', () => {
-        expect(roomLook('5', { ...none, isCleared: true })).toBe('restored');
-        expect(roomLook('5', { ...none, isCleared: false })).toBe('locked');
+    test('clearing a room takes it out of the dark, and does not restore it', () => {
+        const save = { ...none, completedProjects: [], isWingRestored: false };
+        expect(roomLook('5', { ...save, isCleared: false })).toBe('locked');
+        expect(roomLook('5', { ...save, isCleared: true })).toBe('ruined');
+        expect(roomLook('5', { ...save, isCleared: true, isWingRestored: true })).toBe('restored');
+    });
+
+    test('a room with projects of its own asks them, and not its wing', () => {
+        const save = { ...none, isCleared: true, completedProjects: ['seal-cursed-vault'] };
+        expect(roomLook('4', { ...save, isWingRestored: true })).toBe('ruined');
+        const completedProjects = [...save.completedProjects, 'declutter-cursed-tome', 'repair-cursed-tome'];
+        expect(roomLook('4', { ...save, completedProjects, isWingRestored: false })).toBe('restored');
     });
 
     test('the Heart needs every repair, in any order', () => {

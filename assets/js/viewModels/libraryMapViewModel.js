@@ -34,21 +34,45 @@ function enterOf(roomKey, save) {
     return room && isRoomOpen(roomKey, save) ? { section: room.section, name: room.name } : null;
 }
 
-/** What the player reads about a room: its state and what to do next. */
-function roomStateText({ look, hasEncounters, challengeDone, encountersDone, isWingLocked, hasSteps }) {
+/** What restores a room that is cleared. `ownLeft`: its own unfinished projects; without any it waits for its wing's. */
+function howToRestoreText({ ownLeft, isWingLocked, wingLeft }) {
+    if (ownLeft.length === 0) {
+        if (wingLeft.length === 0) return 'To restore it, clear the rest of the wing.'; // finished, never recorded
+        return isWingLocked
+            ? "To restore it, clear the rest of the wing and finish the wing's restoration projects."
+            : "Finish this wing's restoration projects to restore it.";
+    }
+    const waiting = ownLeft.filter(({ opens }) => !opens); // these wait for the wing, and are listed there
+    if (waiting.length === 0) return 'Finish its restoration projects below to restore it.';
+    const names = waiting.map(({ name }) => `"${name}"`).join(' and ');
+    return isWingLocked ? `To restore it, clear the rest of the wing and finish ${names}.` : `Finish ${names} to restore it.`;
+}
+
+/** A restored room can be in a locked wing: by its own projects, or when a dungeon quest was deleted after the wing was done. */
+function restoredText({ isWingLocked, isWingRestored, wingLeft }) {
+    if (isWingRestored) return 'Restored, and so is its wing.';
+    if (!isWingLocked) return "Restored. This wing's other restoration projects are open.";
+    if (wingLeft.length === 0) return "Restored. All of its wing's restoration projects are done.";
+    return wingLeft.some(({ state }) => state === 'closed')
+        ? 'Restored. Clear the whole wing to start its other restoration projects.'
+        : 'Restored.';
+}
+
+/** What the player reads about a room: its state and what to do next. `wingLeft`: its wing's unfinished projects. */
+function roomStateText({
+    look, isCleared, hasEncounters, challengeDone, encountersDone, isWingLocked, isWingRestored, hasSteps, ownLeft, wingLeft
+}) {
     if (look === 'locked') {
         return hasSteps
             ? 'Locked on the map, but still open to you: its restoration has begun.' // its dungeon quest was deleted
             : 'Locked. Draw this room from the dungeon deck to unlock it.';
     }
-    if (look === 'restored') {
-        if (!isWingLocked) return "Restored. This wing's restoration projects are open.";
-        return `Restored. Clear the rest of the wing to start ${hasSteps ? "the wing's other" : 'its'} restoration projects.`;
-    }
-    if (!hasEncounters) return "In ruins. Finish the room's challenge to restore it.";
-    if (challengeDone) return 'In ruins. The challenge is done. Finish one encounter here to restore the room.';
-    if (encountersDone > 0) return "In ruins. An encounter is done. Finish the room's challenge to restore it.";
-    return "In ruins. Finish the room's challenge and one encounter to restore it.";
+    if (look === 'restored') return restoredText({ isWingLocked, isWingRestored, wingLeft });
+    if (isCleared) return `In ruins. The room is cleared. ${howToRestoreText({ ownLeft, isWingLocked, wingLeft })}`;
+    if (!hasEncounters) return "In ruins. Finish the room's challenge to clear it.";
+    if (challengeDone) return 'In ruins. The challenge is done. Finish one encounter here to clear the room.';
+    if (encountersDone > 0) return "In ruins. An encounter is done. Finish the room's challenge to clear it.";
+    return "In ruins. Finish the room's challenge and one encounter to clear it.";
 }
 
 function describeProject(project, save) {
@@ -84,7 +108,8 @@ function describeWing(wingId, wingData, save) {
     const isLocked = !alwaysAccessible && !isReadyForRestoration;
     const projectsDone = projects.filter(({ isCompleted }) => isCompleted).length;
     // A wing that was completed stays restored when it gets new projects later.
-    const isRestored = !isLocked && (projectsDone === projects.length || save.completedWings.includes(wingId));
+    const isRecorded = save.completedWings.includes(wingId);
+    const isRestored = !isLocked && (projectsDone === projects.length || isRecorded);
     const described = projects.map((project) => describeProject(project, save));
     const only = (ids) => {
         const some = described.filter(({ id }) => ids.includes(id));
@@ -97,27 +122,34 @@ function describeWing(wingId, wingData, save) {
 
     const rooms = progress.rooms.map(({ roomNumber, roomData, completion }) => {
         const { isCompleted, challengeCompleted, encountersCompleted } = completion;
-        const look = roomLook(roomNumber, { ...save, isCleared: isCompleted });
+        const look = roomLook(roomNumber, { ...save, isCleared: isCompleted, isWingRestored: isRestored || isRecorded });
         const steps = stepsOf(roomNumber);
+        const enter = enterOf(roomNumber, save);
+        const lookText = isCompleted && look === 'ruined' ? 'in ruins, cleared' : LOOK_WORDS[look];
         return {
             ...shapeOf(roomNumber, libraryMap.rooms[roomNumber]),
             number: roomNumber,
             name: roomData.name,
             wingId,
             look,
+            lookText,
             challengeDone: challengeCompleted,
             encountersDone: encountersCompleted,
             stateText: roomStateText({
                 look,
+                isCleared: isCompleted,
                 hasEncounters: roomData.encountersDetailed.length > 0,
                 challengeDone: challengeCompleted,
                 encountersDone: encountersCompleted,
                 isWingLocked: isLocked,
-                hasSteps: steps !== null
+                isWingRestored: isRestored,
+                hasSteps: steps !== null,
+                ownLeft: projectsOfRoom(roomNumber).filter(({ id }) => !save.completedProjects.includes(id)),
+                wingLeft: described.filter(({ state }) => state !== 'completed')
             }),
             steps,
-            enter: enterOf(roomNumber, save),
-            label: `${roomData.name}, ${name}, ${LOOK_WORDS[look]}`
+            enter,
+            label: `${roomData.name}, ${name}, ${lookText}${enter ? ', open to enter' : ''}`
         };
     });
 
@@ -172,8 +204,9 @@ function cleanPlace(place, wings) {
  *     enter: Enter|null,          // the Heart's room; a dungeon wing has none of its own
  *     projects: [Project]|null }  // `id` is the key in wings.json. While the wing is locked, only
  *                                 // the unfinished projects that may start already, or null
- *   Room: { ...Shape, number, name, wingId, look: 'locked'|'ruined'|'restored', challengeDone,
- *     encountersDone, stateText, label,  // encountersDone is a number
+ *   Room: { ...Shape, number, name, wingId, look: 'locked'|'ruined'|'restored',
+ *     lookText,                 // the look in words, and whether a room in ruins is cleared
+ *     challengeDone, encountersDone, stateText, label,  // encountersDone is a number
  *     steps: [Project]|null,    // its projects that have `opens`; null for none, or while locked
  *     enter: Enter|null }
  *   Enter: { section, name }    // null while the room is locked, and when it is not built

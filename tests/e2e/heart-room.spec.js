@@ -528,7 +528,7 @@ test.describe('Objects in the room', () => {
 
         /** The scene with the pieces' own pictures answered too. */
         async function openPieces(page, room = null) {
-            await serveArt(page, room ? 'test-room/v1' : 'heart/v2');
+            await serveArt(page, room ? 'test-room/v1' : 'heart/v3');
             const art = await serveArt(page, 'pieces/v1');
             const opened = await openScene(page, room);
             return { art, ...opened, piece: (file) => opened.root.locator(`.heart-piece[data-piece="${file}"]`) };

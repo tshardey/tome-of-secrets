@@ -337,19 +337,19 @@ const encounter = (roomNumber) => {
     return { ...challenge(roomNumber), isEncounter: true, encounterName: name, prompt: defeat || befriend };
 };
 const clear = (...rooms) => rooms.flatMap((n) => (dungeonRooms[n].encountersDetailed.length ? [challenge(n), encounter(n)] : [challenge(n)]));
-const RESTORED = [...wings['2'].rooms, '5', '8'];
+const CLEARED = [...wings['2'].rooms, '5', '8'];
 const RUINED = ['10'];
-const lookText = (number) => (RESTORED.includes(number) ? 'Restored' : RUINED.includes(number) ? 'In ruins' : 'Locked');
+const lookText = (number) => (CLEARED.includes(number) ? 'In ruins, cleared' : RUINED.includes(number) ? 'In ruins' : 'Locked');
 const projectsOf = (wingId) => Object.values(restorationProjects).filter((project) => project.wingId === wingId);
 
-/** Wing 2 is open; wing 1 has two of its four rooms cleared and a third with an active quest; the rest are locked. */
+/** Wing 2 is open, with no project done; wing 1 has two of its four rooms cleared and a third with an active quest; the rest are locked. */
 async function openMap(page, { blueprints = 100, hash = '#restoration', extra = {}, art: setUp = () => {} } = {}) {
     const art = await serveArt(page, 'library-map/v1');
     setUp(art);
     await seed(page, {
         blueprints,
         quests: RUINED.map(challenge),
-        extra: { completedQuests: clear(...RESTORED), ...extra }
+        extra: { completedQuests: clear(...CLEARED), ...extra }
     });
     await page.goto(`${SHEET}${hash}`, { waitUntil: 'domcontentloaded' });
     await waitForAppReady(page);
@@ -361,7 +361,7 @@ async function openMap(page, { blueprints = 100, hash = '#restoration', extra = 
 const frame = (page) => part(page, 'map');
 const mapRoom = (page, number) => frame(page).locator(`[data-map-room="${number}"]`);
 const mapButtons = (page) => frame(page).locator('svg [role="button"]');
-const pickedRooms = (page) => frame(page).locator('[aria-pressed="true"]').evaluateAll((els) => els.map(({ dataset }) => dataset.mapRoom));
+const pickedRooms = (page) => frame(page).locator('.library-map__room.is-picked').evaluateAll((els) => els.map(({ dataset }) => dataset.mapRoom));
 const mapTop = (page) => frame(page).evaluate((el) => el.getBoundingClientRect().top);
 const mapIsStill = (page) => expect(frame(page)).not.toHaveClass(/is-moving/);
 
@@ -419,7 +419,7 @@ test.describe('The map and its list', () => {
         const expectRoom = async (number, wingId) => {
             await expect(heading(page)).toHaveText(dungeonRooms[number].name);
             await expect(part(page, 'panel')).toContainText(wings[wingId].name);
-            await expect(part(page, 'panel').locator('.library-panel__state')).toContainText(lookText(number));
+            await expect(part(page, 'panel').locator('.library-panel__state')).toContainText(lookText(number).replace(', cleared', '. The room is cleared.'));
             expect(await pickedRooms(page)).toEqual([number]);
         };
         for (const wingId of DUNGEON_WINGS) {
@@ -495,7 +495,7 @@ test.describe('The map and its list', () => {
         await expect(page).toHaveURL(/#quests$/);
     });
 
-    test("a room drawn from the deck loses its lock, and is restored once its quests are finished", async ({ page }) => {
+    test("a room drawn from the deck loses its lock; its finished quests clear it, and it stays in ruins", async ({ page }) => {
         test.setTimeout(90_000);
         const book = (id, title) => ({
             id, title, author: 'A. Writer', cover: null, pageCount: 320, status: 'reading', type: 'physical', tags: [],
@@ -533,8 +533,38 @@ test.describe('The map and its list', () => {
             await expect(cards).toHaveCount(left);
         }
         await section('restoration');
-        await expect(frame(page).locator('img.on[src$="room-1-restored.webp"]')).toHaveCount(1);
         await expect(wingRow(page, '5')).toContainText('1 of 5 rooms cleared');
+        await waitUntilClicksWork(page);
+        await openWing(page, '5');
+        await expect(roomRow(page, '1')).toContainText('In ruins, cleared');
+        await roomRow(page, '1').click();
+        await expect(part(page, 'panel').locator('.library-panel__state')).toHaveText(
+            'In ruins. The room is cleared. To restore it, clear the rest of the wing and finish "Cleanse the Darkened Halls".'
+        );
+        await expect(frame(page).locator('img[src*="room-1-"].on')).toHaveCount(0); // the base shows it in ruins
+    });
+
+    test('cleared rooms are in ruins until their projects are done, then restored', async ({ page }) => {
+        const finished = clear(...wings['2'].rooms, ...wings['5'].rooms);
+        const steps = ['seal-cursed-vault', 'declutter-cursed-tome', 'repair-cursed-tome'];
+        const gallery = projectsOf('2').map(({ id }) => id);
+        const restored = () => frame(page).locator('img.on[src*="/room-"][src$="-restored.webp"]')
+            .evaluateAll((imgs) => imgs.map((img) => img.src.match(/room-(\d+)/)[1]).sort((a, b) => a - b));
+        await openMap(page, { extra: { completedQuests: finished } }); // a save from before this rule
+        await expect(wingRow(page, '2')).toContainText('Open');
+        await page.waitForTimeout(700);
+        expect(await restored()).toEqual([]);
+
+        const reopen = async (projects) => {
+            await page.evaluate((ids) => localStorage.setItem('completedRestorationProjects', JSON.stringify(ids)), projects);
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await waitForAppReady(page);
+        };
+        await reopen([...gallery.slice(1), steps[0]]);
+        await page.waitForTimeout(700);
+        expect(await restored()).toEqual([]);
+        await reopen([...gallery, ...steps]);
+        await expect.poll(restored).toEqual(['3', '4', '14', '15', '16']);
     });
 
     test('without any picture: a wing, a room and a project', async ({ page }, testInfo) => {
@@ -1063,7 +1093,10 @@ test.describe('The map on a computer', () => {
 
     test('the text of a room with a picture holds still when the picture comes late or never', async ({ page }) => {
         let release;
-        await openMap(page, { art: (art) => { release = art.hold('room-14-restored'); } });
+        await openMap(page, {
+            extra: { completedRestorationProjects: projectsOf('2').map(({ id }) => id) },
+            art: (art) => { release = art.hold('room-14-restored'); }
+        });
         await wingRow(page, '2').press('Enter');
         await roomRow(page, '14').press('Enter');
         const state = part(page, 'panel').locator('.library-panel__state');
@@ -1134,7 +1167,8 @@ test.describe('The hallways change with their wings', () => {
     });
 
     test('each hallway follows its own wing', async ({ page }) => {
-        const art = await openMap(page); // wing 2 is cleared, wing 1 is begun
+        // Wing 2 is restored; wing 1 is begun.
+        const art = await openMap(page, { extra: { completedRestorationProjects: projectsOf('2').map(({ id }) => id) } });
         await expectHalls(page, { ...NEW_PLAYER, 'hall-north': 'ruined', 'hall-east': 'restored' });
         expect(hallsRequested(art)).toEqual(files('hall-east-restored', ...HALLS.filter((hall) => hall !== 'hall-east').map((hall) => `${hall}-ruined`)));
     });
@@ -1152,7 +1186,7 @@ test.describe('The hallways change with their wings', () => {
         expect(hallsRequested(art)).toEqual(ALL_RUINED); // each still once
     });
 
-    test("the Spire's last room is cleared: its hallway is restored", async ({ page }) => {
+    test("the Spire's last room is cleared: its hallway is restored if its projects are done, and only then", async ({ page }) => {
         const last = { // with its book already linked
             ...encounter('19'), id: 'q1', book: 'The Star Garden', bookId: 'b1', dateAdded: '2026-12-01T00:00:00.000Z',
             rewards: { xp: 0, dollars: 0, blueprints: 0, items: [] }, buffs: [], notes: '', status: 'active'
@@ -1167,8 +1201,15 @@ test.describe('The hallways change with their wings', () => {
         await page.getByRole('button', { name: 'Close reward breakdown' }).click();
         await goTo(page, 'restoration');
         await expect(wingRow(page, '3')).toContainText('4 of 4 rooms cleared');
+        await expectHalls(page, { ...NEW_PLAYER, 'hall-west': 'ruined' });
+        expect(hallsRequested(art)).toEqual(ALL_RUINED);
+
+        await page.evaluate((ids) => localStorage.setItem('completedRestorationProjects', JSON.stringify(ids)), projectsOf('3').map(({ id }) => id));
+        art.urls.length = 0;
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await waitForAppReady(page);
         await expectHalls(page, { ...NEW_PLAYER, 'hall-west': 'restored' });
-        expect(hallsRequested(art)).toEqual(files(...HALLS.map((hall) => `${hall}-ruined`), 'hall-west-restored'));
+        expect([...new Set(hallsRequested(art))]).toEqual(files('hall-west-restored', ...HALLS.filter((hall) => hall !== 'hall-west').map((hall) => `${hall}-ruined`)));
     });
 
     test('the entrance hall is restored once the Heart has shown its repairs, and not before', async ({ page }) => {
@@ -1220,7 +1261,7 @@ test.describe('The hallways change with their wings', () => {
     for (const [look, options, looks] of [
         ['locked', save(), NEW_PLAYER],
         ['ruined', save({ active: DUNGEON_WINGS.map((id) => challenge(wings[id].rooms[0])) }), Object.fromEntries(HALLS.map((hall) => [hall, 'ruined']))],
-        ['restored', save({ finished: clear(...EVERY_ROOM), repaired: HEART_PROJECTS }), Object.fromEntries(HALLS.map((hall) => [hall, 'restored']))]
+        ['restored', save({ finished: clear(...EVERY_ROOM), repaired: Object.keys(restorationProjects) }), Object.fromEntries(HALLS.map((hall) => [hall, 'restored']))]
     ]) {
         test(`${look} hallways: a press on any of them does nothing`, async ({ page }, testInfo) => {
             await openMap(page, options);
@@ -1314,14 +1355,18 @@ test.describe('A room with steps', () => {
         await expect(page.locator('#main')).toBeFocused();
     });
 
-    test('a press on the room in the picture still only picks it, also twice', async ({ page }, testInfo) => {
+    test('one press on the room in the picture enters it, and Back returns to it there', async ({ page }, testInfo) => {
         await openTome(page);
-        await putMapAt(page, 120);
         for (let i = 0; i < 2; i += 1) {
+            await putMapAt(page, 120);
+            await page.waitForTimeout(600); // not waitUntilClicksWork(): after an entrance, each of its clicks prolongs the guard
             await pressAt(page, await middleOf(page, TOME), testInfo);
-            await page.waitForTimeout(700); // longer than the way into the Heart takes
-            await expect(page).toHaveURL(/#restoration$/);
+            await expect(inside(page)).toBeVisible();
+            await expect(page.locator('#main')).toBeFocused();
+            await page.goBack();
             await expectTome(page);
+            await expect(mapRoom(page, TOME)).toBeFocused();
+            await expect(frame(page)).not.toHaveClass(/is-moving|entering/);
         }
     });
 

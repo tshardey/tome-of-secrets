@@ -130,6 +130,11 @@
     stroke: #cdb27a;
 }
 
+/* A press enters it, as it does the Heart. Its wing is named to win over the picked wing's line above. */
+.library-map-frame .library-map__wing .library-map__room--open .library-map__line {
+    stroke: #e0ad4f;
+}
+
 .library-map-frame :is(.library-map__room, .library-map__heart).is-picked .library-map__line,
 .library-map-frame [role="button"]:focus-visible .library-map__line {
     stroke: #ffe9b0;
@@ -167,7 +172,7 @@
 .library-map__veil {
     position: absolute;
     inset: 0;
-    background: #17202b; /* the Heart room's own dark, which its section fades in from */
+    background: var(--room-back); /* the entered room's own dark, which its section fades in from */
     opacity: 0;
     pointer-events: none;
 }
@@ -183,7 +188,7 @@
 }
 
 /* Without @property they would jump to another size at once: gone during a zoom, and back after it.
-   On the way into the Heart they grow with the picture, in every browser. */
+   On the way into a room they grow with the picture, in every browser. */
 .library-map-frame :is(.library-map__lock, .library-map__line, .library-map__enter) {
     transition: opacity 0.2s;
 }
@@ -517,7 +522,7 @@
     border-radius: 50%;
 }
 
-/* The Heart's gold outline */
+/* The gold outline of the Heart and of a room that may be entered */
 .library-sign--enter {
     background: #7a4a1e;
     border: 2px solid #e0ad4f;

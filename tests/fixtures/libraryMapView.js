@@ -66,8 +66,9 @@ const piecesOf = (name) => ({ ruined: `${FOLDER}${name}-ruined.webp`, restored: 
  * @param {string|null} [change.roomNumber] - The picked room
  * @param {Object<string, string>} [change.looks] - Other looks, by room number, 'heart' or hallway
  * @param {boolean} [change.halls] - false: a map without hallway pieces
+ * @param {string[]} [change.open] - Numbers of the rooms that may be entered
  */
-function createLibraryMapView({ wingId = null, roomNumber = null, looks = {}, halls = true } = {}) {
+function createLibraryMapView({ wingId = null, roomNumber = null, looks = {}, halls = true, open = [] } = {}) {
     const lookOf = (key) => looks[key] || LOOKS[key] || 'locked';
     const shapeOf = (key) => {
         const { box, center, outline } = SHAPES[key];
@@ -92,7 +93,8 @@ function createLibraryMapView({ wingId = null, roomNumber = null, looks = {}, ha
                 rooms: rooms.map((number) => ({
                     ...shapeOf(number), number, name: SHAPES[number].name, wingId: id, look: lookOf(number),
                     challengeDone: false, encountersDone: 0, stateText: '',
-                    label: `${SHAPES[number].name}, ${name}, ${LOOK_WORDS[lookOf(number)]}`
+                    enter: open.includes(number) ? { section: `room-${number}`, name: SHAPES[number].name } : null,
+                    label: `${SHAPES[number].name}, ${name}, ${LOOK_WORDS[lookOf(number)]}${open.includes(number) ? ', open to enter' : ''}`
                 }))
             };
         })

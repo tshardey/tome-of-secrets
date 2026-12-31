@@ -738,9 +738,9 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
 4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if
    the way back is not "Back to Restoration", `back`. Include that file in `character-sheet.md`.
 5. **Things to buy:** its groups in `DECOR_GROUPS`, each with the room's key. See the next part.
-6. **The way in** comes by itself: once the room is unlocked, the map's list draws "Enter the room" in its details and on its
-   projects' cards (`enter` in `libraryMapViewModel.js`). In the picture a press only picks a dungeon room; the map moves
-   into the Heart alone (`enterHeart()`). The section's header has a link of its own, "Enter the Heart", whatever is picked.
+6. **The way in** comes by itself: once the room is unlocked, it has a gold outline and the word Enter in the map, and a press goes in, as
+   for the Heart (`enterRoom()`). The map's list draws "Enter the room" in its details and on its projects' cards. Both follow
+   `enter` in `libraryMapViewModel.js`. The section's header has a link of its own, "Enter the Heart", whatever is picked.
 7. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
 8. **Tests:** a table of the layers for every mix of repairs, as for the Heart in `roomViewModel.test.js`, and the item count and
    prices of its groups in `decorRules.test.js`. The other tests do not count rooms, groups or pieces, and should stay so:
@@ -811,7 +811,7 @@ player's quests and repairs, and a list below the map says the same in words.
 | `scripts/validateLibraryMap.js` | Part of `npm run validate-data`. Checks that every dungeon room and the Heart is on the map, every wing has a hallway piece, every box lies on the map around its outline, and no two outlines overlap. It does not look at the pictures. |
 | `assets/js/restoration/mapLooks.js` | Pure: the one place that decides whether something is locked, in ruins or restored. |
 | `assets/js/viewModels/libraryMapViewModel.js` | Pure: from saved values and the place to a description of the map and the list. |
-| `assets/js/components/LibraryMap.js` | Draws the map in the element with the class `library-map-frame`: pictures, outlines, locks, the zoom, and going dark on the way into the Heart. Knows nothing about the save. Its header lists what `library-map.css` must provide. |
+| `assets/js/components/LibraryMap.js` | Draws the map in the element with the class `library-map-frame`: pictures, outlines, locks, the zoom, and going dark on the way into a room. Knows nothing about the save. Its header lists what `library-map.css` must provide. |
 | `assets/js/components/LibraryPanel.js` | Draws the list: the wings, one wing with its projects, or one room with its steps and the way in. |
 | `assets/js/page-renderers/libraryRenderer.js` | Mounts the section, reads the save, holds the place and handles every press. The markup is `_includes/character-sheet/tabs/restoration.html`. |
 | `assets/js/utils/mapGeometry.js`, `assets/js/ui/ignorePointerClicks.js` | How far to zoom for a wing; ignoring the second tap of a double tap. |
@@ -819,7 +819,8 @@ player's quests and repairs, and a list below the map says the same in words.
 **The place** is `{ wingId, roomNumber }`, both `null` for the whole library. Only `libraryRenderer.js`
 holds it. The map and the list report presses, and the renderer draws both again for the new place. It
 is not saved, so a reload starts at the whole library. On phones and touch tablets (`ZOOM_QUERY`) a
-picked wing fills the map. Elsewhere the map never zooms, and a press picks a room directly.
+picked wing fills the map. Elsewhere the map never zooms, and a press picks a room directly. A room that may be entered
+is not picked by a press but entered; its details are in the list, under its wing.
 
 **A room's steps** are its projects that have `opens` in `restorationProjects.json`. They are listed in the room's details once
 it is unlocked, and a locked wing lists those that may start already, with what the others wait for below them. A project with a `room` but no `opens` waits for its
@@ -829,10 +830,14 @@ wing and is listed only there.
 
 | | Locked (ruined art in gray) | In ruins | Restored |
 |---|---|---|---|
-| A room | None of its quests is in the tracker or finished | One of them is | The room is cleared |
+| A room | None of its quests is in the tracker or finished | One of them is, also when the room is cleared | Every project of its own is done, or, when it has none, its wing is restored |
 | The Heart | Never | Until then | Its room has shown every one of its repairs (`StateAdapter.getRepairsInRoom()`) |
 | A hallway piece | Every room of its wing is locked | Anything between | Every room of its wing is restored |
 | The entrance hall | Never | With the Heart | With the Heart |
+
+A wing is restored once all its rooms are cleared and all its projects are done, or when it is in `completedWings` and its rooms
+are cleared. If one of its dungeon quests is deleted later, a wing in `completedWings` counts as locked again, but its rooms without
+projects of their own stay restored. Clearing a room never restores it. A project's own room is its `room` in `restorationProjects.json`.
 
 **The map's size.** Up to 1199 px wide it takes the section's full width (on phones, the screen's). From
 1200 px it is as large as the window's height allows with the whole map and the panel's heading in view:
@@ -855,11 +860,11 @@ moves with the transform during a zoom (same time and curve).
 **Presses:**
 
 - The map ignores presses while it moves, and those that began before it was still.
-- The Heart leads out of the section, so it also refuses a press that went down outside it. Browsers move
-  a tap to a button near the finger, which is welcome for the rooms but not here.
-- After entering the Heart, clicks are ignored for half a second, and each ignored tap starts that time
+- The Heart and the rooms that may be entered lead out of the section, so they also refuse a press that went down outside
+  them. Browsers move a tap to a button near the finger, which is welcome for the other rooms but not here.
+- After entering a room, clicks are ignored for half a second, and each ignored tap starts that time
   again (`ignorePointerClicks({ untilPause: true })`, about 10 seconds at most). Otherwise a quick second
-  tap would press something in the Heart's room. The keyboard always works.
+  tap would press something in that room. The keyboard always works.
 
 **It must work with no pictures at all.** The outlines and buttons never wait for one. A piece that fails
 leaves the base to be seen; if the base fails, the map shows its outlines and a message. Failed pictures are

@@ -79,7 +79,7 @@ async function openMap(page, { width = 380, zooms = true, follows = false, place
                 note('room', number);
                 if (isFollowing) window.goTo({ ...window.lastPlace, roomNumber: number });
             },
-            onHeart: () => note('heart'),
+            onEnter: (key) => (key === 'heart' ? note('heart') : note('enter', key)),
             onPoint: (label) => { window.pointedAt = label; }
         });
         window.showMap = (view, options) => {
@@ -465,6 +465,42 @@ test.describe('presses', () => {
         expect(await map.news()).toEqual([['heart'], ['heart'], ['heart']]);
     });
 
+    test('a finger enters an open room on it, not beside it; a mouse, Enter and Space do too', async ({ page }, testInfo) => {
+        await serveArt(page, 'library-map/v1');
+        const isPhone = testInfo.project.name === 'phone';
+        const map = await openMap(page, { width: isPhone ? 390 : 600, zooms: isPhone, place: { wingId: '5', looks: { 4: 'ruined' }, open: ['4'] } });
+        const press = async (point) => {
+            const [x, y] = await map.at(point);
+            await map.clearNews();
+            if (isPhone) await page.touchscreen.tap(x, y);
+            else await page.mouse.click(x, y);
+        };
+        const word = map.room('4').getByText('Enter');
+        const wordAt = await word.evaluate((el) => [Number(el.getAttribute('x')), Number(el.getAttribute('y'))]);
+        for (const on of [SHAPES[4].center, wordAt]) {
+            await press(on);
+            await expect.poll(map.news).toEqual([['enter', '4']]);
+        }
+        // The word is inside the room, and looks like the Heart's.
+        const [box, around] = [await word.boundingBox(), await map.room('4').locator('.library-map__hit').boundingBox()];
+        expect(box.x).toBeGreaterThan(around.x);
+        expect(box.x + box.width).toBeLessThan(around.x + around.width);
+        // Its letters, 10 px high with a 2 px outline: the box also has the empty space for letters like g.
+        expect(box.y + box.height / 2 + 7).toBeLessThan(around.y + around.height);
+        const style = (el) => { const { fill, fontSize, fontWeight } = getComputedStyle(el); return { fill, fontSize, fontWeight }; };
+        expect(await word.evaluate(style)).toEqual(await map.heart.getByText('Enter').evaluate(style));
+
+        if (isPhone) { // between it and room 11: the browser may move the tap to either, but it leads into neither
+            await press([1351, 1367]);
+            await page.waitForTimeout(300);
+            expect((await map.news()).filter(([what]) => what === 'enter')).toEqual([]);
+        }
+        await map.clearNews();
+        await map.room('4').press('Enter');
+        await map.room('4').press('Space');
+        expect(await map.news()).toEqual([['enter', '4'], ['enter', '4']]);
+    });
+
     for (const width of [320, 360, 390]) {
         test(`every room of a zoomed wing is large enough and takes its press, ${width} px wide`, async ({ page }, testInfo) => {
             onlyOn(testInfo, 'phone');
@@ -586,7 +622,7 @@ test('all pictures aborted: message, outlines and locks are there, and every but
     await map.still();
     await page.mouse.click(...await map.at(SHAPES.heart.center));
     expect((await map.news()).pop()).toEqual(['heart']);
-    expect(await page.evaluate(() => window.map.enterHeart())).toBe(true);
+    expect(await page.evaluate(() => window.map.enterRoom('heart'))).toBe(true);
 });
 
 test('the message without a picture takes no press: the lowest rooms work through it', async ({ page }) => {
@@ -683,7 +719,7 @@ test('entering goes dark late and stays dark; reset() brings the whole map back'
             if (move) seen.push([Number(move.currentTime), darkness()]);
             if (!isOver) requestAnimationFrame(watch);
         };
-        const promise = window.map.enterHeart();
+        const promise = window.map.enterRoom('heart');
         const atOnce = darkness();
         watch();
         const value = await promise;
@@ -832,7 +868,7 @@ test.describe('a zoom, frame by frame', () => {
         }
         // On the way into the Heart they grow with the picture, here too.
         const entering = await page.evaluate(() => {
-            void window.map.enterHeart();
+            void window.map.enterRoom('heart');
             return Number(getComputedStyle(document.querySelector('#test-map .library-map__enter')).opacity);
         });
         expect(entering).toBe(1);

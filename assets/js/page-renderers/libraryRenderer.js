@@ -12,9 +12,9 @@
  * minimum height, so the map stays under the finger. Wherever something else can come under it, a
  * second tap is ignored (ui/ignorePointerClicks.js); go() says when.
  *
- * The Heart is entered from the map: it zooms in and goes dark, then the section changes. Whoever leaves
- * before that stays where they went. A dungeon room is only picked in the map; it is entered by the
- * links in the list, which work for every built room, the Heart too.
+ * The Heart and every other built room that is open are entered from the map: it zooms in and goes dark,
+ * then the section changes. Whoever leaves before that stays where they went. Any other room is only
+ * picked in the map. The list picks every room, shows its details, and has a link into the built ones.
  *
  * The map requests its pictures when it is first drawn, so it is drawn only while the section is open.
  */
@@ -24,6 +24,7 @@ import { STATE_EVENTS } from '../character-sheet/stateAdapter.js';
 import { createLibraryMap } from '../components/LibraryMap.js';
 import { createLibraryPanel } from '../components/LibraryPanel.js';
 import { RestorationController } from '../controllers/RestorationController.js';
+import { getRoom } from '../restoration/rooms.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { getActiveTab, switchToTab } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
@@ -48,7 +49,7 @@ const RERENDER_EVENTS = [
     STATE_EVENTS.COMPLETED_RESTORATION_PROJECTS_CHANGED,
     STATE_EVENTS.COMPLETED_WINGS_CHANGED,
     STATE_EVENTS.ACTIVE_ASSIGNMENTS_CHANGED,
-    STATE_EVENTS.ROOM_DECOR_CHANGED // the Heart's room has shown a repair
+    STATE_EVENTS.ROOM_DECOR_CHANGED // a room has shown a repair
 ];
 
 export { createRestorationQuest } from '../restoration/startProject.js';
@@ -92,12 +93,11 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     const part = (name) => root.querySelector(`[data-library="${name}"]`);
     const frame = part('map');
     const wholeButton = part('whole');
-    const room = document.querySelector('[data-tab-panel="heart"]');
 
     let place = WHOLE_LIBRARY;
     let view = null;
     let isOpen = false;
-    let cameFromHeart = false; // the last way out of the section was through the Heart in the map
+    let enteredRoom = null; // the key of the room in the map that was the last way out of the section
     let pointedAt = null; // the label of the wing or room under the mouse, or with focus
 
     const zooming = watchMedia(ZOOM_QUERY, () => {
@@ -117,7 +117,7 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         frame,
         onWing: (wingId) => go({ wingId, roomNumber: null }, 'map'),
         onRoom: (roomNumber) => go({ wingId: wingOfRoom(roomNumber).id, roomNumber }, 'map'),
-        onHeart: () => void enterHeart(),
+        onEnter: (roomKey) => void enterRoom(roomKey),
         onPoint: (label) => {
             pointedAt = label;
             renderBar();
@@ -211,17 +211,19 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
         if (from !== 'map' || isZoom || hasMoved) ignorePointerClicks();
     }
 
-    /* ---- Into the Heart, and back ---- */
+    /* ---- Into a room, and back ---- */
 
-    async function enterHeart() {
+    async function enterRoom(roomKey) {
         if (map.isMoving()) return;
         ignorePointerClicks();
-        if (!await map.enterHeart()) return; // the player went somewhere else meanwhile
-        cameFromHeart = true;
+        const { section, palette } = getRoom(roomKey);
+        frame.style.setProperty('--room-back', palette.back); // the map goes dark in the room's own dark
+        if (!await map.enterRoom(roomKey)) return; // the player went somewhere else meanwhile
+        enteredRoom = roomKey;
         // Before the room is under the finger. Whoever is still tapping would end a sprint there.
         ignorePointerClicks({ untilPause: true });
-        room?.classList.add(AT_ONCE); // the map is dark, and so is the room at first: no fade between them
-        switchToTab('heart', { scroll: false });
+        document.querySelector(`[data-tab-panel="${section}"]`)?.classList.add(AT_ONCE); // the map is dark, and so is the room at first: no fade between them
+        switchToTab(section, { scroll: false });
         window.scrollTo({ top: 0, behavior: 'instant' }); // nothing may still move when the guard ends
         document.getElementById('main')?.focus({ preventScroll: true });
         document.addEventListener('keydown', stopHeldSpace);
@@ -236,10 +238,10 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
 
     /** After Back or Forward. A link to the section focuses #main right after this, and wins. */
     function returnToSection() {
-        const wasInHeart = cameFromHeart;
-        cameFromHeart = false;
+        const cameFrom = enteredRoom;
+        enteredRoom = null;
         if (!isFocusLost()) return;
-        if (wasInHeart) map.focusHeart(); // does nothing while the map is zoomed in on another wing
+        if (cameFrom) map.focusRoom(cameFrom); // does nothing while the map is zoomed in on another wing
         if (isFocusLost()) panel.focusHeading();
     }
 
@@ -273,7 +275,9 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     function onTabChanged(event) {
         const wasOpen = isOpen;
         onSection(event.detail?.tabId);
-        if (event.detail?.tabId !== 'heart') room?.classList.remove(AT_ONCE); // hidden by now, so nothing starts to fade
+        document.querySelectorAll(`.${AT_ONCE}`).forEach((room) => {
+            if (room.dataset.tabPanel !== event.detail?.tabId) room.classList.remove(AT_ONCE); // hidden by now, so nothing starts to fade
+        });
         if (isOpen && !wasOpen) returnToSection();
     }
 
