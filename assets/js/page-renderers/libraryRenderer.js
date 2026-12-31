@@ -216,9 +216,10 @@ export function initializeRestorationSection({ root, stateAdapter, saveState, on
     async function enterRoom(roomKey) {
         if (map.isMoving()) return;
         ignorePointerClicks();
+        const { section, palette } = getRoom(roomKey);
+        frame.style.setProperty('--room-back', palette.back); // the map goes dark in the room's own dark
         if (!await map.enterRoom(roomKey)) return; // the player went somewhere else meanwhile
         enteredRoom = roomKey;
-        const { section } = getRoom(roomKey);
         // Before the room is under the finger. Whoever is still tapping would end a sprint there.
         ignorePointerClicks({ untilPause: true });
         document.querySelector(`[data-tab-panel="${section}"]`)?.classList.add(AT_ONCE); // the map is dark, and so is the room at first: no fade between them

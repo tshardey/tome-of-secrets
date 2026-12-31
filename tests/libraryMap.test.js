@@ -242,6 +242,7 @@ describe('a room that may be entered', () => {
         map.show(view({ ...OPEN, wingId: '5', roomNumber: '4' }), STILL);
         expect(room('4').hasAttribute('aria-pressed')).toBe(false);
         expect(room('4').classList.contains('is-picked')).toBe(true);
+        expect(all('.library-map__room--open')).toEqual([room('4')]);
         expect(room('1').getAttribute('aria-pressed')).toBe('false');
     });
 
@@ -265,6 +266,13 @@ describe('a room that may be entered', () => {
         const entered = track(map.enterRoom('4'));
         expect(frame.classList.contains('library-map--entering')).toBe(true);
         expect(transform()).not.toBe(wingPlace);
+        // Into this room, and not another: its middle is in the frame, and the frame is within its walls.
+        const [x, y, scale] = transform().match(/-?[\d.]+/g).map(Number);
+        const { center, box } = SHAPES[4];
+        expect(x + center[0] * scale).toBeCloseTo(FRAME_WIDTH / 2, -1);
+        expect(y + center[1] * scale).toBeGreaterThan(0);
+        expect(y + center[1] * scale).toBeLessThan(FRAME_WIDTH * 0.75);
+        expect(box[2] * scale).toBeGreaterThan(FRAME_WIDTH);
         arrive();
         await flush();
         expect(entered.value).toBe(true);

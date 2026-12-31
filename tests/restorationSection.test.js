@@ -5,7 +5,7 @@ import { createRestorationQuest, initializeRestorationSection, RESTORATION_QUEST
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
-import { dungeonRooms, restorationProjects, wings } from '../assets/js/character-sheet/data.js';
+import { cursedTomeRoom, dungeonRooms, libraryMap, restorationProjects, wings } from '../assets/js/character-sheet/data.js';
 import { DrawerManager } from '../assets/js/ui/DrawerManager.js';
 import { ignorePointerClicks } from '../assets/js/ui/ignorePointerClicks.js';
 import { getActiveTab, switchToTab } from '../assets/js/tabs.js';
@@ -956,6 +956,12 @@ describe('the map and the list together', () => {
             pressMap(mapRoom('4'));
             await flush();
             expect([isDark(), getActiveTab()]).toEqual([true, 'restoration']);
+            // The map goes into the pressed room, and into its own dark.
+            const [x, y, scale] = frame().querySelector('.library-map__stack').style.transform.match(/-?[\d.]+/g).map(Number);
+            const [centerX, centerY] = libraryMap.rooms['4'].center;
+            expect(x + centerX * scale).toBeCloseTo(200, -1);
+            expect(Math.abs(y + centerY * scale - 150)).toBeLessThan(150);
+            expect(frame().style.getPropertyValue('--room-back')).toBe(cursedTomeRoom.palette.back);
             arrive();
             await flush();
             expect(getActiveTab()).toBe('cursed-tome');

@@ -218,7 +218,7 @@ describe('wings', () => {
             label: 'The Scholarly Archives, locked, 3 of 4 rooms cleared'
         });
         expect(roomOf(v, '13').look).toBe('locked');
-        expect(roomOf(v, '5').stateText).toBe(CLEARED_IN_LOCKED_WING);
+        expect(roomOf(v, '5').stateText).toBe('In ruins. The room is cleared. To restore it, clear the rest of the wing.');
     });
 });
 

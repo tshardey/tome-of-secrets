@@ -136,6 +136,12 @@ test.describe('The way in', () => {
         await openMap(page);
         await showOnMap(page);
         await expect(onMap(page).getByText('Enter')).toBeVisible();
+        await page.mouse.move(0, 0);
+        const line = (el) => el.locator('.library-map__line');
+        await expect(line(onMap(page))).toHaveCSS('stroke', 'rgb(224, 173, 79)'); // gold, as the legend says
+        await expect(line(map(page).locator('[data-map-heart]'))).toHaveCSS('stroke', 'rgb(224, 173, 79)');
+        const veil = map(page).locator('.library-map__veil');
+        await expect(veil).toHaveCSS('background-color', 'rgb(23, 32, 43)');
         await expect(onMap(page)).toHaveAttribute('aria-label', 'The Cursed Tome, The Shadow Quarter, in ruins, open to enter');
         await expect(onMap(page)).not.toHaveAttribute('aria-pressed', /.*/);
         await page.evaluate(() => window.addEventListener('tos:tabChanged', ({ detail }) => {
@@ -150,6 +156,7 @@ test.describe('The way in', () => {
 
         await page.goBack();
         await expectBackOnMap(page);
+        await expect(veil).toHaveCSS('background-color', 'rgb(16, 21, 29)'); // it went dark in the room's own dark
         await expect(onMap(page)).toBeFocused();
         await expect(list(page).locator('.library-panel__heading')).toHaveText(before);
     });

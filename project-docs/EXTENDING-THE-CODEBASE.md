@@ -738,7 +738,7 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
 4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if
    the way back is not "Back to Restoration", `back`. Include that file in `character-sheet.md`.
 5. **Things to buy:** its groups in `DECOR_GROUPS`, each with the room's key. See the next part.
-6. **The way in** comes by itself: once the room is unlocked, the word Enter stands on it in the map and a press goes in, as
+6. **The way in** comes by itself: once the room is unlocked, it has a gold outline and the word Enter in the map, and a press goes in, as
    for the Heart (`enterRoom()`). The map's list draws "Enter the room" in its details and on its projects' cards. Both follow
    `enter` in `libraryMapViewModel.js`. The section's header has a link of its own, "Enter the Heart", whatever is picked.
 7. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
@@ -836,7 +836,8 @@ wing and is listed only there.
 | The entrance hall | Never | With the Heart | With the Heart |
 
 A wing is restored once all its rooms are cleared and all its projects are done, or when it is in `completedWings` and its rooms
-are cleared. Clearing a room never restores it. A project's own room is its `room` in `restorationProjects.json`.
+are cleared. If one of its dungeon quests is deleted later, a wing in `completedWings` counts as locked again, but its rooms without
+projects of their own stay restored. Clearing a room never restores it. A project's own room is its `room` in `restorationProjects.json`.
 
 **The map's size.** Up to 1199 px wide it takes the section's full width (on phones, the screen's). From
 1200 px it is as large as the window's height allows with the whole map and the panel's heading in view:

@@ -90,6 +90,8 @@ The game already has both ideas: equipped items, and the passive slots that rest
 
 **Entering.** A press on the room on the map shows its details as today; from there, and from its restoration projects, a button enters the room, the way the Heart is entered. Back returns to the map. The room is linkable.
 
+> **Changed 2026-12-31, on the maintainer's wish:** once the room is open, one press on it on the map enters it, like the Heart. Its details are in the list below the map, under its wing.
+
 **The look,** chosen over three concept rounds (direction B, round 3):
 
 - "A sort of creepy necromancer lair." Creepy, not gory; a room to sit and read in.

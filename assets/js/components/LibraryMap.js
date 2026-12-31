@@ -16,7 +16,7 @@
  * - When a room changes its look, the old piece and lock stay until the new piece has loaded, has
  *   failed or has not answered for PICTURE_TIMEOUT_MS. A new lock shows at once.
  * - The Heart, and every room with an `enter` in the view, is entered by a press: onEnter, not onRoom.
- *   The word Enter stands on it as long as it can be pressed.
+ *   It has the gold line and the word Enter as long as it can be pressed.
  * - onWing, onRoom and onEnter are not called while the map moves, nor for a press that began before
  *   it was still (held until then, or delivered late), nor between enterRoom() and reset().
  * - A finger's tap just beside a room or a wing presses it: the browser moves the tap to a button near
@@ -65,12 +65,14 @@
  * .library-map__wing, __room, __heart   groups; the ones that can be pressed have role="button".
  *   .library-map__hit         fill: transparent, not none, or it takes no press.
  *   .library-map__line        fill: none; pointer-events: none; transparent, and light when its group,
- *                             or the wing around it, is hovered, :focus-visible or .is-picked. The
- *                             Heart's is always gold.
+ *                             or the wing around it, is hovered, :focus-visible or .is-picked. Gold
+ *                             otherwise for the Heart, and for a room with .library-map__room--open:
+ *                             a press enters it.
  *   .library-map__lock        its place is on its parent, so CSS may scale it. Drawn 24 units wide.
  *   .library-map__enter       the word Enter. Centered on its place; pointer-events: none.
  * .library-map__message       over the bottom edge; pointer-events: none; hidden unless --no-art.
- * .library-map__veil          over everything; the room's own dark; pointer-events: none; opacity: 0.
+ * .library-map__veil          over everything; --room-back, the dark of the room that is entered, which
+ *                             the caller sets on the frame; pointer-events: none; opacity: 0.
  */
 
 import { HEART } from '../restoration/rooms.js';
@@ -360,6 +362,7 @@ export function createLibraryMap({ frame, onWing, onRoom, onEnter, onPoint = () 
                 setButton(slot.el, isButton ? room.label : null);
                 slot.el.classList.toggle('is-picked', isPicked);
                 slot.isEntered = isButton && Boolean(room.enter);
+                slot.el.classList.toggle('library-map__room--open', slot.isEntered);
                 drawEnterWord(slot, room);
                 if (isButton && !slot.isEntered) slot.el.setAttribute('aria-pressed', String(isPicked));
                 else slot.el.removeAttribute('aria-pressed');

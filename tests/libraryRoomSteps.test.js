@@ -181,6 +181,39 @@ describe('the view', () => {
             .toEqual(wings[QUARTER].rooms.map((number) => [number, number === TOME ? 'ruined' : 'restored']));
     });
 
+    describe('a dungeon quest deleted after the wing was completed', () => {
+        /** The wing's quests without those of one room. */
+        const without = (number) => clear(...wings[QUARTER].rooms.filter((n) => n !== number));
+        const rooms = (save) => Object.fromEntries(wingOf(viewOf({ completedWings: [QUARTER], ...save })).rooms
+            .map(({ number, look, stateText }) => [number, [look, stateText]]));
+        const DONE = ['restored', "Restored. All of its wing's restoration projects are done."];
+
+        test('the wing counts as locked, every room stays restored, and no sentence asks for a project', () => {
+            for (const number of wings[QUARTER].rooms) {
+                const save = { finished: without(number), projects: [...STEPS, ...OTHERS] };
+                expect(wingOf(viewOf({ ...save, completedWings: [QUARTER] }))).toMatchObject({ isLocked: true, isRestored: false });
+                expect(rooms(save)).toEqual(Object.fromEntries(wings[QUARTER].rooms.map((n) => [n, DONE])));
+            }
+            const { halls } = viewOf({ finished: without('7'), projects: [...STEPS, ...OTHERS], completedWings: [QUARTER] });
+            expect(halls.find(({ id }) => id === 'hall-south-east').look).toBe('restored');
+        });
+
+        test('a room with steps left keeps its own rule, and the others promise only what clearing the wing opens', () => {
+            const projects = [VAULT, ...OTHERS];
+            const open = rooms({ finished: without('7'), projects }); // the two steps can start already
+            expect(open[TOME]).toEqual(['ruined', 'In ruins. The room is cleared. Finish its restoration projects below to restore it.']);
+            expect(open['12']).toEqual(['restored', 'Restored.']);
+            const closed = rooms({ finished: without('7'), projects: [...STEPS, OTHERS[0]] }); // room 11's waits for the wing
+            expect(closed['12']).toEqual(['restored', 'Restored. Clear the whole wing to start its other restoration projects.']);
+            expect(closed['11'][0]).toBe('ruined');
+        });
+
+        test('a wing that was never recorded: its rooms wait for the clearing alone', () => {
+            const save = { finished: without('7'), projects: [...STEPS, ...OTHERS], completedWings: [] };
+            expect(rooms(save)['12']).toEqual(['ruined', 'In ruins. The room is cleared. To restore it, clear the rest of the wing.']);
+        });
+    });
+
     test('the label says that a press enters the room, and only while it does', () => {
         const label = (save) => roomOf(viewOf(save)).label;
         expect(label()).toBe('The Cursed Tome, The Shadow Quarter, locked');
@@ -263,6 +296,16 @@ describe('the panel', () => {
             expect(state.previousElementSibling.textContent).toBe('Restoration Projects');
             expect(state.nextElementSibling).toBeNull();
         }
+    });
+
+    test('a locked wing whose projects are done, or all open, does not say that clearing it unlocks any', () => {
+        const stateText = (projects) => {
+            show({ finished: clear(TOME), projects, completedWings: [QUARTER] }, wing(QUARTER));
+            return $('.library-panel__projects-state').textContent;
+        };
+        expect(stateText([...STEPS, ...OTHERS])).toBe('Every project in this wing is restored.');
+        expect(stateText([VAULT, ...OTHERS])).toBe("The wing's other projects are restored.");
+        expect(stateText(OTHERS.slice(1))).toContain('Complete all dungeon rooms in this wing to unlock');
     });
 
     test('an open wing says its sentence above its projects', () => {

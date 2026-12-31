@@ -114,8 +114,11 @@ function newProjectsText(projects) {
 }
 
 /** What the wing's projects are waiting for. */
-function projectsStateText({ isLocked, isHeart, isRestored, projects }, heart) {
+function projectsStateText({ isLocked, isHeart, isRestored, projects, projectsDone, projectsTotal }, heart) {
     if (isLocked) {
+        // Locked again after its projects were done: a dungeon quest was deleted.
+        if (projectsDone === projectsTotal) return 'Every project in this wing is restored.';
+        if (projectsDone + (projects?.length ?? 0) === projectsTotal) return "The wing's other projects are restored.";
         return `Complete all dungeon rooms in this wing to unlock ${projects ? "the wing's other " : ''}restoration projects.`;
     }
     const unfinished = projects.filter(({ state }) => state !== 'completed');

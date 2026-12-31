@@ -30,7 +30,8 @@ export function isUnlocked(roomNumber, { completedQuests, activeQuests }) {
  * @param {Array<Object>} save.activeQuests
  * @param {string[]} save.completedProjects
  * @param {boolean} save.isCleared - `isCompleted` of checkRoomCompletion (wingProgress.js)
- * @param {boolean} save.isWingRestored
+ * @param {boolean} save.isWingRestored - Its wing is restored, or was recorded as completed: that
+ *   outlasts a dungeon quest deleted later, although the wing counts as locked again
  * @returns {'locked'|'ruined'|'restored'}
  */
 export function roomLook(roomNumber, { completedQuests, activeQuests, completedProjects, isCleared, isWingRestored }) {
