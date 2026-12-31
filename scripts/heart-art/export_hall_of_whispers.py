@@ -437,7 +437,7 @@ def room_json(boxes, places, mask_box):
         "spots": [{"id": i, "kind": "wall" if i.startswith("wall") else "floor", "name": name, "foot": list(SPOTS[i]), "scale": WALL_SCALE if i.startswith("wall") else FLOOR_SCALE,
                    "flip": i in ("wall-3", "wall-4"), "free": list(FREE[i]), "camera": camera} for i, (name, camera) in SPOT_NAMES.items()],
         "palette": PALETTE,
-        "projects": {DECLUTTER: {"camera": "hall", "pin": [90, 285], "outline": view(FLOOR_BAND)}, REPAIR: {"camera": "hall", "pin": [320, 285], "outline": view(SEAT_BAND)},
+        "projects": {DECLUTTER: {"camera": "hall", "pin": [90, 285], "outline": view(FLOOR_BAND)}, REPAIR: {"camera": "hall", "pin": [408, 275], "outline": view(SEAT_BAND)},
                      FUSE: {"camera": "mirrors", "pin": [320, 90], "outline": view(MIRROR_BAND)}},
     }
 
