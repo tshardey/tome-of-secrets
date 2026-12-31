@@ -3078,8 +3078,9 @@ describe('Character Sheet', () => {
 
     describe('restoration projects that pay', () => {
       const [SWEEP, MEND] = ['declutter-cursed-tome', 'repair-cursed-tome'];
-      const SLOTS = Object.keys(restorationProjects)
+      const OTHERS = Object.keys(restorationProjects)
         .filter((id) => restorationProjects[id].wingId === '5' && id !== SWEEP && id !== MEND);
+      const SLOTS = OTHERS.filter((id) => restorationProjects[id].reward.type !== 'resources');
       const BOOK_XP = 15;
       const QUEST_BASE = 15;
       const SECOND_BASE = 10;
@@ -3109,18 +3110,24 @@ describe('Character Sheet', () => {
         expect(finishBook([SLOTS[2]], { projects: SLOTS.slice(0, 2) })).toEqual({ xp: BOOK_XP, dollars: QUEST_BASE, labels: [] });
       });
 
-      it('the fifth pays 500 XP and $100', () => {
-        expect(finishBook([MEND], { projects: [...SLOTS, SWEEP] }))
+      it('the seventh pays no wing either', () => {
+        expect(OTHERS).toHaveLength(6);
+        expect(finishBook([MEND], { projects: OTHERS }))
+          .toEqual({ xp: BOOK_XP, dollars: QUEST_BASE + 30, labels: [label(MEND)] });
+      });
+
+      it('the eighth pays 500 XP and $100', () => {
+        expect(finishBook([MEND], { projects: [...OTHERS, SWEEP] }))
           .toEqual({ xp: BOOK_XP + 500, dollars: QUEST_BASE + 30 + 100, labels: [label(MEND), WING] });
       });
 
       it('a wing already completed is not paid again', () => {
-        expect(finishBook([MEND], { projects: [...SLOTS, SWEEP], wings: ['5'] }))
+        expect(finishBook([MEND], { projects: [...OTHERS, SWEEP], wings: ['5'] }))
           .toEqual({ xp: BOOK_XP, dollars: QUEST_BASE + 30, labels: [label(MEND)] });
       });
 
       it('two of them finished by one book, the second restoring the wing', () => {
-        const { xp, dollars, labels } = finishBook([SWEEP, MEND], { projects: SLOTS });
+        const { xp, dollars, labels } = finishBook([SWEEP, MEND], { projects: OTHERS });
         expect(xp).toBe(BOOK_XP + 60 + 500);
         expect(dollars).toBe(QUEST_BASE + SECOND_BASE + 30 + 100);
         expect(labels).toEqual([label(SWEEP), label(MEND), WING]);
@@ -3134,7 +3141,7 @@ describe('Character Sheet', () => {
 
       it.each([
         ['Declutter', '1', '40', [SWEEP], {}, '115 / 100 XP', '15 / 250 XP'],
-        ["the wing's last project", '3', '0', [MEND], { projects: [...SLOTS, SWEEP] }, '515 / 500 XP', '15 / 1000 XP']
+        ["the wing's last project", '3', '0', [MEND], { projects: [...OTHERS, SWEEP] }, '515 / 500 XP', '15 / 1000 XP']
       ])('%s: Level Up is offered at once, and only once', (_name, level, xp, projectIds, save, before, after) => {
         const button = document.getElementById('level-up-btn');
         const bar = document.getElementById('rpg-xp-progress-text');

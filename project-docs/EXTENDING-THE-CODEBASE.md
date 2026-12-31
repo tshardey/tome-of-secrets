@@ -127,9 +127,11 @@ every image 404, which looks exactly like missing art.
 
 #### Changing a dungeon encounter's prompt
 
-When an encounter's `defeat` text changes in `dungeonRooms.json`, keep the old one beside it in `formerDefeat`. Older quests carry
-no encounter name and are found by their text alone, so without it those stop counting. It holds one text, and `befriend` has no
-such field. `utils/encounterPrompts.js` compares them.
+When an encounter's `defeat` or `befriend` text changes in `dungeonRooms.json`, change it in `encountersDetailed` and in `encounters`
+(there with the creature's name in front), and keep the old one in `encounters` as `formerDefeat` or `formerBefriend`. Older quests
+carry no encounter name and are found by their text alone, so without it those stop counting. Each holds one text, also with the
+name in front. `utils/encounterPrompts.js` compares them; they are never shown or drawn. A new text has no colon: the cards read a
+creature's name from the text before the first one.
 
 ### Stable IDs
 
@@ -744,7 +746,8 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
      encounters are done, or its whole wing's dungeon rooms). Without `opens`, the project waits for its whole wing. `projectGate.js` decides.
    - **What it gives:** a slot, or `"reward": { "type": "resources", "monsterXp": 2, "dollars": 30 }` with either amount or both.
      `monsterXp` counts in defeated monsters, so 2 is twice a monster's XP. `restorationRewards.js` pays it, on top of what the quest
-     pays. `validate-data` does not check `reward`: a misspelled amount pays nothing, and no one is told.
+     pays. `validate-data` refuses any other amount, one that is not a positive number, an amount
+     beside a slot, and an unknown type.
    - **New projects raise the number a wing needs.** A wing already in `completedWings` stays restored and is not paid again.
      A wing that should pay another amount goes in `wingCompletionRewardsByWing` in `gameConfig.js`.
 4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if
