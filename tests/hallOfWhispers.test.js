@@ -195,6 +195,25 @@ describe('cameras and outlines', () => {
             expect(hit).toEqual([id]);
         }
     });
+
+    test('no pin covers another pin, a spot, the reader or a thing of an atmosphere', () => {
+        const radius = 14; // createPin() in RoomScene.js, with its edge
+        const pins = Object.entries(room.projects).map(([id, { pin: [x, y] }]) => [id, x, y]);
+        const things = room.spots.map(({ id, kind, foot: [x, y], free: [width, height] }) => {
+            const top = kind === 'wall' ? y - height / 2 : y - height;
+            return [id, ...inView([x - width / 2, top, x + width / 2, top + height])];
+        });
+        // The roses are one picture across the whole hall: its box says nothing about where they are.
+        const drawn = room.objects.flatMap(({ files = [] }) => files).filter((name) => !name.startsWith('nature'));
+        things.push(...drawn.map((name) => [name, ...inView(boxInPx(room.figures[name]))]));
+        const covered = pins.flatMap(([pin, x, y], i) => [
+            ...pins.slice(i + 1).filter(([, x2, y2]) => Math.hypot(x - x2, y - y2) < 2 * radius),
+            ...things.filter(([, left, top, right, bottom]) => (
+                Math.hypot(Math.max(left - x, x - right, 0), Math.max(top - y, y - bottom, 0)) < radius
+            ))
+        ].map(([other]) => `${pin} on ${other}`));
+        expect(covered).toEqual([]);
+    });
 });
 
 describe('the spots', () => {
