@@ -15,18 +15,19 @@ from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 from cut_cursed_tome import changed, low
-from cut_hall_of_whispers import ARCH, DIR, FLOOR_SCALE, FREE, H, SPOTS, W, WALL_SCALE, shape
+from cut_hall_of_whispers import DIR, FLOOR_SCALE, FREE, H, SPOTS, W, WALL_SCALE, shape
 from export_cursed_tome import TONES, light, over
-from ruin_hall_of_whispers import BENCH, BENCH_BOX, BENCHES, MIRROR, MIRROR_BOX, MIRRORS, READER_BOX, STONE_BOXES
+from ruin_hall_of_whispers import BENCH, BENCH_BOX, BENCHES, DOOR, MIRROR, MIRROR_BOX, MIRRORS, STONE, STONE_BOXES
 from try_cursed_tome import keyed
-from try_hall_of_whispers import BUNCHES, HALL, ON_FLOOR, ROSES, THINGS, around, bare_floor, lay, mirror_layers, reader_cut, style
+from try_hall_of_whispers import ON_FLOOR, THINGS, around, bare_floor, lay, mirror_layers, reader_cut, style, trellises
 
 ART = ".superpowers/heart-of-the-library/"
-OUT = ART + "hall-of-whispers/export/"
-JSON = ART + "hall-of-whispers/room.json"
+PLACE = ART + os.environ.get("HALL_OUT", "hall-of-whispers") + "/"  # another folder, to try something without touching the good export
+OUT = PLACE + "export/"
+JSON = PLACE + "room.json"
 SIZE = (H, W)
 UNIT = W / 640  # room px in one unit of the scene's view
 
@@ -53,13 +54,11 @@ KEEPER = [(1848, 582), (1865, 587), (1871, 598), (1869, 609), (1862, 620), (1875
           (1806, 701), (1811, 679), (1818, 651), (1829, 640), (1826, 630), (1837, 623), (1833, 609), (1829, 600), (1834, 586)]
 ALTAR = [(1267, 790), (1452, 790), (1467, 829), (1466, 836), (1459, 843), (1461, 900), (1262, 900), (1262, 843), (1254, 836), (1254, 823)]
 STEP = [(1133, 884), (1585, 884), (1614, 960), (1614, 984), (1104, 984), (1104, 960)]
-DOOR = [(306, 561), (333, 571), (364, 600), (383, 638), (391, 673), (398, 675), (393, 711), (391, 723), (391, 902), (398, 908), (398, 952), (372, 966), (356, 961), (252, 1025), (252, 1036), (223, 1054), (210, 1052), (210, 1000), (215, 994), (214, 804), (210, 761), (216, 757), (218, 738), (225, 685), (245, 638), (271, 600)]
 SCONCE = [(861, 352), (870, 353), (879, 354), (880, 368), (878, 383), (888, 387), (882, 393), (887, 409), (883, 422), (876, 429), (875, 436), (870, 440), (866, 436), (864, 429), (858, 422), (854, 409), (860, 395), (853, 387), (863, 383)]
 RING = [(861, 396), (857, 404), (857, 413), (861, 420), (867, 425), (874, 425), (880, 420), (884, 412), (884, 404), (880, 396)]  # wall is seen through it, beside its shaft
 SHAFT = [(863, 392), (863, 416), (867, 421), (873, 421), (877, 416), (877, 392)]
 SCONCES = [0, 327, 653, 979]
 STATUES = [MONK, VEILED, KNIGHT, KEEPER]
-STONE = [(99, 378), (514, 146), (2205, 146), (2620, 378), (2620, 1118), (2207, 877), (512, 877), (99, 1118)]  # all three walls
 # Whose a change is, by where it lies. The rest of the room is the shell's.
 KEYS = square(1815, 936, 1962, 1032)  # the fallen arm, on the floor
 GROUND = [square(705 + dx - 104, 879, 705 + dx + 104, 936) for dx, dy in MIRRORS if not dy]  # where the shards lie
@@ -365,19 +364,6 @@ def thing_parts(name, thing=None):
     return rgb, alpha, shade, (x - fx / s, y - fy / s), s
 
 
-def roses():
-    """The four bunches at the statues' feet, on one canvas."""
-    x0, y0, x1, y1, s = 800, 880, 1860, 990, 2
-    canvas, shade = np.zeros(((y1 - y0) * s, (x1 - x0) * s, 4), np.float32), Image.new("L", ((x1 - x0) * s, (y1 - y0) * s))
-    for n, turned, wide, (x, y) in ROSES:
-        fig = keyed(HALL + "roses-1", BUNCHES[n])
-        fig = fig.resize((wide * s, round(fig.height * wide * s / fig.width)), Image.LANCZOS)
-        fig = np.asarray(fig.transpose(Image.FLIP_LEFT_RIGHT) if turned else fig, np.float32)
-        canvas[(y - y0) * s - fig.shape[0]:(y - y0) * s, round((x - x0 - wide / 2) * s):][:, :fig.shape[1]] = fig
-        ImageDraw.Draw(shade).ellipse([(x - wide * .46 - x0) * s, (y - 13 - y0) * s, (x + wide * .48 - x0) * s, (y + 4 - y0) * s], fill=105)
-    return canvas[..., :3], canvas[..., 3] / 255, np.asarray(shade.filter(ImageFilter.GaussianBlur(2.5 * s)), np.float32) / 255, (x0, y0), s
-
-
 def things():
     places = {}
     for name in THINGS:
@@ -389,9 +375,10 @@ def things():
                 dx, dy = (a - b for a, b in zip(ON_FLOOR[name], THINGS[name][3]))
                 left, top, width, height = places[part]
                 places[part.replace(file, file + "-floor", 1)] = [round(left + dx / W * 100, 3), round(top + dy / H * 100, 3), width, height]
-    rgb, alpha, shade, at, s = roses()
-    places["nature"] = save("nature", rgb, alpha, 80, at, s, 80)
-    places["nature-shadow"] = save("nature-shadow", np.zeros_like(rgb), shade, 60, at, s, 60)
+    rgb, alpha, shade, at = trellises()  # as fine as the layers of the room: at two px it would weigh 330 KB
+    places["nature"] = save("nature", rgb, alpha, 70, at, 1, 40)
+    small = cv2.resize(shade, None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA)
+    places["nature-shadow"] = save("nature-shadow", np.zeros((*small.shape, 3), np.float32), small, 60, at, .25, 40)
     return places
 
 
@@ -399,7 +386,7 @@ def things():
 SPOT_NAMES = {"altar": ("On the altar", "altar"), "floor-1": ("By the left door", "left"), "floor-2": ("By the right door", "right"), "floor-3": ("In the left corner", "left"), "floor-4": ("In the right corner", "right"),
               "wall-1": ("Left wall, outside", "left-wall"), "wall-2": ("Left wall, by the corner", "left-wall"), "wall-3": ("Right wall, by the corner", "right-wall"), "wall-4": ("Right wall, outside", "right-wall"),
               "bench-1": ("Left bench, outer end", "left-bench"), "bench-2": ("Left bench, inner end", "between"), "bench-3": ("Right bench, inner end", "between"), "bench-4": ("Right bench, outer end", "right-bench")}
-CAMERAS = {"room": [320, 180, 1], "reading": [253, 225, 2], "hall": [320, 190, 1.15], "mirrors": [320, 120, 1.5], "benches": [320, 235, 1.6], "left": [146, 225, 2.2], "right": [494, 225, 2.2],
+CAMERAS = {"room": [320, 180, 1], "reading": [253, 228.5, 1.9], "hall": [320, 190, 1.15], "mirrors": [320, 120, 1.5], "benches": [320, 235, 1.6], "left": [146, 225, 2.2], "right": [494, 225, 2.2],
            "left-wall": [128, 112, 2.5], "right-wall": [512, 112, 2.5], "altar": [320, 180, 2.4], "left-bench": [190, 262, 2.2], "between": [320, 262, 2.2], "right-bench": [450, 262, 2.2]}
 # What a step's button points at, in room px: three areas that do not overlap, each at least 44 px both ways in a picture 262 px wide.
 FLOOR_BAND = [(130, 1125), (512, 895), (775, 895), (775, 1352), (1945, 1352), (1945, 895), (2207, 895), (2590, 1125), (2207, 1375), (512, 1375)]
@@ -443,7 +430,7 @@ def room_json(boxes, places, mask_box):
                     *reader, pair("candle", "the-candlight-study", **after), pair("tea", "the-herbalists-nook", **after),
                     *({"id": f"{n}-floor", "files": [f"{n}-floor-shadow", f"{n}-floor"], "buff": b} | before for n, b in (("candle", "the-candlight-study"), ("tea", "the-herbalists-nook"))), pair("brazier", "the-cozy-hearth")],
         "tints": {WALLS: {"blend": "stone", "always": "stone-walls", "maskPrefix": "stone-", "pieces": MASKED}}, "masks": {"stone-walls": mask_box},
-        "effects": {"brazier": ember(lit_place("brazier"), 12), "candle": ember(lit_place("candle"), round(14 * small, 1)), "candle-floor": ember(lit_place("candle", True), round(14 * small, 1)),
+        "effects": {"brazier": ember(lit_place("brazier"), round(THINGS["brazier"][2] / 15, 1)), "candle": ember(lit_place("candle"), round(14 * small, 1)), "candle-floor": ember(lit_place("candle", True), round(14 * small, 1)),
                     "tea": {"steam": lit_place("cup"), "scale": .5}, "tea-floor": {"steam": lit_place("cup", True), "scale": .5}},
         "glows": {},
         "cameras": CAMERAS, "readingCamera": "reading", "lights": None, "without": ["head-in-the-clouds"],

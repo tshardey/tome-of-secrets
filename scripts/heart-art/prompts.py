@@ -1434,7 +1434,8 @@ heart_hall_of_whispers = {
 }
 
 
-# Task A2: the hall broken but swept, the clutter over it, the four styles to buy, the roses, the reader and three quest cards.
+# Task A2: the hall broken but swept, the clutter over it, the four styles to buy, the reader and three quest cards. Task A5: roses on trellises.
+# trellis-left-1 was drawn after a sketch with roses a third smaller: specks on the page. roses-1, dried bunches at the statues' feet, is no longer used.
 # ruin_hall_of_whispers.py makes the plan-* and style-hall pictures and cuts what comes back. All from words and this project's own art.
 _hall = lambda prompt, *refs, shape="16:9", size="2K": {
     "prompt": prompt, "reference_image": [(r if "/" in r else _HALL + r) + ".png" for r in refs],
@@ -1452,6 +1453,14 @@ _MIRROR_KEEP = (
     "Edit the image: the tall pointed gothic frame of a wall mirror, without its glass, alone on flat magenta. Replace it by ANOTHER FRAME in exactly the same place and size, seen straight from the front. "
     "Its outer silhouette covers the old one completely: same pointed arch, same width, same height, same straight sides and foot, a little wider rather than narrower everywhere. "
     "Its one large opening stays where it is: the two uprights are as wide as now, the bottom rail as high as now, and all of the opening is pure magenta. Exactly symmetrical, left and right. "
+)
+_TRELLIS = (
+    "The first image is a rough sketch on flat magenta: two tall panels of lattice and a thin hoop, with blots for leaves and roses. Turn it into the finished drawing: OLD CLIMBING ROSES ON A GOTHIC WROUGHT-IRON TRELLIS that will be laid around a church door. "
+    "The two panels, their slanting perspective, their size and their places stay EXACTLY as sketched, and so does the hoop that joins them; the middle, below the hoop and between the panels, stays completely empty: pure magenta, no door, no arch of stone. "
+    "THE TRELLIS is black iron with thin cold light edges: a few thick upright bars and slanting cross bars, each panel closed at its top by small pointed gothic arches between the bars, no higher than the sketch. It lies flat against a wall that runs away from us, so nothing in it is seen from the front. "
+    "THE ROSES grow from a low clump of leaves at the foot of each panel: strong, dark, thorny stems wind up through the bars and meet along the hoop; dark, dull green leaves in bold clusters; and deep BLOOD-RED roses in full bloom, FEW AND VERY LARGE: one for each red blot, every bloom as big as its blot, wider than a whole square of the lattice, with a few broad, simple petals, so that they read as roses when the picture is tiny. No small roses, a few buds. "
+    "Leaves and roses keep close to the bars and never hang far beyond the sketched outline, above all not above the panels and not into the empty middle. Between the bars and leaves the magenta shows cleanly. No grass, no earth, no pots, no petals on the ground, no ribbons. "
+    + _ON_MAGENTA + "The second image shows the {side} door of the hall where it will hang: take ONLY its camera angle, its light, its ink and its muted colors, and draw nothing of it. "
 )
 _CARD = (
     "Draw one tall poster card in exactly the style of the first image: a flat, bold, screen-printed poster in charcoal black, dark grey, mid grey and pale grey with ONE accent color, deep blood red; strong shapes, thick black shadows, worn print texture, the same thin border and the same framing. "
@@ -1513,6 +1522,8 @@ heart_hall_of_whispers |= {
         "The roses are large, simple, half-open old blooms of yellowish ivory white, with darker, brownish edges; dry, dull gray-green leaves and thin brown stems. Drawn big and sturdy with few details, so that the pale blooms read as roses when very small. "
         "The image shows ONLY the art style, line weight, light and camera angle: draw none of its things. " + _HALL_STYLE,
         "style-hall"),
+    "trellis-left-2": _hall(_TRELLIS.format(side="left") + "The roses climb thickest at the foot of the wide panel at the right of the arch, and thin out upwards. " + _HALL_STYLE, "plan-roses-left", "style-door-left", shape="3:4"),
+    "trellis-right-1": _hall(_TRELLIS.format(side="right") + "The roses climb thickest up the outer panel, at the right, with one long shoot along the arch. " + _HALL_STYLE, "plan-roses-right", "style-door-right", shape="3:4"),
     "reader-1": _hall(
         "Edit the image, a close-up of a game room in which a reader was pasted roughly onto a bench. Finish only the reader so that they look originally drawn there; everything else, camera, framing, bench, runner, floor, stays exactly as it is, in the same position, size, outline and color. "
         "THE READER really SITS on the bench: one adult with light brown skin, in a soft, roomy cream wool cloak with a draped dusty-blue collar and one wooden button, hood up, face lowered and shaded, no hair visible, absorbed in the open brown book held in both hands. "
