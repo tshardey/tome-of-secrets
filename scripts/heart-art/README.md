@@ -119,13 +119,13 @@ The maintainer chose the oil lamp (`moth-4`); the lantern (`moth-5`) is only use
 
 **New sizes on 2026-12-29,** in code only: the raven at 50 percent of its first size (was 60), the moth with its lamp at 80 percent of round 20's, and the dragon 12 percent larger on a telescope 12 percent smaller. `larger_dragon` cuts the dragon off along its claws and lets it grow from a point on the line where it meets the tube, so its claws stay on the tube. The maintainer chose all three sizes from a sheet.
 
-**Upload only the 24 files of these twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
+**Upload only the 24 files of these twelve pieces,** and the 16 of [the eight below](#eight-more-for-the-hall-of-whispers). In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*`, `mystical-moth-80*` (the last is the same as `mystical-moth*`) and `the-crossroads-fox-no-sign*`.
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
 
 ### Eight more, for the Hall of Whispers
 
-`display_round_a4` in `prompts.py`: 16 pictures, about $0.80. **The new chart and fox still wait for the maintainer's yes,** and none of the eight is in `displayPieces.json` yet; upload none before that.
+`display_round_a4` in `prompts.py`: 16 pictures, about $0.80. The maintainer accepted all eight on 2026-12-31, the fox with its sign.
 
 | Piece | Picture | Shown as |
 |---|---|---|
@@ -143,9 +143,11 @@ The raven, the cat, the candle and the painting are round 18's pictures. The gno
 - **Along the wall is up to the right, out of the wall is down to the right.** In words the model mixed them up (`lantern-1`: the arm ran along the wall). A sketched bracket fixed it.
 - **Loose sprigs and thin lines are dust on a phone** (`herb-dragon-1`). Ask for fewer, larger parts by number.
 - **A smooth brown figure reads as a bare person** (`coffee-2`). Say what it is made of, and that it has no neck, chest or fingers.
-- **A familiar is alive:** the maintainer turned down `fox-1`, at a signpost on a stone slab, as a statue. `fox-3` is the same walking fox without the board: `the-crossroads-fox-no-sign` in `CHOICES`. If it is chosen, put `fox-3` in `PIECES`; if not, leave its two files out of the upload.
+- **A familiar is alive:** the maintainer turned down `fox-1`, at a signpost on a stone slab, as a statue. `fox-3` is the chosen fox without the board (`the-crossroads-fox-no-sign` in `CHOICES`), kept only for comparison.
 - `"paws"` in `PIECES` gives each foot its own contact shadow, for legs with air between them.
 - `"chains"` in `PIECES` takes the ground's pink out of gaps too small for the key.
+
+**Upload these 16 files,** 0.33 MB, from `pieces/export/` to `pieces/v1/`: `<id>.webp` and `<id>-shadow.webp` of `star-navigators-chart`, `literary-medallion`, `key-of-the-archive`, `lantern-of-foresight`, `the-bookwyrms-scale`, `the-crossroads-fox`, `herb-dragon` and `coffee-elemental`. **Leave out** `the-crossroads-fox-no-sign*`, which was not chosen. The first chart and fox (`chart-1`, `fox-1`) were overwritten in the export and exist only in `source/pieces/`. The other 26 files of `pieces/v1/` are online already; do not send them again.
 
 ## The Cursed Tome
 
@@ -425,7 +427,7 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 |---|---|---|---|---|
 | `heart/v3` | `heartRoom.json` | `hall-v3/`, all of it | 73, 4.9 MB | not yet |
 | `heart/v2` | nothing, once `heart/v3` is merged | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
-| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 26, 0.4 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31 |
+| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 42, 0.8 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31; [the eight for the hall](#eight-more-for-the-hall-of-whispers) (16 files) not yet |
 | `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | 2026-12-31 |
 | `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
 | `heart/v1` | nothing | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
@@ -444,7 +446,7 @@ for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/dat
   cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp assets/images/pieces/v1/
 done
 cp .superpowers/heart-of-the-library/cursed-tome/export/*.webp assets/images/cursed-tome/v1/
-for f in heart/v3 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 26 and 39
+for f in heart/v3 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 42 and 39
 ```
 
 `<checkout>` is the one with the pieces' entries, so nothing of `pieces/export/` that was not chosen comes along. Never upload `source/`.

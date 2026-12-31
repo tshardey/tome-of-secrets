@@ -6,7 +6,7 @@
  * choosing screen in placePanel.test.js, the drawing in roomScenePieces.test.js.
  */
 import { RoomController } from '../assets/js/controllers/RoomController.js';
-import { allItems, heartRoom } from '../assets/js/character-sheet/data.js';
+import { allItems, displayPieces, heartRoom } from '../assets/js/character-sheet/data.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { createSprintSession } from '../assets/js/services/sprintSession.js';
@@ -484,8 +484,7 @@ describe('choosing on Decorate', () => {
                 { slotId: 'b', itemName: 'Pocket Dragon', unlockedFrom: NO_ROOM }
             ]
         };
-        const undrawn = Object.values(allItems).find(({ name, type }) => type === 'Familiar' && !['Raven Familiar', 'Pocket Dragon',
-            'Tome-Bound Cat', 'Garden Gnome', 'Mystical Moth'].includes(name));
+        const undrawn = Object.values(allItems).find(({ id, type }) => type === 'Familiar' && !displayPieces.pieces[id]);
         load({ things: [undrawn.id, GNOME, MOTH], buffs: [GRAMOPHONE], slots, placed: { 'own-gnome': GNOME, 'floor-1': RAVEN } });
         await visit();
         await decorate();
