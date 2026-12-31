@@ -268,11 +268,11 @@
     }
 }
 
-/* On narrow phones a title gives up its indent, and the text's own padding, before a word of it
+/* On narrow phones a title gives up its indent, and most of the text's own padding, before a word of it
    is broken. An atmosphere's card, a title and a line, has room for the indent. */
 @media (max-width: 389px) {
     .card-content > .card-title {
-        margin-right: -20px;
+        margin-right: -12px;
     }
 
     /* A room's text is centered: the same room, half on each side */
@@ -282,6 +282,13 @@
 
     .card-content:has(> .card-prompt, > .card-challenge, > .quest-card-rewards) > .card-title {
         padding-left: 0;
+    }
+}
+
+/* On the narrowest, all of the padding */
+@media (max-width: 359px) {
+    .card:not(.room-card) > .card-content > .card-title {
+        margin-right: -20px;
     }
 }
 
