@@ -13,7 +13,7 @@ import { createSprintSession } from '../assets/js/services/sprintSession.js';
 import { readRunningSprint } from '../assets/js/services/sprintStore.js';
 import { initializeTabs, switchToTab } from '../assets/js/tabs.js';
 import { createAtmosphericBuffViewModel } from '../assets/js/viewModels/atmosphericBuffViewModel.js';
-import { MEND, SEAL, SWEEP, testRoom } from './helpers/testRoom.js';
+import { MEND, SEAL, SWEEP, testRoom, wideTestRoom } from './helpers/testRoom.js';
 
 jest.mock('../assets/js/config/decorConfig.js', () => {
     const real = jest.requireActual('../assets/js/config/decorConfig.js');
@@ -421,6 +421,121 @@ describe('decorating another room', () => {
     test('the reader is seen up close with the reading camera of the room', async () => {
         await openDecorate();
         click(inTest('[data-decor-tone="tan"]'));
+        expect(camera()).toBe('reading');
+    });
+});
+
+describe('a wide room', () => {
+    const [NEAR, NEAR_CAMERA] = ['floor-2', 'left'];
+    const [FAR, OWN] = ['floor-1', 'own-raven']; // without a camera; own-raven waits for SEAL
+    const camera = () => scenes[KEY].lookAt.mock.calls.at(-1)?.[0] ?? 'room';
+    const toggle = (id) => inTest(`[data-place-spot="${id}"] [data-place="toggle"]`);
+    const openSpot = async (id) => { click(toggle(id)); await advance(600); };
+    const openDecorate = async () => {
+        click(part('test-room', 'decorate-open'));
+        await advance(600);
+    };
+    const enter = async (room = wideTestRoom) => {
+        stateAdapter.state[STORAGE_KEYS.EQUIPPED_ITEMS] = [{ name: 'Raven Familiar', type: 'Familiar' }];
+        finishAndShow(SEAL);
+        mount([heartRoom, room]);
+        await goTo('test-room');
+        await openDecorate();
+    };
+
+    test('is marked on its panel; one that is nearly square is not', () => {
+        const shapeOf = (size) => {
+            delete panel('test-room').dataset.shape;
+            mount([heartRoom, { ...testRoom, size }]);
+            return panel('test-room').dataset.shape;
+        };
+        expect(shapeOf([2720, 1530])).toBe('wide');
+        for (const size of [undefined, [2400, 2000], [1530, 2720]]) expect(shapeOf(size)).toBeUndefined();
+        expect(panel('heart').dataset.shape).toBeUndefined();
+    });
+
+    test('its two buttons stand after the frame, those of a square room in it', () => {
+        mount([heartRoom, wideTestRoom]);
+        for (const name of ['look', 'skip']) {
+            expect(part('heart', 'frame').contains(part('heart', name))).toBe(true);
+            expect(part('test-room', 'frame').contains(part('test-room', name))).toBe(false);
+            expect(part('test-room', 'frame').nextElementSibling.contains(part('test-room', name))).toBe(true);
+        }
+    });
+
+    test("a spot with a camera is looked at through it, one without through the room's", async () => {
+        await enter();
+        await openSpot(NEAR);
+        expect(camera()).toBe(NEAR_CAMERA);
+        expect(part('test-room', 'look').textContent).toBe('Whole room');
+        await openSpot(FAR);
+        expect(camera()).toBe('room');
+        await openSpot(NEAR);
+        click(part('test-room', 'look'));
+        expect(camera()).toBe('room');
+        await advance(600);
+
+        // Choosing for it looks at it again.
+        const choose = async (index) => {
+            click(inTest('[data-place="list"]').querySelectorAll('[data-place="thing"]')[index]);
+            await advance(600);
+        };
+        await choose(1);
+        expect(stateAdapter.getPlaced(KEY)).toEqual({ [NEAR]: 'raven-familiar' });
+        expect(camera()).toBe(NEAR_CAMERA);
+        await openSpot(FAR);
+        click(part('test-room', 'look'));
+        expect(camera()).toBe('reading');
+        await advance(600);
+        await choose(1);
+        expect(camera()).toBe('room');
+    });
+
+    test('closing the spot shows the whole room again', async () => {
+        await enter();
+        await openSpot(NEAR);
+        await openSpot(NEAR);
+        expect(camera()).toBe('room');
+
+        await openSpot(NEAR);
+        toggle(NEAR).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        expect(toggle(NEAR).getAttribute('aria-expanded')).toBe('false');
+        expect(camera()).toBe('room');
+        await advance(600);
+
+        await openSpot(NEAR);
+        click(part('test-room', 'decorate').querySelector('[data-decor="done"]'));
+        await advance(600);
+        expect(camera()).toBe('room');
+    });
+
+    test('closing it keeps another view the player asked for since', async () => {
+        await enter();
+        await openSpot(NEAR);
+        click(part('test-room', 'decorate').querySelector('[data-decor-tone="tan"]'));
+        expect(camera()).toBe('reading');
+        await advance(600);
+        await openSpot(NEAR);
+        expect(camera()).toBe('reading');
+    });
+
+    test('a spot that goes away while it is looked at leaves the whole room', async () => {
+        await enter({ ...wideTestRoom, spots: wideTestRoom.spots.map((spot) => (spot.id === OWN ? { ...spot, camera: 'left' } : spot)) });
+        await openSpot(OWN);
+        expect(camera()).toBe('left');
+        stateAdapter.state[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = [];
+        stateAdapter.setSkinTone('tan');
+        await flush();
+        expect(toggle(OWN)).toBeNull();
+        expect(lastView(KEY).markedSpot).toBeNull();
+        expect(camera()).toBe('room');
+    });
+
+    test('a sprint that starts with a spot open looks at the reading place', async () => {
+        await enter();
+        await openSpot(NEAR);
+        session.start({ plannedMinutes: 25, atmospheres: [], room: KEY });
+        await flush();
         expect(camera()).toBe('reading');
     });
 });

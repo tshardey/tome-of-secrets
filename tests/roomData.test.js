@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { DECOR_GROUPS, SKIN_TONES } from '../assets/js/config/decorConfig.js';
 import { validateDisplayPieces, validateProjectRooms, validateRoom } from '../scripts/validateRoom.js';
-import { TEST_CATALOG, TEST_GROUPS, testRoom, wideTestRoom } from './helpers/testRoom.js';
+import { SWEEP, TEST_CATALOG, TEST_GROUPS, testRoom, wideTestRoom } from './helpers/testRoom.js';
 import { copyPageFiles } from './helpers/validateData.js';
 
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/data', name), 'utf8'));
@@ -201,6 +201,38 @@ describe("a room's own size", () => {
         expect(testRoomProblems(standAt([1360, 1600]))).toEqual([]);
         expect(testRoomProblems(standAt([2500, 1000]))).toEqual(outside);
         expect(wideProblems(standAt([2500, 1000]))).toEqual([]);
+    });
+
+    test("cameras, pins and outlines lie inside the room's own view", () => {
+        const look = (at) => (room) => { room.cameras.left = at; };
+        const pin = (at) => (room) => { room.projects[SWEEP].pin = at; };
+        const outline = (corners) => (room) => { room.projects[SWEEP].outline = corners; };
+        const cases = [
+            // In a square room 640 units are the height too; the wide one has 360.
+            [look([320, 500, 2]), [], ['camera "left" looks past the room\'s edge']],
+            [pin([90, 500]), [], [`the pin of project "${SWEEP}" is outside the room`]],
+            [outline('100,250 540,250 540,600'), [], [`the outline of project "${SWEEP}" is not inside the room`]],
+            // The edge itself is inside.
+            [look([640, 360, 2]), [], []], [pin([0, 360]), [], []], [outline('0,0 640,0 640,360'), [], []]
+        ];
+        for (const [breakIt, inSquare, inWide] of cases) {
+            expect(testRoomProblems(breakIt)).toEqual(inSquare);
+            expect(wideProblems(breakIt)).toEqual(inWide);
+        }
+        for (const at of [[641, 10, 2], [-1, 10, 2], [10, -1, 2]]) {
+            expect(testRoomProblems(look(at))).toEqual([expect.stringMatching(/looks past the room's edge/)]);
+        }
+        for (const corners of ['100,250 540,250', '100,250 540,250 540', '100,250 540,x 5,5']) {
+            expect(wideProblems(outline(corners))).toEqual([`the outline of project "${SWEEP}" is not a list of at least three points`]);
+        }
+    });
+
+    test("validate-data names an unknown camera of a spot", () => {
+        const lookFrom = (camera) => (room) => { room.spots[0].camera = camera; };
+        expect(wideProblems(lookFrom('left'))).toEqual([]);
+        for (const camera of ['attic', 'constructor', null]) {
+            expect(wideProblems(lookFrom(camera))).toEqual([`spot "floor-1" has unknown camera "${camera}"`]);
+        }
     });
 
     test.each([

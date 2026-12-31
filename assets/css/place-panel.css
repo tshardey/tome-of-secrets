@@ -172,7 +172,7 @@
     /* Brought into view between the picture, which ends 12px below its frame, and
        the ＋, which stands 20px above the bottom bar. */
     .place-panel :is(button, .place-panel__heading) {
-        scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-height, 0px) + 18px);
+        scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-height, 0px) + var(--heart-controls-height, 0px) + 18px);
         scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 28px);
     }
 }

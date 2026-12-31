@@ -27,9 +27,10 @@ const extend = (page, file, name, code) => rewrite(page, file, (js) => {
  * @param {Object} [options]
  * @param {boolean} [options.isLocked] - Closed until localStorage has `test-room-open` = 'yes'
  * @param {string} [options.key] - A dungeon room's number, to stand in for that room, built or not
+ * @param {Object} [options.data] - Another description of the room, such as wideTestRoom
  */
-async function addTestRoom(page, { isLocked = false, key = testRoom.key } = {}) {
-    const room = { ...testRoom, key };
+async function addTestRoom(page, { isLocked = false, key = testRoom.key, data = testRoom } = {}) {
+    const room = { ...data, key };
     const groups = TEST_GROUPS.map((group) => ({ ...group, room: key }));
     await extend(page, '/restoration/rooms.js', 'ROOMS',
         `ROOMS.splice(0, ROOMS.length, ...ROOMS.filter((room) => room.key !== '${key}'), ${JSON.stringify(room)});`);

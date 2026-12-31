@@ -656,7 +656,8 @@ ask it, and never divide by a size of your own.
   `[320, half that height, 1]`.
 
 The controller sets the shape on the room's section as `--room-ratio` (width / height). The stylesheets take
-the frame's height from it: `--heart-frame-height`.
+the frame's height from it: `--heart-frame-height`. A room more than 1.2 times as wide as high also gets `data-shape="wide"`: "Look
+closer" and "Skip" then stand below the picture (`--heart-controls-height`), and on a computer the projects do too.
 
 | Field | Meaning |
 |---|---|
@@ -692,7 +693,8 @@ contrast of 4.5 : 1 on every background it lies on; `cursedTome.test.js` checks 
 
 #### Spots, own places and the picks
 
-A spot is `{ id, kind, name, foot, scale, flip, free }`. `kind` is `floor` or `wall`; `foot` is where a thing stands, or the
+A spot is `{ id, kind, name, foot, scale, flip, free }`, and may name one of the room's `cameras` as its `camera`: the player then
+chooses for it from there, else with the whole room in view. `kind` is `floor` or `wall`; `foot` is where a thing stands, or the
 middle of a wall spot. `free` is the space a thing has, and the size of the ring or frame that marks the spot. The name
 is used inside sentences ("now stands on the corner of the rug"). `flip` mirrors the picture around its foot. On a wall
 it mirrors the shadow too, which slants with the wall; on the floor the shadow stays, since the light comes from the same side for all.
