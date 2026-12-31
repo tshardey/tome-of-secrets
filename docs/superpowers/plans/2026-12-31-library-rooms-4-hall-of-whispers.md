@@ -10,53 +10,54 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-29-library-rooms-design.md`, section 3, and plan 3, `2026-12-29-library-rooms-3-cursed-tome.md`. **Where this plan differs from them, this plan wins.**
 
-**Needs, merged into `main` first:**
-
-- `fix/map-rooms`: a room is restored on the map by its own projects, and a built room is entered by a press. This branch also contains the fix of the Heart's doors (`heart/v3`). Task 1's pixel comparison must start from those pictures.
-- The maintainer's answers to "Still to be decided" below.
+**Needs, merged into `main` first:** `fix/map-rooms`, now **PR #258, awaiting merge** (2026-12-31). A room is restored on the map by its own projects, and a built room is entered by a press. This branch also contains the fix of the Heart's doors (`heart/v3`). Task 1's pixel comparison must start from those pictures.
 
 **Not in this plan:** the other three Shadow Quarter rooms; sound; a light theme; a picture that pans; loading layers on demand (see "Load weight" for why it is not needed).
 
 ## Decided by the maintainer (2026-12-31)
 
-- The room: "I had envisioned the hall with lots of mirrors and humanoid statues, perhaps art work of long dead ancestors"; "For furniture I could see benches for sitting"; "Picturing it pretty gothic"; "Probably not any windows since it's a hall"; "I think the hall would have the same brick as the cursed tome".
+- The room: "I had envisioned the hall with lots of mirrors and humanoid statues, perhaps art work of long dead ancestors" (the ancestors' pictures were dropped later the same day, see below); "For furniture I could see benches for sitting"; "Picturing it pretty gothic"; "Probably not any windows since it's a hall"; "I think the hall would have the same brick as the cursed tome".
 - The look: direction A, the mirror gallery, in the wide 16:9 picture. "I like option 2. The only thing I would change is that there should be doors at both end of the hallway. The grandma statue is also a bit out of place compared to the others." Round 3 has drawn both changes.
 - "Paid choices could be different bench or mirror styles." Wall colors as in the Cursed Tome.
 - Three steps with the Cursed Tome's rules, costs and rewards, and the reading prompts below, word for word. The third is new: "Fuse the Shattered Glass".
 - "Let's keep cleanse the darkened halls and move it to the archive but change it to be cleanse the darkened stacks or something like that."
 - The Librarian's Spirit: "maybe it's roll a d10".
 
-## Still to be decided by the maintainer
+### The planner's questions, answered (2026-12-31)
 
-The plan is written with my recommendation in each place. An answer that differs changes data, not tasks, except 4 and 5.
+"Yes to all", with one change.
 
-| | Question | Recommendation |
-|---|---|---|
-| 1 | Names and descriptions of the first two steps, and Fuse's description | The table "The projects" |
-| 2 | Wording of the moved project's description and of the Librarian's Spirit | "The projects" and "The Librarian's Spirit" |
-| 3 | Bench and mirror styles and prices | Two of each, 80 each: "Decorating" |
-| 4 | The page on a computer | Picture wider, projects below it: "The page" |
-| 5 | The view while reading | Zoomed to twice the size on the left bench |
-| 6 | The first cheap object | Dried white roses at the statues' feet, as The Soaking in Nature |
-| 7 | Spots, and a new display piece | Seven spots, one of them the altar; no new piece |
-| 8 | Which step lights the candles | Fuse the Shattered Glass |
-| 9 | The old card "Cleanse the Darkened Halls" is replaced online | Yes, same file name, lettering changed in code |
-| 10 | Pictures to be paid for | About 26, $1.30; stop and ask at 28, $1.40 |
+**The change:** "I think the art on the walls can go and those can be slots or at least replaceable with things that can go on the wall." The four ancestors' portraits are therefore not part of the room's art, neither whole nor ruined. Where they hung, two on each end wall above the sides of the doors, are **four wall spots** for display pieces that hang on a wall.
+
+**Accepted as recommended:**
+
+- The names and descriptions of all three steps, and of the moved project, as in "The projects".
+- A player who finished "Cleanse the Darkened Halls" keeps slot and item; on the map room 7 is restored and room 1 goes back to ruins until its three steps are done.
+- On a computer: a wider picture with the list of projects below it.
+- While reading: zoomed to twice the size on the left bench.
+- The Librarian's Spirit's wording, as below.
+- Two mirror and two bench styles, 80 points each, as in "Decorating".
+- Dried white roses at the statues' feet, for The Soaking in Nature.
+- The altar and four floor spots; no new display piece.
+- Fuse the Shattered Glass lights the candles.
+- About 26 pictures, $1.30; stop and ask at 28, $1.40.
+- The old quest card is replaced online, **after asking again** with the list of files.
 
 ## My calls (the planner's)
 
 1. **The size is data.** A room file may say `"size": [2720, 1530]`; without it a room is 2048 × 2048. No shared file asks which room it is in, only which shape.
 2. **No `full` layer.** In the Cursed Tome `dark-full` is the other layers stacked by the export script, 551 KB that show nothing new. Here it is left out. If Task A3 sees a seam in the finished room, the cut is repaired; a `full` layer is the last resort, and fits the budget.
-3. **What each step owns.** *Clean:* rubble, dust, cobwebs, holes and cracks in walls and floor. *Repair:* benches and runner, statues and altar, portraits and doors. *Fuse:* the five mirrors, the shards below them, and all candle flames.
+3. **What each step owns.** *Clean:* rubble, dust, cobwebs, holes and cracks in walls and floor. *Repair:* benches and runner, statues and altar, doors. *Fuse:* the five mirrors, the shards below them, and all candle flames.
 4. **Mirror frames stay whole and in place in the ruin;** only the glass breaks. So the mirrors need no second wall mask, and one bought drawing fits before and after.
 5. **The left bench keeps one sound seat in the ruin,** at the same height, so the reader has a place before Repair and one reader picture is enough.
 6. **"Look closer" leaves the picture in a wide room** and stands below it. On a phone it would cover 29% of the height and two mirrors.
 7. **The Librarian's Spirit's text has no colon,** although the suggested one had: the cards read a creature's name from the text before the first colon.
 8. **The project ids.** They are stored in saves, so they are final once live.
+9. **An empty wall spot is bare stone.** The room draws no picture of its own there. A wall spot can be used from the first visit, before any step is done, like every spot.
 
 ## The projects
 
-All three have `"wingId": "5"`, `"room": "1"`. Texts live only in `restorationProjects.json`; tests read them from the file. **Prompts are the maintainer's. Names of the first two and all descriptions are my suggestions.**
+All three have `"wingId": "5"`, `"room": "1"`. Texts live only in `restorationProjects.json`; tests read them from the file. **All of them are accepted by the maintainer, word for word.**
 
 | | Clean | Repair | Fuse |
 |---|---|---|---|
@@ -113,7 +114,7 @@ All constraints of plans 2 and 3 hold:
 2. **A phone held at 320 px.** The picture is 262 × 147 px. Expected: every project and spot can be reached by a full-size row, the chosen spot can be seen, "Look closer" covers nothing. *Tasks 2, 4*
 3. **Reading in the ruined hall.** Expected: the reader sits on the sound end of the bench, the candle stands on the floor, nobody floats. *Tasks A2, 4*
 4. **A bought mirror or bench after Repair but before Fuse, and the reverse.** Expected: bought mirrors wait for Fuse, bought benches for Repair; no old frame looks out from behind a new one. *Tasks A3, 4*
-5. **An effect or piece at a scale other than 1.** The Cursed Tome never showed one on a page. Expected: feet on the floor, notes and steam at the piece's own size. *Tasks 1, 4*
+5. **A piece that is scaled or mirrored.** No room has mirrored a wall piece yet, and the Cursed Tome has every spot at scale 1. Expected: a piece on the right wall leans with that wall and hangs on its spot; feet on the floor; notes at the piece's own size. *Tasks A1, 1, 4*
 
 ## Order, and running workers in parallel
 
@@ -165,9 +166,9 @@ Layers, figures and masks are percent of the room and need nothing. The hall is 
 |---|---|---|---|
 | The Cursed Tome | 557 × 557 | 332 × 332 | 262 × 262 |
 | The hall, nothing changed | 557 × 313, an empty half column below | 332 × 187 | 262 × 147 |
-| **The hall, recommended** | **about 619 × 348, projects below it** | 332 × 187, "Look closer" below | 262 × 147, the same |
+| **The hall, as decided** | **about 619 × 348, projects below it** | 332 × 187, "Look closer" below | 262 × 147, the same |
 
-- **Computer.** Three choices: (a) leave it, with the empty half column; (b) the picture across the whole width, 533 px tall, which pushes the timer below the window's edge; (c) **recommended:** columns of `2fr` and `minmax(300px, 1fr)`, and the list of projects under the picture. (c) is CSS only.
+- **Computer.** Of three choices the maintainer took (c): (a) leave it, with the empty half column; (b) the picture across the whole width, 533 px tall, which pushes the timer below the window's edge; (c) columns of `2fr` and `minmax(300px, 1fr)`, and the list of projects under the picture. (c) is CSS only.
 - **"Look closer" and "Skip"** stand below the picture in a wide room, at every width. In a square room they stay exactly where they are.
 - **Tap targets on a phone.** Three broad bands are the outlines (the mirrors' is about 171 × 75 px), all above 44 px. A single mirror or spot is not; the rows in the lists are the full-size way to each, as they are today.
 - **Choosing a spot** on a phone zooms to it. A cat is about 17 × 21 px in the whole hall. A spot may name a `camera`; without one the whole room is shown, as today.
@@ -182,7 +183,7 @@ Files are `dark-<layer>.webp`. Bottom to top:
 |---|---|---|
 | `ruined` | always | The whole hall, broken but swept; mirrors broken, shards below them, all flames out |
 | `shell` | Clean | Mended walls and floor |
-| `ends` | Repair | Both doors and the four portraits |
+| `doors` | Repair | Both doors, whole. In the ruin they are cracked, with the same outline |
 | `statues` | Repair | Four statues and the altar with its step (they overlap, so they are one layer), candles unlit |
 | `benches` | Repair | Both benches and the runner |
 | `mirrors` | Fuse | Five whole mirrors, and clean floor where the shards lay |
@@ -192,11 +193,11 @@ Files are `dark-<layer>.webp`. Bottom to top:
 | `glow` | Fuse | Flames and light of the four sconces, and their warm spot in the glass |
 | `glow-altar` | Fuse and Repair | Flames and light of the two altar candles |
 
-**The floor below the mirrors belongs to Fuse,** so no crack, hole, rubble or cobweb may lie there or over a mirror. A project finished elsewhere plays on the first visit, as in the Cursed Tome.
+**The floor below the mirrors belongs to Fuse,** so no crack, hole, rubble or cobweb may lie there or over a mirror. **The end walls carry no picture in any mix;** holes, cracks and cobwebs stay off the four wall spots too. A project finished elsewhere plays on the first visit, as in the Cursed Tome.
 
 ### Spots, cameras and fixed things
 
-Spots in room px, from round 3's report, read by eye there and to be measured in Task A1. Scale is about 0.7, since everything in the hall is drawn smaller than in the Cursed Tome.
+Spots in room px, from round 3's report, read by eye there and to be measured in Task A1. Scale is about 0.7 on the floor, since everything in the hall is drawn smaller than in the Cursed Tome.
 
 | Spot | Kind | Name | Foot or center | Note |
 |---|---|---|---|---|
@@ -205,11 +206,16 @@ Spots in room px, from round 3's report, read by eye there and to be measured in
 | `floor-2` | floor | By the right door | (2070, 950) | The fallen arm and shards come close: move them |
 | `floor-3` | floor | In the left corner | (348, 1140) | A fallen stone lies here: move it |
 | `floor-4` | floor | In the right corner | (2376, 1140) | |
-| `wall-1`, `wall-2` | wall | Left of / right of the hall | (456, 655), (2263, 655) | `flip` on the right. Only 110 px free: see A1 |
+| `wall-1` | wall | Left wall, outside | (189, 537) | Where the portraits hung in round 3 |
+| `wall-2` | wall | Left wall, by the corner | (415, 405) | |
+| `wall-3` | wall | Right wall, by the corner | (2289, 404) | `flip: true` |
+| `wall-4` | wall | Right wall, outside | (2516, 535) | `flip: true` |
+
+**The wall spots** replace two smaller ones beside the doors. Each has about 185 × 260 px between cornice, corner and door, by my reading of the picture. The largest wall piece, the Gilded Painting, is 234 × 307 px, so all four get one scale of about 0.75: the painting is then 176 × 230 px, 21 px wide in the whole hall on a phone and 54 px in the spot's camera. The outer spots are the tight ones, because the door's arch rises beside them. Five wall pieces exist today, all of them items: Gilded Painting, Detective's Magnifying Glass, Warding Candle, Cloak of the Story-Weaver, The Reveler's Mask.
 
 Items hang on walls and familiars stand on floors, as everywhere. The altar therefore holds familiars and standing atmosphere pieces. Showing an item there would need a standing drawing of every item; that is not planned.
 
-**Cameras** (640 × 360 units, to be corrected by eye): `room` [320, 180, 1]; `reading` as above; `hall` [320, 190, 1.15] for Clean; `benches` [320, 235, 1.6] for Repair; `mirrors` [308, 116, 1.6] for Fuse; `left` [146, 225, 2.2] and `right` [494, 225, 2.2] for the spots at each end; `altar` [320, 180, 2.4].
+**Cameras** (640 × 360 units, to be corrected by eye): `room` [320, 180, 1]; `reading` as above; `hall` [320, 190, 1.15] for Clean and Repair, which mends the doors at both ends too; `mirrors` [308, 116, 1.6] for Fuse and for choosing mirrors; `benches` [320, 235, 1.6] for choosing benches; `left` [146, 225, 2.2] and `right` [494, 225, 2.2] for the floor spots at each end; `left-wall` [128, 112, 2.5] and `right-wall` [512, 112, 2.5] for the wall spots; `altar` [320, 180, 2.4].
 
 **Pins:** Clean (90, 285), Repair (320, 285), Fuse (320, 90).
 
@@ -242,7 +248,7 @@ Items hang on walls and familiars stand on floors, as everywhere. The altar ther
 
 The project's limit is 2048 KB for a visit. Measured in the Cursed Tome: 1740 KB on arrival in every state, because `RoomScene.js` loads every layer at once, and 2074 to 2192 KB in the worst cases after a sprint.
 
-The hall's whole picture is 368 KB restored and 413 KB ruined at the same quality. Without `full` I estimate **about 1100 KB on arrival and 1600 KB in the worst case**. **Loading on demand is therefore not part of this plan** and stays in issue #234. Task 5 measures: at most 1300 KB on arrival and 1800 KB in the worst case. Above that, ask the coordinator.
+The hall's whole picture is 368 KB restored and 413 KB ruined at the same quality. Without `full` and without portraits I estimate **about 1050 KB on arrival**. The worst case, with something in all nine spots, is **about 1700 KB**: the portraits save some 50 KB, and four more pieces can cost about 30 KB each. **Loading on demand is therefore not part of this plan** and stays in issue #234. Task 5 measures: at most 1300 KB on arrival and 1800 KB in the worst case. Above that, ask the coordinator.
 
 ### Saves
 
@@ -256,8 +262,8 @@ The hall's whole picture is 368 KB restored and 413 KB ruined at the same qualit
 
 | Picture | Lacks |
 |---|---|
-| Restored | Portraits look like photographs; the keeper's keys come close to mirror 4; a doubled joint above mirror 5; little room for a wall piece at either end |
-| Ruined | Everything is in one picture, clutter included; shards and rubble lie on spots; a trace of warm light before the altar; the altar candles are gone, not out; the runner's torn ends reach past its outline; the left bench has no clearly sound seat |
+| Restored | The four portraits still hang there; the keeper's keys come close to mirror 4; a doubled joint above mirror 5 |
+| Ruined | Portraits, two crooked, one torn and one fallen by the right door, with its nail left in the wall; everything is in one picture, clutter included; shards and rubble lie on spots; a trace of warm light before the altar; the altar candles are gone, not out; the runner's torn ends reach past its outline; the left bench has no clearly sound seat |
 
 | Step | New pictures |
 |---|---|
@@ -277,35 +283,36 @@ Concept rounds 1 to 3 used 21 pictures, about $1.05, and are not counted here. B
 | Files | Count | Budget |
 |---|---|---|
 | `dark-ruined` | 1 | 2720 × 1530, 450 KB |
-| The other 8 layers | 8 | cropped, 700 KB together |
+| The other 8 layers | 8 | cropped, 680 KB together |
 | `dark-mirrors-thorns`, `-moons`, `dark-benches-stone`, `-iron` | 4 | 280 KB together |
-| Masks `stone-walls`, and `stone-<piece>` with `stone-<piece>-ruined` for `shell`, `ends`, `statues` | 7 | 80 KB together |
+| Masks `stone-walls`, and `stone-<piece>` with `stone-<piece>-ruined` for `shell` and `statues` (the doors do not change the wall's outline) | 5 | 60 KB together |
 | `reader`, `reader-shadow`, six `skin-<tone>` | 8 | 100 KB together |
 | `brazier`, `candle`, `tea`, `nature` (the roses), each with `-shadow` | 8 | 120 KB together |
-| **Together** | **36** | **at most 1.75 MB** |
+| **Together** | **34** | **at most 1.7 MB** |
 
-Also in `other-quests/`: `card-face-restoration-<id>.png` for the three new projects, and the changed `card-face-restoration-cleanse-darkened-halls.png`; PNG, 848 × 1264, at most 1.4 MB each. The names are drawn on the cards, so **the names must be decided before Task A2 draws them.** Map pieces do not change.
+Also in `other-quests/`: `card-face-restoration-<id>.png` for the three new projects, and the changed `card-face-restoration-cleanse-darkened-halls.png`; PNG, 848 × 1264, at most 1.4 MB each. The names are drawn on the cards, so a later change of name needs a new card. Map pieces do not change.
 
 ### Task A1: The finished room
 
 **Files:** `scripts/heart-art/prompts.py`, `cut_hall_of_whispers.py`. Picture: `source/hall-of-whispers/restored.png`.
 
-- [ ] Correct the four lacks of the restored picture. The keys move at least 15 px clear of mirror 4's frame.
-- [ ] Make room for wall pieces: move the inner portrait and the door on each end wall apart until about 160 px are free, still with four portraits. If that spoils the wall, say so and stop: the maintainer then chooses between small pieces and no wall spots.
-- [ ] Measure every spot: foot, free width and height, scale. Try a familiar on each floor spot and the altar, an item on each wall spot, and the Cursed Tome's reader on the bench, at 1:1 and at 390 px wide.
+- [ ] **Take the four portraits off the end walls,** shadows included, and draw plain stone there with the joints running through. Try it in code first, with stone from the same wall; use a new picture only if a patch shows.
+- [ ] Move the keys at least 15 px clear of mirror 4's frame, and mend the doubled joint.
+- [ ] Measure every spot: foot, free width and height, scale. Try a familiar on each floor spot and the altar, and the Cursed Tome's reader on the bench, at 1:1 and at 390 px wide.
+- [ ] Try **all five wall pieces on all four wall spots,** mirrored on the right wall: they lean with the wall, clear the cornice, the corner and the door's arch, and two neighbors do not touch. If the outer spots are too tight, move them up or make all four smaller, not below scale 0.6; below that, ask.
 - [ ] Commit the scripts: `feat(art): the finished Hall of Whispers`.
 
-**Accept when,** by eye: all spots are free; the altar's top is empty; five equal frames; no window, no text. **The maintainer says yes before A2 starts:** every other picture is an edit of this one.
+**Accept when,** by eye: all nine spots are free; the end walls look whole and not patched, also in red and wine; the altar's top is empty; five equal frames; no portrait, no window, no text. **The maintainer says yes before A2 starts:** every other picture is an edit of this one.
 
 ### Task A2: The ruin, the clutter and the choices
 
 **Files:** `prompts.py`, `cut_hall_of_whispers.py`. Pictures of the table's A2 rows.
 
-- [ ] The swept ruin: name what broken looks like, piece by piece. Left bench: back broken and right end down, **left seat sound and level**. Shards only directly below the mirrors, off every spot. Arm with keys, fallen portrait and stones off every spot. All candles there, unlit. No warm light. Frames unmoved.
+- [ ] The swept ruin: name what broken looks like, piece by piece. Left bench: back broken and right end down, **left seat sound and level**. Shards only directly below the mirrors, off every spot. Arm with keys and stones off every spot. **No portrait, frame, nail or canvas anywhere:** the end walls come from the new finished room, with cracks only off the wall spots. All candles there, unlit. No warm light. Frames unmoved.
 - [ ] The runner's torn ends stay inside its restored outline, or `benches` is cut to cover them.
 - [ ] Clutter: nothing over mirrors, the shard floor, benches or spots.
 - [ ] Styles: drawn once each, into a close-up of the finished room, from words only.
-- [ ] Alignment ruined against restored: 0 to 1 px, in the 19 places of round 3.
+- [ ] Alignment ruined against restored: 0 to 1 px, in 18 of the 19 places of round 3 (the nineteenth was a portrait).
 - [ ] Cards: three new ones in the style of the wing's; the old card's name changed in code to "Cleanse the Darkened Stacks". Its picture, a hall of shelves, already fits.
 - [ ] Contact sheet: finished, swept, cluttered; both styles of each; the fixed things in both states; the reader in both states; four cards.
 - [ ] Commit: `feat(art): the hall in ruins, and its choices`.
@@ -358,7 +365,7 @@ test('the wide room is 640 by 360 units', () => {
 });
 ```
 
-- [ ] More failing tests: `the outlines use the room's own view` (viewBox `0 0 640 360`); `a camera in a wide room centers its own middle` (`[320, 180, 1]` gives no shift; `[320, 270, 2]` gives 0% across and -100% down); `a piece in a wide room keeps its shape` (the box's percent width × 2720 and height × 1530 have the drawing's ratio, and its foot is on the spot); `a spot's mark stands on its foot`; `steam and notes take their scale`; `the panel carries the room's ratio`.
+- [ ] More failing tests: `the outlines use the room's own view` (viewBox `0 0 640 360`); `a camera in a wide room centers its own middle` (`[320, 180, 1]` gives no shift; `[320, 270, 2]` gives 0% across and -100% down); `a piece in a wide room keeps its shape` (the box's percent width × 2720 and height × 1530 have the drawing's ratio, and its foot is on the spot); `a mirrored wall piece in a wide room hangs on its spot, at a scale other than 1`; `a spot's mark stands on its foot`; `steam and notes take their scale`; `the panel carries the room's ratio`.
 - [ ] Guard tests for the two real rooms, with today's numbers written out: viewBox, the transform of every camera, one piece's box per room.
 - [ ] `validate-data`: `size`, if there, is two positive whole numbers; spots are checked on both axes with the room's own size (a foot at y 1600 fails in the hall and passes in a square). `roomData.test.js` copies page files for the script: add `roomShape.js` there.
 - [ ] Implement by the table "A room with its own shape". `git grep -nE "\b(640|2048)\b" assets/js/components assets/js/restoration scripts/validateRoom.js` then finds a size only in `roomShape.js`; comments say "a room's px" instead of 2048. `flameMask` stays: only the Heart has flames to light.
@@ -417,17 +424,17 @@ test('the wide room is 640 by 360 units', () => {
 **Interfaces — Consumes:** Tasks 1 to 3; A3's JSON; `isRoomOpen` and `closedText` as they are.
 
 - [ ] **First** the `.gitignore` line `/assets/images/hall-of-whispers/`, before any art is copied.
-- [ ] Write `hallOfWhispersRoom.json`: `key: "1"`, `section: "hall-of-whispers"`, `name: "The Hall of Whispers"`, `themes: ["dark"]`, `size: [2720, 1530]`, `lights: null`. Follow "Adding a room" in the extending guide. Each spot at an end has the camera of that end; the altar its own.
+- [ ] Write `hallOfWhispersRoom.json`: `key: "1"`, `section: "hall-of-whispers"`, `name: "The Hall of Whispers"`, `themes: ["dark"]`, `size: [2720, 1530]`, `lights: null`. Follow "Adding a room" in the extending guide. Each floor spot at an end has the camera of that end, each wall spot that of its wall, the altar its own.
 - [ ] The candle and the cup are two objects each, with `sameFile`, as in the Cursed Tome.
-- [ ] Unit tests: `the eight mixes show exactly the layers in the plan's table`; `bought mirrors show only after Fuse, bought benches only after Repair`; `every camera stays inside the room`; `the reader has a seat in all eight mixes`; `no outline is smaller than 44 px at 320 px width`; `the pieces with their scale lie inside the room at every spot`.
+- [ ] Unit tests: `the eight mixes show exactly the layers in the plan's table`; `bought mirrors show only after Fuse, bought benches only after Repair`; `every camera stays inside the room`; `the reader has a seat in all eight mixes`; `no outline is smaller than 44 px at 320 px width`; `the pieces with their scale lie inside the room at every spot`; `every wall piece fits the free space of all four wall spots`; `wall-3 and wall-4 are mirrored, wall-1 and wall-2 are not`.
 - [ ] Unit tests for saves: `a room, a spot and a group this code does not know survive a load, a change and a save`; `the schema version is 26`; `a slot from Fuse shows its item in the hall, not in the Heart`.
-- [ ] In the browser: `press room 1 on the map, enter, and Back returns to the same room`; `a locked hall shows the message and requests no picture`; `the three steps in two different orders, each played once`; `a sprint runs, ends and pays the same points`; `buy a color, a mirror and a bench, reload`; `a familiar on the altar is still where it was in the Heart`; the hall with every picture failing; 390 × 650 and 320 × 568.
+- [ ] In the browser: `press room 1 on the map, enter, and Back returns to the same room`; `a locked hall shows the message and requests no picture`; `the three steps in two different orders, each played once`; `a sprint runs, ends and pays the same points`; `buy a color, a mirror and a bench, reload`; `a familiar on the altar is still where it was in the Heart`; `an item hangs on the left wall and moves to the right one`; `with nothing placed, the end walls are bare and nothing is missing on the page`; the hall with every picture failing; 390 × 650 and 320 × 568.
 - [ ] By eye on the map: room 1's outline is wide and low; "open to enter", the lock and the name fit it.
 - [ ] Commit: `feat(rooms): the Hall of Whispers`.
 
 **Accept when:** no file of the shared room code changed. `git diff --stat` shows it. If one must, stop and tell the coordinator: Task 1 or 2 missed something, and the fix belongs there with its own test.
 
-**The reviewer should try:** walking between all three rooms during a sprint and during playback; reading in the ruined hall with candle and cup; the gramophone on the altar with its notes.
+**The reviewer should try:** walking between all three rooms during a sprint and during playback; four items on the four wall spots in the ruined hall, on red stone; reading in the ruined hall with candle and cup; the gramophone on the altar with its notes.
 
 ### Task 5: Real pictures, by eye, online
 
@@ -435,7 +442,7 @@ test('the wide room is 640 by 360 units', () => {
 - [ ] By eye on the real page: eight mixes; five stones; three mirrors, three benches; every spot full and empty; fixed things in both states; six skin tones; whole hall and reading view; 1280 × 800, 390 × 844, 390 × 650, 320 × 568.
 - [ ] Measure the load: arrival in the ruined and in the finished state, and the worst case after a sprint, against "Load weight".
 - [ ] Show the maintainer the page and all texts.
-- [ ] **STOP. The coordinator asks the maintainer: may these files go online?** 36 files in `hall-of-whispers/v1`, 3 new cards, and **one card that replaces a file already online**. After a yes, upload from the main checkout with the default Docker project (another `-p` name has no login), each file once. Check each with GET, the masks also for `Access-Control-Allow-Origin`.
+- [ ] **STOP. The coordinator asks the maintainer: may these files go online?** 34 files in `hall-of-whispers/v1`, 3 new cards, and **one card that replaces a file already online**. After a yes, upload from the main checkout with the default Docker project (another `-p` name has no login), each file once. Check each with GET, the masks also for `Access-Control-Allow-Origin`.
 - [ ] The replaced card goes last, right before the merge: `storage cp` refuses to overwrite, so the old file is deleted first, after a copy of it was kept. It is served with `max-age=3600`: players see the new name within about an hour.
 - [ ] Whole Jest suite, `validate-data`, whole e2e suite against the baseline. Known to fail now and then: `shell.spec.js:224`, `sprint-entry.spec.js:416`.
 - [ ] Docs: "Adding a room" and `size`, a spot's `camera`, `formerBefriend` in `EXTENDING-THE-CODEBASE.md`; the new data file in `AGENTS.md`; the art README's run order.
@@ -454,7 +461,8 @@ Drop `full` from the Cursed Tome too, 551 KB on every visit. Loading layers on d
 
 - Dark theme only.
 - Things look small in the whole hall on a phone; choosing a spot or reading zooms in.
-- The right bench is cut by the edge of the reading view.
+- The right bench is cut by the edge of the reading view, and the wall spots are outside it.
+- The end walls are bare until the player owns something that hangs on a wall. A new player owns none.
 - Items cannot stand on the altar.
 - The bought benches and mirrors have no ruined version; before their step the hall's own broken ones show.
 - Room 1 goes back to ruins on the map for a player who had finished its old project.
