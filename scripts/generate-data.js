@@ -43,6 +43,7 @@ const JSON_EXPORTS = {
     'roomThemes.json': 'roomThemes',
     'heartRoom.json': 'heartRoom',
     'cursedTomeRoom.json': 'cursedTomeRoom',
+    'hallOfWhispersRoom.json': 'hallOfWhispersRoom',
     'displayPieces.json': 'displayPieces',
     'libraryMap.json': 'libraryMap',
     'bookTags.json': 'bookTags'
