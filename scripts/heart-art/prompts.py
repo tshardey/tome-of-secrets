@@ -1432,3 +1432,126 @@ heart_hall_of_whispers = {
         "reference_image": [_HALL + "keeper-plan.png"], "model": "gemini-nano-banana-3", "image_size": "2K", "aspect_ratio": "1:1",
     },
 }
+
+
+# Task A2: the hall broken but swept, the clutter over it, the four styles to buy, the roses, the reader and three quest cards.
+# ruin_hall_of_whispers.py makes the plan-* and style-hall pictures and cuts what comes back. All from words and this project's own art.
+_hall = lambda prompt, *refs, shape="16:9", size="2K": {
+    "prompt": prompt, "reference_image": [(r if "/" in r else _HALL + r) + ".png" for r in refs],
+    "model": "gemini-nano-banana-3", "aspect_ratio": shape, "image_size": size}
+_HALL_STYLE = "Same art style: confident near-black ink outlines of the same weight, crisp two-tone shadows, muted, softly textured color. No text, letters or symbols. "
+_ON_MAGENTA = (
+    "The background stays completely flat, even, pure magenta (#FF00FF), with no floor, wall, shadow or glow on it; it shows cleanly through every opening and does not tint anything. "
+)
+_BENCH_KEEP = (
+    "Edit the image: a wooden church bench alone on flat magenta. Replace it by ANOTHER BENCH of the same size, seen from exactly the same camera, in exactly the same place. "
+    "Its footprint is unchanged: the outer edges of its two ends, its top edge, the front edge and height of its seat and the points where its feet touch the ground lie exactly where they are now; its silhouette is never smaller than the old one's. "
+    "The seat stays one straight, level bench seat for two people, seen from the front and a little from above, with its armrests in the same places. "
+)
+_MIRROR_KEEP = (
+    "Edit the image: the tall pointed gothic frame of a wall mirror, without its glass, alone on flat magenta. Replace it by ANOTHER FRAME in exactly the same place and size, seen straight from the front. "
+    "Its outer silhouette covers the old one completely: same pointed arch, same width, same height, same straight sides and foot, a little wider rather than narrower everywhere. "
+    "Its one large opening stays where it is: the two uprights are as wide as now, the bottom rail as high as now, and all of the opening is pure magenta. Exactly symmetrical, left and right. "
+)
+_CARD = (
+    "Draw one tall poster card in exactly the style of the first image: a flat, bold, screen-printed poster in charcoal black, dark grey, mid grey and pale grey with ONE accent color, deep blood red; strong shapes, thick black shadows, worn print texture, the same thin border and the same framing. "
+    "At the top, in large worn slab capitals like the first image's, pale grey fading into red at the foot, exactly these words: THE SHADOW QUARTER. "
+    "At the bottom, in the same capitals, plain pale grey, on two lines, exactly these words: {name}. "
+    "No other text, letters, runes or numbers anywhere. Between them a new picture: {picture} "
+    "The second image shows what the hall looks like; take only its things, not its style. No living people. Eerie, never gory."
+)
+_card_of = lambda name, picture: _hall(_CARD.format(name=name, picture=picture), _TOME + "card-seal-cursed-vault", "restored", shape="2:3", size="1K")
+
+heart_hall_of_whispers |= {
+    "ruined-1": _hall(
+        "Edit this picture. It is the 'after' frame of a before-and-after game; draw the 'before': the same hall BROKEN, but SWEPT. Camera, framing, room shape, border, cornice, stone blocks, floor joints, both doors, and the position, size and outline of everything "
+        "that still stands must match this picture EXACTLY, with the same art style, ink outlines and line weight. Nothing is moved, added or left out except as described. The damage is large, so that every broken thing is plain even when the picture is very small. "
+        "SWEPT means: there are NO cobwebs, NO rubble, NO stones, NO loose boards, NO crumbs and NO dust heaps anywhere. The open floor is bare. "
+        "THE FIVE MIRRORS are shattered: in each, large jagged pieces of silvered glass still sit in the frame, crossed by star-shaped cracks, and between them big pieces are missing, where the dark wooden backing shows. Each frame stays whole, straight and in its place, tarnished a little darker. "
+        "Sharp, shining gray-blue shards lie on the floor ONLY in a narrow strip directly at the foot of the long wall, right below each mirror and no wider than that mirror; none further forward, none beside the doors. "
+        "THE FOUR STATUES stand on their plinths. The lady at the right has lost the arm that held the keys: it is broken off just below the shoulder, leaving a short rough stump under her cloak, and the skirt behind it is whole; the arm with its ring of keys lies on the floor right in front of her plinth, close to it. "
+        "The other three keep all their limbs and have a few cracks; the veiled woman's veil is whole and smooth. "
+        "THE ALTAR has one upper corner broken off and a deep crack; its flat top is empty. The two candles on its step and the four in the wall sconces stay exactly where they are and just as tall, but they are OUT, with a black wick: no flame, no glow and no warm light anywhere, on the wall, the altar, the step or the floor. "
+        "THE LEFT BENCH is broken: its carved back is splintered with a big jagged gap in the right half, and its RIGHT end has given way, so that the right third of the seat has snapped off and slopes down to the floor, the velvet torn there with gray stuffing coming out. "
+        "But the LEFT half of its seat is sound and level: left end, left armrest, left feet and the left half of the red seat stay exactly as they are, faded and worn, so that one could still sit there. "
+        "THE RIGHT BENCH has fallen forward onto its face in its own place, so that its plain wooden back is uppermost and its short legs point backward and up. Both benches stay within the space they take now: nothing of them lies further left or right on the flagstones. "
+        "THE LONG RED RUNNER keeps its place; it is faded, frayed and torn with holes, and its ragged ends lie inside its present outline, never beyond it. "
+        "THE DOORS: each oak door has a split board; its outline is the same. "
+        "THE WALLS: on the long wall one block has fallen out high up, left of the middle mirror's top, and leaves a dark hole; a few long cracks beside it. One crack low on each end wall, between the door and the corner. The upper parts of both end walls, above the doors, are plain, whole stone and completely bare. "
+        "THE FLOOR: a few flagstones cracked across, in the open middle between the altar and the benches; no holes. "
+        "The light is cold, dim, even gray-blue, still bright enough to see everything. Melancholy, hushed and eerie, not frightening. No pictures, frames or nails on the end walls, no blood, no skulls, no ghosts, no people, no animals, no windows, no text or symbols. Outside the border the same plain dark navy.",
+        "restored"),
+    "bench-stone-1": _hall(
+        _BENCH_KEEP +
+        "THE NEW BENCH is carved from PALE, warm gray STONE like an old cathedral's: massive end pieces with simple rounded shoulders, a solid high back with a row of four broad, shallow pointed arches in relief, a thick stone seat on a solid stone front that reaches down between the feet, "
+        "with a few chips and hairline cracks. On the seat lies one long, flat, dark CHARCOAL-PURPLE velvet cushion with a plain piped edge, as thick as the red one now, over the whole length. Bold, simple shapes that read when tiny: pale stone, dark cushion. "
+        "It is clearly stone, not wood, and lighter than the floor of the hall in the second image. " + _ON_MAGENTA + "The second image shows ONLY the art style and light. " + _HALL_STYLE,
+        "plan-bench", "style-hall"),
+    "bench-iron-1": _hall(
+        _BENCH_KEEP +
+        "THE NEW BENCH is WROUGHT IRON, black with thin, cold light edges: the high back is an open row of six tall, slender POINTED ARCHES of thick iron bars between a strong top rail and the seat, the openings between the bars showing pure magenta; the ends are iron scrolls that form the armrests; slim iron legs, "
+        "one in the middle. On the iron seat lies one long, flat cushion of deep BOTTLE GREEN velvet, as thick as the red one now, over the whole length. The bars are thick and few, so that the row of arches reads when the picture is tiny. "
+        + _ON_MAGENTA + "The second image shows ONLY the art style and light. " + _HALL_STYLE,
+        "plan-bench", "style-hall"),
+    "mirror-thorns-1": _hall(
+        _MIRROR_KEEP +
+        "THE NEW FRAME is BLACK WROUGHT IRON grown over with THORNS AND ROSES: the uprights and the arch are thick twisted black briar stems with big curved thorns, closely wound, with thin cold light edges; dark iron leaves; and dull, dark-red iron ROSES in full bloom, large and simple: "
+        "one big one at the arch's point, one on each side where the arch begins, and one at each lower corner. The head of the arch, above the two uprights, is filled with a lattice of crossing briar stems with a rose in its middle, where the old tracery was, with openings between the stems. "
+        "Few, bold shapes that read when the picture is tiny. " + _ON_MAGENTA + "The second image shows ONLY the art style and light. " + _HALL_STYLE,
+        "plan-mirror", "style-hall", shape="9:16"),
+    "mirror-moons-1": _hall(
+        _MIRROR_KEEP +
+        "THE NEW FRAME is old, slightly tarnished SILVER, pale and cool, with MOONS AND STARS: smooth, slender rounded uprights and a smooth pointed arch with a dark engraved groove; a big silver CRESCENT MOON standing in the head of the arch where the round tracery was, held by a few curved silver bars, with small openings around it; "
+        "a row of bold little five-pointed stars climbing both sides of the arch on its outer edge, a larger star on its point, one full round moon on each side where the arch begins, and a star at each lower corner. Few, bold shapes that read when the picture is tiny. "
+        + _ON_MAGENTA + "The second image shows ONLY the art style and light. " + _HALL_STYLE,
+        "plan-mirror", "style-hall", shape="9:16"),
+    "roses-1": _hall(
+        "Draw what is described below alone on a completely flat, even, pure magenta (#FF00FF) background. No floor, no shadow on the background, no frame. The magenta shows cleanly through every gap and tints nothing. "
+        "THREE separate little offerings of DRIED WHITE ROSES, side by side with wide magenta gaps between them, each of them low and wide, as if laid down on a stone floor before a statue, all seen from a high three-quarter angle from above: "
+        "LEFT, a bunch of five dried white roses lying on its side, stems to the left, blooms to the right, tied with a faded dark-red ribbon. MIDDLE, the same kind of bunch, but with three roses, lying the other way, blooms to the left, and two loose petals close to it. "
+        "RIGHT, two single crossed roses with three fallen petals. "
+        "The roses are large, simple, half-open old blooms of yellowish ivory white, with darker, brownish edges; dry, dull gray-green leaves and thin brown stems. Drawn big and sturdy with few details, so that the pale blooms read as roses when very small. "
+        "The image shows ONLY the art style, line weight, light and camera angle: draw none of its things. " + _HALL_STYLE,
+        "style-hall"),
+    "reader-1": _hall(
+        "Edit the image, a close-up of a game room in which a reader was pasted roughly onto a bench. Finish only the reader so that they look originally drawn there; everything else, camera, framing, bench, runner, floor, stays exactly as it is, in the same position, size, outline and color. "
+        "THE READER really SITS on the bench: one adult with light brown skin, in a soft, roomy cream wool cloak with a draped dusty-blue collar and one wooden button, hood up, face lowered and shaded, no hair visible, absorbed in the open brown book held in both hands. "
+        "Keep their size, place and pose. The bench's seat is seen from the front: they sit on the red cushion, leaning back lightly, the cloak spreading a little over the cushion's front edge with a soft shadow on the velvet; the knees bend over the front edge, "
+        "the lower legs in dark trousers come down in front of the bench, and BOTH brown lace-up boots stand FLAT AND FIRMLY on the red runner, side by side, a little in front of the bench, each with a small dark contact shadow right under the sole. Realistic human proportions. "
+        "They keep to the left half of the bench; the right half of the seat stays empty. " + _HALL_STYLE,
+        "plan-reader", shape="1:1"),
+    "card-declutter-1": _card_of("SWEEP THE WHISPERING HALL",
+        "a long dark stone hall seen down its length, tall pointed mirrors on both sides, thick with cobwebs that hang from wall to wall. In front, large, an old broom sweeps a heap of broken stones and gray dust aside; behind it the swept flagstones shine pale, with a line of RED footprints of dust leading away down the hall. "
+        "The whirled-up dust curls as one thin RED cloud between the mirrors, faintly shaped like a whispering mouth's breath. No books."),
+    "card-repair-1": _card_of("MEND THE HALL'S FURNISHINGS",
+        "in a dark stone hall stands the stone statue of a solemn medieval lady in cloak and gown, seen from the front down to her plinth; one of her arms has broken off at the elbow. The broken stone arm, still holding a big iron ring with three old keys, floats just below its stump, and between them glowing RED cracks and threads draw the two together. "
+        "Before the plinth a splintered church bench with torn RED velvet, a hammer and a few nails; a torn RED runner lies on the floor."),
+    "card-fuse-1": _card_of("FUSE THE SHATTERED GLASS",
+        "one tall, pointed gothic mirror, seen from the front, fills the picture. Its glass is broken into many big jagged shards that fly back into the frame; the cracks between those already in place glow RED like molten metal. In the glass, only as a dark shape, stands something tall and faceless with a finger at its lips. "
+        "At both sides a wall sconce with a burning candle with a RED flame; loose shards lie on the flagstones in front."),
+    # ruined-1 broke off the wrong arm, so the whole keeper was laid back and only this arm is broken again.
+    "keeper-ruined-1": _hall(
+        "Edit this close-up of a ruined game room. Keep the camera, framing, art style, light, both mirror frames with their broken glass, the stone wall, the plinth and the statue's face, hair, cloak and outline exactly as they are, in the same place and size. "
+        "Change ONLY the statue, the stone lady: "
+        "1. THE LOWERED ARM at the left, with its hand, its ring and its three keys, is GONE. It has broken off just below the shoulder: under the cloak's edge only a short, rough, pale stump with a jagged, clearly visible broken face sticks out, about as long as her head is wide. Below the stump there is no sleeve, no hand, no ring and no key: "
+        "one sees her plain skirt with its long folds and, beside it, the dark inner side of the cloak. "
+        "2. Her OTHER arm, with its wide sleeve and its hand laid on her waist, stays exactly as it is. "
+        "3. Two or three dark cracks run through her gown and the plinth. "
+        "All of her is the same gray carved stone. " + _HALL_STYLE,
+        "plan-keeper-ruined", shape="1:1"),
+    "cluttered-1": _hall(
+        "Edit the image, a ruined game room in which heaps of stone were sketched roughly as flat gray shapes on the floor. Finish these sketched heaps, and hang cobwebs where they are named below. Nothing else changes: the camera, framing, border, walls, hole and cracks, floor, doors, mirrors, shards, statues, altar, benches, runner and the broken arm "
+        "stay exactly as they are, same position, size, outline and color. Same art style, ink outlines and line weight. "
+        "1. EVERY GROUP OF FLAT GRAY SHAPES on the floor becomes a jumbled HEAP of broken wall stone, as wide as the group is now and a little higher: rough, irregular, sharp-edged lumps and squared corner pieces of gray blocks of very different sizes, touching and lying on each other, with crumbs and pale mortar dust close around, and a dark contact shadow. "
+        "Not separate, not neat, not like cut gems. No heap anywhere else; the floor between the heaps stays empty and clean. "
+        "2. COBWEBS, big, old, thick and dusty, pale gray-white, clearly visible: natural spider's webs of many fine threads that fan out from a corner, joined by rows of small arcs that SAG in curves, with torn holes and loose threads hanging down; no ruled grids, no square outlines. They hang ONLY here: "
+        "a) in the two upper corners of the long wall, under the cornice, a big one each, spreading along the cornice and down the long wall beside the outermost mirrors, but not over a mirror's frame; "
+        "b) under the cornice of the long wall, a few long dusty threads sagging from place to place between the tops of the mirrors; "
+        "c) at the outermost upper corner of each end wall, right under the cornice, a small one; "
+        "d) low down in the two corners where the long wall meets the end walls, near the floor, a middle-sized one each; "
+        "e) between the veiled statue and the altar, and between the altar and the knight, one each; "
+        "f) at the outer side of each door's arch, a small one. "
+        "NO web over any mirror's glass or frame, none on the bare middle parts of the end walls above the doors, none on the benches or the open floor. "
+        "No spiders, no flames, no people, no animals, no text, letters or symbols. Outside the border the same plain dark navy.",
+        "plan-clutter"),
+}

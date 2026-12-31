@@ -134,7 +134,17 @@ WALL_SCALE, FLOOR_SCALE = .75, .7
 SPOTS = {
     "altar": (1361, 811), "floor-1": (634, 950), "floor-2": (2070, 950), "floor-3": (348, 1140), "floor-4": (2376, 1140),
     "wall-1": (200, 500), "wall-2": (405, 385), "wall-3": (W - 1 - 405, 385), "wall-4": (W - 1 - 200, 500),
+    "bench-1": (712, 1180), "bench-2": (1262, 1180), "bench-3": (1457, 1180), "bench-4": (2007, 1180),  # at the benches' ends, on the flagstones
 }
+# Free space for a piece, width and height: a wall spot's around its middle; a standing piece's from a fifth of the width below its foot.
+FREE = {"altar": (180, 130), "floor-1": (170, 170), "floor-2": (170, 170), "floor-3": (190, 190), "floor-4": (190, 190), **{f"wall-{i}": (176, 230) for i in range(1, 5)}, **{f"bench-{i}": (120, 160) for i in range(1, 5)}}
+
+
+def free_box(spot):
+    (x, y), (w, h) = SPOTS[spot], FREE[spot]
+    return (x - w / 2, y - h / 2, x + w / 2, y + h / 2) if spot.startswith("wall") else (x - w / 2, y - h, x + w / 2, y + w / 5)
+
+
 PIECES = ".superpowers/heart-of-the-library/pieces/export/"
 WALL_PIECES = ["gilded-painting", "detectives-magnifying-glass", "warding-candle", "cloak-of-the-story-weaver", "the-revelers-mask"]
 GAP = 8  # px of bare stone a wall piece keeps on every side
