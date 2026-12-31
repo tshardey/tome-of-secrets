@@ -175,7 +175,7 @@ def sit(room, reader, dx=0):
 # Fixed things: picture, part of it, height in room px, middle of the foot, and how far the foot's near edge lies below its middle.
 THINGS = {"brazier": ("brazier-1", None, 215, (1360, 1355), 13), "candle": ("candle-cup-1", (0, 0, 1010, 2048), 43, (978, 1172), 5), "cup": ("candle-cup-1", (1010, 0, 2048, 2048), 32, (1006, 1176), 4)}
 ON_FLOOR = {"candle": (820, 1306), "cup": (856, 1312)}  # before the benches are repaired
-TRELLISES = ("trellis-left-2", "trellis-right-1")
+TRELLIS = "trellis-right-1"  # drawn for the right door; the left one has it mirrored, like its wall
 LOWER = .96  # their height as drawn: keeps the hoop's leaves and the points off the pieces on the wall
 
 
@@ -192,16 +192,15 @@ def trellises(s=1):
     ys = floor - (floor - ys) / LOWER
     for poly, on in ((STONE, 1), (DOOR, 0)):
         cv2.fillPoly(wall, [np.int32([((x - x0) * s, (y - y0) * s) for x, y in poly])], on)
-    for name, at, turned in zip(TRELLISES, (0, right), (False, True)):
-        fig = keyed(HALL + name, crop=False).resize(here[::-1], Image.LANCZOS)
-        f = np.asarray(fig.transpose(Image.FLIP_LEFT_RIGHT) if turned else fig, np.float32).copy()
-        f[..., :3] *= f[..., 3:] / 255
-        f = cv2.remap(f, xs, ys, cv2.INTER_CUBIC).clip(0, 255)
-        f[..., :3] = (f[..., :3] * 255 / np.maximum(f[..., 3:], 1)).clip(0, 255)
-        red = np.clip((f[..., 0] - np.maximum(f[..., 1], f[..., 2]) - 40) / 40, 0, 1)[..., None]
-        f[..., :3] *= 1 - .14 * red  # no brighter than the velvet
-        fall = blur(cv2.warpAffine(f[..., 3], M, here[::-1]), 2.2 * s) / 255 * .5 * wall
-        side = np.s_[::-1] if turned else np.s_[:]
+    fig = keyed(HALL + TRELLIS, crop=False).resize(here[::-1], Image.LANCZOS).transpose(Image.FLIP_LEFT_RIGHT)
+    f = np.asarray(fig, np.float32).copy()
+    f[..., :3] *= f[..., 3:] / 255
+    f = cv2.remap(f, xs, ys, cv2.INTER_CUBIC).clip(0, 255)
+    f[..., :3] = (f[..., :3] * 255 / np.maximum(f[..., 3:], 1)).clip(0, 255)
+    red = np.clip((f[..., 0] - np.maximum(f[..., 1], f[..., 2]) - 40) / 40, 0, 1)[..., None]
+    f[..., :3] *= 1 - .14 * red  # no brighter than the velvet
+    fall = blur(cv2.warpAffine(f[..., 3], M, here[::-1]), 2.2 * s) / 255 * .5 * wall
+    for at, side in ((0, np.s_[:]), (right, np.s_[::-1])):
         canvas[:, at:at + here[1]], shade[:, at:at + here[1]] = f[:, side], fall[:, side]
     return canvas[..., :3], canvas[..., 3] / 255, shade, (x0, y0)
 

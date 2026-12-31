@@ -1435,7 +1435,7 @@ heart_hall_of_whispers = {
 
 
 # Task A2: the hall broken but swept, the clutter over it, the four styles to buy, the reader and three quest cards. Task A5: roses on trellises.
-# trellis-left-1 was drawn after a sketch with roses a third smaller: specks on the page. roses-1, dried bunches at the statues' feet, is no longer used.
+# trellis-left-1 was drawn after a sketch with roses a third smaller: specks on the page. trellis-left-2 is not used either: the maintainer chose the style of trellis-right-1 for both doors. roses-1, dried bunches at the statues' feet, is no longer used.
 # ruin_hall_of_whispers.py makes the plan-* and style-hall pictures and cuts what comes back. All from words and this project's own art.
 _hall = lambda prompt, *refs, shape="16:9", size="2K": {
     "prompt": prompt, "reference_image": [(r if "/" in r else _HALL + r) + ".png" for r in refs],
