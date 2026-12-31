@@ -1,9 +1,9 @@
-"""Plans for four wall pieces of Task A4: what lies flat on the left wall, and the lantern's bracket. No AI.
+"""Plans for four wall pieces of Task A4: what lies flat on the left wall, the lantern's bracket and the chart's cord. No AI.
 
   python <checkout>/scripts/heart-art/sketch_pieces.py                 # all, from the main checkout's root
   python <checkout>/scripts/heart-art/sketch_pieces.py medallion2      # only this one
 
-Writes source/pieces/plan-<name>.png; stops if it is already there. The lantern needs lantern-1.png.
+Writes source/pieces/plan-<name>.png; stops if it is already there. The lantern needs lantern-1.png, chart2 needs chart-1.png.
 Each is drawn as if seen from the front and then slanted: along the left wall, lines rise to the right at 30 degrees.
 """
 import sys
@@ -115,12 +115,26 @@ def lantern():
     return lay(f, np.dstack([a, own * 255.]), turned(.85, 0, (320 * u, 97 * u), (331 * u, 166 * u)))
 
 
+def chart_on_cord():
+    """chart-1 with a cord from both ends of its upper rod to one nail. Not slanted afterwards: the nail is straight above the rod's middle."""
+    f = np.asarray(Image.open(SOURCE / "chart-1.png").convert("RGB")).copy()
+    left, right, nail = (446, 912), (1596, 252), (1021, 118)
+    for color, wide in (((24, 18, 14), 24), ((168, 134, 88), 13)):
+        cv2.polylines(f, [np.int32([left, nail, right])], False, color, wide, cv2.LINE_AA)
+        for x, y in (left, right):
+            cv2.ellipse(f, (x, y), (15, 34), -30, 0, 360, color, wide - 6, cv2.LINE_AA)
+    cv2.circle(f, nail, 34, (24, 18, 14), -1, cv2.LINE_AA)
+    cv2.circle(f, nail, 25, (150, 110, 60), -1, cv2.LINE_AA)
+    return f.astype("float32")
+
+
 if __name__ == "__main__":
     flat = {"chart": chart, "key": key, "medallion": medallion, "medallion2": medallion_framed}
-    for name in sys.argv[1:] or [*flat, "lantern"]:
+    drawn = {"lantern": lantern, "chart2": chart_on_cord}
+    for name in sys.argv[1:] or [*flat, *drawn]:
         path = SOURCE / f"plan-{name}.png"
         if path.exists():
             sys.exit(f"{path} is already there")
-        picture = on_wall(flat[name]()) if name in flat else lantern()
+        picture = on_wall(flat[name]()) if name in flat else drawn[name]()
         Image.fromarray(picture.round().clip(0, 255).astype("uint8")).save(path)
         print(path)

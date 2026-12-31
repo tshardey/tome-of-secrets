@@ -1261,6 +1261,29 @@ display_round_a4 = {
         "The figure is as tall as the old one and stands in the middle of the cup. The second image shows WHO it is on its card, for its swirling, dark, steaming character only: not its human body, not its style. "
         "The third image shows ONLY the art style and the line weight: do not draw its furniture. The background stays completely flat, even, pure magenta: no shadow on it, no text. "
         + _HAND.replace("no glow", "no light around it"), "coffee-2", _card("coffee-elemental"), "style-floor"),
+    # The maintainer: the chart hangs from a string at both ends with a nail in the center; the fox is a familiar, not a statue:
+    # no base, no signpost, maybe the sign in its mouth.
+    "chart-2": _piece(
+        "Edit the FIRST image, an old star chart between two wooden rods, on a flat pure magenta (#FF00FF) background. Keep the chart, its picture, its border, both rods and their brass caps EXACTLY as they are: same place, size, slant, colors and ink. "
+        "A cord and a nail are roughly sketched above it. Finish ONLY these, in exactly the same place: "
+        "a twisted, tan hemp cord, plainly visible and as thick as sketched, with a dark ink outline; it is tied with a small knot around each end of the UPPER rod, just inside the brass cap, and runs from both ends, pulled straight and tight by the weight, up to ONE big, round-headed, aged brass nail, over which it hangs. "
+        "Nothing else changes and nothing is added. The second image shows ONLY the art style and the line weight: do not draw its furniture. "
+        "The background stays completely flat, even, pure magenta, also between cord and rod: no wall, no shadow on it, no text.", "plan-chart2", "style-wall"),
+    "fox-2": _piece(
+        _ALONE +
+        "The object: a LIVING fox, a familiar that walks about in the room, carrying a small wooden sign in its mouth. "
+        "It is the same animal as in the first image: a natural, slender adult red fox with a strong, dusty rust orange coat, a thick, ragged cream ruff and cream throat, large pointed ears that are pale inside, dark brown legs, small, dark, calm eyes, and a big, bushy tail with a cream tip. "
+        "NEW POSE: it has just trotted up and stops: it STANDS on its own four feet, its body in three-quarter view facing to the lower right, one front paw lifted, the tail swept out behind it to the left in a soft curve, the head raised and turned a little toward us, ears up, alert and friendly. "
+        "In its mouth, held across between its teeth, is ONE small, thick arrow board of pale, weathered wood, like one board of the signpost in the first image, broken off it: about as long as the fox's head with its ears is high, pointing to the right, clearly lighter than the fur, with a heavy dark outline, held clear of the chest so that its arrow shape is plain. The board is empty: no writing. The eyes and the nose stay free above it. "
+        "There is NO signpost, NO post, NO stone, NO slab, NO grass, NO ground of any kind: three paws stand directly on an invisible level floor, seen from high above, and the magenta reaches right up to the paws. "
+        "It is seen very small in the game: a clear, simple outline. Fewer, larger tufts of fur than in the first image. "
+        + _HAND, "fox-1", "style-floor"),
+    # On a phone the arrow is only a pale bar, so the maintainer gets the same fox without it to choose from.
+    "fox-3": _piece(
+        "Edit the FIRST image, a fox with a wooden arrow board in its mouth, on a flat pure magenta (#FF00FF) background. Remove ONLY the wooden board. "
+        "Where it was, draw what it hid: the fox's muzzle with its mouth gently closed, a white chin and cheeks, and the cream ruff on its throat and chest; beside the head, where the board stuck out, is only the flat magenta background. "
+        "Everything else stays EXACTLY as it is: the fox's place, size, pose, eyes, ears, fur, legs, lifted paw, tail, colors and ink. "
+        "The background stays completely flat, even, pure magenta: no ground, no shadow on it, no text.", "fox-2"),
 }
 
 
