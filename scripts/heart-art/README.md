@@ -38,6 +38,10 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `finish_cursed_tome.py` | The Cursed Tome's finished room, from the concept and two close-ups, and its outline against the Heart's. No AI. See [The Cursed Tome](#the-cursed-tome). |
 | `ruin_cursed_tome.py`, `try_cursed_tome.py` | The Cursed Tome's ruin, clutter and quest cards, and its choices and fixed things tried on their places. No AI. See [Ruin, clutter and choices](#ruin-clutter-and-choices-round-23). |
 | `cut_cursed_tome.py`, `export_cursed_tome.py` | The Cursed Tome's outlines, and its layers, masks, things and JSON in `cursed-tome/`. No AI. See [Layers and masks](#layers-and-masks). |
+| `cut_hall_of_whispers.py` | The Hall of Whispers' finished room, its thirteen spots, and a check of the wall spots. No AI. See [The Hall of Whispers](#the-hall-of-whispers). |
+| `ruin_hall_of_whispers.py` | The hall's sketches for the generator, its ruin, its clutter and its four quest cards. No AI. |
+| `try_hall_of_whispers.py` | The hall's bought styles, reader, fixed things and all thirteen spots on their places, with the checks. No AI. |
+| `export_hall_of_whispers.py` | The hall in layers and masks, its reader and fixed things, `room.json`, and the check of the files, their budgets and the load weight. No AI. |
 | `ivy_cursed_tome.py` | The Cursed Tome's ivy: its sketch, and cutting it out. No AI. See [The ivy](#the-ivy). |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
@@ -215,6 +219,38 @@ python <checkout>/scripts/heart-art/ivy_cursed_tome.py      # plan-ivy.png and s
 - **The strands leave the cobwebs readable.** About a quarter of the threads near the ceiling lie behind leaves.
 - Its color is `TONE`; where strands hang and how far is `STRANDS`, which needs a new picture.
 - Saved at one px for one room px, as the layers are; twice as fine would break the budget.
+
+## The Hall of Whispers
+
+Room 1 of the Shadow Quarter, the first room that is not square: 2720 x 1530 px. Its pictures lie in `source/hall-of-whispers/`; back it up with the rest of `source/`. `restored.png` is the finished room, and every later picture of the room is an edit of it (13 pictures so far, about $0.65).
+
+```bash
+python <checkout>/scripts/heart-art/cut_hall_of_whispers.py plan      # keeper-plan.png, to edit; from the main checkout's root
+python <checkout>/scripts/heart-art/cut_hall_of_whispers.py finish    # restored.png, from concept.png and keeper-1.png; about 10 seconds
+python <checkout>/scripts/heart-art/cut_hall_of_whispers.py spots     # whether every wall piece fits at both spots of the left wall; fails if not
+python <checkout>/scripts/heart-art/ruin_hall_of_whispers.py plans    # the sketches to draw over; then tone, ruin, clutter and cards, a few seconds each
+python <checkout>/scripts/heart-art/try_hall_of_whispers.py           # tries/*.png and the checks, about 25 seconds; fails if a piece hides something
+python <checkout>/scripts/heart-art/export_hall_of_whispers.py        # hall-of-whispers/export/ and room.json, about 25 seconds; then its checks
+python <checkout>/scripts/heart-art/export_hall_of_whispers.py check  # the checks alone: a missing or extra file, budgets, load weight
+```
+
+- **The portraits came off in code.** The end walls are a regular grid: courses 57.22 px high, blocks 98 px wide, joints that rise by 0.583. Every hidden block is copied whole from another block of the same wall, so its seams fall into the joints. The wall's light is taken out before the copy and put back after it.
+- **Keep the copies off the ink of the arch and of the wall's outer edge.** A few px of either come along as a stray line.
+- **The right wall is the left one mirrored,** so the script turns the picture over and mends it the same way.
+- **The keeper's arm is a close-up of 400 px,** and only the arm is laid back. The script stops if the close-up moved.
+- **`spots` measures only the left wall;** the right wall's spots are its mirror image. It counts a piece's drawn px, without glow and shadow.
+- **The ruin is one edit of the finished room,** so nothing moved: 0 px in 18 places. Two things were wrong in it. The altar was lit without a flame, which `tone` takes back with the even light of a concept picture; and the keeper had lost the wrong arm, so she was laid back whole and broken again in a close-up.
+- **Take light only from where both pictures show the same thing.** Over a mirror or a bench that broke differently, the other picture's damage comes along as a dark smudge.
+- **Cobwebs from words, stones from a sketch,** in one picture. `clutter` lays both back, but never on a spot, a mirror or a sconce. The webs low in the corners reached floor-1 and floor-2, so they are pushed together towards the corner.
+- **A bought style lies on top of the free one, so what shows through it must be painted too:** wall where the gilded pinnacles stood, glass behind the new tracery, and floor and runner behind the iron bench. The floor's joints are drawn from the crossings around the bench; the floor is the same mirrored on the right.
+- **The reader is told from the bench by comparing the close-up with the room.** Only the boots are too like the runner for that, and have an outline of their own (`LEGS`).
+- **The moved project's card has a new last word made of its own letters:** S from "Shadow", t, a, k and s from the lower line, and an o opened on its right side for the c.
+- **The brazier stands forward on the runner,** 180 px tall, its foot at (1360, 1330). There only its narrow flame rises between the pieces at bench-2 and bench-3, 22 px from each. It is cut from the Cursed Tome's source, which is large enough for 870 px.
+- **The room under the colors is the finished one in the ruin's light** (`cold_room`), so each layer meets the ruin without a seam. The glow layers bring the candlelight back.
+- **Candlelight must also take blue away** (`shine`). Light that only adds turns the altar pink.
+- **Outlines for the stone colors lie in the middle of the ink** (`ridges`), so no gray rim is left on red or wine. The five gilded frames are one drawing, so they vote px by px on one outline.
+- **A bought frame has two layers.** The frame lies over the colors. The wall it lays bare (`mirrors-thorns-wall`, `mirrors-moons-wall`) lies under them with a mask of its own; in one layer that wall would stay gray on every color.
+- **The statues need no mask of their own:** the keeper's outline is the same with and without her arm.
 
 ## Hanging plants
 
