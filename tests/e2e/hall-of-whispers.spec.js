@@ -20,7 +20,9 @@ const EVENING = new Date(2026, 11, 29, 20, 0);
 const [HALL, HEART] = ['hall-of-whispers', 'heart'];
 const [CLEAN, REPAIR, FUSE] = ['declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass'];
 const ALL = [CLEAN, REPAIR, FUSE];
+/** In paint order, bottom to top, written out: read from the room's data, a wrong order would agree with itself. */
 const FINISHED = ['ruined', 'shell', 'doors', 'statues', 'benches', 'mirrors', 'glow', 'glow-altar'];
+const FINISHED_AND_BOUGHT = [...FINISHED.slice(0, 6), 'mirrors-thorns-wall', 'mirrors-thorns', 'benches-iron', 'glow', 'glow-altar'];
 const [CAT, PAINTING] = ['tome-bound-cat', 'gilded-painting'];
 const EQUIPPED = [{ name: 'Tome-Bound Cat', type: 'Familiar' }, { name: 'Gilded Painting', type: 'Non-Wearable' }];
 
@@ -50,7 +52,12 @@ const saved = (page, key) => page.evaluate((name) => JSON.parse(localStorage.get
 const said = (page) => page.evaluate(() => window.heartSaid);
 /** The layers that show, in paint order. */
 const shownLayers = (page) => panel(page).locator('img[data-layer].on').evaluateAll((all) => all.map((img) => img.dataset.layer));
-const inPaintOrder = (names) => [...room.stack, ...room.over].filter((name) => names.includes(name));
+/** Whether the middle of something in the picture is inside the frame, once the camera has arrived. */
+const isInFrame = (page, selector) => panel(page).evaluate((el, wanted) => {
+    const [frameBox, box] = ['.heart-frame', wanted].map((name) => el.querySelector(name).getBoundingClientRect());
+    const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+    return x > frameBox.left && x < frameBox.right && y > frameBox.top && y < frameBox.bottom;
+}, selector);
 
 async function setUp(page, { extra, ...save } = {}) {
     await serveArt(page);
@@ -120,6 +127,7 @@ test.describe('The way in', () => {
         const art = await setUp(page, { quests: [] });
         await open(page);
         await expect(panel(page).getByText('This room is still locked.')).toBeVisible();
+        await expect(panel(page).getByRole('heading', { name: 'The Hall of Whispers' })).toBeVisible();
         await expect(panel(page).getByRole('link', { name: 'Back to the map' })).toBeVisible();
         await expect(frame(page)).toHaveCount(0);
         await expect(panel(page).locator('button:visible')).toHaveCount(0);
@@ -138,11 +146,11 @@ test.describe('Three steps', () => {
             const repaired = order.map((id) => `Repaired: ${projects[id].name}.`);
             expect((await said(page)).filter((text) => text.startsWith('Repaired'))).toEqual(repaired);
             await expect(part(page, 'look')).toBeVisible({ timeout: 10_000 });
-            await expect.poll(() => shownLayers(page)).toEqual(inPaintOrder(FINISHED));
+            await expect.poll(() => shownLayers(page)).toEqual(FINISHED);
 
             await page.reload({ waitUntil: 'domcontentloaded' });
             await waitForAppReady(page);
-            await expect.poll(() => shownLayers(page)).toEqual(inPaintOrder(FINISHED));
+            await expect.poll(() => shownLayers(page)).toEqual(FINISHED);
             await expect(part(page, 'progress')).toHaveText('3 of 3 projects repaired');
             expect(await said(page)).toEqual([]);
         });
@@ -186,15 +194,22 @@ test.describe('Three steps', () => {
 });
 
 test('a sprint runs, ends and pays the same points as in the Heart', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // the camera is there at once
     await setUp(page);
     await page.clock.install({ time: EVENING });
     const paid = {};
     for (const section of [HALL, HEART]) {
         await open(page, section);
         await page.clock.runFor(600);
+        const readerWidth = async () => (await object(page, 'reader', section).boundingBox()).width;
+        const inWholeRoom = section === HALL && await readerWidth();
         await sprint(page, 'start', section).click();
         await expect(sprint(page, 'heading', section)).toHaveText('Reading');
-        if (section === HALL) await expect(object(page, 'reader')).toHaveClass(/\bon\b/);
+        if (section === HALL) {
+            await expect(object(page, 'reader')).toHaveClass(/\bon\b/);
+            await expect.poll(readerWidth).toBeGreaterThan(inWholeRoom * 1.5); // only then has the camera moved
+            expect(await isInFrame(page, '.heart-object[data-object="reader"]')).toBe(true);
+        }
         await page.clock.fastForward('25:01');
         await expect(sprint(page, 'heading', section)).toHaveText('You read for 25 minutes');
         paid[section] = await sprint(page, 'points', section).textContent();
@@ -239,8 +254,7 @@ test.describe('What is for sale', () => {
         await expect.poll(async () => (await inDatabase(page, 'roomPurchases')).map(({ id }) => id)).toEqual(Object.values(bought));
         await page.reload({ waitUntil: 'domcontentloaded' });
         await waitForAppReady(page);
-        await expect.poll(() => shownLayers(page))
-            .toEqual(inPaintOrder([...FINISHED, 'mirrors-thorns-wall', 'mirrors-thorns', 'benches-iron']));
+        await expect.poll(() => shownLayers(page)).toEqual(FINISHED_AND_BOUGHT);
         const stone = panel(page).locator('.heart-tint[data-tint="whispers-walls"]');
         await expect(stone).toHaveCount(2);
         for (const i of [0, 1]) await expect(stone.nth(i)).toHaveClass(/\bon\b/);
@@ -256,7 +270,7 @@ test.describe('The thirteen spots', () => {
         const art = await setUp(page, { completed: ALL, shown: ALL });
         const pieces = await serveArt(page, 'pieces/v1');
         await open(page);
-        await expect.poll(() => shownLayers(page)).toEqual(inPaintOrder(FINISHED));
+        await expect.poll(() => shownLayers(page)).toEqual(FINISHED);
         await expect(panel(page).locator('.heart-piece, .heart-spot-mark')).toHaveCount(0);
         await expect(panel(page).getByText("The room's pictures didn't load.")).toBeHidden();
         expect(pieces.urls).toEqual([]);
@@ -296,6 +310,19 @@ test.describe('The thirteen spots', () => {
         await expect(piece(page, PAINTING)).toHaveAttribute('data-spot', 'wall-4');
         expect(await mirrored()).toEqual([-1, -1]);
         expect((await saved(page, 'roomDecor')).placed['1']).toEqual({ 'wall-4': PAINTING });
+    });
+
+    test('the picture moves to the end of the bench that is chosen', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await setUp(page, { completed: ALL, shown: ALL, extra: { equippedItems: EQUIPPED } });
+        await open(page);
+        await openDecorate(page);
+        for (const { id } of room.spots.filter((one) => one.id.startsWith('bench-'))) {
+            await spot(page, id).click();
+            await expect(panel(page).locator('.heart-spot-mark')).toHaveAttribute('data-spot', id);
+            await expect.poll(() => isInFrame(page, '.heart-spot-mark'), id).toBe(true);
+            await passClickGuard(page);
+        }
     });
 
     for (const [width, height] of [[390, 650], [320, 568]]) {
