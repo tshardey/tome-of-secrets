@@ -256,13 +256,28 @@
     .card.quest-card {
         --card-inset: 12px;
     }
+
+    /* Here the text often covers the whole picture, with its printed name. The dark layer fades only
+       in the padding above the title, and the title is darker around its letters, so it can be read. */
+    .card > .card-content {
+        background: linear-gradient(to top, rgba(42, 35, 29, 0.95) 0%, rgba(42, 35, 29, 0.8) 70%, rgba(42, 35, 29, 0.8) calc(100% - 20px), transparent 100%);
+    }
+
+    .card-content > .card-title {
+        text-shadow: 0 0 3px #2a231d, 0 0 6px #2a231d, 0 0 10px #2a231d, 0 0 14px #2a231d;
+    }
 }
 
-/* On the narrowest phones a title gives up its indent, and the text's own padding, before a word of it
+/* On narrow phones a title gives up its indent, and the text's own padding, before a word of it
    is broken. An atmosphere's card, a title and a line, has room for the indent. */
-@media (max-width: 360px) {
+@media (max-width: 389px) {
     .card-content > .card-title {
         margin-right: -20px;
+    }
+
+    /* A room's text is centered: the same room, half on each side */
+    .room-card > .card-content > .card-title {
+        margin-inline: -10px;
     }
 
     .card-content:has(> .card-prompt, > .card-challenge, > .quest-card-rewards) > .card-title {
