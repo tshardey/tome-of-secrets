@@ -23,6 +23,9 @@ const BLENDS = {
 const PALETTE = ['accent', 'edge', 'panel', 'border', 'text', 'bright', 'muted', 'back'];
 const ORIGINAL = 'original';
 
+/** How far a camera may zoom. Below 1 the room would not fill its frame. */
+const [MIN_ZOOM, MAX_ZOOM] = [1, 5];
+
 const isPoint = (value) => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
 
 /** [left, top, width, height] in percent of the room. */
@@ -30,6 +33,19 @@ function isInsideRoom(box) {
     if (!Array.isArray(box) || box.length !== 4 || !box.every(Number.isFinite)) return false;
     const [left, top, width, height] = box;
     return left >= 0 && top >= 0 && width > 0 && height > 0 && left + width <= 100 && top + height <= 100;
+}
+
+/** A point in view units: where a camera looks, a pin, or a corner of an outline. */
+function isInView(room, [x, y]) {
+    const { viewWidth, viewHeight } = roomShape(room);
+    return x >= 0 && y >= 0 && x <= viewWidth && y <= viewHeight;
+}
+
+/** "x,y x,y ..." as points, or null when it is not at least three of them. */
+function cornersOf(outline) {
+    const corners = String(outline).trim().split(/\s+/);
+    const isWhole = (corner) => /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(corner);
+    return corners.length >= 3 && corners.every(isWhole) ? corners.map((corner) => corner.split(',').map(Number)) : null;
 }
 
 /** The space around a spot: above its foot on the floor, around its center on the wall. */
@@ -171,6 +187,8 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
         check(spot.scale > 0, `spot "${spot.id}" has no scale`);
         check(spot.name, `spot "${spot.id}" has no name`);
         check(typeof spot.flip === 'boolean', `spot "${spot.id}" does not say whether to flip`);
+        check(spot.camera === undefined || (typeof spot.camera === 'string' && Object.hasOwn(cameras, spot.camera)),
+            `spot "${spot.id}" has unknown camera ${JSON.stringify(spot.camera)}`);
         // An own place draws its object. Any other would be offered and never seen.
         check(spot.object || spot.only || objects.some((object) => object.spot && object.id === spot.id),
             `spot "${spot.id}" is painted nowhere: objects has no entry for it`);
@@ -216,8 +234,13 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
         check(objectIds.has(id), `effect "${id}" belongs to no object`);
     }
     for (const [name, camera] of Object.entries(cameras)) {
-        check(Array.isArray(camera) && camera.length === 3 && camera.every(Number.isFinite),
-            `camera "${name}" is not three numbers (x, y, zoom)`);
+        if (!Array.isArray(camera) || camera.length !== 3 || !camera.every(Number.isFinite)) {
+            check(false, `camera "${name}" is not three numbers (x, y, zoom)`);
+            continue;
+        }
+        const zoom = camera[2];
+        check(isInView(room, camera), `camera "${name}" looks past the room's edge`);
+        check(zoom >= MIN_ZOOM && zoom <= MAX_ZOOM, `camera "${name}" zooms ${zoom} times, not from ${MIN_ZOOM} to ${MAX_ZOOM}`);
     }
     check(Object.hasOwn(cameras, 'room'), 'camera "room" is missing');
     check(Object.hasOwn(cameras, readingCamera), `unknown reading camera "${readingCamera}"`);
@@ -225,6 +248,10 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
 
     for (const [id, { camera, pin, outline }] of Object.entries(projects)) {
         check(isPoint(pin) && outline, `project "${id}" has no pin or no outline`);
+        check(!isPoint(pin) || isInView(room, pin), `the pin of project "${id}" is outside the room`);
+        const corners = outline && cornersOf(outline);
+        check(!outline || corners, `the outline of project "${id}" is not a list of at least three points`);
+        check(!corners || corners.every((corner) => isInView(room, corner)), `the outline of project "${id}" is not inside the room`);
         const project = Object.hasOwn(restorationProjects, id) ? restorationProjects[id] : null;
         check(project, `unknown restoration project "${id}"`);
         check(!project || project.room === key, `project "${id}" belongs to room "${project?.room}", not to this one`);

@@ -6,6 +6,8 @@
    provide. Every room shares these rules; the class names keep the Heart's name.
    Desktop: two columns. Phone (max-width: 768px): the picture is pinned under the site header
    while the list scrolls. The light and dark themes affect only the picture.
+   A wide room (data-shape="wide" on its section, from the controller) has its buttons below the
+   picture and, on a desktop, a wider picture with the projects below that.
    ========================================================================== */
 
 /* A room's own colors: the `palette` of its data file. These are the Heart's; for another room the
@@ -36,7 +38,14 @@
 
 .heart-room {
     --heart-frame-size: 100%; /* the width; --room-ratio is the room's width / height, from the controller */
+    /* A length only where the width is one: on a phone, and for a wide room in a small desktop window.
+       Elsewhere a percentage of a width, which no scroll-margin or height can use. */
     --heart-frame-height: calc(var(--heart-frame-size) / var(--room-ratio, 1));
+    --heart-controls-height: 0px; /* what the buttons take below the picture */
+}
+
+[data-shape="wide"] .heart-room:has(.heart-frame__controls:not([hidden])) {
+    --heart-controls-height: 50px; /* 44 and the 6 above them */
 }
 
 .heart-room__bar {
@@ -153,7 +162,7 @@
 }
 
 /* Over the scene, which the script appends after them. */
-.heart-frame__control {
+.heart-frame .heart-frame__control {
     position: absolute;
     top: 10px;
     left: 10px;
@@ -161,8 +170,15 @@
     background: color-mix(in srgb, var(--room-panel) 88%, transparent);
 }
 
-.heart-frame__control:hover {
+.heart-frame .heart-frame__control:hover {
     background: var(--room-border);
+}
+
+/* A wide picture is low: on a phone the button would cover a third of its height. So here the buttons
+   are out of the frame, and as wide as it. */
+[data-shape="wide"] .heart-frame__controls {
+    width: var(--heart-frame-size);
+    margin: 6px auto 0;
 }
 
 .heart-frame__message {
@@ -812,10 +828,71 @@
     text-decoration: underline;
 }
 
+/* A wide room on a desktop */
+@media (min-width: 769px) {
+    [data-shape="wide"] {
+        container-type: inline-size; /* for 100cqw below: the sidebar can be folded */
+    }
+
+    [data-shape="wide"] .heart-room__layout {
+        grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+        grid-template-rows: auto 1fr;
+    }
+
+    /* The picture is low, so the projects stand below it and the timer beside both. While Decorate is
+       open the side is one column again, and the picture can stay in sight beside it. */
+    [data-shape="wide"] .heart-room:not(:has(.heart-decorate:not([hidden]))) .heart-room__side {
+        display: contents;
+    }
+
+    [data-shape="wide"] .heart-sprint {
+        grid-area: 1 / 2 / span 2;
+    }
+}
+
+/* A small desktop window. Beside the timer the picture would be smaller than on a phone: one column, and
+   on Decorate the picture pinned over it, as there. */
+@media (min-width: 769px) and (max-width: 999px) and (min-height: 501px) {
+    [data-shape="wide"] .heart-room {
+        /* So low that Start reading is still in an 800px window, with the choice of a book above it. The
+           50px are the button below the picture, taken off during a sprint too, or the picture would grow
+           when one starts. */
+        --heart-frame-size: min(100cqw, max(28vh - 50px, 150px) * var(--room-ratio, 1));
+    }
+
+    [data-shape="wide"] .heart-room .heart-room__layout:not([hidden]) {
+        display: block;
+    }
+
+    [data-shape="wide"] .heart-room .heart-room__picture {
+        margin-bottom: 12px;
+    }
+
+    [data-shape="wide"] .heart-room:has(.heart-decorate:not([hidden])) .heart-room__picture {
+        top: var(--shell-header-h);
+        z-index: 2;
+        padding-block: 6px;
+        background: #3e352f;
+    }
+
+    [data-shape="wide"] .heart-room .heart-decorate__heading,
+    [data-shape="wide"] .heart-decorate :is(button, .heart-decorate__row),
+    [data-shape="wide"] .heart-room .place-panel :is(button, .place-panel__heading) {
+        scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-height) + var(--heart-controls-height) + 24px);
+    }
+}
+
+/* A phone on its side: too low for one below the other. The timer is as narrow as on the smallest phone. */
+@media (min-width: 769px) and (max-width: 999px) and (max-height: 500px) {
+    [data-shape="wide"] .heart-room__layout {
+        grid-template-columns: minmax(0, 1fr) 262px;
+    }
+}
+
 @media (max-width: 768px) {
     .heart-room {
         /* Never so tall (a phone on its side) that the list has no room. */
-        --heart-frame-size: min(100vw - 58px, 50vh * var(--room-ratio, 1));
+        --heart-frame-size: min(100vw - 58px, (50vh - var(--heart-controls-height)) * var(--room-ratio, 1));
     }
 
     /* The picture comes first on a small screen; the sheet's title stays for screen readers
@@ -866,7 +943,7 @@
     .heart-room :is(.heart-sprint__heading, .heart-decorate__heading),
     .heart-sprint :is(a, button, select),
     .heart-decorate :is(button, .heart-decorate__row) {
-        scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-height) + 24px);
+        scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-height) + var(--heart-controls-height) + 24px);
         scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
     }
 
