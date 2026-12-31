@@ -1403,4 +1403,15 @@ cursed_tome_round_23 = {
         "6. low down, between the door frame and the glass cabinet's foot, between the statue's robe and the bookcase, and at the bookcase's right foot, a small one each. "
         "Nowhere else: nothing on the floor, the chair, the table, the rug, the window or the tome's case. No rubble, no pages, no books added. No spiders, no flames, no people, no animals, no text. Plain dark navy background outside the border.",
         "ruined"),
+    # The Soaking in Nature. ivy_cursed_tome.py sketches it on the finished room with magenta walls, and cuts it out again.
+    "ivy-1": _tome(
+        "Edit the first image, the upper part of a game room. Its walls are flat, pure magenta (#FF00FF), and rough flat green shapes are sketched along the top of the walls. Finish ONLY the green shapes: make them real, originally drawn IVY that trails along the top of the walls just under the carved wooden frieze. "
+        "The ivy stays exactly where it is sketched: the same band, the same thickness, and each hanging strand in the same place and of the same length. No ivy anywhere else: nothing on the gray panel, the dark squares, the gramophone, the window, the pointed arch, the candles or the skulls, and nothing lower on the walls. "
+        "It is OLD, WILD, half-neglected English ivy in a gloomy stone chamber: thin, twisting brown woody stems run along the wall's upper edge; lobed ivy leaves of different sizes overlap in loose, uneven clumps with small gaps; a few leaves are withered and brown. The strands hang straight down, thin, with single leaves left and right that get smaller toward the curled tip. "
+        "Simple, bold leaves: each leaf is about as large as one sketched green shape, with a clear lobed outline and one pale middle vein, not hundreds of tiny ones. "
+        "Color: dark, dull, slightly grayish green, lighter on the upper side of the front leaves, deep blackish green behind, so that it reads against gray stone as well as against dark red stone. No flowers, no berries. "
+        "The magenta walls stay completely flat, even and pure: no shadow, no stones, no shading on them; the magenta shows cleanly through every gap between the leaves and does not tint them. "
+        "Everything else, the camera, framing, dark frame, carved frieze, pillars, arch, window and furniture, stays exactly as it is, same position, size and color. "
+        "The second image shows how our game draws ivy: take only its leaf shapes, line weight and shading. Confident near-black ink outlines, crisp two-tone shadows, muted, softly textured color. No animals, no text, letters or symbols.",
+        "plan-ivy", "style-ivy", shape="21:9"),
 }

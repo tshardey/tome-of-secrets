@@ -35,6 +35,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `finish_cursed_tome.py` | The Cursed Tome's finished room, from the concept and two close-ups, and its outline against the Heart's. No AI. See [The Cursed Tome](#the-cursed-tome). |
 | `ruin_cursed_tome.py`, `try_cursed_tome.py` | The Cursed Tome's ruin, clutter and quest cards, and its choices and fixed things tried on their places. No AI. See [Ruin, clutter and choices](#ruin-clutter-and-choices-round-23). |
 | `cut_cursed_tome.py`, `export_cursed_tome.py` | The Cursed Tome's outlines, and its layers, masks, things and JSON in `cursed-tome/`. No AI. See [Layers and masks](#layers-and-masks). |
+| `ivy_cursed_tome.py` | The Cursed Tome's ivy: its sketch, and cutting it out. No AI. See [The ivy](#the-ivy). |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
 | `export_map.py` | The map's pieces for the page, in `map/export/`, with a check. No AI. See [The chosen map](#round-16-the-chosen-map-restored-and-ruined). |
@@ -160,14 +161,29 @@ python <checkout>/scripts/heart-art/cut_cursed_tome.py      # tries/cut-*.png, t
 python <checkout>/scripts/heart-art/export_cursed_tome.py   # cursed-tome/export/, pieces/ and room.json; about 90 s
 ```
 
-The export fails when a size budget breaks. `room.json` holds the room's file, the three choices for `decorConfig.js` and the two display pieces.
+The export fails when a size budget breaks. `room.json` holds the room's file, the three choices for `decorConfig.js` and the display piece.
 
 - **Every candle is out in the layers under the wall color.** Flames and candlelight are layers of their own above it, so a red wall does not turn the light red, and Repair without the vault stays unlit.
 - **A layer holds only what its step changes.** Elsewhere the ruin shows through, so two steps cannot disagree along an edge. `full` is made from the other layers, not from `restored.png`, so the room does not jump when the last step is done.
 - **Only `shell`, `cabinet` and `statue` have masks of their own.** They change the outline of the wall: its holes, the cabinet's open door, the staff.
 - **A mask spreads from both sides and meets on the ink** (`meet_on_ink`). Growing the wall alone leaked over the skulls.
 - **Judge masks on wine, at 200% or more.** A gray rim that nobody sees on gray stone shows at once. Some of it was painted into the ruin; `no_rim` takes it away.
+- **Masks must overlap** (`OVERLAP`). The browser scales and places each one on its own; where two only touched, a pale line showed at some sizes, though not at 1:1.
 - **The angel's stone is 1.5 times as light as it was drawn** (`ANGEL`); its ink, plinth and candles are not. Give another number as the argument to try it.
+
+### The ivy
+
+The Soaking in Nature is a fixed thing here, as in the Heart: ivy under the carved frieze, `nature` and `nature-shadow`, one pair for every state and stone.
+
+```bash
+python <checkout>/scripts/heart-art/ivy_cursed_tome.py      # plan-ivy.png and style-ivy.png, for `ivy-1`; then run the export
+```
+
+- **Sketch it on the real room with magenta walls.** The ivy came back in the room's view and place, within 0.1 px, and one picture was enough. What must stay free (window, shelf, holes, the spot above the door) stands in the plan, so no leaf grew there.
+- **On the wall the magenta says what is ivy; on the wood, the comparison with the plan without ivy does.**
+- **The strands leave the cobwebs readable.** About a quarter of the threads near the ceiling lie behind leaves.
+- Its color is `TONE`; where strands hang and how far is `STRANDS`, which needs a new picture.
+- Saved at one px for one room px, as the layers are; twice as fine would break the budget.
 
 ## Hanging plants
 
