@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from cut_hall_of_whispers import DIR, FLOOR_SCALE, H, PIECES, SPOTS, W, WALL_SCALE, blur, free_box, shape
-from ruin_hall_of_whispers import BENCH, BENCH_BOX, BENCHES, MIRROR, MIRROR_BOX, MIRRORS, READER_BOX
+from ruin_hall_of_whispers import BENCH, BENCH_BOX, BENCHES, DOOR, MIRROR, MIRROR_BOX, MIRRORS, READER_BOX, ROSE_BOX, SLOPE, STONE
 from try_cursed_tome import along_ink, keyed, shifts
 
 OUT = DIR + "tries/"
@@ -173,11 +173,36 @@ def sit(room, reader, dx=0):
 
 
 # Fixed things: picture, part of it, height in room px, middle of the foot, and how far the foot's near edge lies below its middle.
-THINGS = {"brazier": ("brazier-1", None, 180, (1360, 1330), 11), "candle": ("candle-cup-1", (0, 0, 1010, 2048), 43, (978, 1172), 5), "cup": ("candle-cup-1", (1010, 0, 2048, 2048), 32, (1006, 1176), 4)}
+THINGS = {"brazier": ("brazier-1", None, 215, (1360, 1355), 13), "candle": ("candle-cup-1", (0, 0, 1010, 2048), 43, (978, 1172), 5), "cup": ("candle-cup-1", (1010, 0, 2048, 2048), 32, (1006, 1176), 4)}
 ON_FLOOR = {"candle": (820, 1306), "cup": (856, 1312)}  # before the benches are repaired
-# Each bunch: which of the three drawn, whether turned round, its width and its place at a statue's feet.
-ROSES = [(0, False, 88, (872, 962)), (1, False, 80, (1190, 962)), (0, True, 80, (1531, 962)), (1, True, 84, (1796, 966))]
-BUNCHES = [(100, 480, 960, 1050), (1020, 480, 1840, 1050), (1860, 480, 2600, 1050)]
+TRELLIS = "trellis-right-1"  # drawn for the right door; the left one has it mirrored, like its wall
+LOWER = .96  # their height as drawn: keeps the hoop's leaves and the points off the pieces on the wall
+
+
+def trellises(s=1):
+    """The roses around both doors as color, opacity and shadow, `s` px for one room px, with the canvas's corner in the room."""
+    x0, y0, x1, y1 = ROSE_BOX
+    size, right = ((W - 2 * x0) * s, (y1 - y0) * s), (W - x0 - x1) * s
+    canvas, shade = np.zeros((size[1], size[0], 4), np.float32), np.zeros(size[::-1], np.float32)
+    here = size[1], (x1 - x0) * s
+    M = np.float32([[1, 0, -5 * s], [0, 1, 4 * s]])  # the light comes from the middle of the hall
+    wall = np.zeros(here, "uint8")
+    ys, xs = np.mgrid[:here[0], :here[1]].astype(np.float32)
+    floor = (1118 - SLOPE * (xs / s + x0 - 99) - y0) * s
+    ys = floor - (floor - ys) / LOWER
+    for poly, on in ((STONE, 1), (DOOR, 0)):
+        cv2.fillPoly(wall, [np.int32([((x - x0) * s, (y - y0) * s) for x, y in poly])], on)
+    fig = keyed(HALL + TRELLIS, crop=False).resize(here[::-1], Image.LANCZOS).transpose(Image.FLIP_LEFT_RIGHT)
+    f = np.asarray(fig, np.float32).copy()
+    f[..., :3] *= f[..., 3:] / 255
+    f = cv2.remap(f, xs, ys, cv2.INTER_CUBIC).clip(0, 255)
+    f[..., :3] = (f[..., :3] * 255 / np.maximum(f[..., 3:], 1)).clip(0, 255)
+    red = np.clip((f[..., 0] - np.maximum(f[..., 1], f[..., 2]) - 40) / 40, 0, 1)[..., None]
+    f[..., :3] *= 1 - .14 * red  # no brighter than the velvet
+    fall = blur(cv2.warpAffine(f[..., 3], M, here[::-1]), 2.2 * s) / 255 * .5 * wall
+    for at, side in ((0, np.s_[:]), (right, np.s_[::-1])):
+        canvas[:, at:at + here[1]], shade[:, at:at + here[1]] = f[:, side], fall[:, side]
+    return canvas[..., :3], canvas[..., 3] / 255, shade, (x0, y0)
 
 
 def furnish(room, ruined=False, only=None):
@@ -191,12 +216,12 @@ def furnish(room, ruined=False, only=None):
         room = shaded(room, (x - w * .42, y - w * .17, x + w * .5, y + w * .2), 110, high / 37 if thing == "brazier" else 1.8)
         room.paste(fig, (round(x - w / 2), round(y - high + rise)), fig)
     if not only or "roses" in only:
-        for n, turned, wide, (x, y) in ROSES:
-            fig = keyed(HALL + "roses-1", BUNCHES[n])
-            fig = fig.resize((wide, round(fig.height * wide / fig.width)), Image.LANCZOS)
-            fig = fig.transpose(Image.FLIP_LEFT_RIGHT) if turned else fig
-            room = shaded(room, (x - wide * .46, y - 13, x + wide * .48, y + 4), 105, 2.5)
-            room.paste(fig, (x - wide // 2, y - fig.height), fig)
+        rgb, alpha, shade, (x, y) = trellises()
+        a = np.asarray(room, np.float32).copy()
+        for c, m in ((0, shade), (rgb, alpha)):
+            part = a[y:y + alpha.shape[0], x:x + alpha.shape[1]]
+            part[:] = part * (1 - m[..., None]) + c * m[..., None]
+        room = Image.fromarray(a.round().clip(0, 255).astype("uint8"))
     return room
 
 
@@ -204,9 +229,12 @@ META = json.load(open(PIECES + "pieces.json"))
 STANDING = [n for n, m in META.items() if m["foot"][1] > .7 * m["size"][1]]  # the others hang
 
 
+TURNED = ("wall-3", "wall-4")  # their pieces are mirrored
+
+
 def place(room, name, spot):
     """As the page does it, but with a mirrored piece's shadow mirrored too."""
-    s, (x, y), turned = WALL_SCALE if spot.startswith("wall") else FLOOR_SCALE, SPOTS[spot], spot in ("wall-3", "wall-4")
+    s, (x, y), turned = WALL_SCALE if spot.startswith("wall") else FLOOR_SCALE, SPOTS[spot], spot in TURNED
     (w, h), (fx, fy) = META[name]["size"], META[name]["foot"]
     for file in (name + "-shadow", name):
         fig = Image.open(f"{PIECES}{file}.webp").convert("RGBA").resize((round(w * s), round(h * s)), Image.LANCZOS)
@@ -225,6 +253,8 @@ def covers(spot, name):
     (w, h), (fx, fy) = META[name]["size"], META[name]["foot"]
     s = WALL_SCALE if spot.startswith("wall") else FLOOR_SCALE
     al = np.asarray(Image.open(f"{PIECES}{name}.webp").convert("RGBA").getchannel("A").resize((round(w * s), round(h * s)), Image.LANCZOS)) > 140
+    if spot in TURNED:
+        al, fx = al[:, ::-1], w - fx
     x, y = round(SPOTS[spot][0] - fx * s), round(SPOTS[spot][1] - fy * s)
     m[y:y + al.shape[0], x:x + al.shape[1]] = al
     return m
@@ -243,8 +273,10 @@ def check_spots(room, ruin, cluttered, reader, styles):
         for side, dx in BENCHES.items():
             things[f"{name}, {side}"] = np.roll(al, dx, 1)
     base = np.asarray(room, np.float32)
-    for part in ("brazier", "roses"):
-        things[part] = np.abs(np.asarray(furnish(room, only=[part]), np.float32) - base).max(2) > 30
+    things["brazier"] = np.abs(np.asarray(furnish(room, only=["brazier"]), np.float32) - base).max(2) > 30
+    _, alpha, _, (x, y) = trellises()
+    things["roses"] = np.zeros((H, W), bool)
+    things["roses"][y:y + alpha.shape[0], x:x + alpha.shape[1]] = alpha > .5
     standing = [s for s in SPOTS if not s.startswith("wall")]
     far = {t: cv2.distanceTransform((~m).astype("uint8"), cv2.DIST_L2, 5) for t, m in things.items()}
     hides = {s: np.any([covers(s, n) for n in STANDING], 0) for s in standing}
@@ -256,6 +288,12 @@ def check_spots(room, ruin, cluttered, reader, styles):
         gap = min((d[hides[s]].min(), t) for t, d in far.items())
         print(f"{s:8} foot {SPOTS[s]}  all {len(STANDING)} pieces: x {xs.min()}-{xs.max()}, y {ys.min()}-{ys.max()}, {'inside' if inside else 'OUTSIDE'} its free box; hides: {', '.join(hit) or 'nothing'}; nearest {gap[1]}, {gap[0]:.0f} px")
         bad += bool(hit)
+    for s in (s for s in SPOTS if s.startswith("wall")):
+        gap = min((far["roses"][covers(s, n)].min(), n) for n in META if n not in STANDING)
+        ys, xs = np.where(covers(s, gap[1]))
+        near = far["roses"][ys, xs].argmin()
+        print(f"{s:8} nearest roses or trellis {gap[0]:.0f} px, with {gap[1]} at ({xs[near]}, {ys[near]})")
+        bad += gap[0] < 6
     g = lambda im: blur(np.asarray(im.convert("L"), np.float32), 1)
     whole, broken, full = g(room), g(ruin), g(cluttered)
     lit = cv2.GaussianBlur(broken, (0, 0), 30) / cv2.GaussianBlur(whole, (0, 0), 30)

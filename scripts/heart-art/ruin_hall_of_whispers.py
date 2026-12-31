@@ -1,6 +1,6 @@
 """The Hall of Whispers broken, its choices, its reader and its cards: sketches for the generator, and its pictures cut and laid back. No AI here.
 
-  python <checkout>/scripts/heart-art/ruin_hall_of_whispers.py plans     # plan-bench, plan-mirror, plan-reader and style-hall, to draw over
+  python <checkout>/scripts/heart-art/ruin_hall_of_whispers.py plans     # plan-bench, plan-mirror, plan-reader, plan-roses-* and the style pictures, to draw over
   python <checkout>/scripts/heart-art/ruin_hall_of_whispers.py tone      # ruined-toned.png and plan-keeper-ruined.png, from ruined-1.png and concept-ruined.png
   python <checkout>/scripts/heart-art/ruin_hall_of_whispers.py ruin      # ruined.png and plan-clutter.png, with keeper-ruined-1.png
   python <checkout>/scripts/heart-art/ruin_hall_of_whispers.py clutter   # cluttered.png, from ruined.png and cluttered-1.png
@@ -23,10 +23,14 @@ MAGENTA = (255, 0, 255)
 BENCH_BOX = (758, 1030, 1218, 1289)   # 16:9
 MIRROR_BOX = (541, 236, 871, 823)     # 9:16
 READER_BOX = (700, 960, 1100, 1360)   # 1:1
+ROSE_BOX = (50, 430, 590, 1150)       # 3:4, around the left door
 # The left bench and the first mirror, in room px. The others are the same drawing, moved.
 BENCH = [(809, 1056), (825, 1056), (829, 1069), (1150, 1069), (1153, 1056), (1168, 1056), (1174, 1075), (1173, 1132), (1187, 1160), (1185, 1172), (1182, 1172), (1182, 1247), (1186, 1264), (1165, 1264), (1147, 1226), (1148, 1212),
          (1001, 1212), (999, 1263), (979, 1263), (981, 1212), (829, 1212), (831, 1223), (812, 1264), (791, 1264), (794, 1247), (794, 1171), (790, 1166), (791, 1156), (805, 1131), (805, 1074)]
 MIRROR = [(706, 256), (733, 264), (752, 281), (766, 298), (777, 318), (783, 335), (787, 298), (792, 298), (796, 330), (799, 362), (799, 445), (797, 768), (799, 804), (614, 804), (616, 768), (614, 445), (614, 362), (617, 330), (621, 298), (626, 298), (630, 335), (636, 318), (647, 298), (661, 281), (680, 264)]
+# The left door's outline, and all three walls. The right end wall is the left one mirrored.
+DOOR = [(306, 561), (333, 571), (364, 600), (383, 638), (391, 673), (398, 675), (393, 711), (391, 723), (391, 902), (398, 908), (398, 952), (372, 966), (356, 961), (252, 1025), (252, 1036), (223, 1054), (210, 1052), (210, 1000), (215, 994), (214, 804), (210, 761), (216, 757), (218, 738), (225, 685), (245, 638), (271, 600)]
+STONE = [(99, 378), (514, 146), (2205, 146), (2620, 378), (2620, 1118), (2207, 877), (512, 877), (99, 1118)]
 BENCHES = {"left": 0, "right": 742}   # how far each bench stands from the left one
 MIRRORS = [(0, 0), (326, 0), (652, -76), (978, 0), (1304, 0)]
 
@@ -56,6 +60,41 @@ def plan_reader(room):
     fig = fig.resize((round(fig.width * h / fig.height), h), Image.LANCZOS)
     im.paste(fig, (round((905 - READER_BOX[0]) * k - fig.width / 2), round((1266 - READER_BOX[1]) * k) - h), fig)
     return im
+
+
+SLOPE = .583  # how the left wall's joints rise, px for each px to the right
+ARCH_TOP = [(214, 752), DOOR[-3], *DOOR[-2:], *DOOR[:4], (392, 680)]  # the outside of the door's arch
+
+
+def plan_roses(seed):
+    """Two panels of lattice flat on the left wall, one on each side of the door, a hoop over its arch, and where roses climb. Alone on magenta."""
+    k, (x0, y0, x1, y1) = 4, ROSE_BOX
+    im = Image.new("RGB", ((x1 - x0) * k, (y1 - y0) * k), MAGENTA)
+    d, rng = ImageDraw.Draw(im), np.random.default_rng(seed)
+    at = lambda p: ((p[0] - x0) * k, (p[1] - y0) * k)
+    bar = lambda points, wide: d.line([at(p) for p in points], fill=(38, 37, 42), width=round(wide * k), joint="curve")
+    floor = lambda x: 1118 - SLOPE * (x - 99)
+    panels = [(110, 200, lambda x: 640 + SLOPE * (205 - x)), (404, 494, lambda x: 525 - SLOPE * (x - 402))]
+    for a, b, top in panels:
+        for x in np.linspace(a, b, 4):
+            bar([(x, top(x)), (x, floor(x) - 2)], 5)
+        for y in np.arange(top(a), floor(a), 52):
+            bar([(a - 2, y), (b + 2, y - SLOPE * (b - a + 4))], 4)
+    hoop = np.array(ARCH_TOP, float)
+    out = hoop + (hoop - [306, 690]) / np.linalg.norm(hoop - [306, 690], axis=1)[:, None] * 13
+    bar(out, 5)
+    leaves = [(rng.uniform(a + 6, b - 6), top) for a, b, top in panels for _ in range(30)]
+    leaves = [(x, floor(x) - 14 - (floor(x) - top(x) - 40) * rng.random() ** 1.4) for x, top in leaves] + [tuple(p) for p in out[2:]]
+    for x, y in leaves:
+        for dx, dy in rng.normal(0, 8, (5, 2)):
+            d.ellipse([*at((x + dx - 9, y + dy - 6)), *at((x + dx + 9, y + dy + 6))], fill=(52, 66, 44))
+    roses = [tuple(out[n]) for n in (2, 4, 6)]  # large and few, or they are specks on the page
+    for x, y in [leaves[n] for n in rng.permutation(60)]:
+        if all((x - u) ** 2 + (y - v) ** 2 > 40 ** 2 for u, v in roses):
+            roses.append((x, y))
+    for x, y in roses:
+        d.ellipse([*at((x - 16, y - 15)), *at((x + 16, y + 15))], fill=(122, 22, 30))
+    return im.resize((1536, 2048), Image.LANCZOS)
 
 
 # The altar with its step and the two statues beside it, in room px: there the generator left candlelight without a flame.
@@ -212,6 +251,11 @@ if __name__ == "__main__":
         on_magenta(room, BENCH_BOX, (2752, 1536), shape((W, H), BENCH, .6)).save(DIR + "plan-bench.png")
         on_magenta(room, MIRROR_BOX, (1536, 2732), mirror_frame(room)).save(DIR + "plan-mirror.png")
         plan_reader(room).save(DIR + "plan-reader.png")
+        door = room.crop(ROSE_BOX).resize((1152, 1536), Image.LANCZOS)
+        door.save(DIR + "style-door-left.png")
+        door.transpose(Image.FLIP_LEFT_RIGHT).save(DIR + "style-door-right.png")  # the right end wall is the left one mirrored
+        plan_roses(3).save(DIR + "plan-roses-left.png")
+        plan_roses(8).transpose(Image.FLIP_LEFT_RIGHT).save(DIR + "plan-roses-right.png")
         room.crop((700, 540, 1300, 1140)).resize((1024, 1024), Image.LANCZOS).save(DIR + "style-hall.png")
     elif sys.argv[1:] == ["tone"]:
         toned = tone(*(Image.open(DIR + n).convert("RGB") for n in ("ruined-1.png", "restored.png", "concept-ruined.png")))

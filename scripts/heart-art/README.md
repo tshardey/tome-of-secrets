@@ -222,7 +222,7 @@ python <checkout>/scripts/heart-art/ivy_cursed_tome.py      # plan-ivy.png and s
 
 ## The Hall of Whispers
 
-Room 1 of the Shadow Quarter, the first room that is not square: 2720 x 1530 px. Its pictures lie in `source/hall-of-whispers/`; back it up with the rest of `source/`. `restored.png` is the finished room, and every later picture of the room is an edit of it (13 pictures so far, about $0.65).
+Room 1 of the Shadow Quarter, the first room that is not square: 2720 x 1530 px. Its pictures lie in `source/hall-of-whispers/`; back it up with the rest of `source/`. `restored.png` is the finished room, and every later picture of the room is an edit of it (16 pictures so far, about $0.80).
 
 ```bash
 python <checkout>/scripts/heart-art/cut_hall_of_whispers.py plan      # keeper-plan.png, to edit; from the main checkout's root
@@ -245,7 +245,10 @@ python <checkout>/scripts/heart-art/export_hall_of_whispers.py check  # the chec
 - **A bought style lies on top of the free one, so what shows through it must be painted too:** wall where the gilded pinnacles stood, glass behind the new tracery, and floor and runner behind the iron bench. The floor's joints are drawn from the crossings around the bench; the floor is the same mirrored on the right.
 - **The reader is told from the bench by comparing the close-up with the room.** Only the boots are too like the runner for that, and have an outline of their own (`LEGS`).
 - **The moved project's card has a new last word made of its own letters:** S from "Shadow", t, a, k and s from the lower line, and an o opened on its right side for the c.
-- **The brazier stands forward on the runner,** 180 px tall, its foot at (1360, 1330). There only its narrow flame rises between the pieces at bench-2 and bench-3, 22 px from each. It is cut from the Cursed Tome's source, which is large enough for 870 px.
+- **The brazier stands on the stone just before the runner,** 215 px tall, its foot at (1360, 1355). There only its narrow flame rises between the pieces at bench-2 and bench-3, 17 px from the nearest. The floor ends at y 1376, so it cannot come further forward. It is cut from the Cursed Tome's source, which is large enough for 870 px. The reading camera, [253, 228.5, 1.9], just holds the statues' heads and the brazier's feet.
+- **The Soaking in Nature is climbing roses on iron trellises around both doors,** one picture drawn over a sketch (`plan-roses-right`) for the right door and mirrored for the left, as the walls are. One pair of files for every state and stone. The generator makes each bloom as large as its blot in the sketch: blots of 20 px gave red specks on the page, blots of 32 px give roses.
+- **The trellises are lowered to 96 percent of their height** (`LOWER`), towards the floor, or leaves over the arch would touch a cloak at wall-1 or wall-4. The script fails under 6 px. They are saved at one px for a room px, like the layers; at two they would weigh 330 KB.
+- **`HALL_OUT=<folder>` writes the export to another folder** of `heart-of-the-library/`, to look at it before the good one is replaced.
 - **The room under the colors is the finished one in the ruin's light** (`cold_room`), so each layer meets the ruin without a seam. The glow layers bring the candlelight back.
 - **Candlelight must also take blue away** (`shine`). Light that only adds turns the altar pink.
 - **Outlines for the stone colors lie in the middle of the ink** (`ridges`), so no gray rim is left on red or wine. The five gilded frames are one drawing, so they vote px by px on one outline.
