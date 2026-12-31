@@ -38,7 +38,7 @@
 - The Librarian's Spirit's wording, as below.
 - Two mirror and two bench styles, 80 points each, as in "Decorating".
 - Dried white roses at the statues' feet, for The Soaking in Nature.
-- The altar and four floor spots; no new display piece.
+- The altar and four floor spots; no new display piece for the room itself. (Later the same day the maintainer asked for eight more pieces of items and familiars: Task A4.)
 - Fuse the Shattered Glass lights the candles.
 - About 26 pictures, $1.30; stop and ask at 28, $1.40.
 - The old quest card is replaced online, **after asking again** with the list of files.
@@ -337,6 +337,30 @@ Also in `other-quests/`: `card-face-restoration-<id>.png` for the three new proj
 **The reviewer should try:** Fuse alone and Repair alone at 200%, where mirrors, statues and floor meet the ruin; a stone bench over the runner.
 
 ---
+
+### Task A4: Eight more display pieces (added 2026-12-31)
+
+The maintainer: "As part of this, we should pick 5-10 more items to generate images for." and, of the list below, "the proposed eight sound good". Its own art worker, beside A1 to A3; it shares no file with them except one section of the art README.
+
+| Piece | Kind |
+|---|---|
+| Star Navigator's Chart | wall |
+| Literary Medallion | wall |
+| Key of the Archive | wall |
+| Lantern of Foresight | wall |
+| The Bookwyrm's Scale | wall |
+| The Crossroads Fox | floor |
+| Herb Dragon | floor |
+| Coffee Elemental | floor |
+
+**Files:** `scripts/heart-art/export_pieces.py` (`PIECES`), `prompts.py`, the README's "Display pieces"; `assets/data/displayPieces.json`; tests that count or list pieces. Pictures: `source/pieces/`, `pieces/export/`.
+
+- [ ] Each piece by the README's "To make another piece": the item's own reward picture is the reference for what it is; wall pieces are drawn for the left wall and must also read mirrored on the right wall (Review Focus 5); a floor piece is about 30 px tall on a phone, so the shape must read at that size.
+- [ ] **At most 16 generated pictures, about $0.80; stop and ask at 16.** Not part of the room's 26.
+- [ ] `export_pieces.py` passes its own checks (60 KB a file, magenta, cut-off glow or shadow); the total budget of all pieces is raised only as far as needed, and the new number is stated.
+- [ ] A contact sheet for the maintainer before any data is committed: each piece alone, on the Heart's wall or floor, on the Cursed Tome's stone and on the hall's concept picture, at computer and phone size, in both of the Heart's themes. **The maintainer says yes piece by piece.**
+- [ ] Then `displayPieces.json` and `node scripts/generate-data.js`; a piece whose files are not online yet must not break a room (the room works with every picture missing).
+- [ ] Upload (16 files to `pieces/v1/`) only after the maintainer's yes to the list.
 
 ### Task 1: A room with its own shape
 
