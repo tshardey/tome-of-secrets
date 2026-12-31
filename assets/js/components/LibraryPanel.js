@@ -23,7 +23,6 @@ import { returnFocus } from '../ui/returnFocus.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 import { escapeHtml } from '../utils/sanitize.js';
 
-const LOOK_TEXTS = { locked: 'Locked', ruined: 'In ruins', restored: 'Restored' };
 const PROJECT_CLASSES = { completed: 'completed', 'in-progress': 'in-progress', ready: 'available', short: 'unaffordable', closed: 'closed' };
 
 const roomsText = ({ cleared, totalRooms }) => `${cleared} of ${totalRooms} rooms cleared`;
@@ -32,6 +31,8 @@ const projectsText = ({ projectsDone, projectsTotal }) => `${projectsDone} of ${
 const countsText = (wing) => [wing.totalRooms > 0 && roomsText(wing), projectsText(wing)].filter(Boolean).join(' • ');
 const wingStateText = ({ isLocked, isRestored }) => (isLocked ? 'Locked' : isRestored ? 'Restored' : 'Open');
 const wingLook = ({ isLocked, isRestored }) => (isLocked ? 'locked' : isRestored ? 'restored' : 'open');
+
+const capitalized = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The small picture of a look; the words beside it say the same. */
 const signHtml = (look) => `<span class="library-sign library-sign--${look}" aria-hidden="true"></span>`;
@@ -129,7 +130,7 @@ function roomRowHtml(room) {
     return `
         <li><button type="button" class="library-row" data-go-room="${escapeHtml(room.number)}">
             <span class="library-row__name">${escapeHtml(room.name)}</span>
-            ${stateHtml(room.look, LOOK_TEXTS[room.look])}
+            ${stateHtml(room.look, capitalized(room.lookText))}
             ${progress ? `<span class="library-row__note">${progress}</span>` : ''}
         </button></li>`;
 }

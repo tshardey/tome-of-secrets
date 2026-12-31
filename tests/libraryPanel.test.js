@@ -142,8 +142,8 @@ describe('a wing', () => {
         expect(text()).toContain('Locked • 2 of 4 rooms cleared • 1 of 3 projects restored');
         expect(text()).toContain('Complete all dungeon rooms in this wing to unlock restoration projects.');
         expect(all('[data-go-room]').map((el) => text(el))).toEqual([
-            "The Archivist's Riddle Restored Challenge ✓ 1 encounter ✓",
-            "The Author's Study Restored Challenge ✓",
+            "The Archivist's Riddle In ruins, cleared Challenge ✓ 1 encounter ✓",
+            "The Author's Study In ruins, cleared Challenge ✓",
             'The Grand Gallery In ruins Challenge ✓',
             'The Philosophy Alcove Locked'
         ]);
@@ -162,7 +162,7 @@ describe('a wing', () => {
         expect(all('.genre-tag').map((el) => el.textContent)).toEqual(wings['2'].genres);
         expect(all('h4').map((el) => el.textContent)).toEqual(expect.arrayContaining(['Dungeon Rooms', 'Restoration Projects']));
         expect(all('[data-go-room]').map((el) => el.dataset.goRoom)).toEqual(wings['2'].rooms);
-        expect(text(roomRow('14'))).toBe('The Ballroom Restored Challenge ✓ 1 encounter ✓');
+        expect(text(roomRow('14'))).toBe('The Ballroom In ruins, cleared Challenge ✓ 1 encounter ✓');
         expect(text()).toContain('All rooms complete! Restoration projects are available.');
 
         GALLERY_PROJECTS.forEach((id) => {
@@ -248,7 +248,7 @@ describe('a room', () => {
         const save = { finished: [...clear('14', '3'), challenge('15'), ...clear('5')] };
         show(save, room('2', '15'));
         expect(heading().textContent).toBe('The Tearoom');
-        expect(text()).toContain('In ruins. The challenge is done. Finish one encounter here to restore the room.');
+        expect(text()).toContain('In ruins. The challenge is done. Finish one encounter here to clear the room.');
         expect(text()).toContain("Heart's Gallery • 2 of 4 rooms cleared");
         expect(text()).toContain('Challenge ✓');
         expect(text()).not.toContain('encounter ✓');
@@ -261,7 +261,7 @@ describe('a room', () => {
     });
 
     test.each([['locked'], ['ruined'], ['restored']])('the picture of a %s room is the right piece, and none is made below the map', (look) => {
-        const save = { locked: {}, ruined: { active: [challenge('14')] }, restored: { finished: clear('14') } }[look];
+        const save = { locked: {}, ruined: { active: [challenge('14')] }, restored: { finished: clear(...GALLERY), projects: GALLERY_PROJECTS } }[look];
         show(save, room('2', '14'), true);
         const img = $('img');
         expect(img.getAttribute('src')).toMatch(new RegExp(`/library-map/v1/room-14-${look === 'restored' ? 'restored' : 'ruined'}\\.webp$`));

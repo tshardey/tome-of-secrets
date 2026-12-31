@@ -6,6 +6,7 @@
 import { wings } from '../character-sheet/data.js';
 import { checkRoomCompletionStatus } from '../services/DungeonDeckService.js';
 import { HEART_WING_ID } from './heartWing.js';
+import { projectsOfRoom } from './rooms.js';
 
 /**
  * A room is unlocked once one of its quests is active or finished. Not to be confused with a wing,
@@ -21,16 +22,22 @@ export function isUnlocked(roomNumber, { completedQuests, activeQuests }) {
 }
 
 /**
+ * Clearing a room only makes it ready: restoration projects restore it. A room with projects of its
+ * own needs every one of them; any other room is restored with its wing.
  * @param {string} roomNumber
  * @param {Object} save
  * @param {Array<Object>} save.completedQuests
  * @param {Array<Object>} save.activeQuests
+ * @param {string[]} save.completedProjects
  * @param {boolean} save.isCleared - `isCompleted` of checkRoomCompletion (wingProgress.js)
+ * @param {boolean} save.isWingRestored
  * @returns {'locked'|'ruined'|'restored'}
  */
-export function roomLook(roomNumber, { completedQuests, activeQuests, isCleared }) {
-    if (isCleared) return 'restored';
-    return isUnlocked(roomNumber, { completedQuests, activeQuests }) ? 'ruined' : 'locked';
+export function roomLook(roomNumber, { completedQuests, activeQuests, completedProjects, isCleared, isWingRestored }) {
+    const own = projectsOfRoom(roomNumber);
+    const isRestored = own.length > 0 ? own.every(({ id }) => completedProjects.includes(id)) : isWingRestored;
+    if (isRestored) return 'restored';
+    return isCleared || isUnlocked(roomNumber, { completedQuests, activeQuests }) ? 'ruined' : 'locked';
 }
 
 /**

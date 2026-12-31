@@ -84,7 +84,7 @@ beforeEach(() => {
         frame,
         onWing: (...args) => news.push(['wing', ...args]),
         onRoom: (...args) => news.push(['room', ...args]),
-        onHeart: (...args) => news.push(['heart', ...args]),
+        onEnter: (key, ...args) => news.push(key === 'heart' ? ['heart', ...args] : ['enter', key, ...args]),
         onPoint: (label) => news.push(['point', label])
     });
 });
@@ -205,13 +205,74 @@ describe('buttons', () => {
         expect(document.activeElement).toBe(document.body);
     });
 
-    test('focusHeart focuses the Heart, without scrolling', () => {
-        map.focusHeart(); // nothing there yet
+    test('focusRoom focuses the Heart, without scrolling', () => {
+        map.focusRoom('heart'); // nothing there yet
         map.show(view(), ZOOMS);
         const focus = jest.spyOn(heart(), 'focus');
-        map.focusHeart();
+        map.focusRoom('heart');
         expect(document.activeElement).toBe(heart());
         expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+});
+
+describe('a room that may be entered', () => {
+    const words = () => all('.library-map__enter').map((el) => el.closest('[role="button"]')?.dataset.mapRoom ?? 'heart');
+    const OPEN = { looks: { 4: 'ruined' }, open: ['4'] };
+
+    test('has the word Enter as long as it can be pressed, and one press enters it', () => {
+        map.show(view(OPEN), ZOOMS);
+        expect(words()).toEqual(['heart']); // a press picks the wing
+        click(room('4'));
+        map.show(view({ ...OPEN, wingId: '5' }), STILL);
+        expect(words()).toEqual(['heart', '4']);
+        click(room('4'));
+        key(room('4'), 'Enter');
+        key(room('4'), ' ');
+        click(room('1')); // cannot be entered
+        expect(presses()).toEqual([['wing', '5'], ['enter', '4'], ['enter', '4'], ['enter', '4'], ['room', '1']]);
+
+        map.show(view(OPEN), STILL); // and in a still map without its wing being picked
+        expect(words()).toEqual(['heart', '4']);
+        map.show(view(), STILL); // it locked again
+        expect(words()).toEqual(['heart']);
+        expect(lock('4')).not.toBeNull();
+    });
+
+    test('is a button that leads somewhere, not one that stays pressed; picked in the list, its line is lit', () => {
+        map.show(view({ ...OPEN, wingId: '5', roomNumber: '4' }), STILL);
+        expect(room('4').hasAttribute('aria-pressed')).toBe(false);
+        expect(room('4').classList.contains('is-picked')).toBe(true);
+        expect(room('1').getAttribute('aria-pressed')).toBe('false');
+    });
+
+    test('wants the finger on it, as the Heart does', () => {
+        map.show(view(OPEN), STILL);
+        const hit = room('4').querySelector('.library-map__hit');
+        const tap = (under) => {
+            underFinger = under;
+            ['pointerdown', 'click'].forEach((type) => hit.dispatchEvent(new MouseEvent(type, { bubbles: true, detail: 1 })));
+        };
+        tap(frame.querySelector('svg'));
+        tap(room('1').querySelector('.library-map__hit'));
+        expect(presses()).toEqual([]);
+        tap(hit);
+        expect(presses()).toEqual([['enter', '4']]);
+    });
+
+    test('is entered like the Heart, from a zoomed wing too, and has focus after', async () => {
+        map.show(view({ ...OPEN, wingId: '5' }), ZOOMS);
+        const wingPlace = transform();
+        const entered = track(map.enterRoom('4'));
+        expect(frame.classList.contains('library-map--entering')).toBe(true);
+        expect(transform()).not.toBe(wingPlace);
+        arrive();
+        await flush();
+        expect(entered.value).toBe(true);
+        map.reset();
+        expect(transform()).toBe(wingPlace);
+        expect(frame.classList.contains('library-map--entering')).toBe(false);
+        map.focusRoom('4');
+        expect(document.activeElement).toBe(room('4'));
     });
 });
 
@@ -432,7 +493,7 @@ describe('pictures', () => {
 
         map.destroy();
         requests.length = 0;
-        map = createLibraryMap({ frame, onWing() {}, onRoom() {}, onHeart() {} });
+        map = createLibraryMap({ frame, onWing() {}, onRoom() {}, onEnter() {} });
         map.show(view({ halls: false }), STILL);
         expect(buttons()).toHaveLength(22);
         expect(requests.some((file) => file.startsWith('hall'))).toBe(false);
@@ -662,7 +723,7 @@ describe('moving', () => {
         expect(isClose()).toBe(false);
         expect(cameWhileMoving()).toBe(true);
         arrive();
-        void map.enterHeart();
+        void map.enterRoom('heart');
         expect(isClose()).toBe(false);
         map.reset();
         map.show(view({ wingId: '5' }), STILL);
@@ -774,9 +835,9 @@ describe('moving', () => {
         expect(map.isMoving()).toBe(false);
     });
 
-    test('enterHeart moves in, goes dark, and resolves true at the end; no press counts until reset()', async () => {
+    test('enterRoom moves in, goes dark, and resolves true at the end; no press counts until reset()', async () => {
         map.show(view(), ZOOMS);
-        const entered = track(map.enterHeart());
+        const entered = track(map.enterRoom('heart'));
         expect(map.isMoving()).toBe(true);
         expect(frame.classList.contains('library-map--entering')).toBe(true);
         expect(zoomed()).toBeCloseTo(4.86, 2);
@@ -802,7 +863,7 @@ describe('moving', () => {
     test('reset() while entering resolves false and leaves no fade', async () => {
         map.show(view({ wingId: '6' }), ZOOMS);
         const before = transform();
-        const entered = track(map.enterHeart());
+        const entered = track(map.enterRoom('heart'));
         jest.advanceTimersByTime(200);
         map.reset();
         await flush();
@@ -813,7 +874,7 @@ describe('moving', () => {
         jest.advanceTimersByTime(5000);
         expect(transform()).toBe(before);
         // And it can be entered again.
-        const again = track(map.enterHeart());
+        const again = track(map.enterRoom('heart'));
         arrive();
         await flush();
         expect(again.value).toBe(true);
@@ -831,7 +892,7 @@ describe('moving', () => {
 
     test('a show() while entering does not cancel it', async () => {
         map.show(view(), ZOOMS);
-        const entered = track(map.enterHeart());
+        const entered = track(map.enterRoom('heart'));
         const inside = transform();
         map.show(view({ wingId: '5', looks: { 7: 'ruined' } }), ZOOMS);
         await flush();
@@ -850,7 +911,7 @@ describe('moving', () => {
 
     test('open() ends an entrance that has finished, not one under way', async () => {
         map.show(view(), ZOOMS);
-        const entered = track(map.enterHeart());
+        const entered = track(map.enterRoom('heart'));
         map.open();
         expect(map.isMoving()).toBe(true);
         expect(frame.classList.contains('library-map--entering')).toBe(true);
@@ -872,18 +933,18 @@ describe('moving', () => {
         expect([frame.scrollLeft, frame.scrollTop]).toEqual([0, 0]);
     });
 
-    test('a second enterHeart() is the first one', () => {
+    test('a second enterRoom() is the first one', () => {
         map.show(view(), ZOOMS);
-        expect(map.enterHeart()).toBe(map.enterHeart());
+        expect(map.enterRoom('heart')).toBe(map.enterRoom('heart'));
     });
 
-    test('enterHeart resolves false before the first show and when the map is destroyed', async () => {
-        await expect(map.enterHeart()).resolves.toBe(false);
+    test('enterRoom resolves false before the first show and when the map is destroyed', async () => {
+        await expect(map.enterRoom('heart')).resolves.toBe(false);
         map.show(view(), ZOOMS);
-        const entered = map.enterHeart();
+        const entered = map.enterRoom('heart');
         map.destroy();
         await expect(entered).resolves.toBe(false);
-        await expect(map.enterHeart()).resolves.toBe(false);
+        await expect(map.enterRoom('heart')).resolves.toBe(false);
     });
 
     test('with reduced motion everything is instant', async () => {
@@ -892,7 +953,7 @@ describe('moving', () => {
         map.show(view({ wingId: '5' }), ZOOMS);
         expect(map.isMoving()).toBe(false);
         expect(zoomed()).toBeCloseTo(2.26, 2);
-        const entered = track(map.enterHeart());
+        const entered = track(map.enterRoom('heart'));
         expect(map.isMoving()).toBe(false);
         await flush();
         expect(entered.value).toBe(true);
@@ -916,7 +977,7 @@ describe('moving', () => {
     test('works without a ResizeObserver', () => {
         map.destroy();
         delete global.ResizeObserver;
-        map = createLibraryMap({ frame, onWing() {}, onRoom() {}, onHeart() {} });
+        map = createLibraryMap({ frame, onWing() {}, onRoom() {}, onEnter() {} });
         map.show(view(), STILL);
         expect(transform()).toBe(WHOLE);
     });

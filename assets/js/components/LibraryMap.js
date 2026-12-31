@@ -15,15 +15,17 @@
  *   comes. One that failed leaves the ruined base to be seen.
  * - When a room changes its look, the old piece and lock stay until the new piece has loaded, has
  *   failed or has not answered for PICTURE_TIMEOUT_MS. A new lock shows at once.
- * - onWing, onRoom and onHeart are not called while the map moves, nor for a press that began before
- *   it was still (held until then, or delivered late), nor between enterHeart() and reset().
+ * - The Heart, and every room with an `enter` in the view, is entered by a press: onEnter, not onRoom.
+ *   The word Enter stands on it as long as it can be pressed.
+ * - onWing, onRoom and onEnter are not called while the map moves, nor for a press that began before
+ *   it was still (held until then, or delivered late), nor between enterRoom() and reset().
  * - A finger's tap just beside a room or a wing presses it: the browser moves the tap to a button near
- *   it. The Heart alone wants the finger on it, because it leads out of the section.
+ *   it. What is entered wants the finger on it, because it leads out of the section.
  * - A movement ends when its transition does, or after MOVE_TIMEOUT_MS at the latest: then it jumps
  *   to its end, so the map is really still when isMoving() says so.
  * - show() with the place already on screen does not restart or stop a movement. During and after
- *   enterHeart() it updates looks and labels only; the map goes to that place at reset().
- * - enterHeart() leaves the map zoomed in and dark until reset(), or until open(). It resolves true at the end of the
+ *   enterRoom() it updates looks and labels only; the map goes to that place at reset().
+ * - enterRoom() leaves the map zoomed in and dark until reset(), or until open(). It resolves true at the end of the
  *   movement, or false if reset() or destroy() came first, or if nothing was ever shown.
  * - The first show() is never animated.
  * - onPoint reports the button under the mouse, otherwise the focused one. Touch does not point.
@@ -53,7 +55,7 @@
  *                             0 0. No will-change: Chrome would keep the zoomed map blurred.
  *                             Inline: transform; --map-scale, screen pixels per map pixel. Divide
  *                             by it whatever keeps its size on screen (lines, locks, Enter). It
- *                             stays as it was while the Heart is entered.
+ *                             stays as it was while a room is entered.
  * .library-map__piece         an <img>, the base or a piece. position: absolute; display: block;
  *                             pointer-events: none; no max-width, border or shadow from site-wide
  *                             rules; opacity: 0, and 1 with .on; fades opacity and filter in .5s.
@@ -71,6 +73,7 @@
  * .library-map__veil          over everything; the room's own dark; pointer-events: none; opacity: 0.
  */
 
+import { HEART } from '../restoration/rooms.js';
 import { boundsOf, zoomTo } from '../utils/mapGeometry.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 
@@ -87,7 +90,7 @@ const MAX_WAITING_PRESSES = 20;
 const WHOLE_MAP = { x: 0, y: 0, scale: 1 };
 const WING_ZOOM = { fill: 0.96, clamp: true };
 const ENTER_ZOOM = { fill: 1.5 };
-/** Where Enter stands, from the Heart's center (0) to its lower wall (1): below the round table. */
+/** Where Enter stands, from the room's center (0) to its lower wall (1): in the Heart, below the round table. */
 const ENTER_WORD_AT = 0.66;
 
 function prefersReducedMotion() {
@@ -171,11 +174,11 @@ function setReachable(el, reachable) {
  * @param {Object} options
  * @param {HTMLElement} options.frame - Element the map is drawn in
  * @param {(wingId: string) => void} options.onWing - A wing was pressed in the whole map of a zooming map
- * @param {(roomNumber: string) => void} options.onRoom - A room was pressed
- * @param {() => void} options.onHeart - The Heart was pressed
+ * @param {(roomNumber: string) => void} options.onRoom - A room that cannot be entered was pressed
+ * @param {(roomKey: string) => void} options.onEnter - The Heart ('heart') or a room with an `enter` was pressed
  * @param {(label: string|null) => void} [options.onPoint] - The mouse or focus came to a button, or left it
  */
-export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () => {} }) {
+export function createLibraryMap({ frame, onWing, onRoom, onEnter, onPoint = () => {} }) {
     const skip = htmlEl('button', 'library-map__skip');
     skip.type = 'button';
     skip.textContent = 'Skip the map';
@@ -198,7 +201,7 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
     let frameWidth = 0;
     let movement = null;       // { timer } while the map moves
     let stillSince = 0;        // when the last movement ended
-    let entering = null;       // { promise, resolve } from enterHeart() to reset()
+    let entering = null;       // { promise, resolve } from enterRoom() to reset()
     let waitingPresses = [];   // { time, on }: when a mouse or finger that has not clicked yet went down, and on which button
     let hovered = null;
     let focused = null;
@@ -249,6 +252,16 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         }
     }
 
+    function drawEnterWord(slot, room) {
+        if (slot.isEntered && !slot.word) {
+            slot.word = createEnterWord(room);
+            slot.el.append(slot.word);
+        } else if (!slot.isEntered && slot.word) {
+            slot.word.remove();
+            slot.word = null;
+        }
+    }
+
     function drawSlot(slot) {
         const { wanted, look, pictures, el } = slot;
         const waits = wanted?.status === 'loading';
@@ -288,7 +301,10 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
     function addSlot(key, { el = null, center = null } = {}) {
         const layer = document.createElement('div');
         svg.before(layer);
-        slots.set(key, { layer, el, center, pictures: new Map(), look: null, wanted: null, hasLock: false, lock: null });
+        slots.set(key, {
+            layer, el, center, pictures: new Map(), look: null, wanted: null, hasLock: false, lock: null,
+            isEntered: false, word: null // whether a press goes in, and the word that says so
+        });
     }
 
     /** Everything that never changes: made by the first show(), in the order of the Tab key. */
@@ -299,8 +315,10 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         stack.prepend(base.img);
 
         const heart = svgEl('g', { class: 'library-map__heart', 'data-map-heart': '' },
-            ...createOutline(view.heart.outline), createEnterWord(view.heart));
-        addSlot('heart', { el: heart });
+            ...createOutline(view.heart.outline));
+        addSlot(HEART, { el: heart });
+        slots.get(HEART).isEntered = true;
+        drawEnterWord(slots.get(HEART), view.heart);
         svg.append(heart);
 
         view.wings.filter(({ isHeart }) => !isHeart).forEach((wing) => {
@@ -326,12 +344,12 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         halls.forEach((hall) => setLook(slots.get(hall.id), hall));
         wings.forEach((wing) => {
             const isOnScreen = !isClose || wing.id === wingId;
-            const el = wing.isHeart ? slots.get('heart').el : wingEls.get(wing.id);
+            const el = wing.isHeart ? slots.get(HEART).el : wingEls.get(wing.id);
             el.classList.toggle('is-picked', !zooms && wing.id === wingId);
             setReachable(el, isOnScreen);
             if (wing.isHeart) {
                 setButton(el, isOnScreen ? heart.label : null);
-                setLook(slots.get('heart'), heart);
+                setLook(slots.get(HEART), heart);
                 return;
             }
             setButton(el, picksWings ? wing.label : null);
@@ -341,7 +359,9 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
                 const isPicked = isButton && room.number === roomNumber;
                 setButton(slot.el, isButton ? room.label : null);
                 slot.el.classList.toggle('is-picked', isPicked);
-                if (isButton) slot.el.setAttribute('aria-pressed', String(isPicked));
+                slot.isEntered = isButton && Boolean(room.enter);
+                drawEnterWord(slot, room);
+                if (isButton && !slot.isEntered) slot.el.setAttribute('aria-pressed', String(isPicked));
                 else slot.el.removeAttribute('aria-pressed');
                 setLook(slot, room);
             });
@@ -410,11 +430,11 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         return zoomTo(boundsOf(outlines), map.size, WING_ZOOM);
     }
 
-    /** In through the lower door: centered between it and the round table. */
-    function placeInHeart({ map, heart: { outline, center } }) {
+    /** In through the lower door: centered between it and the middle, where the Heart's round table is. */
+    function placeInRoom({ outline, center }) {
         const bounds = boundsOf([outline]);
         const down = (center[1] + bounds.bottom) / 2 - (bounds.top + bounds.bottom) / 2;
-        return zoomTo({ ...bounds, top: bounds.top + down, bottom: bounds.bottom + down }, map.size, ENTER_ZOOM);
+        return zoomTo({ ...bounds, top: bounds.top + down, bottom: bounds.bottom + down }, view.map.size, ENTER_ZOOM);
     }
 
     /* ---- Presses and pointing ---- */
@@ -432,8 +452,9 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         const began = event.detail > 0 ? pressOf(event) : null;
         if (!el || isMoving() || entering || (began?.time ?? event.timeStamp) < stillSince) return;
         const { mapHeart, mapWing, mapRoom } = el.dataset;
-        if (mapHeart !== undefined) {
-            if (!began || began.on === el) onHeart();
+        const key = mapHeart !== undefined ? HEART : mapRoom;
+        if (slots.get(key)?.isEntered) {
+            if (!began || began.on === el) onEnter(key);
         } else if (mapRoom !== undefined) onRoom(mapRoom);
         else onWing(mapWing);
     }
@@ -534,14 +555,18 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
         reportPoint();
     }
 
-    /** @returns {Promise<boolean>} */
-    function enterHeart() {
+    /**
+     * @param {string} key - 'heart' or a room's number
+     * @returns {Promise<boolean>}
+     */
+    function enterRoom(key) {
         if (!view || destroyed) return Promise.resolve(false);
         if (entering) return entering.promise;
         entering = {};
         entering.promise = new Promise((resolve) => { entering.resolve = resolve; });
         const { promise } = entering;
-        moveTo(placeInHeart(view), true);
+        const room = key === HEART ? view.heart : view.wings.flatMap(({ rooms }) => rooms).find(({ number }) => number === key);
+        moveTo(placeInRoom(room), true);
         return promise;
     }
 
@@ -567,10 +592,11 @@ export function createLibraryMap({ frame, onWing, onRoom, onHeart, onPoint = () 
     return {
         open,
         show,
-        enterHeart,
+        enterRoom,
         reset,
         isMoving,
-        focusHeart: () => slots.get('heart')?.el.focus({ preventScroll: true }),
+        /** Does nothing while that room is no button. */
+        focusRoom: (key) => slots.get(key)?.el.focus({ preventScroll: true }),
         destroy
     };
 }

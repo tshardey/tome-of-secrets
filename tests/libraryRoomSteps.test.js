@@ -163,10 +163,32 @@ describe('the view', () => {
         expect(roomOf(viewOf()).stateText).toBe('Locked. Draw this room from the dungeon deck to unlock it.');
     });
 
-    test("a restored room with steps does not say that they wait for the wing", () => {
-        const stateText = (number) => roomOf(viewOf({ finished: clear(TOME, '1') }), number).stateText;
-        expect(stateText(TOME)).toBe("Restored. Clear the rest of the wing to start the wing's other restoration projects.");
-        expect(stateText('1')).toBe('Restored. Clear the rest of the wing to start its restoration projects.');
+    test('a room with steps is restored by the last of them, cleared or not, and says what is left', () => {
+        const finished = clear(TOME);
+        const now = (save) => { const { look, stateText } = roomOf(viewOf(save)); return [look, stateText]; };
+        const stepsLeft = 'In ruins. The room is cleared. Finish its restoration projects below to restore it.';
+        for (const projects of [[], [VAULT], [SWEEP, MEND]]) expect(now({ finished, projects })).toEqual(['ruined', stepsLeft]);
+        const done = 'Restored. Clear the whole wing to start its other restoration projects.';
+        expect(now({ finished, projects: STEPS })).toEqual(['restored', done]);
+        expect(now({ ...BOTH_DONE, projects: STEPS })).toEqual(['restored', done]); // the challenge is still to do
+        expect(now({ ...CLEARED, projects: STEPS })).toEqual(['restored', "Restored. This wing's other restoration projects are open."]);
+        expect(now({ ...CLEARED, projects: [...STEPS, ...OTHERS] })).toEqual(['restored', 'Restored, and so is its wing.']);
+    });
+
+    test('in a wing recorded as completed, a room with new steps is in ruins until they are done; the others stay restored', () => {
+        const view = viewOf({ ...CLEARED, projects: [VAULT, ...OTHERS], completedWings: [QUARTER] });
+        expect(wingOf(view).rooms.map(({ number, look }) => [number, look]))
+            .toEqual(wings[QUARTER].rooms.map((number) => [number, number === TOME ? 'ruined' : 'restored']));
+    });
+
+    test('the label says that a press enters the room, and only while it does', () => {
+        const label = (save) => roomOf(viewOf(save)).label;
+        expect(label()).toBe('The Cursed Tome, The Shadow Quarter, locked');
+        expect(label(DRAWN)).toBe('The Cursed Tome, The Shadow Quarter, in ruins, open to enter');
+        expect(label({ finished: clear(TOME) })).toBe('The Cursed Tome, The Shadow Quarter, in ruins, cleared, open to enter');
+        expect(label({ finished: clear(TOME), projects: STEPS })).toBe('The Cursed Tome, The Shadow Quarter, restored, open to enter');
+        getRoom.mockImplementation((key) => (key === TOME ? null : realGetRoom(key))); // not built
+        expect(label(DRAWN)).toBe('The Cursed Tome, The Shadow Quarter, in ruins');
     });
 });
 
