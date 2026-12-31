@@ -11,8 +11,11 @@ import {
     renderAbilityCard
 } from '../assets/js/character-sheet/renderComponents.js';
 import { GAME_CONFIG } from '../assets/js/config/gameConfig.js';
-import { renderRoomCard } from '../assets/js/character-sheet/cardRenderer.js';
+import { renderRoomCard, renderTomeArchiveCard } from '../assets/js/character-sheet/cardRenderer.js';
 import { applyBlueprintRewardToQuest } from '../assets/js/services/QuestRewardService.js';
+import { restorationProjects } from '../assets/js/character-sheet/data.js';
+import { createRestorationQuest } from '../assets/js/restoration/startProject.js';
+import { getRewardText } from '../assets/js/restoration/rewardText.js';
 
 describe('Render Components', () => {
     beforeEach(() => {
@@ -246,6 +249,52 @@ describe('Render Components', () => {
             // Should not fall back to "No rewards"
             const noRewards = card.querySelector('.no-rewards');
             expect(noRewards).toBeNull();
+        });
+
+        describe('what a project started from the Library pays', () => {
+            const BASE = `💰+$${GAME_CONFIG.rewards.questBase.dollars}`;
+            const questFor = (id) => createRestorationQuest(id, restorationProjects[id].wingId);
+            const chips = (quest, listType) => [...renderQuestCard(quest, 0, listType).querySelectorAll('.reward-item')]
+                .map((item) => item.textContent);
+
+            test.each([
+                ['declutter-cursed-tome', 'Project+60 XP'],
+                ['repair-cursed-tome', 'Project+$30'],
+                ['seal-cursed-vault', '⬜Adoption Slot'],
+                ['restore-grand-entrance', '⬜Display Slot']
+            ])('%s: the quest base and the project\'s own reward', (id, own) => {
+                expect(chips(questFor(id), 'active')).toEqual([BASE, own]);
+                expect(chips(questFor(id), 'discarded')).toEqual([BASE, own]);
+            });
+
+            test('says the amount the map says', () => {
+                for (const id of ['declutter-cursed-tome', 'repair-cursed-tome']) {
+                    expect(chips(questFor(id), 'active')[1]).toBe(`Project+${getRewardText(restorationProjects[id].reward)}`);
+                }
+            });
+
+            test('a quest that stores the base shows it once, and a finished one shows what it was paid', () => {
+                const quest = questFor('repair-cursed-tome');
+                expect(chips({ ...quest, rewards: { ...quest.rewards, dollars: 15 } }, 'active')).toEqual(['💰+$15', 'Project+$30']);
+                expect(chips({ ...quest, rewards: { ...quest.rewards, dollars: 20 } }, 'completed')).toEqual(['💰+$20', 'Project+$30']);
+            });
+
+            test.each([
+                ['declutter-cursed-tome', '+$15 (project +60 XP)'],
+                ['repair-cursed-tome', '+$15 (project +$30)'],
+                ['seal-cursed-vault', '+$15']
+            ])('%s in the archive: what the quest was paid, then what the project paid', (id, text) => {
+                const quest = { ...questFor(id), rewards: { xp: 0, dollars: 15, blueprints: 0, items: [] } };
+                const card = renderTomeArchiveCard(quest, 0, null, 'A project');
+                expect(card.querySelector('.tome-card-stat-rewards').textContent).toBe(text);
+            });
+
+            test('drawing the card does not change the quest', () => {
+                const quest = questFor('repair-cursed-tome');
+                const before = JSON.parse(JSON.stringify(quest));
+                renderQuestCard(quest, 0, 'active');
+                expect(quest).toEqual(before);
+            });
         });
 
         test('should decode HTML entities in wing badge', () => {

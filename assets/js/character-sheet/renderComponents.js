@@ -14,6 +14,8 @@ import { questBookName } from '../utils/questLinkRules.js';
 import { formatReceiptTooltip, hasReceiptModifiers } from '../services/QuestService.js';
 import { calculateBlueprintReward } from '../services/QuestRewardService.js';
 import { createQuestRowViewModel } from '../viewModels/questViewModel.js';
+import { GAME_CONFIG } from '../config/gameConfig.js';
+import { questProjectPayText } from '../restoration/restorationRewards.js';
 import { getEncounterImageFilename } from '../utils/encounterImageMap.js';
 import { getDungeonRoomCardImage } from '../utils/dungeonRoomCardImage.js';
 import {
@@ -565,6 +567,11 @@ export function renderQuestCard(quest, index, listType = 'active', { previewRece
         const catalogBlueprints = calculateBlueprintReward(quest);
         if (catalogBlueprints > 0) rewards = { ...rewards, blueprints: catalogBlueprints };
     }
+    // A project started from the Library is stored without the flat dollar base that every other
+    // quest type stores and that completion pays (RewardCalculator.getBaseRewards).
+    if (quest.type === '🔨 Restoration Project' && listType !== 'completed' && !(rewards.dollars > 0)) {
+        rewards.dollars = GAME_CONFIG.rewards.questBase.dollars;
+    }
     
     // Format buffs to remove prefixes for display
     const buffs = quest.buffs && quest.buffs.length > 0 
@@ -840,8 +847,14 @@ export function renderQuestCard(quest, index, listType = 'active', { previewRece
         });
     }
 
-    // Restoration Projects: show slot unlock as a reward even if there are no currency/item rewards yet
-    if (quest.type === '🔨 Restoration Project' && rewardsGrid.children.length === 0) {
+    // Restoration Projects: what the project itself gives, beside what its quest pays
+    if (quest.type === '🔨 Restoration Project') {
+        const projectPay = questProjectPayText(quest);
+        if (projectPay) {
+            const payReward = createElement('div', { class: 'reward-item project-pay' });
+            payReward.innerHTML = `<span class="reward-label">Project</span><span class="reward-value">${escapeHtml(projectPay)}</span>`;
+            rewardsGrid.appendChild(payReward);
+        }
         const rewardType = quest.restorationData?.rewardType;
         if (rewardType === 'passiveItemSlot' || rewardType === 'passiveFamiliarSlot') {
             const slotReward = createElement('div', { class: 'reward-item slot-reward' });

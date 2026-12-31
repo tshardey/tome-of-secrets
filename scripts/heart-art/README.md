@@ -116,7 +116,7 @@ The maintainer chose the oil lamp (`moth-4`); the lantern (`moth-5`) is only use
 
 **New sizes on 2026-12-29,** in code only: the raven at 50 percent of its first size (was 60), the moth with its lamp at 80 percent of round 20's, and the dragon 12 percent larger on a telescope 12 percent smaller. `larger_dragon` cuts the dragon off along its claws and lets it grow from a point on the line where it meets the tube, so its claws stay on the tube. The maintainer chose all three sizes from a sheet.
 
-**Upload only the 24 files of the twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
+**Upload only the 24 files of these twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
 
@@ -162,6 +162,8 @@ python <checkout>/scripts/heart-art/export_cursed_tome.py   # cursed-tome/export
 ```
 
 The export fails when a size budget breaks. `room.json` holds the room's file, the three choices for `decorConfig.js` and the display piece.
+
+**Do not copy `room.json` over the site's files.** `cursedTomeRoom.json` and the room's groups in `decorConfig.js` were adjusted by hand after the export.
 
 - **Every candle is out in the layers under the wall color.** Flames and candlelight are layers of their own above it, so a red wall does not turn the light red, and Repair without the vault stays unlit.
 - **A layer holds only what its step changes.** Elsewhere the ruin shows through, so two steps cannot disagree along an edge. `full` is made from the other layers, not from `restored.png`, so the room does not jump when the last step is done.
@@ -378,7 +380,8 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 | Folder | `imageBase` is in | Filled from | Files | Online since |
 |---|---|---|---|---|
 | `heart/v2` | `heartRoom.json` | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
-| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece | 24, 0.4 MB | 2026-12-29 |
+| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 26, 0.4 MB | 2026-12-29, but `the-excavation` (2 files) not yet |
+| `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | not yet |
 | `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
 | `heart/v1` | nothing, once `heart/v2` is merged | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
 
@@ -386,15 +389,17 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 
 ### 1. Fill the folder, in the main checkout
 
-Git ignores `assets/images/heart/` and `assets/images/pieces/`. From the main checkout's root:
+Git ignores `assets/images/heart/`, `assets/images/pieces/` and `assets/images/cursed-tome/`. From the main checkout's root:
 
 ```bash
-mkdir -p assets/images/heart/v2 assets/images/pieces/v1
+mkdir -p assets/images/heart/v2 assets/images/pieces/v1 assets/images/cursed-tome/v1
 cp .superpowers/heart-of-the-library/hall-v2/*.webp assets/images/heart/v2/
 for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/data/displayPieces.json', encoding='utf8'))['pieces'])" | tr -d '\r'); do
-  cp .superpowers/heart-of-the-library/pieces/export/$id{,-shadow}.webp assets/images/pieces/v1/
+  from=pieces/export; [ $id = the-excavation ] && from=cursed-tome/pieces
+  cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp assets/images/pieces/v1/
 done
-ls assets/images/heart/v2 | wc -l; ls assets/images/pieces/v1 | wc -l   # 73 and 24
+cp .superpowers/heart-of-the-library/cursed-tome/export/*.webp assets/images/cursed-tome/v1/
+for f in heart/v2 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 26 and 39
 ```
 
 `<checkout>` is the one with the pieces' entries, so nothing of `pieces/export/` that was not chosen comes along. Never upload `source/`.
@@ -410,7 +415,7 @@ docker compose run --rm -T dev bash -c 'cd /workspace && for f in assets/images/
 done'
 ```
 
-Then the same with `pieces/v1` in both paths. Try one file first and check it (step 3). For a file that failed, run its line again, not the whole loop: `storage cp` does not overwrite, so a file that is already there answers `KeyAlreadyExists`.
+Then the same with `pieces/v1` and with `cursed-tome/v1` in both paths. Try one file first and check it (step 3). For a file that failed, run its line again, not the whole loop: `storage cp` does not overwrite, so a file that is already there answers `KeyAlreadyExists`.
 
 With a storage key instead of the login, `scripts/upload-images-to-supabase.mjs` uploads a whole folder. Set `LOCAL_IMAGES_DIR=assets/images/heart/v2`, `OBJECT_PREFIX=heart/v2` (no slash in front, or Git Bash makes it a Windows path) and `CACHE_CONTROL=max-age=31536000`, and run it with `DRY_RUN=1` first. The other settings are at the top of the script. Type the key with `read -rs`, so it stays out of the shell history.
 
@@ -420,7 +425,7 @@ Not with `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: pri
 
 ```bash
 CDN=<images_cdn_base>
-for f in assets/images/heart/v2/*.webp assets/images/pieces/v1/*.webp; do
+for f in assets/images/{heart/v2,pieces/v1,cursed-tome/v1}/*.webp; do
   curl -s -D /tmp/head -o /tmp/body -H "Origin: https://tome-of-secrets.com" "$CDN/${f#assets/images/}"
   grep -q '^HTTP[^ ]* 200' /tmp/head && grep -qi '^content-type: image/webp' /tmp/head \
     && grep -qi '^cache-control:.*max-age=31536000' /tmp/head && grep -qi '^access-control-allow-origin:' /tmp/head \

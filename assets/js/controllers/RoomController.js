@@ -146,7 +146,7 @@ function actionHtml({ id, state, missingBlueprints, closedText }) {
 function detailHtml(project) {
     return `<p>${escapeHtml(project.description)}</p>`
         + `<p><strong>To complete:</strong> ${escapeHtml(project.completionPrompt)}</p>`
-        + `<p><strong>Unlocks:</strong> ${escapeHtml(project.rewardText)}</p>`
+        + `<p><strong>Reward:</strong> ${escapeHtml(project.rewardText)}</p>`
         + actionHtml(project);
 }
 
