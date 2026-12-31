@@ -35,7 +35,8 @@
 }
 
 .heart-room {
-    --heart-frame-size: 100%;
+    --heart-frame-size: 100%; /* the width; --room-ratio is the room's width / height, from the controller */
+    --heart-frame-height: calc(var(--heart-frame-size) / var(--room-ratio, 1));
 }
 
 .heart-room__bar {
@@ -138,7 +139,7 @@
 .heart-frame {
     position: relative;
     width: var(--heart-frame-size);
-    aspect-ratio: 1;
+    aspect-ratio: var(--room-ratio, 1);
     margin-inline: auto;
     box-sizing: border-box;
     overflow: hidden;
@@ -813,8 +814,8 @@
 
 @media (max-width: 768px) {
     .heart-room {
-        /* Square, and never so tall (a phone on its side) that the list has no room. */
-        --heart-frame-size: min(100vw - 58px, 50vh);
+        /* Never so tall (a phone on its side) that the list has no room. */
+        --heart-frame-size: min(100vw - 58px, 50vh * var(--room-ratio, 1));
     }
 
     /* The picture comes first on a small screen; the sheet's title stays for screen readers
@@ -865,7 +866,7 @@
     .heart-room :is(.heart-sprint__heading, .heart-decorate__heading),
     .heart-sprint :is(a, button, select),
     .heart-decorate :is(button, .heart-decorate__row) {
-        scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-size) + 24px);
+        scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-height) + 24px);
         scroll-margin-bottom: calc(var(--shell-bar-h) + env(safe-area-inset-bottom) + 12px);
     }
 

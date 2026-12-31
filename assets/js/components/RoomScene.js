@@ -56,7 +56,8 @@
  * animation below; the scene only skips the candle delays.
  *
  * The frame (the controller's element; the scene does not add a base class to it)
- *   position: relative; aspect-ratio: 1; overflow: hidden. Default background var(--room-back).
+ *   position: relative; overflow: hidden. Default background var(--room-back).
+ *   aspect-ratio: the room's own (roomShape.js), which the controller sets as --room-ratio.
  *   [data-theme="dark|light"]  set when that theme becomes visible, so absent until the first
  *                              one does. Background: dark var(--room-back), light #342821. While it is
  *                              absent, .heart-object, .heart-effect and .heart-glow have
@@ -98,7 +99,7 @@
  *                              object, but fade only in, and only where nothing stood: one that replaces
  *                              another comes with .on already, and without .on there is no transition,
  *                              or a moved piece would be seen in both places.
- *   Inline: as an object's, and transform on the picture in a spot with `flip`.
+ *   Inline: as an object's, and in a spot with `flip` transform on the picture, on a wall also on the shadow.
  * .heart-object--left          on an own place's object while its thing is not there: without .on, no
  *                              transition either. (The two cats still fade into each other on their place.)
  * .heart-cam > svg             position: absolute; inset: 0; width: 100%; height: 100%; display: block.
@@ -124,13 +125,16 @@
  */
 
 import { displayPieces } from '../character-sheet/data.js';
+import { roomShape } from '../restoration/roomShape.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 import { BLEND_LAYERS, ownPlaceOf } from '../viewModels/roomViewModel.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const VIEW_SIZE = 640; // cameras, pins and outlines are in this unit
-const ROOM_SIZE = 2048; // spots and pieces are in this one
-const toView = (n) => Number(((n / ROOM_SIZE) * VIEW_SIZE).toFixed(3));
+/** From a room's px to its view units. */
+const toViewOf = (room) => {
+    const { unit } = roomShape(room);
+    return (n) => Number((n * unit).toFixed(3));
+};
 const WHOLE_FRAME = [0, 0, 100, 100];
 const STEAM_COLOR = '#fff3dc';
 
@@ -308,14 +312,18 @@ function createSlot(spot) {
 }
 
 /** The two pictures of a piece in a spot, or null for a piece without a drawing. */
-function createPiece({ id: spotId, foot: [x, y], scale, flip }, id) {
+function createPiece(room, { id: spotId, kind, foot: [x, y], scale, flip }, id) {
     const piece = displayPieces.pieces[id];
     if (!piece) return null;
     const { size: [width, height], foot: [footX, footY], effect } = piece;
+    const shape = roomShape(room);
+    const toView = toViewOf(room);
+    const across = (px) => (px / shape.width) * 100;
+    const down = (px) => (px / shape.height) * 100;
     const create = (file, isFlipped) => {
         const left = x - (isFlipped ? width - footX : footX) * scale;
-        const box = [left, y - footY * scale, width * scale, height * scale];
-        const picture = createPicture(displayPieces, file, box.map((n) => (n / ROOM_SIZE) * 100));
+        const box = [across(left), down(y - footY * scale), across(width * scale), down(height * scale)];
+        const picture = createPicture(displayPieces, file, box);
         picture.img.className = 'heart-object heart-piece';
         Object.assign(picture.img.dataset, { spot: spotId, piece: file });
         if (isFlipped) picture.img.style.transform = 'scaleX(-1)';
@@ -324,7 +332,9 @@ function createPiece({ id: spotId, foot: [x, y], scale, flip }, id) {
     return {
         id,
         main: create(id, flip),
-        shadow: create(`${id}-shadow`, false), // the light comes from the same side for all
+        // On the floor the light comes from the same side for all. On a wall the shadow lies behind its
+        // piece and slants with it.
+        shadow: create(`${id}-shadow`, flip && kind === 'wall'),
         effect: effect && {
             notes: [x + effect.notes[0] * scale * (flip ? -1 : 1), y + effect.notes[1] * scale].map(toView),
             scale: toView(effect.scale * scale)
@@ -369,18 +379,19 @@ function createGlow(room, name) {
 
 /** What moves in front of an object or a piece: firelight, steam or music notes. */
 function createEffect(room, id, { embers = [], steam, notes, scale }) {
+    const place = (at) => ({ transform: `translate(${at.join(' ')})${scale ? ` scale(${scale})` : ''}` });
     const el = svgEl('g', { class: 'heart-effect', 'data-effect': id, 'aria-hidden': 'true', 'pointer-events': 'none' },
         ...embers.map(([cx, cy, rx, ry]) =>
             svgEl('ellipse', { class: 'heart-ember', cx, cy, rx, ry, fill: `url(#${emberLightId(room)})` })));
     if (steam) {
-        el.append(svgEl('g', { transform: `translate(${steam.join(' ')})` }, svgEl('path', {
+        el.append(svgEl('g', place(steam), svgEl('path', {
             class: 'heart-steam', d: 'M-2 -3q-3 -4 0 -7t0 -7M3 -3q3 -4 0 -7t0 -7',
             fill: 'none', stroke: STEAM_COLOR, 'stroke-width': 1.3, 'stroke-linecap': 'round'
         })));
     }
     if (notes) {
         const stem = (d, width) => svgEl('path', { d, fill: 'none', stroke: STEAM_COLOR, 'stroke-width': width });
-        el.append(svgEl('g', { transform: `translate(${notes.join(' ')}) scale(${scale})` },
+        el.append(svgEl('g', place(notes),
             svgEl('g', { class: 'heart-steam', fill: STEAM_COLOR },
                 svgEl('ellipse', { rx: 5, ry: 3.8 }), stem('M4.5 0v-18l10 3', 2.4),
                 svgEl('ellipse', { cx: -15, cy: -16, rx: 4, ry: 3 }), stem('M-11.5 -16v-14', 2))));
@@ -389,8 +400,8 @@ function createEffect(room, id, { embers = [], steam, notes, scale }) {
 }
 
 /** Points out a spot: a ring around its foot, or a frame around its free space on the wall. */
-function createSpotMark({ id, kind, foot, free }) {
-    const [[x, y], [width, height]] = [foot, free].map((pair) => pair.map(toView));
+function createSpotMark(room, { id, kind, foot, free }) {
+    const [[x, y], [width, height]] = [foot, free].map((pair) => pair.map(toViewOf(room)));
     const shape = () => (kind === 'wall'
         ? svgEl('rect', { x: x - width / 2, y: y - height / 2, width, height, rx: 3 })
         : svgEl('ellipse', { cx: x, cy: y, rx: width / 2, ry: width / 5 }));
@@ -406,8 +417,12 @@ function createLight(id, color, opacity) {
 }
 
 function createSvg(room) {
+    const { viewWidth, viewHeight } = roomShape(room);
     return svgEl('svg', {
-        viewBox: `0 0 ${VIEW_SIZE} ${VIEW_SIZE}`, role: 'group', 'aria-label': room.name
+        viewBox: `0 0 ${viewWidth} ${viewHeight}`,
+        // Stretched as the pictures are: inside its border the frame is not quite the room's shape.
+        preserveAspectRatio: 'none',
+        role: 'group', 'aria-label': room.name
     }, svgEl('defs', { 'aria-hidden': 'true' },
         createLight(glowLightId(room), '#ffd98a', 0.6),
         createLight(emberLightId(room), '#ff9836', 0.42)));
@@ -613,7 +628,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
 
     function wantedPiece({ spot, pieces }) {
         const id = places.find((place) => place.spot === spot.id)?.piece;
-        if (id && !pieces.has(id)) pieces.set(id, createPiece(spot, id));
+        if (id && !pieces.has(id)) pieces.set(id, createPiece(room, spot, id));
         return pieces.get(id) ?? null;
     }
 
@@ -663,7 +678,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         if (spotMark?.dataset.spot === id) return;
         spotMark?.remove();
         const spot = room.spots.find((other) => other.id === id);
-        spotMark = spot ? createSpotMark(spot) : null;
+        spotMark = spot ? createSpotMark(room, spot) : null;
         // Over the lights, which are added right after defs, and under the outlines.
         if (spotMark) svg.insertBefore(spotMark, svg.querySelector('.heart-outline'));
     }
@@ -840,12 +855,13 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         const camera = room.cameras[cameraName];
         if (!camera) throw new Error(`${room.name} has no camera "${cameraName}"`);
         const [x, y, zoom] = camera;
+        const { viewWidth, viewHeight } = roomShape(room);
         // Center the point, but never past the picture's edge.
-        const shift = (center) => {
-            const offset = Math.min(0, Math.max(1 - zoom, 0.5 - (center / VIEW_SIZE) * zoom));
+        const shift = (center, length) => {
+            const offset = Math.min(0, Math.max(1 - zoom, 0.5 - (center / length) * zoom));
             return Number((offset * 100).toFixed(3));
         };
-        cam.style.transform = `translate(${shift(x)}%, ${shift(y)}%) scale(${zoom})`;
+        cam.style.transform = `translate(${shift(x, viewWidth)}%, ${shift(y, viewHeight)}%) scale(${zoom})`;
         frame.classList.toggle('heart-frame--close', cameraName !== 'room');
     }
 
