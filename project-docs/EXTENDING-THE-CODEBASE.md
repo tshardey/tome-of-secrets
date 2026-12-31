@@ -125,6 +125,12 @@ The CDN base strips the `assets/` prefix, so a file requested as
 See the local-development notes in AGENTS.md — serving without `_config.supabase.yml` makes
 every image 404, which looks exactly like missing art.
 
+#### Changing a dungeon encounter's prompt
+
+When an encounter's `defeat` text changes in `dungeonRooms.json`, keep the old one beside it in `formerDefeat`. Older quests carry
+no encounter name and are found by their text alone, so without it those stop counting. It holds one text, and `befriend` has no
+such field. `utils/encounterPrompts.js` compares them.
+
 ### Stable IDs
 
 **All content must have stable kebab-case IDs** for reliable references across expansions and refactoring.
@@ -622,6 +628,8 @@ A room's **key** is the one in `libraryMap.json`: `heart`, or the dungeon room's
 | `assets/data/displayPieces.json` | Every drawn thing that may stand in a room. See [Adding a piece](#adding-a-piece). |
 | `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json` and on the pieces. Checks that every name leads somewhere, everything is painted once, no atmosphere is forgotten, and every box and spot lies inside the room. It does not look at the pictures. |
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
+| `assets/js/restoration/projectGate.js` | Whether a project may start, and what it waits for. Also whether a room may be entered. |
+| `assets/js/restoration/restorationRewards.js` | What a project and a wing pay in XP and dollars. |
 | `assets/js/restoration/showRule.js` | The one rule for when a layer, an object or an own place shows. |
 | `assets/js/restoration/slotPlace.js` | Where a passive slot is, in words for its card: its project's room, or else its wing. |
 | `assets/js/services/placeRules.js` | Pure: what may stand where, which picks show, the first day, and what a repair moves. |
@@ -720,6 +728,13 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
    `ROOMS` in `rooms.js`. Then run the generator.
 3. **Projects:** `"room": "<key>"` on each of its projects in `restorationProjects.json`. What is in their slots then
    belongs to this room and leaves the Heart's lists by itself.
+   - **When it may start:** `"opens": "room-unlocked"` (once the room is drawn) or `"room-encounters"` (once all the room's
+     encounters are done, or its whole wing's dungeon rooms). Without `opens`, the project waits for its whole wing. `projectGate.js` decides.
+   - **What it gives:** a slot, or `"reward": { "type": "resources", "monsterXp": 2, "dollars": 30 }` with either amount or both.
+     `monsterXp` counts in defeated monsters, so 2 is twice a monster's XP. `restorationRewards.js` pays it, on top of what the quest
+     pays. `validate-data` does not check `reward`: a misspelled amount pays nothing, and no one is told.
+   - **New projects raise the number a wing needs.** A wing already in `completedWings` stays restored and is not paid again.
+     A wing that should pay another amount goes in `wingCompletionRewardsByWing` in `gameConfig.js`.
 4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if
    the way back is not "Back to Restoration", `back`. Include that file in `character-sheet.md`.
 5. **Things to buy:** its groups in `DECOR_GROUPS`, each with the room's key. See the next part.
@@ -737,6 +752,7 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
 9. **Look at it** in each theme, with no, some and all repairs, every spot filled, at 1280, 390 and 320 px.
 10. **Upload its pictures** before the merge, each file once, and check them online: "Put the pictures online" in
     `scripts/heart-art/README.md`. It is public, so it is the maintainer's to run or approve. Until then the room has no pictures on the live site.
+    Also upload each new project's card, `other-quests/card-face-restoration-<project id>.png`.
 
 #### Adding a piece
 
