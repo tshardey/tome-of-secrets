@@ -91,6 +91,10 @@ describe('the data', () => {
         expect(restorationProjects[MOVED].opens).toBeUndefined();
     });
 
+    test('the three steps cost 20, 30 and 40 blueprints', () => {
+        expect(STEPS.map((id) => restorationProjects[id].cost)).toEqual([20, 30, 40]);
+    });
+
     test('the library has 25 projects, the Shadow Quarter eight', () => {
         const all = Object.values(restorationProjects);
         expect(all).toHaveLength(25);
