@@ -5,6 +5,7 @@ How the room's pictures were made, so more can be made the same way. **No art is
 - `source/`: generated pictures (PNG, about 150 MB). **This is the only copy inside this project, so back it up.**
 - `hall/`: exported layers (WebP, about 5 MB), online as `heart/v1`, the set before the gallery wall
 - `hall-v2/`: the same room with bare walls, online as `heart/v2`. See [The gallery wall](#the-gallery-wall).
+- `hall-v3/`: the same with the whole arch around the doors, for `heart/v3`. See [The doors' arch](#the-doors-arch).
 - `source/pieces/` and `pieces/export/`: the display pieces' pictures and their finished files. See [Display pieces](#display-pieces).
 - `map/`: the library map, plans and candidates (PNG). Also the only copy. See [The library map](#the-library-map).
 - `index.html`: a copy of the mockup, next to its art
@@ -26,6 +27,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `export_hall.py` | Room layers for both themes, and the fire. Prints positions as percentages. |
 | `export_masks.py` | The 14 masks that let Decorate color the wallpaper and the booth's leather, with contact sheets and a check. See [The color masks](#the-color-masks). |
 | `export_gallery_wall.py` | `hall-v2/`: the room without its mirror and four frames, with a check. No AI. See [The gallery wall](#the-gallery-wall). |
+| `export_arch.py` | `hall-v3/`: the room with the whole arch around its doors, with a check. No AI. See [The doors' arch](#the-doors-arch). |
 | `export_figures.py` | Reader, six skin tones and both cats. Prints positions. **Never import from it:** it has no `__main__` guard, so an import runs the whole export and rewrites 13 files in `hall/`. |
 | `export_atmospheres.py` | Fire, candles, tea and gramophone. Prints positions. |
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
@@ -226,6 +228,21 @@ The check fails if a picture differs by even 1 outside the five places, if a fil
 
 **Left as it was in `v1`:** with a colored wallpaper and few repairs, a green streak by the plaster above the card catalog and a small tick at the lamp's last crystal; without the lamp's repair, a faint crystal on the wall and, in the light theme, a darker patch of wall around the lamp.
 
+## The doors' arch
+
+Until 2026-12-31 the finished doors lacked the outer stone and the ink on the upper right of their arch, up to 9 px wide, in both themes. When the doors were made smaller and slid along the wall for the fireplace, `OBJECTS["doors"]` in `export_hall.py` cut them out, and its straight lines ran through the stone. The ruined arch was drawn whole, but the finished wall was cut with the same outline and covered its edge.
+
+```bash
+python <checkout>/scripts/heart-art/export_arch.py            # hall-v3/ from hall-v2/, then the check; about 1.5 minutes; from the main checkout's root
+python <checkout>/scripts/heart-art/export_arch.py --check    # only the check; writes nothing
+python <checkout>/scripts/heart-art/export_arch.py --old      # the arch in hall-v2/; it must fail
+```
+
+- **The strip comes from the doors before the slide,** in `academia-dark-grand.png` and `grand-light.png`, moved with the formula of the slide. They lie within 0.3 px of today's.
+- **Three outlines changed:** the picture's, the layers' (`WIDE`) and the finished room's masks' (`ARCH`). The ruined arch is a little narrower and keeps `M.ARCH`.
+- **15 of the 73 files changed;** the others are copied byte for byte. The boxes in `heartRoom.json` are the same.
+- **Any later change to the Heart starts from `hall-v3/`.** `export_hall.py`, `export_masks.py` and `export_gallery_wall.py` still make the cut arch.
+
 ## The library map
 
 The map that was chosen is the Ring layout in candidate B's style, [finished in round 16](#round-16-the-chosen-map-restored-and-ruined), with [hallways that change](#round-17-hallways-that-change). The Restoration section of the character sheet draws it. [From the map art to the page](#from-the-map-art-to-the-page) says how a changed picture gets there. The map took four rounds, 14 to 17.
@@ -352,7 +369,7 @@ To bring a changed picture to the page, start with the change in `map/` in the m
    ```
 
 5. **Look at it on the page,** at phone and computer width: all locked, all restored, and a mix. `validate-data` does not look at the pictures.
-6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `library-map/v2` where it says `heart/v2`. It is public, so it is the maintainer's to run or approve.
+6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `library-map/v2` where it says `heart/v3`. It is public, so it is the maintainer's to run or approve.
 
 The 57 files are:
 
@@ -375,31 +392,32 @@ The seven files this changed (`fire`, `candle`, `tea`, `music` and the last thre
 
 ## Put the pictures online
 
-The site loads pictures from the public bucket, at the path in `imageBase`: `assets/images/heart/v2/` is `heart/v2/` in the bucket. **Uploading is public, so it is the maintainer's to run or approve.** Do it before merging anything that needs the pictures.
+The site loads pictures from the public bucket, at the path in `imageBase`: `assets/images/heart/v3/` is `heart/v3/` in the bucket. **Uploading is public, so it is the maintainer's to run or approve.** Do it before merging anything that needs the pictures.
 
 | Folder | `imageBase` is in | Filled from | Files | Online since |
 |---|---|---|---|---|
-| `heart/v2` | `heartRoom.json` | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
+| `heart/v3` | `heartRoom.json` | `hall-v3/`, all of it | 73, 4.9 MB | not yet |
+| `heart/v2` | nothing, once `heart/v3` is merged | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
 | `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 26, 0.4 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31 |
 | `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | 2026-12-31 |
 | `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
 | `heart/v1` | nothing, once `heart/v2` is merged | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
 
-**Leave `heart/v1` online until `heart/v2` is merged:** the live site asks for it.
+**Leave `heart/v2` online until `heart/v3` is merged:** the live site asks for it.
 
 ### 1. Fill the folder, in the main checkout
 
 Git ignores `assets/images/heart/`, `assets/images/pieces/` and `assets/images/cursed-tome/`. From the main checkout's root:
 
 ```bash
-mkdir -p assets/images/heart/v2 assets/images/pieces/v1 assets/images/cursed-tome/v1
-cp .superpowers/heart-of-the-library/hall-v2/*.webp assets/images/heart/v2/
+mkdir -p assets/images/heart/v3 assets/images/pieces/v1 assets/images/cursed-tome/v1
+cp .superpowers/heart-of-the-library/hall-v3/*.webp assets/images/heart/v3/
 for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/data/displayPieces.json', encoding='utf8'))['pieces'])" | tr -d '\r'); do
   from=pieces/export; [ $id = the-excavation ] && from=cursed-tome/pieces
   cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp assets/images/pieces/v1/
 done
 cp .superpowers/heart-of-the-library/cursed-tome/export/*.webp assets/images/cursed-tome/v1/
-for f in heart/v2 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 26 and 39
+for f in heart/v3 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 26 and 39
 ```
 
 `<checkout>` is the one with the pieces' entries, so nothing of `pieces/export/` that was not chosen comes along. Never upload `source/`.
@@ -409,15 +427,15 @@ for f in heart/v2 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done
 The Supabase CLI in the Docker image needs no storage key, because it is logged in. **Run it from the main checkout and without `-p`:** the login lies in a volume of the default Docker project. With another project name the volume is a new, empty one, and every file fails.
 
 ```bash
-docker compose run --rm -T dev bash -c 'cd /workspace && for f in assets/images/heart/v2/*.webp; do
-  supabase storage cp "$f" "ss:///tome-of-secrets-images/heart/v2/$(basename "$f")" \
+docker compose run --rm -T dev bash -c 'cd /workspace && for f in assets/images/heart/v3/*.webp; do
+  supabase storage cp "$f" "ss:///tome-of-secrets-images/heart/v3/$(basename "$f")" \
     --remote --experimental --yes --cache-control "max-age=31536000" || echo "FAILED $f"
 done'
 ```
 
 Then the same with `pieces/v1` and with `cursed-tome/v1` in both paths. Try one file first and check it (step 3). For a file that failed, run its line again, not the whole loop: `storage cp` does not overwrite, so a file that is already there answers `KeyAlreadyExists`.
 
-With a storage key instead of the login, `scripts/upload-images-to-supabase.mjs` uploads a whole folder. Set `LOCAL_IMAGES_DIR=assets/images/heart/v2`, `OBJECT_PREFIX=heart/v2` (no slash in front, or Git Bash makes it a Windows path) and `CACHE_CONTROL=max-age=31536000`, and run it with `DRY_RUN=1` first. The other settings are at the top of the script. Type the key with `read -rs`, so it stays out of the shell history.
+With a storage key instead of the login, `scripts/upload-images-to-supabase.mjs` uploads a whole folder. Set `LOCAL_IMAGES_DIR=assets/images/heart/v3`, `OBJECT_PREFIX=heart/v3` (no slash in front, or Git Bash makes it a Windows path) and `CACHE_CONTROL=max-age=31536000`, and run it with `DRY_RUN=1` first. The other settings are at the top of the script. Type the key with `read -rs`, so it stays out of the shell history.
 
 ### 3. Check every file with a real download
 
@@ -425,7 +443,7 @@ Not with `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: pri
 
 ```bash
 CDN=<images_cdn_base>
-for f in assets/images/{heart/v2,pieces/v1,cursed-tome/v1}/*.webp; do
+for f in assets/images/{heart/v3,pieces/v1,cursed-tome/v1}/*.webp; do
   curl -s -D /tmp/head -o /tmp/body -H "Origin: https://tome-of-secrets.com" "$CDN/${f#assets/images/}"
   grep -q '^HTTP[^ ]* 200' /tmp/head && grep -qi '^content-type: image/webp' /tmp/head \
     && grep -qi '^cache-control:.*max-age=31536000' /tmp/head && grep -qi '^access-control-allow-origin:' /tmp/head \
@@ -437,7 +455,7 @@ It prints nothing when every file has status 200, the type `image/webp`, a year 
 
 ### 4. Changing a picture later
 
-Browsers keep a file for a year, so a replaced one would not reach anyone who has seen the old one. **Once a page loads a folder, never change a file in it.** Put the whole set, with the change, in a new folder (`heart/v3`, `pieces/v2`), upload that, and change `imageBase` in the same PR. Adding a new file to a folder that is online is fine.
+Browsers keep a file for a year, so a replaced one would not reach anyone who has seen the old one. **Once a page loads a folder, never change a file in it.** Put the whole set, with the change, in a new folder (`heart/v4`, `pieces/v2`), upload that, and change `imageBase` in the same PR. Adding a new file to a folder that is online is fine.
 
 ## The color masks
 

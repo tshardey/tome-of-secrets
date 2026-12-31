@@ -136,12 +136,12 @@ describe('pictures', () => {
         scene = createRoomScene({ room: heartRoom, frame, onSelect });
         await scene.show(view({ cat: true }));
         expect(all('img').every((i) => i.getAttribute('alt') === '')).toBe(true);
-        expect(layer('desk').src).toBe('https://cdn.example/images/heart/v2/dark-desk.webp');
+        expect(layer('desk').src).toBe('https://cdn.example/images/heart/v3/dark-desk.webp');
         expect(object('cat-awake').src).toBe('');          // no nook, no cat
         await scene.show(view({ repaired: [NOOK], cat: true }));
         expect(all('.heart-object[src]').map((i) => i.src)).toEqual([
-            'https://cdn.example/images/heart/v2/cat-awake-shadow.webp',
-            'https://cdn.example/images/heart/v2/cat-awake.webp'
+            'https://cdn.example/images/heart/v3/cat-awake-shadow.webp',
+            'https://cdn.example/images/heart/v3/cat-awake.webp'
         ]);
     });
 
