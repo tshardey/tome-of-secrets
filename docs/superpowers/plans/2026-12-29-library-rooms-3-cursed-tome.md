@@ -205,10 +205,11 @@ In 2048 px room units, from `display2/REPORT.md`.
 | The Soundscape Spire | Gramophone on a bracket shelf above the bookcase, about (1735, 640) | the same |
 | The Candlight Study | Candle on the tea table | On the floor beside the chair |
 | The Herbalist's Nook | Cup on the tea table | On the floor beside the chair |
-| The Soaking in Nature, The Wanderer's Path, The Excavation | In a floor spot | the same |
+| The Soaking in Nature | Ivy along the top of the walls, under what hangs there | the same |
+| The Wanderer's Path, The Excavation | In a floor spot | the same |
 | Head in the Clouds | Not shown (`without`) | |
 
-The last three names are in a floor spot *only if the player puts them there*. The sprint screen's list of atmospheres does not change.
+The two in a floor spot are there *only if the player puts them there*. The sprint screen's list of atmospheres does not change.
 
 ### Decorating
 
@@ -256,12 +257,12 @@ The statue is described in words only; the maintainer's reference picture is nev
 |---|---|---|
 | `dark-ruined`, `dark-full` | 2 | 2048 × 2048, 600 KB each |
 | The other 12 layers above | 12 | cropped to their box; 700 KB together |
-| Masks `stone-walls`, and `stone-<piece>` with `stone-<piece>-ruined` for shell, window, cabinet, bookcase, statue and vault | 13 | alpha only, 200 KB together |
+| Masks `stone-walls`, and `stone-<piece>` with `stone-<piece>-ruined` for shell, cabinet and statue (window, bookcase and vault do not change the wall's outline) | 7 | alpha only, 200 KB together |
 | `reader`, `reader-shadow`, six `skin-<tone>` | 8 | 120 KB together |
-| `brazier`, `gramophone`, `candle`, `tea`, each with `-shadow` | 8 | 160 KB together |
-| **Together** | **43** | **at most 2.4 MB**; the first visit loads no more than 2.0 MB |
+| `brazier`, `gramophone`, `candle`, `tea`, `nature` (the ivy), each with `-shadow` | 10 | 160 KB together |
+| **Together** | **39** | **at most 2.4 MB**; the first visit loads no more than 2.0 MB |
 
-Also `pieces/v1/the-soaking-in-nature` and `the-excavation` with shadows (4 files, cut again from the Heart's, 120 KB), and the two cards in `other-quests/`: PNG, 848 × 1264 like the vault's card (1.35 MB), at most 1.4 MB each. The wing's and the project's name are drawn on a card, so a later change of name needs a new card.
+Also `pieces/v1/the-excavation` with its shadow (2 files, cut again from the Heart's, 31 KB), and the two cards in `other-quests/`: PNG, 848 × 1264 like the vault's card (1.35 MB), at most 1.4 MB each. The wing's and the project's name are drawn on a card, so a later change of name needs a new card.
 
 ---
 
@@ -281,7 +282,7 @@ Also `pieces/v1/the-soaking-in-nature` and `the-excavation` with shadows (4 file
 - [ ] Name what broken looks like in every prompt, piece by piece: shards in the case, bent gates, cabinet door hanging, torn seat, staff snapped, pane missing. "Ruined" alone gives dirt.
 - [ ] Ruined and restored line up: shift 0 to 1 px, measured on door, pillars and arch as in round 3.
 - [ ] If the ruin comes in two halves again, the seam runs through the dark pillar.
-- [ ] Contact sheet: finished, swept ruin, cluttered ruin; both statues, both windows; the four fixed things in both states.
+- [ ] Contact sheet: finished, swept ruin, cluttered ruin; both statues, both windows; the five fixed things in both states.
 
 **Accept when:** each of the three steps makes a difference you can see at 390 px; the maintainer says yes to the sheet, and to the two bought choices in particular.
 
@@ -413,9 +414,9 @@ export function wingPayout(wingId)      // → { xp, dollars }
 ### Task 5: Real pictures, by eye, online
 
 - [ ] Copy the accepted art into the checkout's git-ignored folders; compare boxes and sizes with the data.
-- [ ] By eye on the real page: eight mixes; five stones; both statues and windows; every spot full and empty; the four fixed things in both states; all six skin tones; whole room and reading view; 1280 × 800, 390 × 844, 390 × 650, 320 × 568. Also the first visit on a slow connection.
+- [ ] By eye on the real page: eight mixes; five stones; both statues and windows; every spot full and empty; the five fixed things in both states; all six skin tones; whole room and reading view; 1280 × 800, 390 × 844, 390 × 650, 320 × 568. Also the first visit on a slow connection.
 - [ ] Show the maintainer the page, and the two projects' descriptions, which they may change now.
-- [ ] **STOP. The coordinator asks the maintainer: may these files go online?** `cursed-tome/v1` (43 files, at most 2.4 MB), 4 more in `pieces/v1`, 2 cards in `other-quests`. After a yes, upload each once with plan 2's command (the cards as `.png`) and check with GET, the masks also for `Access-Control-Allow-Origin`.
+- [ ] **STOP. The coordinator asks the maintainer: may these files go online?** `cursed-tome/v1` (39 files, at most 2.4 MB), 2 more in `pieces/v1`, 2 cards in `other-quests`. After a yes, upload each once with plan 2's command (the cards as `.png`) and check with GET, the masks also for `Access-Control-Allow-Origin`.
 - [ ] Whole Jest suite, `validate-data`, whole e2e suite against the baseline. `tests/e2e/today.spec.js:232` expects "1 of 20 projects": now 22.
 - [ ] Docs: "Adding a room" in `EXTENDING-THE-CODEBASE.md`, corrected by what this room taught; the new data file in `AGENTS.md`.
 - [ ] **Independent review of the whole branch,** both plans together, with the ten Review Focus points of the two plans.
