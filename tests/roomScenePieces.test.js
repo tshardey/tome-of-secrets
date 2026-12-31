@@ -217,6 +217,16 @@ describe('where a piece stands', () => {
         expect([left, top, width, height].map((side) => Number(parseFloat(side).toFixed(4)))).toEqual(expected);
     });
 
+    test.each([
+        ['the Heart', heartRoom],
+        ['the Cursed Tome', cursedTomeRoom]
+    ])('%s: a wall piece and its shadow hang unmirrored, as they always did', async (_name, room) => {
+        const { show, picture } = mount(room);
+        await show({ 'wall-1': CANDLE });
+        await flush();
+        expect([CANDLE, `${CANDLE}-shadow`].map((file) => picture(file).style.transform)).toEqual(['', '']);
+    });
+
     test('no notes rise from another piece while the gramophone is on its way', async () => {
         const { show, things, all } = mount();
         await show({ 'floor-1': RAVEN });
