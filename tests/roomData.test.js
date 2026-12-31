@@ -222,16 +222,24 @@ describe("a room's own size", () => {
         for (const at of [[641, 10, 2], [-1, 10, 2], [10, -1, 2]]) {
             expect(testRoomProblems(look(at))).toEqual([expect.stringMatching(/looks past the room's edge/)]);
         }
-        for (const corners of ['100,250 540,250', '100,250 540,250 540', '100,250 540,x 5,5']) {
+        for (const corners of ['100,250 540,250', '100,250 540,250 540', '100,250 540,x 5,5', '30, 5,5 6,6 7,7', '1,2,3 5,5 6,6 7,7', ',5 5,5 6,6 7,7']) {
             expect(wideProblems(outline(corners))).toEqual([`the outline of project "${SWEEP}" is not a list of at least three points`]);
+        }
+    });
+
+    test('a camera zooms from 1, the whole room, to 5 times', () => {
+        const zoomTo = (zoom) => (room) => { room.cameras.left[2] = zoom; };
+        for (const zoom of [1, 2.5, 5]) expect(wideProblems(zoomTo(zoom))).toEqual([]);
+        for (const zoom of [0, 0.5, -2, 5.1, 22]) {
+            expect(wideProblems(zoomTo(zoom))).toEqual([`camera "left" zooms ${zoom} times, not from 1 to 5`]);
         }
     });
 
     test("validate-data names an unknown camera of a spot", () => {
         const lookFrom = (camera) => (room) => { room.spots[0].camera = camera; };
         expect(wideProblems(lookFrom('left'))).toEqual([]);
-        for (const camera of ['attic', 'constructor', null]) {
-            expect(wideProblems(lookFrom(camera))).toEqual([`spot "floor-1" has unknown camera "${camera}"`]);
+        for (const camera of ['attic', 'constructor', null, ['left']]) {
+            expect(wideProblems(lookFrom(camera))).toEqual([`spot "floor-1" has unknown camera ${JSON.stringify(camera)}`]);
         }
     });
 

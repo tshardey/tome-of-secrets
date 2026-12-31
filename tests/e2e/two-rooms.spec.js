@@ -166,6 +166,23 @@ test('a locked room shows its name, a message and the way back, and asks for no 
     await expect(panel(page, 'restoration')).toBeVisible();
 });
 
+/** The parts with [hidden] that a rule with a `display` of its own shows all the same. */
+const shownThoughHidden = (page) => panel(page, TEST).evaluate((section) => [...section.querySelectorAll('[hidden]')]
+    .filter((el) => getComputedStyle(el).display !== 'none').map((el) => el.outerHTML.slice(0, 80)));
+
+for (const width of [769, 999, 1280]) {
+    test(`a locked wide room shows nothing of itself at ${width} px`, async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== 'chrome', 'desktop layout');
+        await page.setViewportSize({ width, height: 800 });
+        await addTestRoom(page, { isLocked: true, data: wideTestRoom });
+        await open(page, TEST);
+        await expect(part(page, TEST, 'locked')).toBeVisible();
+        await expect(part(page, TEST, 'open')).toBeHidden();
+        await expect(sprint(page, TEST, 'start')).toBeHidden(); // a sprint started here would open the room
+        expect(await shownThoughHidden(page)).toEqual([]);
+    });
+}
+
 test.describe('A wide room', () => {
     const RAVEN = 'Raven Familiar';
     /** Thirteen spots, as many as the largest room will have; the rest repeat the test room's. */
@@ -257,7 +274,9 @@ test.describe('A wide room', () => {
     for (const { name, project, size: [width, height], frameWidth, spotGap } of [
         { name: 'on a phone', project: 'phone', size: [390, 844], frameWidth: 390 - 58, spotGap: 18 },
         { name: 'on a phone on its side, half the window high with its button', project: 'phone', size: [667, 375], frameWidth: ((375 / 2 - 50) * 16) / 9, spotGap: 18 },
-        { name: 'in a small computer window', project: 'chrome', size: [769, 800], frameWidth: 437, spotGap: 24 }
+        { name: 'in a small computer window', project: 'chrome', size: [769, 800], frameWidth: ((800 * 0.28 - 50) * 16) / 9, spotGap: 24 },
+        { name: 'in a small and high computer window, as wide as the page', project: 'chrome', size: [769, 1100], frameWidth: 437, spotGap: 24 },
+        { name: 'in a small and low computer window, never lower than 150 px', project: 'chrome', size: [900, 520], frameWidth: (150 * 16) / 9, spotGap: 24 }
     ]) {
         test(`${name} the picture has the room's shape, and rows stop below it`, async ({ page }, testInfo) => {
             test.skip(testInfo.project.name !== project, `${project} layout`);
@@ -283,10 +302,54 @@ test.describe('A wide room', () => {
         await page.setViewportSize({ width: 769, height: 800 });
         await openWide(page, { data: FULL });
         const frame = await box(part(page, TEST, 'frame'));
-        expect(frame.width).toBeGreaterThan(400);
-        expect(await below(part(page, TEST, 'sprint'), part(page, TEST, 'look'))).toBeGreaterThan(0);
+        expect(frame.width).toBeGreaterThan(300); // nearly as on a phone
+        expect(await below(part(page, TEST, 'sprint'), part(page, TEST, 'look'))).toBeCloseTo(12, 0);
         expect(await below(part(page, TEST, 'projects'), part(page, TEST, 'sprint'))).toBeGreaterThan(0);
         await expectEverySpotInSight(page);
+        expect(await shownThoughHidden(page)).toEqual([]);
+
+        // Pinned right below the site's header, on a solid strip that hides the rows behind it.
+        const picture = panel(page, TEST).locator('.heart-room__picture');
+        expect(await below(picture, page.locator('.site-header'))).toBeCloseTo(0, 0);
+        expect((await box(part(page, TEST, 'frame'))).top - (await box(picture)).top).toBeCloseTo(6, 0);
+        await expect(picture).toHaveCSS('background-color', 'rgb(62, 53, 47)');
+        await expect(picture).toHaveCSS('z-index', '2');
+    });
+
+    test("in a small computer window the timer's start button is in the window, and a sprint keeps the picture's size", async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== 'chrome', 'desktop layout');
+        await page.setViewportSize({ width: 769, height: 800 });
+        await openWide(page);
+        for (const width of [769, 900, 999]) {
+            await page.setViewportSize({ width, height: 800 });
+            await expect(start(page), `${width} px`).toBeInViewport({ ratio: 1 });
+            expect((await box(part(page, TEST, 'frame'))).width, `${width} px`).toBeGreaterThan(300);
+        }
+        await expect(panel(page, TEST).locator('.heart-sprint__book')).toBeVisible(); // it stands above the button
+        expect(await shownThoughHidden(page)).toEqual([]);
+        const { left, width } = await box(part(page, TEST, 'frame'));
+        expect((await box(part(page, TEST, 'look'))).left).toBeCloseTo(left, 0); // the frame is narrower than the page
+        await start(page).click();
+        await expect(sprint(page, TEST, 'end')).toBeInViewport({ ratio: 1 });
+        await expect(part(page, TEST, 'frame')).toBeInViewport({ ratio: 1 });
+        expect((await box(part(page, TEST, 'frame'))).width).toBeCloseTo(width, 0);
+        expect(await shownThoughHidden(page)).toEqual([]);
+    });
+
+    test('a larger phone on its side keeps the picture beside the timer, also in a sprint', async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== 'phone', 'touch');
+        await page.setViewportSize({ width: 844, height: 390 });
+        await openWide(page);
+        await start(page).click();
+        await expect(sprint(page, TEST, 'heading')).toHaveText('Reading');
+        await expect(sprint(page, TEST, 'heading')).toBeInViewport({ ratio: 1 });
+        await expect(sprint(page, TEST, 'end')).toBeInViewport({ ratio: 1 });
+        const [frame, timer] = [await box(part(page, TEST, 'frame')), await box(part(page, TEST, 'sprint'))];
+        expect(timer.left).toBeGreaterThan(frame.right);
+        expect(frame.width).toBeGreaterThan(220);
+        await expect(part(page, TEST, 'frame')).toBeInViewport({ ratio: 1 });
+        // The page scrolls to the timer's heading, in any room: 3 px of the picture's edge lie behind the header.
+        expect(await below(part(page, TEST, 'frame'), page.locator('.site-header'))).toBeGreaterThan(-5);
     });
 
     test('Look closer covers no part of the picture, and Skip neither', async ({ page }) => {
@@ -296,6 +359,7 @@ test.describe('A wide room', () => {
             await expect(button).toBeVisible();
             expect(await below(button, part(page, TEST, 'frame'))).toBeGreaterThanOrEqual(0);
             expect((await box(button)).height).toBeGreaterThanOrEqual(43.5);
+            expect((await box(part(page, TEST, 'controls'))).height).toBeCloseTo(44, 1); // with the 6 above it, the 50 of the CSS
         };
         await expectBelow('look');
         await part(page, TEST, 'look').click();
@@ -314,15 +378,17 @@ test.describe('A wide room', () => {
         const { height } = await box(part(page, TEST, 'controls'));
         await part(page, TEST, 'skip').click();
         await expectBelow('look');
-        expect((await box(part(page, TEST, 'controls'))).height).toBe(height);
+        expect((await box(part(page, TEST, 'controls'))).height).toBeCloseTo(height, 1);
     });
 
     test('in a square room the button lies over the picture', async ({ page }) => {
         await addTestRoom(page);
         await open(page, TEST);
-        const [button, frame] = [await box(part(page, TEST, 'look')), await box(part(page, TEST, 'frame'))];
-        expect(button.top - frame.top).toBeCloseTo(11, 1);
-        expect(button.left - frame.left).toBeCloseTo(11, 1);
+        const offset = () => part(page, TEST, 'look').evaluate((button) => { // both at once: the page may still be moving
+            const [inner, outer] = [button, button.closest('.heart-frame')].map((el) => el?.getBoundingClientRect());
+            return outer && [inner.top - outer.top, inner.left - outer.left].map(Math.round);
+        });
+        await expect.poll(offset).toEqual([11, 11]);
     });
 
     test("the timer's start button is in the window at 1280 × 800, with the projects below the picture", async ({ page }, testInfo) => {
@@ -355,6 +421,18 @@ test.describe('A wide room', () => {
         expect((await box(part(page, TEST, 'frame'))).width).toBeCloseTo(frame.width, 0);
     });
 
+    test('beside a high timer the projects still follow right below the picture', async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== 'chrome', 'desktop layout');
+        await page.setViewportSize({ width: 1000, height: 800 });
+        await openWide(page);
+        await part(page, TEST, 'sprint').evaluate((el) => { el.style.minHeight = '900px'; }); // as with many atmospheres
+        const [look, timer, projects] = [
+            await box(part(page, TEST, 'look')), await box(part(page, TEST, 'sprint')), await box(panel(page, TEST).locator('.heart-room__projects'))
+        ];
+        expect(timer.bottom).toBeGreaterThan(projects.bottom + 100);
+        expect(projects.top - look.bottom).toBeCloseTo(20, 0); // the space between the parts
+    });
+
     test('Tab goes from the timer to the projects', async ({ page }, testInfo) => {
         test.skip(testInfo.project.name !== 'chrome', 'keyboard');
         await openWide(page);
@@ -380,6 +458,9 @@ test.describe('A wide room', () => {
         const picture = panel(page, TEST).locator('.heart-room__picture');
         await expect.poll(() => below(heading, picture)).toBeGreaterThanOrEqual(0);
         expect(await below(heading, picture)).toBeLessThan(40); // no gap where the button stood
+        const margin = await heading.evaluate((el) => parseFloat(getComputedStyle(el).scrollMarginTop));
+        const [header, frame] = [await box(page.locator('.site-header')), await box(part(page, TEST, 'frame'))];
+        expect(margin).toBeCloseTo(header.height + frame.height + 24, 0);
         expect((await box(sprint(page, TEST, 'end'))).bottom).toBeLessThanOrEqual((await box(page.locator('.bottom-bar'))).top);
     });
 });

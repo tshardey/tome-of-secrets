@@ -178,7 +178,6 @@
    are out of the frame, and as wide as it. */
 [data-shape="wide"] .heart-frame__controls {
     width: var(--heart-frame-size);
-    height: 44px;
     margin: 6px auto 0;
 }
 
@@ -849,20 +848,19 @@
     [data-shape="wide"] .heart-sprint {
         grid-area: 1 / 2 / span 2;
     }
-
-    [data-shape="wide"] .heart-room__projects {
-        grid-area: 2 / 1;
-    }
 }
 
 /* A small desktop window. Beside the timer the picture would be smaller than on a phone: one column, and
    on Decorate the picture pinned over it, as there. */
-@media (min-width: 769px) and (max-width: 999px) {
+@media (min-width: 769px) and (max-width: 999px) and (min-height: 501px) {
     [data-shape="wide"] .heart-room {
-        --heart-frame-size: min(100cqw, (50vh - var(--heart-controls-height)) * var(--room-ratio, 1));
+        /* So low that Start reading is still in an 800px window, with the choice of a book above it. The
+           50px are the button below the picture, taken off during a sprint too, or the picture would grow
+           when one starts. */
+        --heart-frame-size: min(100cqw, max(28vh - 50px, 150px) * var(--room-ratio, 1));
     }
 
-    [data-shape="wide"] .heart-room .heart-room__layout {
+    [data-shape="wide"] .heart-room .heart-room__layout:not([hidden]) {
         display: block;
     }
 
@@ -881,6 +879,13 @@
     [data-shape="wide"] .heart-decorate :is(button, .heart-decorate__row),
     [data-shape="wide"] .heart-room .place-panel :is(button, .place-panel__heading) {
         scroll-margin-top: calc(var(--shell-header-h) + var(--heart-frame-height) + var(--heart-controls-height) + 24px);
+    }
+}
+
+/* A phone on its side: too low for one below the other. The timer is as narrow as on the smallest phone. */
+@media (min-width: 769px) and (max-width: 999px) and (max-height: 500px) {
+    [data-shape="wide"] .heart-room__layout {
+        grid-template-columns: minmax(0, 1fr) 262px;
     }
 }
 

@@ -672,7 +672,7 @@ closer" and "Skip" then stand below the picture (`--heart-controls-height`), and
 | `spots` | Where the player may place things. See below |
 | `without` | Atmospheres that this room neither shows nor offers |
 | `tints`, `masks` | The bought colors. `blend` is `color`, or `stone` for gray walls: a `color-dodge` and a `multiply` layer |
-| `cameras`, `readingCamera` | `[x, y, zoom]`; the one for sprints and "Look closer" |
+| `cameras`, `readingCamera` | `[x, y, zoom]`, zoom from 1 to 5; the one for sprints and "Look closer" |
 | `lights`, `flames` | The project whose repair lights the candles one by one, or null |
 | `palette` | The eight colors below, and any others of the room |
 | `projects` | Camera, pin and outline of each of the room's repairs |
