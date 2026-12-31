@@ -1137,6 +1137,133 @@ display_round_20 = {
 }
 
 
+# Task A4 of the Hall of Whispers: eight more pieces. sketch_pieces.py lays the cards of the three flat ones on the wall first.
+_CARD_ON_WALL = (
+    "Redraw the FIRST image, a rough collage on a flat magenta background, as one real, richly painted object. Keep its position, size, outline and slant EXACTLY. "
+    "It hangs flat on the room's LEFT wall, which recedes to the upper right: every line that runs along the wall rises to the right at 30 degrees, and every vertical line stays vertical. The wall itself is not drawn. "
+    "The background stays completely flat, even, pure magenta (#FF00FF): no wall, no shadow on it, and none of it reflects in the object. "
+    "The second image is the object's card: it shows WHAT it is, not the drawing style. The LAST image shows ONLY the art style and the line weight: do not draw its furniture. "
+    "It is seen very small in the game, so its large shapes must be plain and clear at a glance: fewer, larger and bolder details than on the card. "
+)
+_ON_LEFT_WALL = (
+    "It hangs on the room's LEFT wall, which recedes to the upper right: every line that runs along the wall rises to the right at 30 degrees, and every vertical line stays vertical. The wall itself is not drawn. "
+)
+
+display_round_a4 = {
+    "chart-1": _piece(
+        _CARD_ON_WALL +
+        "The object: a star navigator's chart, an old sea chart of the night sky on thick parchment, hung between two slim, dark walnut rods with small brass end caps. "
+        "A cream parchment border with a thin double bronze line and one round bronze ornament in each corner; inside it a DEEP, dark navy night sky, framed by dusty teal and cream clouds. "
+        "In the middle ONE large, bold, eight-pointed compass star in pale gold. Around it only about a dozen gold stars, clearly larger than on the card, joined by a few thin gold constellation lines, and one small bronze planet. "
+        "The parchment's edges are a little worn. "
+        + _HAND, "plan-chart", _card("star-navigators-chart"), "style-wall"),
+    "medallion-1": _piece(
+        _CARD_ON_WALL +
+        "The object: a large medallion of honor hanging from one short brass wall peg by a broad, dusty slate-blue ribbon. The ribbon is one loop: it lies over the peg, and both halves run straight down and close together to the ring at the top of the medallion. The loose, floating piece of ribbon in the collage is only a placeholder for it. "
+        "The medallion: a thick, round, carved rim of dark, aged bronze with a few big scrolls and a knob at each side, and in the middle a large, plain, cream enamel disc with ONE big open book on it, its pages cream, its cover and outline dark navy, and one small golden fleur-de-lis above the book. "
+        "The book is wide, bold and heavily outlined, the first thing one sees. Two short, swallow-tailed ribbon ends, slate blue with a gold edge, hang straight down from below the rim. "
+        + _HAND, "plan-medallion", _card("literary-medallion"), "style-wall"),
+    "key-1": _piece(
+        _CARD_ON_WALL +
+        "The object: a very large, ornate old key, mounted on a tall, dark walnut plaque. The plaque is a flat board with a simple molded edge and a small brass nail in each corner; its middle is very dark. "
+        "The key hangs upright on it, held by two small brass hooks under its bow: pale, bone-silver metal, so that it stands out brightly from the dark wood. "
+        "Keep what makes it this key: the open, heart-shaped bow of two scrolls with one big dark teal gem in its middle and a small gemmed crown on top, a collar of small leaves, a stout, straight shaft with a few teal inlays, and at its lower end one large square bit, pierced with a pattern of leaves, pointing left. "
+        "The shaft and the bow are thick and simple. "
+        + _HAND, "plan-key", _card("key-of-the-archive"), "style-wall"),
+    "lantern-1": _piece(
+        _ALONE +
+        "The object: the lantern from the character picture, hanging from a wall bracket. "
+        "THE BRACKET is black wrought iron: a tall, narrow back plate that lies flat on the wall, at the left of the picture, and one strong arm with a single scroll under it. The arm stands straight out from the wall, so it runs from the plate to the LOWER RIGHT, falling at 30 degrees. The lantern hangs from the arm's end by one short iron ring, straight down and clear of the plate. "
+        "THE LANTERN: keep what makes it this one: a tall, six-sided lantern of dusty, dark blue enamel, with a stepped, pagoda-like roof whose bone-gray corner beams jut out and curl up, a tapering, carved lower end with a small knob, and tall panes. "
+        "Each pane is LIT from inside, a warm, pale amber, brightest in the middle, and on the front pane is one plain, dark crescent moon. The panes are large: they take up most of the lantern's body. The light stays inside the panes. "
+        "It is seen from above, so the top of the roof shows. Lantern and bracket together are about as high as 1.6 times their width. "
+        + _ON_LEFT_WALL + _HAND, _card("lantern-of-foresight"), "style-wall"),
+    "scale-1": _piece(
+        "Edit the first image, a small, empty wall shelf on a flat magenta background. Keep the shelf and its brackets exactly as they are: same position, size, angle, wood, outlines; only paint the wood grain over the flat brown patch in its middle. Put the object below on it. "
+        "The object: a pair of balance scales, an old weighing scale, from the character picture. Keep what makes it this one: "
+        "a stout, straight column of dark teal enamel with bronze rings, on a round, stepped, dark stone foot; across its top a beam of brown wood that ends at each side in the head of a dragon, dusty violet-gray, with horns and a closed mouth, looking outward; "
+        "from each dragon's head hangs one round, shallow bowl of pale teal metal on three thin, dark chains. "
+        "The beam runs along the wall like the shelf does, so it rises to the right at 30 degrees: the left bowl hangs lower and the right bowl higher, and each bowl is seen from above as a wide ellipse. The left bowl holds one small, thick, closed red book, the right bowl is empty. "
+        "It is seen very small in the game, so its shape must be clear at a glance: a thick column, a thick beam, big dragon heads, two big bowls that hang free with open space between them and the column. "
+        "The object is BIG for the shelf: it reaches up about 900 pixels above the board, and its beam is about as long as the board. It stands firmly on the middle of the board, with a small dark contact shadow on the board only. Nothing else is on the shelf. "
+        "The background stays completely flat, even, pure magenta (#FF00FF): no wall, no shadow on it, no reflection of it; it shows cleanly through every gap, also between the chains. "
+        "The LAST image shows ONLY the art style, the line weight and the camera angle: do not draw its furniture. The second image shows WHAT stands on the shelf: keep its character, but not its drawing style. "
+        + _HAND, "plan-shelf-empty", _card("the-bookwyrms-scale"), "style-wall"),
+    "fox-1": _piece(
+        _ALONE +
+        "The object: the fox from the character picture, sitting beside its wooden signpost at a crossroads. Keep what makes it this fox: "
+        "a natural, slender adult red fox, sitting upright, its head raised and turned to the right, looking up at the signs; a thick, ragged cream ruff, dark brown legs, large pointed ears, and a big, bushy tail with a cream tip curled around its feet to the left. One front paw rests on the post. "
+        "The coat is a strong, dusty rust orange, so that it stands out from gray stone and from brown wood. Small, dark, calm eyes. "
+        "THE SIGNPOST: one stout, slightly crooked post of weathered, pale brown wood, only a little taller than the fox's raised head, with two thick, plain arrow boards at its top: the upper one points right, the lower one points left. The boards are empty: no writing. "
+        "Both stand on ONE low, flat, round slab of gray stone with a little dry grass at the post's foot; the slab lies flat on the floor and is seen from high above as a wide ellipse with a plain, clear edge. "
+        "The fox is the largest part of the picture: a clear, simple shape. "
+        + _HAND, _card("the-crossroads-fox"), "style-floor"),
+    "herb-dragon-1": _piece(
+        _ALONE +
+        "The object: the dragon from the character picture, sitting like a dog. Keep what makes it this dragon: "
+        "a wingless, stocky, dusty teal-green dragon with a long, upright neck, its throat and chest covered with large, cream, leaf-shaped scales; a calm, blunt head in profile, looking right, with a crest of cream leaves and twigs of sage swept back from it like horns; "
+        "herbs grow from its shoulders and back: one big cluster of lavender-violet blossoms, a few large sage leaves, and one bunch of cream berries; a tail that ends in leaves, curled forward around its feet at the left. "
+        "Small, dark, half-closed eyes. The herbs are few, large and bold, not many small ones, and they stay close to the body so that the outline is compact and clear. "
+        "The body is a medium green-teal, clearly lighter than black, so that it can be seen in a dark room. It is as big as a medium dog. "
+        "It sits directly on the floor, on all four feet, seen from above; there is no disc, no plate and no ground below it. "
+        + _HAND, _card("herb-dragon"), "style-floor"),
+    "coffee-1": _piece(
+        _ALONE +
+        "The object: the coffee elemental from the character picture, a small spirit made of living coffee, rising out of a huge, wide, round coffee cup that stands on its saucer on the floor. "
+        "THE SPIRIT: keep what makes it this one: a slender, humanlike figure made entirely of flowing dark coffee, with swirls of caramel and cream running through it, a smooth, calm, almost blank face with two small eyes, and hair of coffee that curls upward like steam. "
+        "From the waist down it is no body at all, only one thick, twisting pillar of coffee that rises from the cup. Its arms hang a little away from its sides, with open hands. The chest is smooth liquid, without anatomy. "
+        "The coffee is a rich, warm, medium brown with broad cream swirls, lighter than the dark outlines, so that it can be seen in a dark room. "
+        "Two or three short, solid, curled wisps of pale blue-gray steam rise close beside its shoulders; they are opaque, outlined shapes that touch the figure. No loose drops, no beans in the air, no puddles. "
+        "THE CUP: matte, cream-colored stoneware with one dark teal band and one round handle at the right; its wide mouth is seen from above as a wide ellipse full of dark coffee; the round saucer lies flat on the floor. "
+        "The cup with its saucer is the lower third of the height, the spirit the upper two thirds. "
+        + _HAND, _card("coffee-elemental"), "style-floor"),
+    # medallion-1 copied the card's fine scrolls and looked tilted on the wall; a frame explains the slant.
+    "medallion-2": _piece(
+        _CARD_ON_WALL.replace("a rough collage", "a rough block model") +
+        "The object: a medallion of honor in a shallow display frame. THE FRAME: tall, plain, dull aged gold with one simple molding and a thin dark side, as heavy as the outlines around it. Inside it lies flat, matte, deep wine-red velvet, empty but for the medallion. "
+        "THE MEDALLION hangs flat on the velvet from one short, broad, dusty slate-blue ribbon that is pinned at its top with a small brass pin; two short, swallow-tailed ribbon ends with a thin gold edge show below it. "
+        "It is a thick, round rim of dark, aged bronze with only eight big, simple scrolls carved around it, and in its middle a large, plain, cream enamel disc with ONE big open book: cream pages, a thick dark navy cover and outline. One small golden fleur-de-lis above the book. Nothing else on the disc. "
+        "Frame, medallion and book all slant with the wall, exactly as in the block model. No glass, no shine. "
+        + _HAND, "plan-medallion2", _card("literary-medallion"), "style-wall"),
+    # lantern-1's arm ran along the wall, so the lantern would have hung inside it.
+    "lantern-2": _piece(
+        "Edit the FIRST image, a lantern on a rough sketch of a wall bracket, on a flat pure magenta (#FF00FF) background. Keep the lantern exactly as it is: its place, size, shape, colors, lit panes and ink. Only make the little engraved squiggles on its two lower side corners plain and smooth, and give all its outlines the heavier line weight of the second image. "
+        "Finish the bracket, the flat black shapes, as real black wrought iron, exactly in the same place, size and angle: a tall, narrow plate that lies flat on the wall, with two rivets; one strong, straight arm that comes out of the plate toward us and falls to the LOWER RIGHT, ending in a small hook that holds the lantern's ring; and one simple scroll below it between arm and plate. "
+        "The small black specks left of the lantern are dirt: remove them. The second image shows ONLY the art style and the line weight: do not draw its furniture. "
+        "The background stays completely flat, even, pure magenta: no wall, no glow outside the panes, no shadow on it, no text.", "plan-lantern", "style-wall"),
+    # herb-dragon-1 kept the card's thin lines and loose sprigs, which turn to dust on a phone.
+    "herb-dragon-2": _piece(
+        "Edit the FIRST image, a dragon with herbs, on a flat pure magenta (#FF00FF) background. It stays plainly the same dragon: same pose, same place and size, same blunt head in profile, cream scaled throat, cream crest, teal-green body and leafy tail. Change only this: "
+        "1. INK: it is drawn with thin lines. Give it the confident near-black ink of the second image, thick around the whole silhouette and thinner inside. "
+        "2. SCALES: the throat and chest have about half as many cream scales, each twice as large. "
+        "3. HERBS: remove every thin, loose sprig, stalk and twig that sticks out from the body, on the head, the back, the tail and by the feet. In their place: three broad sage leaves swept back from the head like a horn, one big, round clump of lavender-violet blossoms on the shoulder with two broad sage leaves behind it, and one bunch of about eight large cream berries under it. At the left side of the neck, one smaller clump of the same blossoms. "
+        "4. The feet stand flat on a level floor seen from high above; there is no line and no ground under them. The eye is small, dark and half closed. "
+        "The second image shows ONLY the art style, line weight and muted color: do not draw its furniture. The background stays completely flat, even, pure magenta: no shadow on it, no text. "
+        + _HAND, "herb-dragon-1", "style-floor"),
+    # coffee-1 was a muscular man with white eyes: small on a phone, and eerie in a cozy room.
+    "coffee-2": _piece(
+        "Edit the FIRST image, a spirit of coffee rising out of a cup, on a flat pure magenta (#FF00FF) background. Keep the cup, its teal band, its handle, the saucer, the coffee in it, and the spirit's place, height and colors exactly as they are. Change only the spirit: "
+        "1. It is made of flowing liquid, not of muscles: remove the chest, belly and arm muscles. Its shoulders are narrower and round, its body one smooth, thick, twisting pour of coffee with three or four broad cream and caramel swirls that run from the shoulders down into the cup. "
+        "2. The head is a third larger, a smooth, rounded face with two small, calm, closed eyes, drawn as two short dark curves, and a faint, gentle smile; its hair is one thick, upward curl of coffee, like a flame. "
+        "3. The arms are thicker, smooth and shorter, and flow into simple hands; both rest on the cup's rim, left and right. "
+        "4. The thin wisps of steam and all loose drops are gone. Instead ONE thick, opaque, pale blue-gray curl of steam rises behind each shoulder, with a dark outline, touching the shoulder. "
+        "The second image shows ONLY the art style and the line weight: do not draw its furniture. The background stays completely flat, even, pure magenta: no shadow on it, no text. "
+        + _HAND, "coffee-1", "style-floor"),
+    # coffee-2 read as a bare person in a bath: skin-colored, with a real chest and arms.
+    "coffee-3": _piece(
+        "Edit the FIRST image, a figure rising out of a coffee cup, on a flat pure magenta (#FF00FF) background. Keep the cup, its teal band, its handle, the saucer and the coffee in the cup exactly as they are: same place, size and ink. "
+        "Replace the figure completely. It must NOT look like a person: no skin, no neck, no chest, no waist, no real arms, no fingers. It is a small coffee ELEMENTAL, a living wave of coffee: "
+        "one thick, smooth, twisting column of DARK roasted coffee, deep espresso brown, rises from the cup, widest at the bottom, narrows a little and ends in a large, rounded, drop-shaped head whose tip curls over to the right like the crest of a wave. "
+        "Broad swirls of cream and caramel, like milk poured into coffee, wind around the whole column and across the head. "
+        "In the head are two calm, glowing cream eyes, simple half-moon shapes, and no other face. "
+        "Two short, thick arms of flowing coffee, like two small waves, grow out of the column and curl up and outward, each ending in a rounded curl. "
+        "ONE thick, solid, opaque, pale blue-gray curl of steam with a dark outline rises from the coffee behind it at the left, touching the column. No loose drops, no thin wisps. "
+        "The figure is as tall as the old one and stands in the middle of the cup. The second image shows WHO it is on its card, for its swirling, dark, steaming character only: not its human body, not its style. "
+        "The third image shows ONLY the art style and the line weight: do not draw its furniture. The background stays completely flat, even, pure magenta: no shadow on it, no text. "
+        + _HAND.replace("no glow", "no light around it"), "coffee-2", _card("coffee-elemental"), "style-floor"),
+}
+
+
 # After round 20 the raven, the moth and the dragon got new sizes. That is done in export_pieces.py; no picture was made for it.
 
 # Round 21: hanging plants for The Soaking in Nature, in place of the pots on the floor. export_plants.py cuts and hangs them.

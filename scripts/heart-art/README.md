@@ -32,7 +32,8 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `export_atmospheres.py` | Fire, candles, tea and gramophone. Prints positions. |
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
-| `export_pieces.py` | The 12 display pieces and their shadows, in `pieces/export/`, with their sizes and feet. See [Display pieces](#display-pieces). |
+| `export_pieces.py` | The 20 display pieces and their shadows, in `pieces/export/`, with their sizes and feet. See [Display pieces](#display-pieces). |
+| `sketch_pieces.py` | The plans four of the Hall of Whispers' wall pieces start from: `plan-chart`, `plan-key`, `plan-medallion`, `plan-medallion2`, `plan-lantern`. No AI. |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 | `finish_cursed_tome.py` | The Cursed Tome's finished room, from the concept and two close-ups, and its outline against the Heart's. No AI. See [The Cursed Tome](#the-cursed-tome). |
 | `ruin_cursed_tome.py`, `try_cursed_tome.py` | The Cursed Tome's ruin, clutter and quest cards, and its choices and fixed things tried on their places. No AI. See [Ruin, clutter and choices](#ruin-clutter-and-choices-round-23). |
@@ -88,11 +89,11 @@ The sill, the desk lamp and the floor are there in both the ruined and finished 
 Familiars, items and atmosphere props that a player can stand in any room. Each has `<id>.webp` and `<id>-shadow.webp`, both in the same box, named after its `id` in `allItems.json` or its atmosphere.
 
 ```bash
-python <checkout>/scripts/heart-art/export_pieces.py                  # all 12, about 20 seconds; from the main checkout's root
+python <checkout>/scripts/heart-art/export_pieces.py                  # all 20, under a minute; from the main checkout's root
 python <checkout>/scripts/heart-art/export_pieces.py mystical-moth    # only this one
 ```
 
-It also needs `opencv-python-headless`. It prints each piece's `size` and `foot` in room px and stops with an error if a file is over 60 KB, all together are over 450 KB, magenta is left, or a glow or shadow is cut off by the box. `PIECES` at the top holds each piece's picture, height and foot. For a wall piece, the foot is the middle of what is seen.
+It also needs `opencv-python-headless`. It prints each piece's `size` and `foot` in room px and stops with an error if a file is over 60 KB, all together are over 750 KB, magenta is left, or a glow or shadow is cut off by the box. `PIECES` at the top holds each piece's picture, height and foot. For a wall piece, the foot is the middle of what is seen.
 
 **To make another piece**
 
@@ -121,6 +122,28 @@ The maintainer chose the oil lamp (`moth-4`); the lantern (`moth-5`) is only use
 **Upload only the 24 files of these twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
+
+### Eight more, for the Hall of Whispers
+
+`display_round_a4` in `prompts.py`: 13 pictures, about $0.65. **Nobody has said yes to them yet,** so they are not in `displayPieces.json`; upload none before that.
+
+| Piece | Picture | Shown as |
+|---|---|---|
+| Star Navigator's Chart | `chart-1` | Hung between two rods |
+| Literary Medallion | `medallion-2` | On red velvet in a gilt frame |
+| Key of the Archive | `key-1` | On a dark walnut plaque |
+| Lantern of Foresight | `lantern-2` | On an iron wall bracket, lit |
+| The Bookwyrm's Scale | `scale-1` | A balance with two dragon heads, on the shelf |
+| The Crossroads Fox | `fox-1` | At its signpost, on a stone slab |
+| Herb Dragon | `herb-dragon-2` | Sitting on the floor |
+| Coffee Elemental | `coffee-3` | Rising from a cup |
+
+- **A flat thing starts from its own card, laid on the wall in code** (`sketch_pieces.py`). Chart and key were right at the first try.
+- **A round thing on a slanted wall looks tilted** (`medallion-1`). A frame around it explains the slant.
+- **Along the wall is up to the right, out of the wall is down to the right.** In words the model mixed them up (`lantern-1`: the arm ran along the wall). A sketched bracket fixed it.
+- **Loose sprigs and thin lines are dust on a phone** (`herb-dragon-1`). Ask for fewer, larger parts by number.
+- **A smooth brown figure reads as a bare person** (`coffee-2`). Say what it is made of, and that it has no neck, chest or fingers.
+- `"chains"` in `PIECES` takes the ground's pink out of gaps too small for the key.
 
 ## The Cursed Tome
 

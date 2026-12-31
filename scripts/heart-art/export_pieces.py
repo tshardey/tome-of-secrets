@@ -1,6 +1,6 @@
 """Cut the display pieces from their magenta ground, shrink and tone them, ink the edge, make the shadows. No AI.
 
-  python <checkout>/scripts/heart-art/export_pieces.py                  # all twelve, from the main checkout's root
+  python <checkout>/scripts/heart-art/export_pieces.py                  # all twenty, from the main checkout's root
   python <checkout>/scripts/heart-art/export_pieces.py mystical-moth    # only this one
 
 Reads source/pieces/ (and hall/ for the gnome and the two atmosphere props); writes only to pieces/export/: <id>.webp and
@@ -23,7 +23,7 @@ X = 2                       # saved pixels per room pixel
 INK = np.array([20, 16, 14.])
 MARGIN = 160                # saved pixels around a piece while it is made: room for the ring, the glow and the shadow
 QUALITY = 86
-MAX_FILE, MAX_ALL = 60_000, 450_000
+MAX_FILE, MAX_ALL = 60_000, 750_000
 
 # id: picture, height seen in room px, and for the floor the foot's ellipse (cx, cy, rx, ry) in px of the picture.
 PIECES = {
@@ -39,6 +39,14 @@ PIECES = {
     "the-revelers-mask": {"from": "mask-2", "high": 266, "nearer": 1.3},
     "the-soundscape-spire": {"from": "hall/music", "high": 229, "foot": (88, 402, 62, 22)},
     "the-wanderers-path": {"from": "hall/wanderer", "high": 175, "foot": (128, 285, 118, 40)},
+    "star-navigators-chart": {"from": "chart-1", "high": 262},
+    "literary-medallion": {"from": "medallion-2", "high": 262, "ink": 1.2},
+    "key-of-the-archive": {"from": "key-1", "high": 268, "ink": 1.2},
+    "lantern-of-foresight": {"from": "lantern-2", "high": 270, "glow": (970, 1190, 620, .5), "amber": True},
+    "the-bookwyrms-scale": {"from": "scale-1", "high": 275, "chains": True},
+    "the-crossroads-fox": {"from": "fox-1", "high": 190, "foot": (954, 1760, 590, 190)},
+    "herb-dragon": {"from": "herb-dragon-2", "high": 158, "foot": (1050, 1700, 500, 110)},
+    "coffee-elemental": {"from": "coffee-3", "high": 172, "foot": (1011, 1770, 510, 160)},
 }
 # Second versions for the maintainer to choose from, made only when named on the command line. None are open.
 CHOICES = {}
@@ -196,6 +204,8 @@ def make(name, spec):
             rosy = np.clip((blue / np.maximum(green, 1) - .84) / .1, 0, 1) * (red > green)
             rgba[..., 0] -= rosy * np.maximum(red - green * 1.09, 0)
             rgba[..., 2] -= rosy * np.maximum(blue - green * .86, 0)
+        if "chains" in spec:                                       # the ground's pink in the gaps too small for the key
+            rgba[..., 0:3:2] -= np.maximum(np.minimum(rgba[..., 0], rgba[..., 2]) - rgba[..., 1] - 30, 0)[..., None]
         if "moth" in spec:
             rgba = larger_moth(rgba, spec["moth"])
         if "dragon" in spec:
