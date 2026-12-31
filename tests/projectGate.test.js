@@ -20,6 +20,8 @@ import { validateDataWith } from './helpers/validateData.js';
 const { dungeonRooms, restorationProjects, wings } = data;
 const [SWEEP, MEND, VAULT] = ['declutter-cursed-tome', 'repair-cursed-tome', 'seal-cursed-vault'];
 const TOME = '4';
+const [HALL_SWEEP, HALL_MEND, FUSE] = ['declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass'];
+const HALL = '1';
 const HEART_PROJECTS = Object.keys(restorationProjects).filter((id) => restorationProjects[id].wingId === '6');
 
 const DUNGEON = '♠ Dungeon Crawl';
@@ -31,6 +33,7 @@ const encounter = (roomNumber, index = 0) => ({
 const cleared = (...rooms) => rooms.flatMap((room) => (
     dungeonRooms[room].encountersDetailed.length > 0 ? [challenge(room), encounter(room)] : [challenge(room)]));
 const OLD_BANSHEE = { type: DUNGEON, prompt: 'Banshee: Read a book with a ghost-like being or a death theme.' };
+const OLD_SPIRIT = { type: DUNGEON, prompt: "Librarian's Spirit: Read a book with a ghost-like being or a mystery." };
 const projectQuest = (id) => createRestorationQuest(id, restorationProjects[id].wingId);
 const gateSave = ({ finished = [], active = [], projects = [] } = {}) => ({
     completedQuests: finished, activeQuests: active, completedProjects: projects
@@ -99,7 +102,36 @@ describe('a step that opens with its room', () => {
     });
 
     test("another room's step does not", () => {
-        expect(isRoomOpen(TOME, gateSave({ projects: ['cleanse-darkened-halls'] }))).toBe(false);
+        expect(isRoomOpen(TOME, gateSave({ projects: [HALL_SWEEP] }))).toBe(false);
+    });
+});
+
+describe('the steps of the Hall of Whispers', () => {
+    const openIn = (save) => [HALL_SWEEP, HALL_MEND, FUSE].filter((id) => isProjectOpen(id, gateSave(save)));
+
+    test("the hall's first two steps open with the room, Fuse with both encounters", () => {
+        expect(openIn({})).toEqual([]);
+        expect(openIn({ finished: cleared(TOME) })).toEqual([]);
+        expect(openIn({ active: [challenge(HALL)] })).toEqual([HALL_SWEEP, HALL_MEND]);
+        expect(openIn({ finished: cleared(HALL) })).toEqual([HALL_SWEEP, HALL_MEND]);
+        expect(openIn({ finished: [encounter(HALL, 0), encounter(HALL, 1)] })).toEqual([HALL_SWEEP, HALL_MEND, FUSE]);
+        expect(closedText(HALL_SWEEP, gateSave())).toBe('Draw this room from the dungeon deck first.');
+        expect(closedText(FUSE, gateSave())).toBe("Complete both of this room's encounters first.");
+    });
+
+    test("an old Librarian's Spirit without a room number opens the room, and is one of the two encounters", () => {
+        expect(openIn({ active: [OLD_SPIRIT] })).toEqual([HALL_SWEEP, HALL_MEND]);
+        expect(openIn({ finished: [OLD_SPIRIT, encounter(HALL, 1)] })).toEqual([HALL_SWEEP, HALL_MEND, FUSE]);
+        expect(openIn({ active: [OLD_SPIRIT], finished: [encounter(HALL, 1)] })).toEqual([HALL_SWEEP, HALL_MEND]);
+    });
+
+    test('the moved project still waits for the whole wing', () => {
+        const MOVED = 'cleanse-darkened-halls';
+        const isOpen = (...rooms) => isProjectOpen(MOVED, gateSave({ finished: cleared(...rooms) }));
+        expect(isOpen('7')).toBe(false);
+        expect(isOpen(...wings['5'].rooms.slice(1))).toBe(false);
+        expect(isOpen(...wings['5'].rooms)).toBe(true);
+        expect(closedText(MOVED, gateSave())).toBe('Complete all dungeon rooms in this wing to unlock restoration projects.');
     });
 });
 
@@ -146,7 +178,7 @@ describe('a step that opens with the encounters of its room', () => {
 });
 
 describe('every other project', () => {
-    const others = Object.keys(restorationProjects).filter((id) => ![SWEEP, MEND, VAULT].includes(id));
+    const others = Object.keys(restorationProjects).filter((id) => ![SWEEP, MEND, VAULT, HALL_SWEEP, HALL_MEND, FUSE].includes(id));
 
     test('follows its wing as before', () => {
         expect(others).toHaveLength(19);
@@ -251,7 +283,9 @@ describe('the same answer everywhere', () => {
         ['one encounter done', { finished: [challenge(TOME), encounter(TOME)] }, [SWEEP, MEND]],
         ['both encounters done, one long ago', { finished: [encounter(TOME), OLD_BANSHEE] }, [SWEEP, MEND, VAULT]],
         ['the wing cleared', { finished: cleared(...wings['5'].rooms) },
-            [SWEEP, MEND, VAULT, 'cleanse-darkened-halls', 'restore-protective-wards']],
+            [SWEEP, MEND, VAULT, HALL_SWEEP, HALL_MEND, FUSE, 'cleanse-darkened-halls', 'restore-protective-wards']],
+        ['the hall drawn long ago', { active: [OLD_SPIRIT] }, [HALL_SWEEP, HALL_MEND]],
+        ["both of the hall's encounters done", { finished: [OLD_SPIRIT, encounter(HALL, 1)] }, [HALL_SWEEP, HALL_MEND, FUSE]],
         ['a step in progress, its dungeon quest deleted', { active: [projectQuest(MEND)] }, [SWEEP, MEND]],
         ['the vault finished long ago', { projects: [VAULT] }, [SWEEP, MEND]]
     ])('%s', (_name, save, openInQuarter) => {

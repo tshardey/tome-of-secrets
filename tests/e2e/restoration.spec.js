@@ -539,7 +539,7 @@ test.describe('The map and its list', () => {
         await expect(roomRow(page, '1')).toContainText('In ruins, cleared');
         await roomRow(page, '1').click();
         await expect(part(page, 'panel').locator('.library-panel__state')).toHaveText(
-            'In ruins. The room is cleared. To restore it, clear the rest of the wing and finish "Cleanse the Darkened Halls".'
+            'In ruins. The room is cleared. Finish its restoration projects below to restore it.'
         );
         await expect(frame(page).locator('img[src*="room-1-"].on')).toHaveCount(0); // the base shows it in ruins
     });

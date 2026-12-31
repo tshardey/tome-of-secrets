@@ -7,7 +7,9 @@ const { test, expect } = require('./fixtures');
  */
 
 const SHEET = 'character-sheet.html';
-const SHADOW_SLOTS = ['seal-cursed-vault', 'cleanse-darkened-halls', 'restore-protective-wards'];
+/** The Shadow Quarter's eight projects without the two these tests finish. */
+const SHADOW_OTHERS = ['seal-cursed-vault', 'cleanse-darkened-halls', 'restore-protective-wards',
+    'declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass'];
 
 function onlyOn(testInfo, project) {
     test.skip(testInfo.project.name !== project, `${project} layout only`);
@@ -194,7 +196,7 @@ test("Level Up is offered at once after the wing's last project, without a reloa
         active: [step('q1', 'b1', 'The Star Garden', 'repair-cursed-tome', 30)]
     });
     await seedRestoration(page, {
-        blueprints: 30, projects: [...SHADOW_SLOTS, 'declutter-cursed-tome'], form: { level: '3', 'xp-current': '0' }
+        blueprints: 30, projects: [...SHADOW_OTHERS, 'declutter-cursed-tome'], form: { level: '3', 'xp-current': '0' }
     });
     await page.goto(`${SHEET}#character`);
     const levelUp = page.locator('#level-up-btn');
@@ -227,7 +229,7 @@ test('the last two steps of the Shadow Quarter, with a reload between them, pay 
             step('q2', 'b2', 'Salt and Silence', 'repair-cursed-tome', 30)
         ]
     });
-    await seedRestoration(page, { blueprints: 50, projects: SHADOW_SLOTS });
+    await seedRestoration(page, { blueprints: 50, projects: SHADOW_OTHERS });
     await page.goto(`${SHEET}#quests`);
 
     const fund = page.locator('[data-stat="fund"]').first();

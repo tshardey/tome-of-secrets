@@ -30,7 +30,8 @@ const TOME = '4';
 const QUARTER = '5'; // its wing
 const [VAULT, SWEEP, MEND] = ['seal-cursed-vault', 'declutter-cursed-tome', 'repair-cursed-tome'];
 const STEPS = [VAULT, SWEEP, MEND]; // in file order
-const OTHERS = ['cleanse-darkened-halls', 'restore-protective-wards']; // rooms 1 and 11, open with the wing
+const WAITING = ['cleanse-darkened-halls', 'restore-protective-wards']; // rooms 7 and 11, open with the wing
+const OTHERS = ['declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass', ...WAITING]; // the wing's, without room 4's
 const BOTH_ENCOUNTERS = "Complete both of this room's encounters first.";
 
 const DUNGEON = '♠ Dungeon Crawl';
@@ -118,16 +119,17 @@ describe('the view', () => {
         expect(wingOf(viewOf({ ...DRAWN, projects: [SWEEP, MEND] })).projects).toBeNull();
     });
 
-    test('a cleared wing lists all five, none closed', () => {
+    test('a cleared wing lists all eight, none closed', () => {
         expect(statesOf(wingOf(viewOf(CLEARED)).projects))
             .toEqual(Object.fromEntries([...STEPS, ...OTHERS].map((id) => [id, 'ready'])));
     });
 
     test('a project that waits for its wing is no step of its room', () => {
-        for (const save of [{ active: [challenge('1'), challenge('11')] }, CLEARED]) {
-            expect(['1', '11'].map((number) => roomOf(viewOf(save), number).steps)).toEqual([null, null]);
+        for (const save of [{ active: [challenge('7'), challenge('11')] }, CLEARED]) {
+            expect(['7', '11'].map((number) => roomOf(viewOf(save), number).steps)).toEqual([null, null]);
         }
-        expect(wingOf(viewOf({ active: [challenge('1'), challenge('11')] })).projects).toBeNull();
+        expect(wingOf(viewOf({ active: [challenge('7'), challenge('11')] })).projects).toBeNull();
+        expect(wingOf(viewOf(CLEARED)).projects.map(({ id }) => id)).toEqual(expect.arrayContaining(WAITING));
     });
 
     test("the wing's list and the room's details show the same state for a step", () => {
@@ -145,7 +147,7 @@ describe('the view', () => {
         const save = { ...CLEARED, projects: [VAULT, ...OTHERS] };
         expect(wingOf(viewOf(save)).isRestored).toBe(false);
         expect(wingOf(viewOf({ ...save, completedWings: [QUARTER] }))).toMatchObject({
-            isRestored: true, isLocked: false, projectsDone: 3, projectsTotal: 5,
+            isRestored: true, isLocked: false, projectsDone: 6, projectsTotal: 8,
             label: 'The Shadow Quarter, restored, 5 of 5 rooms cleared'
         });
         // A dungeon quest deleted later locks it, as before.
@@ -203,7 +205,7 @@ describe('the view', () => {
             const open = rooms({ finished: without('7'), projects }); // the two steps can start already
             expect(open[TOME]).toEqual(['ruined', 'In ruins. The room is cleared. Finish its restoration projects below to restore it.']);
             expect(open['12']).toEqual(['restored', 'Restored.']);
-            const closed = rooms({ finished: without('7'), projects: [...STEPS, OTHERS[0]] }); // room 11's waits for the wing
+            const closed = rooms({ finished: without('7'), projects: [...STEPS, ...OTHERS.slice(0, -1)] }); // room 11's waits for the wing
             expect(closed['12']).toEqual(['restored', 'Restored. Clear the whole wing to start its other restoration projects.']);
             expect(closed['11'][0]).toBe('ruined');
         });
@@ -305,7 +307,7 @@ describe('the panel', () => {
         };
         expect(stateText([...STEPS, ...OTHERS])).toBe('Every project in this wing is restored.');
         expect(stateText([VAULT, ...OTHERS])).toBe("The wing's other projects are restored.");
-        expect(stateText(OTHERS.slice(1))).toContain('Complete all dungeon rooms in this wing to unlock');
+        expect(stateText(OTHERS.slice(0, -1))).toContain('Complete all dungeon rooms in this wing to unlock');
     });
 
     test('an open wing says its sentence above its projects', () => {
@@ -315,7 +317,7 @@ describe('the panel', () => {
 
     test('cards of rooms that are not built have no way in', () => {
         show(CLEARED, wing(QUARTER));
-        OTHERS.forEach((id) => expect(enterLinks(card(id))).toEqual([]));
+        WAITING.forEach((id) => expect(enterLinks(card(id))).toEqual([]));
         STEPS.forEach((id) => expect(enterLinks(card(id))).toHaveLength(1));
     });
 

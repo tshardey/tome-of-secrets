@@ -145,16 +145,16 @@ describe('rooms', () => {
     });
 
     test('a room with a project of its own that waits for the wing is restored by it alone', () => {
-        const own = 'cleanse-darkened-halls'; // room 1's
+        const own = 'cleanse-darkened-halls'; // room 7's
         const finished = clear(...wings['5'].rooms);
         const others = projectsIn('5').filter((id) => id !== own);
-        expect(lookOf({ finished, projects: [own] }, '1')).toBe('restored');
-        expect(lookOf({ finished, projects: others }, '1')).toBe('ruined');
-        expect(lookOf({ finished, projects: [own] }, '7')).toBe('ruined'); // it has none, and the wing is not restored
-        const stateText = (save) => roomOf(view(save), '1').stateText;
-        expect(stateText({ finished: clear('1') }))
-            .toBe('In ruins. The room is cleared. To restore it, clear the rest of the wing and finish "Cleanse the Darkened Halls".');
-        expect(stateText({ finished })).toBe('In ruins. The room is cleared. Finish "Cleanse the Darkened Halls" to restore it.');
+        expect(lookOf({ finished, projects: [own] }, '7')).toBe('restored');
+        expect(lookOf({ finished, projects: others }, '7')).toBe('ruined');
+        expect(lookOf({ finished, projects: [own] }, '12')).toBe('ruined'); // it has none, and the wing is not restored
+        const stateText = (save) => roomOf(view(save), '7').stateText;
+        expect(stateText({ finished: clear('7') }))
+            .toBe('In ruins. The room is cleared. To restore it, clear the rest of the wing and finish "Cleanse the Darkened Stacks".');
+        expect(stateText({ finished })).toBe('In ruins. The room is cleared. Finish "Cleanse the Darkened Stacks" to restore it.');
         expect(stateText({ finished, projects: [own] })).toBe("Restored. This wing's other restoration projects are open.");
         expect(stateText({ finished, projects: [own, ...others] })).toBe('Restored, and so is its wing.');
     });

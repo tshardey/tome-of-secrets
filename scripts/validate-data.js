@@ -450,6 +450,9 @@ function validateBuffs(buffs, buffType) {
 /** What a restoration project's `opens` may say. */
 const PROJECT_OPENS = ['room-unlocked', 'room-encounters'];
 
+/** The amounts of a `resources` reward that are paid out (projectPayout in assets/js/restoration/restorationRewards.js). */
+const PAID_AMOUNTS = ['monsterXp', 'dollars'];
+
 /**
  * Validate restoration projects
  */
@@ -474,6 +477,20 @@ function validateRestorationProjects(projects, wingsById, dungeonRooms) {
                 type: 'error', 
                 message: `Restoration project "${key}" references invalid wingId: "${project.wingId}"` 
             });
+        }
+
+        // A misspelled amount would pay nothing, without a word
+        if (project.reward?.type === 'resources') {
+            const { type: _type, ...amounts } = project.reward;
+            const refuse = (problem) => results.push({ type: 'error', message: `Restoration project "${key}" has a resources reward that ${problem}` });
+            if (Object.keys(amounts).length === 0) refuse('pays nothing');
+            for (const [amount, value] of Object.entries(amounts)) {
+                if (!PAID_AMOUNTS.includes(amount)) {
+                    refuse(`pays "${amount}", which nothing pays out`);
+                } else if (!Number.isFinite(value) || value <= 0) {
+                    refuse(`needs a positive number as its ${amount}`);
+                }
+            }
         }
 
         // When it may start (assets/js/restoration/projectGate.js); without `opens` it follows its wing
