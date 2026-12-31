@@ -40,6 +40,7 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `cut_hall_of_whispers.py` | The Hall of Whispers' finished room, its thirteen spots, and a check of the wall spots. No AI. See [The Hall of Whispers](#the-hall-of-whispers). |
 | `ruin_hall_of_whispers.py` | The hall's sketches for the generator, its ruin, its clutter and its four quest cards. No AI. |
 | `try_hall_of_whispers.py` | The hall's bought styles, reader, fixed things and all thirteen spots on their places, with the checks. No AI. |
+| `export_hall_of_whispers.py` | The hall in layers and masks, its reader and fixed things, `room.json`, and the check of the files, their budgets and the load weight. No AI. |
 | `ivy_cursed_tome.py` | The Cursed Tome's ivy: its sketch, and cutting it out. No AI. See [The ivy](#the-ivy). |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
@@ -202,6 +203,8 @@ python <checkout>/scripts/heart-art/cut_hall_of_whispers.py finish    # restored
 python <checkout>/scripts/heart-art/cut_hall_of_whispers.py spots     # whether every wall piece fits at both spots of the left wall; fails if not
 python <checkout>/scripts/heart-art/ruin_hall_of_whispers.py plans    # the sketches to draw over; then tone, ruin, clutter and cards, a few seconds each
 python <checkout>/scripts/heart-art/try_hall_of_whispers.py           # tries/*.png and the checks, about 25 seconds; fails if a piece hides something
+python <checkout>/scripts/heart-art/export_hall_of_whispers.py        # hall-of-whispers/export/ and room.json, about 25 seconds; then its checks
+python <checkout>/scripts/heart-art/export_hall_of_whispers.py check  # the checks alone: a missing or extra file, budgets, load weight
 ```
 
 - **The portraits came off in code.** The end walls are a regular grid: courses 57.22 px high, blocks 98 px wide, joints that rise by 0.583. Every hidden block is copied whole from another block of the same wall, so its seams fall into the joints. The wall's light is taken out before the copy and put back after it.
@@ -215,6 +218,12 @@ python <checkout>/scripts/heart-art/try_hall_of_whispers.py           # tries/*.
 - **A bought style lies on top of the free one, so what shows through it must be painted too:** wall where the gilded pinnacles stood, glass behind the new tracery, and floor and runner behind the iron bench. The floor's joints are drawn from the crossings around the bench; the floor is the same mirrored on the right.
 - **The reader is told from the bench by comparing the close-up with the room.** Only the boots are too like the runner for that, and have an outline of their own (`LEGS`).
 - **The moved project's card has a new last word made of its own letters:** S from "Shadow", t, a, k and s from the lower line, and an o opened on its right side for the c.
+- **The brazier stands forward on the runner,** 180 px tall, its foot at (1360, 1330). There only its narrow flame rises between the pieces at bench-2 and bench-3, 22 px from each. It is cut from the Cursed Tome's source, which is large enough for 870 px.
+- **The room under the colors is the finished one in the ruin's light** (`cold_room`), so each layer meets the ruin without a seam. The glow layers bring the candlelight back.
+- **Candlelight must also take blue away** (`shine`). Light that only adds turns the altar pink.
+- **Outlines for the stone colors lie in the middle of the ink** (`ridges`), so no gray rim is left on red or wine. The five gilded frames are one drawing, so they vote px by px on one outline.
+- **A bought frame has two layers.** The frame lies over the colors. The wall it lays bare (`mirrors-thorns-wall`, `mirrors-moons-wall`) lies under them with a mask of its own; in one layer that wall would stay gray on every color.
+- **The statues need no mask of their own:** the keeper's outline is the same with and without her arm.
 
 ## Hanging plants
 

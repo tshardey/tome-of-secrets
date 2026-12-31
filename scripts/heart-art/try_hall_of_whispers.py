@@ -91,9 +91,11 @@ def benches(room, name):
     return Image.fromarray(a.round().clip(0, 255).astype("uint8"))
 
 
-def mirrors(room, name):
-    """Five frames. Where the gilded one shows: glass goes on inside the new frame, and wall outside it, mirrored row by row."""
-    a = np.asarray(room, np.float32).copy()
+def mirror_layers(room, name):
+    """Two layers for the five bought frames, each color and opacity over the whole room: wall where a gilded frame looks out
+    beside the new one, mirrored row by row; and the new frame, with glass inside it."""
+    a = np.asarray(room, np.float32)
+    walls, frames = (a.copy(), np.zeros((H, W), np.float32)), (a.copy(), np.zeros((H, W), np.float32))
     fig = style(name, MIRROR_BOX)
     x0, y0, x1, y1 = MIRROR_BOX
     inner = blur(filled(np.asarray(fig, np.float32)[..., 3] / 255).astype(np.float32), .8)[..., None]
@@ -111,14 +113,23 @@ def mirrors(room, name):
         wall = cv2.remap(wide, beside + 60, ys, cv2.INTER_LINEAR)
         free = (old == 0).astype(np.float32)
         wall = wall * np.clip(around(part, free, 24) / np.maximum(blur(wall, 24), 1), .4, 1.5)  # in the light of its own place
-        soft = blur(old, 1)[..., None]
-        wall = part * (1 - soft) + wall * soft
         low = around(part, glass, 45)
         low = low + (around(part, glass, 14) - low) * np.clip(blur(glass, 14) * 2, 0, 1)[..., None]
         grain = blur(np.random.default_rng(2).normal(0, 7, glass.shape).astype(np.float32), 1.1)[..., None]
         pane = part * real + (low * (1 + .1 * np.clip((453 - y0 - ys) / 200, 0, 1))[..., None] + grain) * (1 - real)
-        part[:] = wall * (1 - inner) + pane * inner
-        lay(a, fig, x0 + dx, y0 + dy)
+        here = np.s_[y0 + dy:y1 + dy, x0 + dx:x1 + dx]
+        walls[0][here], walls[1][here] = wall, blur(old, 1)
+        al = np.asarray(fig, np.float32)[..., 3:] / 255
+        whole = al + inner * (1 - al)
+        frames[0][here] = (np.asarray(fig, np.float32)[..., :3] * al + pane * inner * (1 - al)) / np.maximum(whole, 1e-3)
+        frames[1][here] = whole[..., 0]
+    return walls, frames
+
+
+def mirrors(room, name):
+    a = np.asarray(room, np.float32)
+    for rgb, alpha in mirror_layers(room, name):
+        a = a * (1 - alpha[..., None]) + rgb * alpha[..., None]
     return Image.fromarray(a.round().clip(0, 255).astype("uint8"))
 
 
@@ -127,8 +138,8 @@ SEATS = {"left bench, left seat": 0, "left bench, right seat": 173, "right bench
 LEGS = [(121, 163), (164, 155), (163, 167), (157, 174), (159, 190), (171, 203), (171, 211), (160, 214), (161, 221), (153, 224), (141, 222), (131, 212), (132, 200), (127, 180)]
 
 
-def reader_cut(room):
-    """The reader alone, as RGBA in room px, and the left top of the picture."""
+def reader_cut(room, scale=1):
+    """The reader alone, as RGBA with `scale` px for one room px, and the left top of the picture in the room."""
     x0, y0, x1, y1 = READER_BOX
     im = Image.open(DIR + "reader-1.png").convert("RGB")
     was = np.asarray(room.crop(READER_BOX).resize(im.size, Image.LANCZOS), np.float32)
@@ -144,7 +155,7 @@ def reader_cut(room):
     ImageDraw.Draw(alpha).polygon([tuple(p) for p in edge.tolist()], fill=255)
     fig = im.copy()
     fig.putalpha(alpha.filter(ImageFilter.GaussianBlur(1.5)))
-    return fig.resize((x1 - x0, y1 - y0), Image.LANCZOS), (x0, y0)
+    return fig.resize(((x1 - x0) * scale, (y1 - y0) * scale), Image.LANCZOS), (x0, y0)
 
 
 def shaded(room, box, dark, soft):
@@ -162,7 +173,7 @@ def sit(room, reader, dx=0):
 
 
 # Fixed things: picture, part of it, height in room px, middle of the foot, and how far the foot's near edge lies below its middle.
-THINGS = {"brazier": ("brazier-1", None, 112, (1360, 1062), 7), "candle": ("candle-cup-1", (0, 0, 1010, 2048), 43, (978, 1172), 5), "cup": ("candle-cup-1", (1010, 0, 2048, 2048), 32, (1006, 1176), 4)}
+THINGS = {"brazier": ("brazier-1", None, 180, (1360, 1330), 11), "candle": ("candle-cup-1", (0, 0, 1010, 2048), 43, (978, 1172), 5), "cup": ("candle-cup-1", (1010, 0, 2048, 2048), 32, (1006, 1176), 4)}
 ON_FLOOR = {"candle": (820, 1306), "cup": (856, 1312)}  # before the benches are repaired
 # Each bunch: which of the three drawn, whether turned round, its width and its place at a statue's feet.
 ROSES = [(0, False, 88, (872, 962)), (1, False, 80, (1190, 962)), (0, True, 80, (1531, 962)), (1, True, 84, (1796, 966))]
@@ -177,7 +188,7 @@ def furnish(room, ruined=False, only=None):
         fig = keyed(name, part)
         fig = fig.resize((max(1, round(fig.width * high / fig.height)), high), Image.LANCZOS)
         w = fig.width
-        room = shaded(room, (x - w * .42, y - w * .17, x + w * .5, y + w * .2), 110, 3 if high > 80 else 1.8)
+        room = shaded(room, (x - w * .42, y - w * .17, x + w * .5, y + w * .2), 110, high / 37 if thing == "brazier" else 1.8)
         room.paste(fig, (round(x - w / 2), round(y - high + rise)), fig)
     if not only or "roses" in only:
         for n, turned, wide, (x, y) in ROSES:
