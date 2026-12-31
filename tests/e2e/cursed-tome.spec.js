@@ -227,6 +227,53 @@ test.describe('Three steps', () => {
     });
 });
 
+test.describe('The ivy of The Soaking in Nature', () => {
+    const NATURE = 'the-soaking-in-nature';
+    const painting = { equippedItems: [{ name: 'Gilded Painting', type: 'Non-Wearable' }] };
+    const roomDecor = (shown) => ({ roomDecor: { theme: 'dark', shownRepairs: shown, placed: { 4: { 'wall-1': 'gilded-painting' } } } });
+
+    for (const [name, done] of [['the ruin', []], ['the finished room', ALL]]) {
+        test(`in ${name} it grows while the atmosphere is active, under what hangs on the wall`, async ({ page }) => {
+            const art = await setUp(page, { completed: done, shown: done, extra: { ...active(NATURE), ...painting, ...roomDecor(done) } });
+            await open(page);
+            await passClickGuard(page);
+            const tick = panel(page).locator('.heart-sprint__atmosphere');
+            await expect(tick).toHaveCount(1);
+            if (await tick.getAttribute('aria-pressed') === 'false') await tick.click();
+            await expect(object(page, 'nature')).toHaveClass(/\bon\b/);
+            await expect(object(page, 'nature-shadow')).toHaveClass(/\bon\b/);
+            expect(art.urls.filter((url) => /\/nature(-shadow)?\.webp/.test(url))).toHaveLength(2);
+            const isUnder = await panel(page).evaluate((el) => {
+                const [ivy, hung] = ['.heart-object[data-object="nature"]', '.heart-piece.on[data-piece="gilded-painting"]'].map((css) => el.querySelector(css));
+                return Boolean(ivy.compareDocumentPosition(hung) & Node.DOCUMENT_POSITION_FOLLOWING);
+            });
+            expect(isUnder).toBe(true);
+        });
+    }
+
+    test('without the atmosphere there is none, and no request for it', async ({ page }) => {
+        const art = await setUp(page, { extra: active('the-excavation') });
+        await open(page);
+        await expect(frame(page)).toBeVisible();
+        await expect(panel(page).locator('.heart-object.on[data-object^="nature"]')).toHaveCount(0);
+        expect(art.urls.filter((url) => url.includes('nature'))).toEqual([]);
+    });
+
+    test('no spot offers it, here or in the Heart', async ({ page }) => {
+        await setUp(page, { extra: active(NATURE, 'the-wanderers-path') });
+        for (const section of [TOME, HEART]) {
+            await open(page, section);
+            await passClickGuard(page);
+            await part(page, 'decorate-open', section).click();
+            await passClickGuard(page);
+            const places = part(page, 'places', section);
+            await places.locator('[data-place-spot="floor-1"] > button').click();
+            await expect(places.locator('[data-place="list"]')).toContainText("The Wanderer's Path");
+            await expect(places).not.toContainText('The Soaking in Nature');
+        }
+    });
+});
+
 test.describe('Decorating', () => {
     async function buy(page, groupId, itemId) {
         await item(page, itemId).click();
@@ -378,7 +425,7 @@ test('with every picture failing, the room says so and its steps can still be st
 });
 
 test('nothing is too wide or too small to press, in the room and on Decorate', async ({ page }, testInfo) => {
-    await setUp(page, { completed: [MEND], shown: [MEND], extra: active('the-soaking-in-nature', 'the-excavation') });
+    await setUp(page, { completed: [MEND], shown: [MEND], extra: active('the-wanderers-path', 'the-excavation') });
     await open(page);
     const sizes = testInfo.project.name === 'phone' ? [[390, 844], [390, 650], [320, 568]] : [[1280, 800], [820, 800]];
     const check = async (screen) => {

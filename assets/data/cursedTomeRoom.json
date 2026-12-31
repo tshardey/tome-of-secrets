@@ -55,7 +55,9 @@
         "tea": [41.138, 70.312, 2.295, 2.539],
         "tea-floor": [49.536, 80.859, 2.295, 2.539],
         "tea-shadow": [41.113, 71.777, 2.563, 1.44],
-        "tea-floor-shadow": [49.511, 82.324, 2.563, 1.44]
+        "tea-floor-shadow": [49.511, 82.324, 2.563, 1.44],
+        "nature": [5.908, 7.08, 87.891, 33.984],
+        "nature-shadow": [5.664, 6.836, 88.867, 35.059]
     },
     "sameFile": {
         "candle-floor": "candle",
@@ -64,6 +66,7 @@
         "tea-floor-shadow": "tea-shadow"
     },
     "objects": [
+        { "id": "nature", "files": ["nature-shadow", "nature"], "buff": "the-soaking-in-nature" },
         { "id": "wall-1", "spot": true },
         { "id": "gramophone", "files": ["gramophone-shadow", "gramophone"], "buff": "the-soundscape-spire" },
         { "id": "floor-2", "spot": true },

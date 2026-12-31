@@ -16,7 +16,6 @@
             "effect": { "notes": [-44, -213], "scale": 1.344 }
         },
         "the-wanderers-path": { "buff": "the-wanderers-path", "kind": "floor", "size": [179, 198], "foot": [84.6, 155.9] },
-        "the-soaking-in-nature": { "buff": "the-soaking-in-nature", "kind": "floor", "size": [192, 182], "foot": [99.7, 150.6] },
         "the-excavation": { "buff": "the-excavation", "kind": "floor", "size": [137, 234], "foot": [79, 193] }
     }
 }

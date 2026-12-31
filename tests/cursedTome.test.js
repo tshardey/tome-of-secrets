@@ -6,7 +6,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { cursedTomeRoom as room, heartRoom, restorationProjects } from '../assets/js/character-sheet/data.js';
+import { cursedTomeRoom as room, displayPieces, heartRoom, restorationProjects } from '../assets/js/character-sheet/data.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { ORIGINAL } from '../assets/js/config/decorConfig.js';
@@ -38,7 +38,8 @@ describe('the pictures', () => {
         'dark-full', 'dark-window-stained', 'dark-statue-angel', 'dark-clutter', 'dark-glow', 'dark-glow-furniture',
         'stone-walls', 'stone-shell', 'stone-shell-ruined', 'stone-cabinet', 'stone-cabinet-ruined', 'stone-statue', 'stone-statue-ruined',
         'reader', 'reader-shadow', 'skin-deep', 'skin-umber', 'skin-brown', 'skin-tan', 'skin-honey', 'skin-fair',
-        'brazier', 'brazier-shadow', 'gramophone', 'gramophone-shadow', 'candle', 'candle-shadow', 'tea', 'tea-shadow'
+        'brazier', 'brazier-shadow', 'gramophone', 'gramophone-shadow', 'candle', 'candle-shadow', 'tea', 'tea-shadow',
+        'nature', 'nature-shadow'
     ];
 
     test('the room asks for exactly the exported files', () => {
@@ -94,6 +95,16 @@ test('the candle and the cup stand on the table once it is mended, and on the fl
     }).objects].sort();
     expect(objects(SWEEP, VAULT)).toEqual(['candle-floor', 'tea-floor']);
     expect(objects(MEND)).toEqual(['candle', 'tea']);
+});
+
+test('the ivy has a fixed place under everything, so it takes no spot and is offered for none', () => {
+    const NATURE = 'the-soaking-in-nature';
+    expect(room.objects[0]).toEqual({ id: 'nature', files: ['nature-shadow', 'nature'], buff: NATURE });
+    expect(displayPieces.pieces).not.toHaveProperty(NATURE);
+    for (const any of [room, heartRoom]) {
+        expect(availableThings(any, { activeBuffs: [NATURE] })).toEqual([]);
+    }
+    expect(availableThings(room, { activeBuffs: [NATURE, 'the-excavation'] }).map(({ id }) => id)).toEqual(['the-excavation']);
 });
 
 test('no glow, flame, steam or note reaches into the free space of a spot', () => {
