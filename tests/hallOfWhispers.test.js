@@ -6,6 +6,8 @@
  * roomControllerAnyRoom.test.js); its three projects in hallOfWhispersProjects.test.js. Places and
  * sizes are read from the data, so that new art needs no change here.
  */
+import fs from 'fs';
+import path from 'path';
 import {
     atmosphericBuffs, cursedTomeRoom, displayPieces, hallOfWhispersRoom as room, heartRoom
 } from '../assets/js/character-sheet/data.js';
@@ -48,6 +50,20 @@ const cornersOf = (outline) => outline.split(' ').map((corner) => corner.split('
 const spotsOf = (kind) => room.spots.filter((spot) => spot.kind === kind);
 const piecesOf = (kind) => Object.entries(displayPieces.pieces).filter(([, piece]) => piece.kind === kind);
 
+/** The free space of a spot, in the room's px: a wall spot's foot is its middle. */
+const freeOf = ({ kind, foot: [x, y], free: [width, height] }) => {
+    const top = kind === 'wall' ? y - height / 2 : y - height;
+    return [x - width / 2, top, x + width / 2, top + height];
+};
+/** Whether a camera shows the whole of a box in the room's px. */
+const isInSight = (camera, box) => {
+    const [x, y, zoom] = room.cameras[camera];
+    const [halfWidth, halfHeight] = [shape.viewWidth / zoom / 2, shape.viewHeight / zoom / 2];
+    const [left, top, right, bottom] = inView(box);
+    return left >= x - halfWidth && right <= x + halfWidth && top >= y - halfHeight && bottom <= y + halfHeight;
+};
+const spotOf = (id) => room.spots.find((spot) => spot.id === id);
+
 const view = (done, more = {}) => createRoomViewModel(room, {
     completed: done, shown: done, blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...more
 });
@@ -57,6 +73,12 @@ test('is registered under its key and section, with the three projects of room 1
     expect(roomOfSection('hall-of-whispers')).toBe(room);
     expect(names(Object.keys(room.projects))).toEqual(names(projectsOfRoom('1').map(({ id }) => id)));
     expect([shape.viewWidth, shape.viewHeight]).toEqual([640, 360]);
+});
+
+test("its page has the room's own name for a title", () => {
+    const page = fs.readFileSync(path.join(__dirname, '../_includes/character-sheet/tabs/hall-of-whispers.html'), 'utf8');
+    expect(page).toContain(` section="${room.section}" `);
+    expect(page.match(/ title="\W*([^"]+)"/)[1]).toBe(room.name); // after a picture character
 });
 
 describe('the pictures', () => {
@@ -99,6 +121,15 @@ describe('the eight mixes', () => {
             const bought = [...(repairs.includes(FUSE) ? mirrors : []), ...(repairs.includes(REPAIR) ? [bench] : [])];
             expect(names(visibleLayers(room, repairs, choices))).toEqual(names(['ruined', ...extra, ...bought]));
         }
+    });
+
+    test('lie over each other as in the plan\'s table: what is bought over what it replaces, the light over everything', () => {
+        const bottomToTop = [
+            'ruined', 'shell', ...FURNISHINGS, 'mirrors',
+            THORNS, MOONS, STONE, IRON, 'clutter', 'glow', 'glow-altar'
+        ];
+        const painted = [...room.stack, ...room.over].filter((layer) => !layer.endsWith('-wall')); // these have their own test
+        expect(painted).toEqual(bottomToTop);
     });
 
     test('a bought frame lies over the wall color, and the wall painted beside it under the color', () => {
@@ -149,6 +180,37 @@ describe('the reader', () => {
     });
 });
 
+test('each skin tone is painted over the reader', () => {
+    const order = room.objects.map(({ id }) => id);
+    const tones = room.objects.filter(({ skin }) => skin);
+    expect(tones).toHaveLength(6);
+    for (const { id } of tones) expect([id, order.indexOf(id) > order.indexOf('reader')]).toEqual([id, true]);
+});
+
+describe('the fixed atmospheres', () => {
+    test.each([
+        ['the-cozy-hearth', 'brazier', 'brazier'],
+        ['the-candlight-study', 'candle', 'candle-floor'],
+        ['the-herbalists-nook', 'tea', 'tea-floor'],
+        ['the-soaking-in-nature', 'nature', 'nature']
+    ])('%s brings its own thing: %s, and before Repair %s', (buff, after, before) => {
+        const shown = (done) => view(done, { reader: 'reading', skinTone: 'tan', atmospheres: [buff] }).objects;
+        expect(names(shown([REPAIR]))).toEqual(names(['reader', 'skin-tan', after]));
+        expect(names(shown([]))).toEqual(names(['reader', 'skin-tan', before]));
+    });
+
+    test('fire burns and steam rises at the top of the thing it belongs to', () => {
+        const places = ['brazier', 'candle', 'candle-floor'].map((id) => [id, room.effects[id]?.embers?.[0]]);
+        places.push(...['tea', 'tea-floor'].map((id) => [id, room.effects[id]?.steam]));
+        for (const [id, at] of places) {
+            expect([id, at]).toEqual([id, expect.any(Array)]);
+            const [left, top, right, bottom] = inView(boxInPx(room.figures[id]));
+            expect([id, Math.abs(at[0] - (left + right) / 2) < (right - left) / 6]).toEqual([id, true]); // over its middle
+            expect([id, at[1] >= top && at[1] <= (top + bottom) / 2]).toEqual([id, true]);
+        }
+    });
+});
+
 test('every fixed atmosphere keeps to its place, and the hall offers the others for its spots', () => {
     const buffs = Object.values(atmosphericBuffs).map(({ id }) => id);
     const offered = availableThings(room, { activeBuffs: buffs }).filter(({ hasPicture }) => hasPicture).map(({ id }) => id);
@@ -165,12 +227,39 @@ describe('cameras and outlines', () => {
     });
 
     test("every spot is chosen through a camera that shows all of its free space", () => {
-        for (const { id, kind, foot: [x, y], free: [width, height], camera } of room.spots) {
-            const [cx, cy, zoom] = room.cameras[camera];
-            const top = kind === 'wall' ? y - height / 2 : y - height;
-            const [left, right, up, down] = inView([x - width / 2, x + width / 2, top, top + height]);
-            const isSeen = left >= cx - 320 / zoom && right <= cx + 320 / zoom && up >= cy - 180 / zoom && down <= cy + 180 / zoom;
-            expect([id, isSeen]).toEqual([id, true]);
+        for (const spot of room.spots) expect([spot.id, isInSight(spot.camera, freeOf(spot))]).toEqual([spot.id, true]);
+    });
+
+    test('the altar, each end of the hall, each end wall and each end of the benches has a camera of its own', () => {
+        const together = Object.values(Object.groupBy(room.spots, ({ camera }) => camera)).map((spots) => names(spots.map(({ id }) => id)).join());
+        expect(names(together)).toEqual([
+            'altar', 'bench-1', 'bench-2,bench-3', 'bench-4', 'floor-1,floor-3', 'floor-2,floor-4', 'wall-1,wall-2', 'wall-3,wall-4'
+        ]);
+        const [middle] = room.cameras.room;
+        for (const { id, foot: [x], camera } of room.spots) {
+            const isAtAnEnd = !['altar', 'bench-2', 'bench-3'].includes(id);
+            expect([id, Math.sign(room.cameras[camera][0] - middle)]).toEqual([id, isAtAnEnd ? Math.sign(x * shape.unit - middle) : 0]);
+        }
+    });
+
+    test('a sprint looks at the left bench: the reader, the fire and the altar, but not the right bench\'s end or the end walls', () => {
+        for (const figure of ['reader', 'candle', 'tea', 'candle-floor', 'tea-floor']) {
+            expect([figure, isInSight(room.readingCamera, boxInPx(room.figures[figure]))]).toEqual([figure, true]);
+        }
+        const [x, y, rx, ry] = room.effects.brazier.embers[0];
+        const fire = [x - rx, y - ry, x + rx, y + ry].map((units) => units / shape.unit);
+        for (const box of [fire, freeOf(spotOf('altar'))]) expect(isInSight(room.readingCamera, box)).toBe(true);
+        for (const spot of [spotOf('bench-4'), ...spotsOf('wall')]) {
+            expect([spot.id, isInSight(room.readingCamera, freeOf(spot))]).toEqual([spot.id, false]);
+        }
+    });
+
+    test('Fuse and the mirrors for sale are seen at one camera, close and whole; the benches for sale at theirs', () => {
+        const [, mirrors, benches] = groupsOf('1');
+        expect(room.projects[FUSE].camera).toBe(mirrors.camera);
+        for (const [camera, layers] of [[mirrors.camera, ['mirrors', THORNS, MOONS]], [benches.camera, [STONE, IRON]]]) {
+            for (const layer of layers) expect([layer, isInSight(camera, boxInPx(room.layers[layer]))]).toEqual([layer, true]);
+            expect(room.cameras[camera][2]).toBeGreaterThan(room.cameras[room.projects[REPAIR].camera][2]); // that one shows both ends
         }
     });
 
@@ -199,10 +288,7 @@ describe('cameras and outlines', () => {
     test('no pin covers another pin, a spot, the reader or a thing of an atmosphere', () => {
         const radius = 14; // createPin() in RoomScene.js, with its edge
         const pins = Object.entries(room.projects).map(([id, { pin: [x, y] }]) => [id, x, y]);
-        const things = room.spots.map(({ id, kind, foot: [x, y], free: [width, height] }) => {
-            const top = kind === 'wall' ? y - height / 2 : y - height;
-            return [id, ...inView([x - width / 2, top, x + width / 2, top + height])];
-        });
+        const things = room.spots.map((spot) => [spot.id, ...inView(freeOf(spot))]);
         // The roses are one picture across the whole hall: its box says nothing about where they are.
         const drawn = room.objects.flatMap(({ files = [] }) => files).filter((name) => !name.startsWith('nature'));
         things.push(...drawn.map((name) => [name, ...inView(boxInPx(room.figures[name]))]));
@@ -226,6 +312,27 @@ describe('the spots', () => {
     test('are nine on the floor and four on the wall', () => {
         expect([spotsOf('floor').length, spotsOf('wall').length]).toEqual([9, 4]);
         expect(new Set(room.spots.map(({ name }) => name)).size).toBe(13);
+    });
+
+    test('are named after where they are', () => {
+        const middle = shape.width / 2;
+        const fromMiddle = ({ foot: [x] }) => Math.abs(x - middle);
+        const called = (...words) => {
+            const found = room.spots.filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)));
+            expect([words, found.length]).toEqual([words, 1]);
+            return found[0];
+        };
+        for (const [side, sign] of [['left', -1], ['right', 1]]) {
+            const [outside, byCorner] = [called(`${side} wall`, 'outside'), called(`${side} wall`, 'by the corner')];
+            const [outer, inner] = [called(`${side} bench`, 'outer end'), called(`${side} bench`, 'inner end')];
+            const [door, corner] = [called(`by the ${side} door`), called(`in the ${side} corner`)];
+            for (const { id, foot: [x] } of [outside, byCorner, outer, inner, door, corner]) expect([id, Math.sign(x - middle)]).toEqual([id, sign]);
+            expect([outside.kind, byCorner.kind]).toEqual(['wall', 'wall']);
+            expect(fromMiddle(outside)).toBeGreaterThan(fromMiddle(byCorner)); // the corner with the back wall
+            expect(fromMiddle(outer)).toBeGreaterThan(fromMiddle(inner));
+            expect(corner.foot[1]).toBeGreaterThan(door.foot[1]); // nearer to the player
+        }
+        expect(called('altar').id).toBe('altar');
     });
 
     test('the pieces with their scale lie inside the room at every spot', () => {
@@ -274,10 +381,7 @@ describe('the spots', () => {
     });
 
     test('no two of them share space, and none lies on the reader', () => {
-        const spaces = room.spots.map(({ id, kind, foot: [x, y], free: [width, height] }) => {
-            const top = kind === 'wall' ? y - height / 2 : y - height;
-            return [id, x - width / 2, top, x + width / 2, top + height];
-        });
+        const spaces = room.spots.map((spot) => [spot.id, ...freeOf(spot)]);
         spaces.push(['reader', ...boxInPx(room.figures.reader)]);
         const touching = spaces.flatMap(([one, l1, t1, r1, b1], i) => spaces.slice(i + 1)
             .filter(([, l2, t2, r2, b2]) => l1 < r2 && l2 < r1 && t1 < b2 && t2 < b1).map(([other]) => `${one} and ${other}`));
@@ -289,6 +393,19 @@ describe('what is for sale', () => {
     test('four stones for 60 each, two mirrors and two benches for 80 each', () => {
         expect(groupsOf('1').map(({ id, items }) => [id, items.map(({ price }) => price)]))
             .toEqual([[WALLS, [60, 60, 60, 60]], [MIRRORS, [80, 80]], [BENCHES, [80, 80]]]);
+    });
+
+    test('every stone has the color it is named after', () => {
+        const colors = Object.fromEntries(groupsOf('1')[0].items.map(({ name, swatch }) => {
+            const [r, g, b] = swatch.match(/[0-9a-f]{2}/g).map((channel) => parseInt(channel, 16));
+            return [name, { light: r + g + b, redness: r / Math.max(g, b) }];
+        }));
+        expect(names(Object.keys(colors))).toEqual(['Dark grey', 'Light grey', 'Red', 'Wine']);
+        expect(colors['Light grey'].light).toBeGreaterThan(colors['Dark grey'].light);
+        expect(colors.Red.light).toBeGreaterThan(colors.Wine.light);
+        for (const red of ['Red', 'Wine']) {
+            for (const grey of ['Light grey', 'Dark grey']) expect(colors[red].redness).toBeGreaterThan(colors[grey].redness * 1.2);
+        }
     });
 
     test('stone waits for nothing, the mirrors for Fuse alone, the benches for Repair alone', () => {
