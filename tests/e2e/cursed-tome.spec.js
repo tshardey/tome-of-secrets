@@ -101,6 +101,109 @@ test.describe('The way in', () => {
         await expect(list.locator('.library-panel__heading')).toHaveText('The Cursed Tome');
     });
 
+    const map = (page) => page.locator('[data-library="map"]');
+    const list = (page) => page.locator('[data-library="panel"]');
+    const onMap = (page) => map(page).locator('[data-map-room="4"]');
+    const isPhone = () => test.info().project.name === 'phone';
+    /** A press in the middle of a wing's room: a finger on the phone, a mouse on a computer. */
+    async function pressRoom(page, number) {
+        const hit = map(page).locator(`[data-map-room="${number}"] .library-map__hit`);
+        await hit.scrollIntoViewIfNeeded();
+        await passClickGuard(page);
+        const { x, y, width, height } = await hit.boundingBox();
+        if (isPhone()) await page.touchscreen.tap(x + width / 2, y + height / 2);
+        else await page.mouse.click(x + width / 2, y + height / 2);
+    }
+    /** The room can be pressed: on the phone once its wing fills the map, on a computer always. */
+    async function showOnMap(page) {
+        if (isPhone()) await pressRoom(page, '4'); // the whole wing is one button
+        await expect(onMap(page)).toHaveAttribute('role', 'button');
+        await expect(map(page)).not.toHaveClass(/is-moving/);
+    }
+    const openMap = async (page, save) => {
+        await setUp(page, save);
+        await serveArt(page, 'library-map/v1');
+        await open(page, 'restoration');
+        await panel(page, 'restoration').evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    };
+    async function expectBackOnMap(page) {
+        await expect(page).toHaveURL(/#restoration$/);
+        await expect(map(page)).not.toHaveClass(/is-moving|entering/);
+        await expect(map(page).locator('.library-map__veil')).toHaveCSS('opacity', '0');
+    }
+
+    test('one press on the map enters it, as in the Heart; Back returns to it there', async ({ page }) => {
+        await openMap(page);
+        await showOnMap(page);
+        await expect(onMap(page).getByText('Enter')).toBeVisible();
+        await page.mouse.move(0, 0);
+        const line = (el) => el.locator('.library-map__line');
+        await expect(line(onMap(page))).toHaveCSS('stroke', 'rgb(224, 173, 79)'); // gold, as the legend says
+        await expect(line(map(page).locator('[data-map-heart]'))).toHaveCSS('stroke', 'rgb(224, 173, 79)');
+        const veil = map(page).locator('.library-map__veil');
+        await expect(veil).toHaveCSS('background-color', 'rgb(23, 32, 43)');
+        await expect(onMap(page)).toHaveAttribute('aria-label', 'The Cursed Tome, The Shadow Quarter, in ruins, open to enter');
+        await expect(onMap(page)).not.toHaveAttribute('aria-pressed', /.*/);
+        await page.evaluate(() => window.addEventListener('tos:tabChanged', ({ detail }) => {
+            window.fade = getComputedStyle(document.querySelector(`[data-tab-panel="${detail.tabId}"]`)).animationName;
+        }, { once: true }));
+        const before = await list(page).locator('.library-panel__heading').textContent();
+        await pressRoom(page, '4');
+        await expect(page).toHaveURL(/#cursed-tome$/);
+        await expect(frame(page)).toBeVisible();
+        expect(await page.evaluate(() => window.fade)).toBe('none'); // dark runs into dark
+        await expect(page.locator('#main')).toBeFocused();
+
+        await page.goBack();
+        await expectBackOnMap(page);
+        await expect(veil).toHaveCSS('background-color', 'rgb(16, 21, 29)'); // it went dark in the room's own dark
+        await expect(onMap(page)).toBeFocused();
+        await expect(list(page).locator('.library-panel__heading')).toHaveText(before);
+    });
+
+    for (const key of ['Enter', 'Space']) {
+        test(`${key} on the map enters it, and Back returns to it there`, async ({ page }) => {
+            await openMap(page);
+            await showOnMap(page);
+            await onMap(page).press(key);
+            await expect(page).toHaveURL(/#cursed-tome$/);
+            await expect(frame(page)).toBeVisible();
+            await page.goBack();
+            await expectBackOnMap(page);
+            await expect(onMap(page)).toBeFocused();
+        });
+    }
+
+    test('locked, a press on the map only picks it', async ({ page }) => {
+        await openMap(page, { quests: [] });
+        await showOnMap(page);
+        await expect(onMap(page).getByText('Enter')).toHaveCount(0);
+        await pressRoom(page, '4');
+        await expect(list(page).locator('.library-panel__heading')).toHaveText('The Cursed Tome');
+        await page.waitForTimeout(700); // longer than the way in takes
+        await expect(page).toHaveURL(/#restoration$/);
+    });
+
+    test('cleared, with one of three steps done: in ruins, and the list says what is left without entering', async ({ page }) => {
+        const quest = (more) => ({ ...DRAWN, ...more });
+        const [{ name, defeat, befriend }] = dungeonRooms['4'].encountersDetailed;
+        const finished = [quest({ id: 'a' }), quest({ id: 'b', isEncounter: true, encounterName: name, prompt: defeat || befriend })];
+        await openMap(page, { quests: [], completed: [SWEEP], blueprints: 100, extra: { completedQuests: finished } });
+        await showOnMap(page); // on the phone this picks the wing in the map; the list follows
+        if (!isPhone()) await list(page).locator('[data-go-wing="5"]').press('Enter');
+        const row = list(page).locator('[data-go-room="4"]');
+        await expect(row).toContainText('In ruins, cleared');
+        await row.press('Enter');
+        await expect(list(page).locator('.library-panel__state'))
+            .toHaveText('In ruins. The room is cleared. Finish its restoration projects below to restore it.');
+        await expect(list(page).locator('.project-card')).toHaveCount(3);
+        await expect(list(page).getByRole('button', { name: 'Add to Quest Tracker' }).first()).toBeVisible();
+        await expect(list(page).getByRole('link', { name: 'Enter the room' })).toBeVisible();
+        await expect(map(page).locator('img.on[src$="/map-base.webp"]')).toHaveCount(1);
+        await expect(map(page).locator('img[src*="/room-4-"]')).toHaveCount(0); // the base shows it in ruins
+        await expect(page).toHaveURL(/#restoration$/);
+    });
+
     test('locked, it shows a message and the way to the map, and requests no picture', async ({ page }) => {
         const art = await setUp(page, { quests: [] });
         await open(page);

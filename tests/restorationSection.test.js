@@ -5,7 +5,7 @@ import { createRestorationQuest, initializeRestorationSection, RESTORATION_QUEST
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
 import { STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
-import { dungeonRooms, restorationProjects } from '../assets/js/character-sheet/data.js';
+import { cursedTomeRoom, dungeonRooms, libraryMap, restorationProjects, wings } from '../assets/js/character-sheet/data.js';
 import { DrawerManager } from '../assets/js/ui/DrawerManager.js';
 import { ignorePointerClicks } from '../assets/js/ui/ignorePointerClicks.js';
 import { getActiveTab, switchToTab } from '../assets/js/tabs.js';
@@ -339,6 +339,12 @@ describe('the map and the list together', () => {
         type: DUNGEON, roomNumber, isEncounter: true, encounterName: dungeonRooms[roomNumber].encountersDetailed[0].name
     });
     const clear = (...rooms) => rooms.flatMap((n) => [challenge(n), encounter(n)]);
+    /** Every room of a wing cleared, and every project done. */
+    const restoreWing = (wingId) => {
+        characterState[STORAGE_KEYS.COMPLETED_RESTORATION_PROJECTS] = Object.keys(restorationProjects)
+            .filter((id) => restorationProjects[id].wingId === wingId);
+        setQuests(clear(...wings[wingId].rooms));
+    };
 
     const ZOOM = '(max-width: 768px), (pointer: coarse)';
     const PICTURE = '(min-width: 1200px)';
@@ -472,7 +478,7 @@ describe('the map and the list together', () => {
         pressMap(mapRoom('15'));
         expect(live()).toBe("The Tearoom, Heart's Gallery, locked. 2 of 4 rooms cleared.");
         pressMap(mapRoom('14'));
-        expect(live()).toBe("The Ballroom, Heart's Gallery, restored. 2 of 4 rooms cleared.");
+        expect(live()).toBe("The Ballroom, Heart's Gallery, in ruins, cleared. 2 of 4 rooms cleared.");
         click($('[data-go-wing="2"]'));
         expect(live()).toBe('');
         click($('[data-go-room="15"]'));
@@ -528,7 +534,7 @@ describe('the map and the list together', () => {
         expect(document.querySelectorAll('.project-card')).toHaveLength(0);
     });
 
-    test('a room cleared by a quest updates the map, the row and the counts without losing the place', async () => {
+    test('a cleared room updates the row and the counts, a restored wing the map, without losing the place', async () => {
         mountOn('phone');
         setQuests([challenge('14')]);
         goTo('restoration');
@@ -538,10 +544,15 @@ describe('the map and the list together', () => {
         expect(requested('room-14-restored')).toBe(0);
         setQuests(clear('14'));
         await flush();
+        expect(requested('room-14-restored')).toBe(0);
+        expect($('[data-go-room="14"]').textContent).toContain('In ruins, cleared');
+        expect(panel().textContent).toContain('1 of 4 rooms cleared');
+
+        restoreWing('2');
+        await flush();
         expect(requested('room-14-restored')).toBe(1);
         expect(mapRoom('14').classList.contains('has-art')).toBe(true);
         expect($('[data-go-room="14"]').textContent).toContain('Restored');
-        expect(panel().textContent).toContain('1 of 4 rooms cleared');
         expect(shown()).toEqual(["Heart's Gallery", 4]);
     });
 
@@ -571,7 +582,7 @@ describe('the map and the list together', () => {
         pressMap(mapWing('4'));
         pressMap(mapRoom('21'));
         goTo('today');
-        setQuests(clear('21')); // meanwhile
+        restoreWing('4'); // meanwhile
         expect(requested('room-21-restored')).toBe(0);
         goTo('restoration');
         expect(shown()).toEqual(['The Throne Room', 4]);
@@ -622,7 +633,7 @@ describe('the map and the list together', () => {
         pressMap(mapRoom('14'));
         expect(panel().querySelector('img')).not.toBeNull();
         goTo('today');
-        setQuests(clear('14'));
+        restoreWing('2');
         expect(panel().querySelector('img')).toBeNull();
         goTo('restoration');
         expect(panel().querySelector('img').src).toContain('room-14-restored');
@@ -721,7 +732,7 @@ describe('the map and the list together', () => {
             main.tabIndex = -1;
             main.append(...document.body.childNodes);
             main.insertAdjacentHTML('beforeend',
-                '<div data-tab-panel="heart"><a href="#restoration">Back</a></div><div data-tab-panel="today"><button>Read</button></div>');
+                '<div data-tab-panel="heart"><a href="#restoration">Back</a></div><div data-tab-panel="cursed-tome"></div><div data-tab-panel="today"><button>Read</button></div>');
             document.body.append(main);
             document.body.insertAdjacentHTML('beforeend', '<nav><a href="#restoration">Restoration</a></nav>');
             mountOn(kind);
@@ -934,6 +945,36 @@ describe('the map and the list together', () => {
             media[ZOOM].dispatchEvent(new Event('change'));
             switchToTab('restoration');
             expect(document.activeElement).toBe(heading());
+        });
+
+        test('the Cursed Tome opens like the Heart, and Back focuses it in the map', async () => {
+            const tome = () => $('[data-tab-panel="cursed-tome"]');
+            setQuests([], [challenge('4')]);
+            pressMap(mapWing('5'));
+            arrive();
+            log.length = 0;
+            pressMap(mapRoom('4'));
+            await flush();
+            expect([isDark(), getActiveTab()]).toEqual([true, 'restoration']);
+            // The map goes into the pressed room, and into its own dark.
+            const [x, y, scale] = frame().querySelector('.library-map__stack').style.transform.match(/-?[\d.]+/g).map(Number);
+            const [centerX, centerY] = libraryMap.rooms['4'].center;
+            expect(x + centerX * scale).toBeCloseTo(200, -1);
+            expect(Math.abs(y + centerY * scale - 150)).toBeLessThan(150);
+            expect(frame().style.getPropertyValue('--room-back')).toBe(cursedTomeRoom.palette.back);
+            arrive();
+            await flush();
+            expect(getActiveTab()).toBe('cursed-tome');
+            expect(log).toEqual(['guard in restoration', 'guard in restoration until a pause', { top: 0, behavior: 'instant' }]);
+            expect(tome().classList.contains('tab-panel--at-once')).toBe(true);
+            expect($('[data-tab-panel="heart"]').classList.contains('tab-panel--at-once')).toBe(false);
+            expect(document.activeElement.id).toBe('main');
+
+            switchToTab('restoration');
+            expect(tome().classList.contains('tab-panel--at-once')).toBe(false);
+            expect(isDark()).toBe(false);
+            expect(heading().textContent).toBe('The Shadow Quarter'); // the press picked nothing
+            expect(document.activeElement).toBe(mapRoom('4'));
         });
 
         test('the place is kept: Back shows the wing that was picked', async () => {
