@@ -562,13 +562,14 @@ export function renderQuestCard(quest, index, listType = 'active', { previewRece
     // RewardCalculator's dollars-only base, and legacy saves predate add-time blueprints.
     // Preview the same amount completion will pay, for active quests only. Completed quests
     // already hold what was paid (applyBlueprintRewardToQuest folds the base in), and
-    // discarded quests never pay, so both are shown as recorded.
+    // discarded quests never pay, so both show the blueprints they recorded.
     if (listType === 'active' && !(Number(rewards.blueprints) > 0)) {
         const catalogBlueprints = calculateBlueprintReward(quest);
         if (catalogBlueprints > 0) rewards = { ...rewards, blueprints: catalogBlueprints };
     }
     // A project started from the Library is stored without the flat dollar base that every other
-    // quest type stores and that completion pays (RewardCalculator.getBaseRewards).
+    // quest type stores and that completion pays (RewardCalculator.getBaseRewards). Filled in for
+    // discarded projects too: other discarded quests show the base because they recorded it.
     if (quest.type === '🔨 Restoration Project' && listType !== 'completed' && !(rewards.dollars > 0)) {
         rewards.dollars = GAME_CONFIG.rewards.questBase.dollars;
     }
