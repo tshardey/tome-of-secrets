@@ -1,10 +1,12 @@
 /**
  * What a finished restoration project and a restored wing pay in XP and dollars. Asked by the
  * completion (QuestController), its preview (finishPreview.js) and RestorationController, which pay
- * it once, directly: it is no ADR-003 effect, so no multiplier or item changes it.
+ * it once, directly: it is no ADR-003 effect, so no multiplier or item changes it. The quest card
+ * (renderComponents.js) and the archive card (cardRenderer.js) only show it.
  */
 import { restorationProjects } from '../character-sheet/data.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
+import { RESTORATION_QUEST_TYPE } from '../services/completionCore.js';
 
 /** @typedef {{ xp: number, dollars: number }} Payout */
 
@@ -44,10 +46,11 @@ export function payoutParts({ xp, dollars }) {
 
 /**
  * What a quest's project pays, for the quest's card: '+60 XP'. The quest's own rewards never hold it.
- * @param {{ restorationData?: { projectId?: string } }} quest
+ * @param {{ type?: string, restorationData?: { projectId?: string } }} quest
  * @returns {string} '' when it is no restoration quest, or its project pays nothing of its own
  */
 export function questProjectPayText(quest) {
-    const project = restorationProjects[quest?.restorationData?.projectId];
+    if (quest?.type !== RESTORATION_QUEST_TYPE) return '';
+    const project = restorationProjects[quest.restorationData?.projectId];
     return payoutParts(projectPayout(project?.reward)).map((part) => `+${part}`).join(' ');
 }

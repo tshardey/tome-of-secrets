@@ -639,6 +639,8 @@ export function renderTomeArchiveCard(quest, index, frontImageUrl, cardTitle) {
 
     const rewards = quest.rewards && typeof quest.rewards === 'object' ? quest.rewards : {};
     // Legacy inkDrops/paperScraps on old completed quests are intentionally not shown.
+    // The quest does not record what its project paid, so this is the pay in today's data. A second
+    // copy of a quest (from a sync) shows it too, although only the first one finished was paid.
     const projectPay = questProjectPayText(quest);
     const hasRewards = (rewards.xp > 0) || (rewards.dollars > 0) || (rewards.blueprints > 0) || projectPay;
     if (hasRewards) {

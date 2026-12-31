@@ -10,7 +10,7 @@ import { restorationProjects, wings } from '../assets/js/character-sheet/data.js
 import { GAME_CONFIG } from '../assets/js/config/gameConfig.js';
 import { QuestController } from '../assets/js/controllers/QuestController.js';
 import { RestorationController } from '../assets/js/controllers/RestorationController.js';
-import { payoutParts, projectPayout, wingPayout } from '../assets/js/restoration/restorationRewards.js';
+import { payoutParts, projectPayout, questProjectPayText, wingPayout } from '../assets/js/restoration/restorationRewards.js';
 import { getRewardText } from '../assets/js/restoration/rewardText.js';
 import { createRestorationQuest } from '../assets/js/restoration/startProject.js';
 import { computeQuestCompletion } from '../assets/js/services/completionCore.js';
@@ -65,6 +65,25 @@ describe('projectPayout', () => {
         }
         expect(projectPayout(undefined)).toEqual({ xp: 0, dollars: 0 });
         expect(projectPayout({ type: 'special', dollars: 5, monsterXp: 5 })).toEqual({ xp: 0, dollars: 0 });
+    });
+});
+
+describe('questProjectPayText', () => {
+    test("a restoration quest says its project's pay", () => {
+        expect(questProjectPayText(questFor(SWEEP))).toBe('+60 XP');
+        expect(questProjectPayText(questFor(MEND))).toBe('+$30');
+        expect(questProjectPayText(questFor(VAULT))).toBe('');
+    });
+
+    test('another type of quest says nothing, even with restorationData', () => {
+        expect(questProjectPayText({ ...questFor(MEND), type: '♣ Side Quest' })).toBe('');
+    });
+
+    test('an unknown project or missing restorationData says nothing', () => {
+        const quest = questFor(MEND);
+        expect(questProjectPayText({ ...quest, restorationData: { projectId: 'no-such-project' } })).toBe('');
+        expect(questProjectPayText({ type: quest.type })).toBe('');
+        expect(questProjectPayText(undefined)).toBe('');
     });
 });
 
