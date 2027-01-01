@@ -4,14 +4,14 @@
  * What must hold for every built room, from its real data: it is registered and on the page, it asks for
  * the exported pictures, its colors can be read, and everything in its picture can be seen and pressed.
  * A new room is in here as soon as its data file exists; only its pictures are written out, in
- * fixtures/roomPictures.js. What is special about a room is in its own file (cursedTome.test.js,
+ * fixtures/roomFacts.js. What is special about a room is in its own file (cursedTome.test.js,
  * hallOfWhispers.test.js); what any room does is tested with the made-up one (roomControllerAnyRoom.test.js).
  */
 import fs from 'fs';
 import path from 'path';
 import { displayPieces, dungeonRooms } from '../assets/js/character-sheet/data.js';
 import { builtRooms, getRoom, HEART, projectsOfRoom, roomOfSection } from '../assets/js/restoration/rooms.js';
-import { ROOM_PICTURES } from './fixtures/roomPictures.js';
+import { ROOM_FACTS } from './fixtures/roomFacts.js';
 import { readRoom, ROOM_FILES } from './helpers/roomFiles.js';
 import { cornersOf, freeOf, geometryOf, pictureOf } from './helpers/roomGeometry.js';
 
@@ -105,7 +105,7 @@ describe.each(builtRooms().map((room) => [room.name, room]))('%s', (_name, room)
             const masks = Object.values(room.tints).flatMap(({ always, maskPrefix, pieces = [] }) =>
                 [always, ...pieces.flatMap((piece) => [`${maskPrefix}${piece}`, `${maskPrefix}${piece}-ruined`])]);
             const figures = Object.keys(room.figures).map((name) => room.sameFile?.[name] ?? name);
-            expect(names(new Set([...layers, ...masks, ...figures]))).toEqual(names(ROOM_PICTURES[room.key] ?? ['no list in fixtures/roomPictures.js']));
+            expect(names(new Set([...layers, ...masks, ...figures]))).toEqual(names(ROOM_FACTS[room.key]?.pictures ?? ['no list in fixtures/roomFacts.js']));
         });
 
         test('a figure is as large as the one whose file it shows', () => {

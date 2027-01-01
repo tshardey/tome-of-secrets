@@ -1,32 +1,30 @@
 const { test, expect } = require('./fixtures');
 const { inDatabase } = require('./helpers/database');
-const { findOverflow } = require('./helpers/overflow');
 const { serveArt } = require('./helpers/heartRoom');
-const { earned, passClickGuard, reload, roomPage, said, saved } = require('./helpers/roomPage');
+const { earned, passClickGuard, reload, roomPage, saved } = require('./helpers/roomPage');
 const { spotSight } = require('./helpers/spotSight');
-const projects = require('../../assets/data/restorationProjects.json');
 const room = require('../../assets/data/hallOfWhispersRoom.json');
+const { ROOM_FACTS } = require('../fixtures/roomFacts');
 
 /**
- * The Hall of Whispers, room 1 of the library (#hall-of-whispers), in a real browser: the way in, its
- * three steps, what is for sale, its thirteen spots and a sprint. The code it shares with the other
- * rooms has its own specs (heart-*.spec.js, room-placing, two-rooms, which also has a wide room).
+ * The Hall of Whispers, room 1 of the library (#hall-of-whispers), in a real browser: the way in, what is
+ * for sale and its thirteen spots. What every dungeon room does is in built-rooms.spec.js, and the code they share
+ * with the Heart has its own specs (heart-*.spec.js, room-placing, two-rooms, which also has a wide room).
  *
  * The repository has no room art: serveArt() answers every picture with one pixel.
  */
 
-const EVENING = new Date(2026, 11, 29, 20, 0);
 const [HALL, HEART] = ['hall-of-whispers', 'heart'];
 const [CLEAN, REPAIR, FUSE] = ['declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass'];
 const ALL = [CLEAN, REPAIR, FUSE];
-/** In paint order, bottom to top, written out: read from the room's data, a wrong order would agree with itself. */
-const FINISHED = ['ruined', 'shell', 'doors', 'statues', 'benches', 'mirrors', 'glow', 'glow-altar'];
+/** In paint order, bottom to top. */
+const FINISHED = ROOM_FACTS[room.key].finished;
 const FINISHED_AND_BOUGHT = [...FINISHED.slice(0, 6), 'mirrors-thorns-wall', 'mirrors-thorns', 'benches-iron', 'glow', 'glow-altar'];
 const [CAT, PAINTING] = ['tome-bound-cat', 'gilded-painting'];
 const EQUIPPED = [{ name: 'Tome-Bound Cat', type: 'Familiar' }, { name: 'Gilded Painting', type: 'Non-Wearable' }];
 
 const {
-    panel, part, frame, object, piece, sprint, inGroup, item, tints, spot, shownLayers, isInFrame, setUp, open, goTo, openDecorate, place, buy
+    panel, part, frame, object, piece, inGroup, item, tints, spot, shownLayers, isInFrame, setUp, open, goTo, openDecorate, place, buy
 } = roomPage(room);
 
 test.describe('The way in', () => {
@@ -62,103 +60,25 @@ test.describe('The way in', () => {
         await expect(map(page)).not.toHaveClass(/is-moving|entering/);
         await expect(onMap(page)).toBeFocused();
     });
-
-    test('a locked hall shows the message and the way to the map, and requests no picture', async ({ page }) => {
-        const art = await setUp(page, { quests: [] });
-        await open(page);
-        await expect(panel(page).getByText('This room is still locked.')).toBeVisible();
-        await expect(panel(page).getByRole('heading', { name: 'The Hall of Whispers' })).toBeVisible();
-        await expect(panel(page).getByRole('link', { name: 'Back to the map' })).toBeVisible();
-        await expect(frame(page)).toHaveCount(0);
-        await expect(panel(page).locator('button:visible')).toHaveCount(0);
-        await page.waitForTimeout(500);
-        expect(art.urls).toEqual([]);
-    });
 });
 
-test.describe('Three steps', () => {
-    for (const order of [[CLEAN, REPAIR, FUSE], [FUSE, REPAIR, CLEAN]]) {
-        test(`played in the order ${order.map((id) => projects[id].name).join(', ')}, each once, they end as the finished hall`, async ({ page }) => {
-            test.setTimeout(60_000);
-            await setUp(page, { completed: order, shown: [] });
-            await open(page);
-            await expect.poll(async () => (await saved(page, 'roomDecor')).shownRepairs, { timeout: 25_000 }).toEqual(order);
-            const repaired = order.map((id) => `Repaired: ${projects[id].name}.`);
-            expect((await said(page)).filter((text) => text.startsWith('Repaired'))).toEqual(repaired);
-            await expect(part(page, 'look')).toBeVisible({ timeout: 10_000 });
-            await expect.poll(() => shownLayers(page)).toEqual(FINISHED);
-
-            await reload(page);
-            await expect.poll(() => shownLayers(page)).toEqual(FINISHED);
-            await expect(part(page, 'progress')).toHaveText('3 of 3 projects repaired');
-            expect(await said(page)).toEqual([]);
-        });
-    }
-
-    test('the glass waits for both encounters; a step picked in the picture starts from here', async ({ page }) => {
-        await setUp(page, { blueprints: 60 });
-        await open(page);
-        const row = (id) => panel(page).locator(`[data-heart-row="${id}"]`);
-        const project = (id) => panel(page).locator(`.heart-project[data-project-id="${id}"]`);
-        await passClickGuard(page);
-        await row(FUSE).click();
-        await expect(project(FUSE)).toContainText("Complete both of this room's encounters first.");
-        await expect(project(FUSE).locator('[data-heart-start]')).toHaveCount(0);
-        await panel(page).locator(`.heart-outline[data-project-id="${REPAIR}"]`).focus();
-        await page.keyboard.press('Enter');
-        await expect(row(REPAIR)).toHaveAttribute('aria-expanded', 'true');
-        await project(REPAIR).locator('[data-heart-start]').click();
-        await expect(page).toHaveURL(/#quests$/);
-        await expect(page.locator('#active-assignments-container .quest-card').filter({ hasText: projects[REPAIR].name })).toHaveCount(1);
-    });
-
-    test('a finger on the picture meets the step under it, also at 320 px', async ({ page }, testInfo) => {
-        test.skip(testInfo.project.name !== 'phone', 'touch');
-        await page.setViewportSize({ width: 320, height: 568 });
-        await setUp(page);
-        await open(page);
-        await expect(frame(page)).toBeVisible();
-        for (const [id, { pin: [x, y] }] of Object.entries(room.projects)) {
-            await passClickGuard(page);
-            await frame(page).scrollIntoViewIfNeeded();
-            const at = await panel(page).locator('.heart-cam > svg').evaluate((svg, [px, py]) => {
-                const { left, top, width, height } = svg.getBoundingClientRect();
-                const { width: across, height: down } = svg.viewBox.baseVal;
-                return [left + (px / across) * width, top + (py / down) * height];
-            }, [x, y]);
-            await page.touchscreen.tap(...at);
-            await expect(panel(page).locator(`[data-heart-row="${id}"]`)).toHaveAttribute('aria-expanded', 'true');
-        }
-    });
-});
-
-test('a sprint runs, ends and pays the same points as in the Heart', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' }); // the camera is there at once
+test('a finger on the picture meets the step under it, also at 320 px', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'touch');
+    await page.setViewportSize({ width: 320, height: 568 });
     await setUp(page);
-    await page.clock.install({ time: EVENING });
-    const paid = {};
-    for (const section of [HALL, HEART]) {
-        await open(page, section);
-        await page.clock.runFor(600);
-        const readerWidth = async () => (await object(page, 'reader', section).boundingBox()).width;
-        const inWholeRoom = section === HALL && await readerWidth();
-        await sprint(page, 'start', section).click();
-        await expect(sprint(page, 'heading', section)).toHaveText('Reading');
-        if (section === HALL) {
-            await expect(object(page, 'reader')).toHaveClass(/\bon\b/);
-            await expect.poll(readerWidth).toBeGreaterThan(inWholeRoom * 1.5); // only then has the camera moved
-            expect(await isInFrame(page, '.heart-object[data-object="reader"]')).toBe(true);
-        }
-        await page.clock.fastForward('25:01');
-        await expect(sprint(page, 'heading', section)).toHaveText('You read for 25 minutes');
-        paid[section] = await sprint(page, 'points', section).textContent();
-        await page.clock.runFor(600);
-        await sprint(page, 'again', section).click();
-        await expect(sprint(page, 'heading', section)).toHaveText('Read here');
+    await open(page);
+    await expect(frame(page)).toBeVisible();
+    for (const [id, { pin: [x, y] }] of Object.entries(room.projects)) {
+        await passClickGuard(page);
+        await frame(page).scrollIntoViewIfNeeded();
+        const at = await panel(page).locator('.heart-cam > svg').evaluate((svg, [px, py]) => {
+            const { left, top, width, height } = svg.getBoundingClientRect();
+            const { width: across, height: down } = svg.viewBox.baseVal;
+            return [left + (px / across) * width, top + (py / down) * height];
+        }, [x, y]);
+        await page.touchscreen.tap(...at);
+        await expect(panel(page).locator(`[data-heart-row="${id}"]`)).toHaveAttribute('aria-expanded', 'true');
     }
-    expect(paid[HALL]).toBe('+30 points');
-    expect(paid[HEART]).toBe(paid[HALL]);
-    await expect(sprint(page, 'balance', HEART)).toHaveText('60 points saved');
 });
 
 test.describe('What is for sale', () => {
@@ -271,43 +191,4 @@ test.describe('The thirteen spots', () => {
             }
         });
     }
-});
-
-test('with every picture failing, the hall says so and its steps can still be started', async ({ page }) => {
-    const art = await setUp(page, { completed: [FUSE], shown: [], blueprints: 60 });
-    art.fail = true;
-    await open(page);
-    await expect(panel(page).getByText("The room's pictures didn't load.")).toBeVisible();
-    expect((await saved(page, 'roomDecor')).shownRepairs).toEqual([]); // played another day
-    await passClickGuard(page);
-    await panel(page).locator(`[data-heart-row="${CLEAN}"]`).click();
-    await panel(page).locator(`.heart-project[data-project-id="${CLEAN}"] [data-heart-start]`).click();
-    await expect(page).toHaveURL(/#quests$/);
-});
-
-test('nothing is too wide or too small to press, in the hall and on Decorate', async ({ page }, testInfo) => {
-    await setUp(page, { completed: [REPAIR], shown: [REPAIR], extra: { equippedItems: EQUIPPED } });
-    await open(page);
-    const sizes = testInfo.project.name === 'phone' ? [[390, 844], [390, 650], [320, 568]] : [[1280, 800], [820, 800]];
-    const check = async (screen) => {
-        for (const [width, height] of sizes) {
-            await page.setViewportSize({ width, height });
-            await page.waitForTimeout(200);
-            // .anchor-link is the small # that the whole site puts behind its headings.
-            const small = await panel(page).locator('button:visible, a:not(.anchor-link):visible, select:visible').evaluateAll((all) => all
-                .map((el) => [el.textContent.trim().slice(0, 30), el.getBoundingClientRect()])
-                .filter(([, { width: w, height: h }]) => w < 43.5 || h < 43.5).map(([text]) => text));
-            expect(small, `${screen} at ${width}`).toEqual([]);
-            const wide = await page.evaluate(([source, vw]) =>
-                new Function(`return (${source})`)()(document.querySelector('[data-tab-panel="hall-of-whispers"]'), vw), [findOverflow.toString(), width]);
-            // Through a spot's camera the picture is larger than its frame.
-            expect(wide.filter((name) => !name.includes('clipped by div.heart-frame')), `${screen} at ${width}`).toEqual([]);
-            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-        }
-    };
-    await check('the hall');
-    await page.setViewportSize({ width: sizes[0][0], height: sizes[0][1] });
-    await openDecorate(page);
-    await spot(page, 'bench-4').click();
-    await check('Decorate');
 });
