@@ -437,7 +437,7 @@ To bring a changed picture to the page, start with the change in `map/` in the m
    ```
 
 5. **Look at it on the page,** at phone and computer width: all locked, all restored, and a mix. `validate-data` does not look at the pictures.
-6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `library-map/v2` where it says `heart/v3`. It is public, so it is the maintainer's to run or approve.
+6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `DIR=library-map/v2`. It is public, so it is the maintainer's to run or approve.
 
 The 57 files are:
 
@@ -464,54 +464,65 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 
 | Folder | `imageBase` is in | Filled from | Files | Online since |
 |---|---|---|---|---|
-| `heart/v3` | `heartRoom.json` | `hall-v3/`, all of it | 73, 4.9 MB | not yet |
-| `heart/v2` | nothing, once `heart/v3` is merged | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
-| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 42, 0.8 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31; [the eight for the hall](#eight-more-for-the-hall-of-whispers) (16 files) not yet |
+| `heart/v3` | `heartRoom.json` | `hall-v3/`, all of it | 73, 4.9 MB | 2026-12-31 |
+| `heart/v2` | nothing | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
+| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 42, 0.8 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31; [the eight for the hall](#eight-more-for-the-hall-of-whispers) (16 files) by 2027-01-01 |
 | `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | 2026-12-31 |
+| `hall-of-whispers/v1` | `hallOfWhispersRoom.json` | `hall-of-whispers/export/`, all of it | 38, 1.4 MB | 2027-01-01 |
 | `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
 | `heart/v1` | nothing | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
 
 **Every published folder stays online for good,** `heart/v1` and `heart/v2` too: a page opened before a change still asks for the old one.
 
-### 1. Fill the folder, in the main checkout
-
-Git ignores `assets/images/heart/`, `assets/images/pieces/` and `assets/images/cursed-tome/`. From the main checkout's root:
+**The steps below are for one folder at a time.** Set `DIR` to the table's first column and `FROM` to its third, and run them in the same shell, from the main checkout's root. A new room is one more row in the table, and its folder one more line in `.gitignore`:
 
 ```bash
-mkdir -p assets/images/heart/v3 assets/images/pieces/v1 assets/images/cursed-tome/v1
-cp .superpowers/heart-of-the-library/hall-v3/*.webp assets/images/heart/v3/
+DIR=hall-of-whispers/v1
+FROM=hall-of-whispers/export
+```
+
+### 1. Fill the folder, in the main checkout
+
+```bash
+git check-ignore -q "assets/images/$DIR/x.webp" || echo "STOP: git does not ignore this folder"
+mkdir -p "assets/images/$DIR"
+cp ".superpowers/heart-of-the-library/$FROM"/*.webp "assets/images/$DIR/"
+ls "assets/images/$DIR" | wc -l   # the number in the table
+```
+
+`pieces/v1` is filled another way, because `pieces/export/` also holds what was not chosen. Instead of the `cp` above:
+
+```bash
 for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/data/displayPieces.json', encoding='utf8'))['pieces'])" | tr -d '\r'); do
   from=pieces/export; [ $id = the-excavation ] && from=cursed-tome/pieces
   cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp assets/images/pieces/v1/
 done
-cp .superpowers/heart-of-the-library/cursed-tome/export/*.webp assets/images/cursed-tome/v1/
-for f in heart/v3 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 42 and 39
 ```
 
-`<checkout>` is the one with the pieces' entries, so nothing of `pieces/export/` that was not chosen comes along. Never upload `source/`.
+`<checkout>` is the one with the pieces' entries. Never upload `source/`.
 
 ### 2. Upload, each file once
 
 The Supabase CLI in the Docker image needs no storage key, because it is logged in. **Run it from the main checkout and without `-p`:** the login lies in a volume of the default Docker project. With another project name the volume is a new, empty one, and every file fails.
 
 ```bash
-docker compose run --rm -T dev bash -c 'cd /workspace && for f in assets/images/heart/v3/*.webp; do
-  supabase storage cp "$f" "ss:///tome-of-secrets-images/heart/v3/$(basename "$f")" \
+docker compose run --rm -T -e DIR="$DIR" dev bash -c 'cd /workspace && for f in assets/images/"$DIR"/*.webp; do
+  supabase storage cp "$f" "ss:///tome-of-secrets-images/$DIR/$(basename "$f")" \
     --remote --experimental --yes --cache-control "max-age=31536000" || echo "FAILED $f"
 done'
 ```
 
-Then the same with `pieces/v1` and with `cursed-tome/v1` in both paths. Try one file first and check it (step 3). For a file that failed, run its line again, not the whole loop: `storage cp` does not overwrite, so a file that is already there answers `KeyAlreadyExists`.
+Try one file first and check it (step 3). For a file that failed, run its line again, not the whole loop: `storage cp` does not overwrite, so a file that is already there answers `KeyAlreadyExists`.
 
-With a storage key instead of the login, `scripts/upload-images-to-supabase.mjs` uploads a whole folder. Set `LOCAL_IMAGES_DIR=assets/images/heart/v3`, `OBJECT_PREFIX=heart/v3` (no slash in front, or Git Bash makes it a Windows path) and `CACHE_CONTROL=max-age=31536000`, and run it with `DRY_RUN=1` first. The other settings are at the top of the script. Type the key with `read -rs`, so it stays out of the shell history.
+With a storage key instead of the login, `scripts/upload-images-to-supabase.mjs` uploads a whole folder. Set `LOCAL_IMAGES_DIR=assets/images/$DIR`, `OBJECT_PREFIX=$DIR` (no slash in front, or Git Bash makes it a Windows path) and `CACHE_CONTROL=max-age=31536000`, and run it with `DRY_RUN=1` first. The other settings are at the top of the script. Type the key with `read -rs`, so it stays out of the shell history.
 
 ### 3. Check every file with a real download
 
-Not with `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: private, no-cache` whatever was set. From the main checkout's root, with `images_cdn_base` from `_config.supabase.yml`:
+Not with `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: private, no-cache` whatever was set. With `images_cdn_base` from `_config.supabase.yml`:
 
 ```bash
 CDN=<images_cdn_base>
-for f in assets/images/{heart/v3,pieces/v1,cursed-tome/v1}/*.webp; do
+for f in assets/images/"$DIR"/*.webp; do
   curl -s -D /tmp/head -o /tmp/body -H "Origin: https://tome-of-secrets.com" "$CDN/${f#assets/images/}"
   grep -q '^HTTP[^ ]* 200' /tmp/head && grep -qi '^content-type: image/webp' /tmp/head \
     && grep -qi '^cache-control:.*max-age=31536000' /tmp/head && grep -qi '^access-control-allow-origin:' /tmp/head \
