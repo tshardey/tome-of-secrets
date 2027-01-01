@@ -831,6 +831,49 @@ test.describe('Objects in the room', () => {
             }
         });
 
+        for (const { name, room, theme, look } of [
+            { name: 'the Heart, dark', room: null, theme: 'dark', look: BURGUNDY },
+            { name: 'the Heart, light', room: null, theme: 'light', look: BURGUNDY },
+            { name: 'stone', room: testRoom, theme: 'dark', look: { 'test-walls': { stone: { dodge: '#664d33', multiply: '#867d74' } } } },
+        ]) {
+            test(`the first color fades in from nothing, not from the color of the text: ${name}`, async ({ page }) => {
+                await serveArt(page, ...(room ? ['test-room/v1'] : []));
+                const { show, root } = await openScene(page, room);
+                await show({ ...REPAIRS, theme });
+                const starts = await page.evaluate(async (save) => {
+                    void window.showRoom(save);
+                    const tints = [...document.querySelectorAll('#test-frame .heart-tint')];
+                    const fades = new Map();
+                    const until = performance.now() + 5000;
+                    const isReady = () => fades.size > 0 && [...fades.keys()].every((el) => el.matches('.on') && el.children.length);
+                    while (!isReady() && performance.now() < until) {
+                        // Hold each fade of a color as soon as it is there.
+                        for (const el of tints) {
+                            const fade = el.getAnimations().find(({ transitionProperty }) => transitionProperty === 'color');
+                            if (fade && !fades.has(el)) { fade.pause(); fades.set(el, fade); }
+                        }
+                        await new Promise(requestAnimationFrame);
+                    }
+                    return [...fades].flatMap(([el, fade]) => {
+                        fade.currentTime = 0;
+                        return [...el.children].map((cut) => getComputedStyle(cut).backgroundColor);
+                    });
+                }, { ...REPAIRS, theme, look });
+                expect(starts.length).toBeGreaterThan(0);
+                expect([...new Set(starts)]).toEqual(['rgba(0, 0, 0, 0)']);
+                await expect(root.locator('.heart-tint.on')).toHaveCount(room ? 2 : 1);
+            });
+        }
+
+        test('pictures fade where they are: they never slide to a new place or size', async ({ page }) => {
+            await serveArt(page);
+            const { root, show } = await openScene(page);
+            await show({ places: { 'wall-1': 'gilded-painting' }, reader: 'reading' });
+            const animated = await root.evaluate((el) => [...new Set([...el.querySelectorAll('img')]
+                .flatMap((img) => getComputedStyle(img).transitionProperty.split(', ')))]);
+            expect(animated.filter((property) => property !== 'none')).toEqual(['opacity']);
+        });
+
         test('colors fade, except with reduced motion', async ({ page }) => {
             await serveArt(page);
             const { root, show } = await openScene(page);

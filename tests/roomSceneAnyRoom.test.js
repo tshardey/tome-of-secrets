@@ -100,6 +100,8 @@ test('draws the stack of the room it is given', async () => {
 
 describe('once the frame has a size', () => {
     let resize, observed;
+    const realRatio = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const setRatio = (value) => Object.defineProperty(window, 'devicePixelRatio', { value, configurable: true });
 
     beforeEach(() => {
         observed = [];
@@ -109,7 +111,11 @@ describe('once the frame has a size', () => {
             disconnect() { observed.length = 0; }
         };
     });
-    afterEach(() => { delete window.ResizeObserver; });
+    afterEach(() => {
+        delete window.ResizeObserver;
+        delete window.matchMedia;
+        Object.defineProperty(window, 'devicePixelRatio', realRatio);
+    });
 
     /** The box an element is drawn in, in px: its own, after its transform. A mirrored one starts at its right. */
     const drawn = ({ style }) => {
@@ -120,9 +126,10 @@ describe('once the frame has a size', () => {
     const inPx = ([left, top, width, height], w, h) => [left * w, top * h, width * w, height * h].map((n) => n / 100);
     const expectBox = (el, box, w, h) => {
         drawn(el).forEach((n, i) => expect(n).toBeCloseTo(inPx(box, w, h)[i], 6));
-        // Whole px, so that there is nothing to round; and no fewer than it is drawn with, or it would be blurred.
+        // Whole px of the screen, so that there is nothing to round; and no fewer than it is drawn with, or it would be blurred.
         [[el.style.width, drawn(el)[2]], [el.style.height, drawn(el)[3]]].forEach(([own, seen]) => {
-            expect(parseFloat(own)).toBe(Math.ceil(Number(Math.abs(seen).toFixed(6))));
+            const ratio = window.devicePixelRatio;
+            expect(parseFloat(own) * ratio).toBeCloseTo(Math.ceil(Number((Math.abs(seen) * ratio).toFixed(6))), 6);
         });
     };
 
@@ -150,11 +157,36 @@ describe('once the frame has a size', () => {
         expectBox(tints()[0].children[1], testRoom.layers.window, 617, 347);
     });
 
-    test('the end of the scene ends the watching', () => {
-        const { scene } = mount();
+    test('another zoom or screen places everything again, each time; the end of the scene ends the watching', async () => {
+        const asked = [];
+        window.matchMedia = (query) => {
+            const listeners = new Set();
+            asked.push({ query, listeners });
+            return { matches: false, addEventListener: (_, f) => listeners.add(f), removeEventListener: (_, f) => listeners.delete(f) };
+        };
+        const change = (ratio) => {
+            setRatio(ratio);
+            const { listeners } = asked.findLast(({ query }) => query.includes('resolution'));
+            [...listeners].forEach((listener) => listener());
+        };
+        const watching = () => asked.flatMap(({ listeners }) => [...listeners]).length;
+        const { show, layer, tints, scene } = mount();
+        await show({ stone: true, repaired: [MEND] });
+        await flush();
+        change(1.25);
+        expect(layer('window').style.width).toMatch(/%$/); // no size yet, so nothing to place exactly
+        resize(617, 347);
+        for (const ratio of [1.25, 2.625, 1.1]) {
+            change(ratio);
+            expectBox(layer('window'), testRoom.layers.window, 617, 347);
+            expectBox(tints()[1].children[0], testRoom.masks['stone-walls'], 617, 347);
+            expect(asked.at(-1).query).toBe(`(resolution: ${ratio}dppx)`);
+            expect(watching()).toBe(1);
+        }
         expect(observed).toHaveLength(1);
         scene.destroy();
         expect(observed).toHaveLength(0);
+        expect(watching()).toBe(0);
     });
 });
 

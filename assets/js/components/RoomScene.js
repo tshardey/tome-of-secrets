@@ -185,13 +185,14 @@ function placeInPercent({ style }, [left, top, width, height], isFlipped) {
 }
 
 /**
- * Exactly, in a frame of this size. A browser rounds left, top, width and height to whole px, each layer by
- * itself, and the camera would enlarge the difference to visible steps. It does not round a transform: so the
- * element has whole px, no fewer than it needs, and the transform takes it to its real place and size.
+ * Exactly, in a frame of this size. A browser rounds left, top, width and height to whole px of the screen, each
+ * layer by itself, and the camera would enlarge the difference to visible steps. It does not round a transform: so
+ * the element has whole px of the screen, no fewer than it needs, and the transform takes it to its real place and size.
  */
 function placeExactly({ style }, [left, top, width, height], isFlipped, frame) {
     const [x, y, w, h] = [left * frame.width, top * frame.height, width * frame.width, height * frame.height].map((n) => n / 100);
-    const [wholeW, wholeH] = [Math.ceil(w), Math.ceil(h)];
+    const ratio = window.devicePixelRatio || 1;
+    const [wholeW, wholeH] = [w, h].map((n) => Math.ceil(n * ratio) / ratio);
     Object.assign(style, {
         left: '0px', top: '0px', width: `${wholeW}px`, height: `${wholeH}px`, transformOrigin: '0 0',
         transform: `translate(${isFlipped ? x + w : x}px, ${y}px) scale(${(isFlipped ? -w : w) / wholeW}, ${h / wholeH})`
@@ -199,25 +200,52 @@ function placeExactly({ style }, [left, top, width, height], isFlipped, frame) {
 }
 
 /**
- * Places what is given to `place`, and all of it again whenever the frame's size changes.
+ * Calls back whenever a px of the page becomes more or fewer px of the screen: the browser's zoom, or a window
+ * moved to another screen. The size of things in the page may stay the same then.
+ * @returns {() => void} Ends the watching
+ */
+function watchPixelRatio(onChange) {
+    if (typeof window.matchMedia !== 'function') return () => {};
+    let query;
+    const watch = () => {
+        query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+        query.addEventListener?.('change', changed);
+    };
+    const stop = () => query.removeEventListener?.('change', changed);
+    function changed() {
+        stop();
+        watch(); // it asks about one ratio only
+        onChange();
+    }
+    watch();
+    return stop;
+}
+
+/**
+ * Places what is given to `place`, and all of it again whenever the frame's size or the screen's px change.
  * @param {HTMLElement} cam - As large as the inside of the frame
  */
 function createPlacer(cam) {
     const placed = [];
     let size = null;
+    const placeAll = () => placed.forEach((args) => placeExactly(...args, size));
     const observer = typeof ResizeObserver === 'function' && new ResizeObserver(([{ contentRect: { width, height } }]) => {
         if (width === 0 || height === 0) return; // the page is hidden
         size = { width, height };
-        placed.forEach((args) => placeExactly(...args, size));
+        placeAll();
     });
     if (observer) observer.observe(cam);
+    const stopWatching = watchPixelRatio(() => { if (size) placeAll(); });
     return {
         place(el, box, isFlipped = false) {
             placed.push([el, box, isFlipped]);
             if (size) placeExactly(el, box, isFlipped, size);
             else placeInPercent(el, box, isFlipped);
         },
-        stop: () => observer && observer.disconnect()
+        stop() {
+            if (observer) observer.disconnect();
+            stopWatching();
+        }
     };
 }
 

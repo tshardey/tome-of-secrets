@@ -1,4 +1,4 @@
-const { test, expect } = require('./fixtures');
+const { test: base, expect, blockOffSite } = require('./fixtures');
 const { openScene } = require('./helpers/sceneFrame');
 const { MEND, SEAL, SWEEP, TEST_GROUPS, testRoom, wideTestRoom } = require('../helpers/testRoom');
 const { pieces } = require('../../assets/data/displayPieces.json');
@@ -15,9 +15,23 @@ const RAVEN = 'raven-familiar';
 const MOTH = Object.keys(pieces).find((id) => id.includes('moth'));
 const [RED] = TEST_GROUPS.find(({ id }) => id === 'test-walls').items;
 
-/** Device px per px. Three, as on a phone: the edges can be read more finely. */
-const DENSITY = 3;
-test.use({ deviceScaleFactor: DENSITY });
+/**
+ * A page in a Chrome of its own, whose px of the screen are `ratio` to a px of the page, as with the browser's
+ * zoom. Not Playwright's deviceScaleFactor: under it Chrome rounds to px of the page, which no real screen does.
+ */
+const test = base.extend({
+    ratio: [1, { option: true }],
+    deviceScaleFactor: async ({}, use) => { await use(undefined); }, // or Playwright pretends one
+    page: async ({ playwright, channel, launchOptions, baseURL, ratio }, use) => {
+        const args = [...(launchOptions.args ?? []), `--force-device-scale-factor=${ratio}`, '--window-size=900,900'];
+        const browser = await playwright.chromium.launch({ ...launchOptions, channel, args });
+        const context = await browser.newContext({ baseURL, viewport: null });
+        await blockOffSite(context);
+        await use(await context.newPage());
+        await browser.close();
+    }
+});
+test.skip(({ isMobile }) => isMobile, 'the picture is the same, and a real scale leaves no room for a pretended phone');
 
 /** A picture with the white mark, transparent elsewhere. An SVG, because it is sharp at every size. */
 const PICTURE = (() => {
@@ -25,6 +39,9 @@ const PICTURE = (() => {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" preserveAspectRatio="none">
         <rect x="${left}" y="${top}" width="${right - left}" height="${bottom - top}" fill="#fff"/></svg>`;
 })();
+
+const servePicture = (page) => page.route(/\/assets\/images\/(test-room|pieces)\/v1\//, (route) =>
+    route.fulfill({ contentType: 'image/svg+xml', body: PICTURE }));
 
 /** Where the data puts the box of a thing, in percent of the room. */
 function boxOf(room, { layer, object, spot, piece, mask, points }) {
@@ -60,7 +77,7 @@ function expectedMark(room, thing, { width, height }, [x, y, zoom]) {
 }
 
 /** The edges of the white area on a screenshot, to a fraction of a px: its gray edge px count by their brightness. */
-function paintedMark(page, png, [left, top, right, bottom]) {
+function paintedMark(page, png, [left, top, right, bottom], ratio) {
     return page.evaluate(async ({ data, x, y, density }) => {
         const image = new Image();
         image.src = `data:image/png;base64,${data}`;
@@ -79,66 +96,100 @@ function paintedMark(page, png, [left, top, right, bottom]) {
         const [y0, y1] = edges(context.getImageData(x, 0, 1, image.height));
         return [x0, y0, x1, y1].map((n) => n / density);
     }, {
-        data: png.toString('base64'), density: DENSITY,
-        x: Math.round(((left + right) / 2) * DENSITY), y: Math.round(((top + bottom) / 2) * DENSITY)
+        data: png.toString('base64'), density: ratio,
+        x: Math.round(((left + right) / 2) * ratio), y: Math.round(((top + bottom) / 2) * ratio)
     });
 }
 
-for (const { name, room, size, cameras } of [
+const CASES = [
     { name: 'a wide room, whole px', room: wideTestRoom, size: [617, 347], cameras: ['room', 'right-wall', 'left'] },
     { name: 'a wide room, a fraction of a px', room: wideTestRoom, size: [331.6, 186.7], cameras: ['room', 'vault'] },
     { name: 'a square room', room: testRoom, size: [553.4, 553.4], cameras: ['room', 'vault'] },
-]) {
-    test(`every layer, mask, piece and outline is painted where the data says, whole and zoomed: ${name}`, async ({ page }) => {
-        test.setTimeout(60_000);
-        await page.setViewportSize({ width: 700, height: 700 });
-        await page.emulateMedia({ reducedMotion: 'reduce' }); // the camera arrives at once
-        await page.route(/\/assets\/images\/(test-room|pieces)\/v1\//, (route) => route.fulfill({ contentType: 'image/svg+xml', body: PICTURE }));
-        const { root, show } = await openScene(page, room);
-        await root.evaluate((el, [width, height]) => {
-            Object.assign(el.style, { width: `${width + 2}px`, height: `${height + 2}px`, aspectRatio: 'auto', borderColor: '#000', borderRadius: 0 });
-            const sheet = document.createElement('style');
-            // One thing at a time, white on black, its color laid on without blending.
-            sheet.textContent = `#test-frame { background: #000 !important; }
-                #test-frame :is(img, .heart-tint, .heart-tint__cut, svg *) { visibility: hidden !important; }
-                #test-frame .is-measured { visibility: visible !important; fill: #fff; }
-                #test-frame .heart-tint { mix-blend-mode: normal !important; color: #fff !important; }`;
-            document.head.append(sheet);
-        }, size);
-        await show({
-            completed: [SWEEP, MEND, SEAL], shown: [SWEEP, MEND, SEAL], reader: 'reading', atmospheres: ['the-candlight-study'],
-            places: { 'floor-1': RAVEN, 'floor-2': MOTH, 'wall-1': 'gilded-painting' }, look: { 'test-walls': RED }
-        });
-        await expect(root.locator('.heart-tint.on')).toHaveCount(2);
-        await expect(root.locator('.heart-piece.on')).toHaveCount(6);
+];
 
-        const things = await root.evaluate((el) => [...el.querySelectorAll('img.on, .heart-tint.on > *, polygon')].map((node, i) => {
-            node.dataset.measure = i;
-            const { layer, object, spot, piece } = node.dataset;
-            const mask = node.style.maskImage?.match(/([^/]+)\.webp/)?.[1];
-            return { layer, object, spot, piece, mask, points: node.getAttribute('points') };
-        }));
-        const kinds = ['layer', 'object', 'piece', 'mask', 'points'];
-        const measured = Object.fromEntries(kinds.map((kind) => [kind, 0]));
-        const wrong = [];
-        for (const camera of cameras) {
-            await page.evaluate((to) => window.lookAt(to), camera);
-            for (const [i, thing] of things.entries()) {
-                const want = expectedMark(room, thing, { width: size[0], height: size[1] }, room.cameras[camera]);
-                const isInside = want[0] > 6 && want[1] > 6 && want[2] < size[0] - 6 && want[3] < size[1] - 6;
-                if (!isInside) continue; // the camera shows only a part of it
-                await root.evaluate((el, n) => {
-                    el.querySelector('.is-measured')?.classList.remove('is-measured');
-                    el.querySelector(`[data-measure="${n}"]`).classList.add('is-measured');
-                }, i);
-                const png = await page.screenshot({ clip: { x: 1, y: 1, width: Math.floor(size[0]), height: Math.floor(size[1]) } });
-                const got = await paintedMark(page, png, want);
-                const off = got.map((n, side) => Number((n - want[side]).toFixed(3)));
-                if (off.some((n) => Math.abs(n) > 0.05)) wrong.push(`${camera}: ${JSON.stringify(thing)} is off by ${off}`);
-                measured[kinds.find((kind) => thing[kind])] += 1;
-            }
+// 3 is a phone; 2.625 is another, where no px of the page is a whole number of px of the screen; 1.25 is a zoom.
+for (const ratio of [3, 2.625, 1.25]) {
+    test.describe(`${ratio} px of the screen to a px`, () => {
+        test.use({ ratio });
+
+        for (const { name, room, size, cameras } of CASES) {
+            test(`every layer, mask, piece and outline is painted where the data says, whole and zoomed: ${name}`, async ({ page, ratio }) => {
+                test.setTimeout(60_000);
+                expect(await page.evaluate(() => window.devicePixelRatio)).toBeCloseTo(ratio, 4); // or this tests nothing
+                await page.emulateMedia({ reducedMotion: 'reduce' }); // the camera arrives at once
+                await servePicture(page);
+                const { root, show } = await openScene(page, room);
+                await root.evaluate((el, [width, height]) => {
+                    Object.assign(el.style, { width: `${width}px`, height: `${height}px`, aspectRatio: 'auto', border: 0, borderRadius: 0 });
+                    const sheet = document.createElement('style');
+                    // One thing at a time, white on black, its color laid on without blending.
+                    sheet.textContent = `#test-frame { background: #000 !important; }
+                        #test-frame :is(img, .heart-tint, .heart-tint__cut, svg *) { visibility: hidden !important; }
+                        #test-frame .is-measured { visibility: visible !important; fill: #fff; }
+                        #test-frame .heart-tint { mix-blend-mode: normal !important; color: #fff !important; }`;
+                    document.head.append(sheet);
+                }, size);
+                await show({
+                    completed: [SWEEP, MEND, SEAL], shown: [SWEEP, MEND, SEAL], reader: 'reading', atmospheres: ['the-candlight-study'],
+                    places: { 'floor-1': RAVEN, 'floor-2': MOTH, 'wall-1': 'gilded-painting' }, look: { 'test-walls': RED }
+                });
+                await expect(root.locator('.heart-tint.on')).toHaveCount(2);
+                await expect(root.locator('.heart-piece.on')).toHaveCount(6);
+
+                const things = await root.evaluate((el) => [...el.querySelectorAll('img.on, .heart-tint.on > *, polygon')].map((node, i) => {
+                    node.dataset.measure = i;
+                    const { layer, object, spot, piece } = node.dataset;
+                    const mask = node.style.maskImage?.match(/([^/]+)\.webp/)?.[1];
+                    return { layer, object, spot, piece, mask, points: node.getAttribute('points') };
+                }));
+                const kinds = ['layer', 'object', 'piece', 'mask', 'points'];
+                const measured = Object.fromEntries(kinds.map((kind) => [kind, 0]));
+                const wrong = [];
+                for (const camera of cameras) {
+                    await page.evaluate((to) => window.lookAt(to), camera);
+                    for (const [i, thing] of things.entries()) {
+                        const want = expectedMark(room, thing, { width: size[0], height: size[1] }, room.cameras[camera]);
+                        const isInside = want[0] > 6 && want[1] > 6 && want[2] < size[0] - 6 && want[3] < size[1] - 6;
+                        if (!isInside) continue; // the camera shows only a part of it
+                        await root.evaluate((el, n) => {
+                            el.querySelector('.is-measured')?.classList.remove('is-measured');
+                            el.querySelector(`[data-measure="${n}"]`).classList.add('is-measured');
+                        }, i);
+                        const png = await page.screenshot({ clip: { x: 0, y: 0, width: Math.floor(size[0]), height: Math.floor(size[1]) } });
+                        const got = await paintedMark(page, png, want, ratio);
+                        const off = got.map((n, side) => Number((n - want[side]).toFixed(3)));
+                        // Chrome draws the soft edge of a shape in steps of a quarter px of the screen.
+                        const limit = thing.points ? Math.max(0.05, 0.125 / ratio) : 0.05;
+                        if (off.some((n) => Math.abs(n) > limit)) wrong.push(`${camera}: ${JSON.stringify(thing)} is off by ${off}`);
+                        measured[kinds.find((kind) => thing[kind])] += 1;
+                    }
+                }
+                expect(wrong).toEqual([]);
+                for (const kind of kinds) expect(measured[kind], kind).toBeGreaterThan(1); // or this tests nothing
+            });
         }
-        expect(wrong).toEqual([]);
-        for (const kind of kinds) expect(measured[kind], kind).toBeGreaterThan(1); // or this tests nothing
     });
 }
+
+test('another zoom places everything again, each time, though the picture keeps its size', async ({ page }) => {
+    await servePicture(page);
+    const { root, show } = await openScene(page, wideTestRoom);
+    await show({ completed: [MEND], shown: [MEND], look: { 'test-walls': RED } });
+    await expect(root.locator('.heart-tint.on')).toHaveCount(2);
+    await root.evaluate((el) => { el.style.border = 0; }); // its width in px follows the zoom, and the picture's size with it
+    const devTools = await page.context().newCDPSession(page);
+    const inScreenPx = () => root.evaluate((el) => {
+        const sizes = [...el.querySelectorAll('img[data-layer], .heart-tint__cut')].flatMap(({ style }) => [style.width, style.height]);
+        return { ratio: window.devicePixelRatio, width: el.getBoundingClientRect().width, areWhole: sizes.every((size) => {
+            const px = parseFloat(size) * window.devicePixelRatio;
+            return size.endsWith('px') && Math.abs(px - Math.round(px)) < 0.01; // Chrome gives six digits of a size
+        }) };
+    });
+    const { width } = await inScreenPx();
+    for (const ratio of [1.25, 2.625, 1.5, 1]) {
+        // As with a real zoom, the window gets fewer px of the page. Without that, Chrome's tools tell the page nothing.
+        const [windowWidth, windowHeight] = [1200, 900].map((n) => Math.round(n / ratio));
+        await devTools.send('Emulation.setDeviceMetricsOverride', { width: windowWidth, height: windowHeight, deviceScaleFactor: ratio, mobile: false });
+        await expect.poll(inScreenPx).toEqual({ ratio, width, areWhole: true });
+    }
+});

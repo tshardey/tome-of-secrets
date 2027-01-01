@@ -236,6 +236,7 @@
 .heart-tint {
     position: absolute;
     inset: 0;
+    color: transparent; /* the first color fades in from here, not from the pale color of the page's text */
     opacity: 0;
     pointer-events: none;
     mix-blend-mode: color;
