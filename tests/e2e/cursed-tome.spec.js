@@ -1,7 +1,8 @@
-const { test, expect, waitForAppReady } = require('./fixtures');
+const { test, expect } = require('./fixtures');
 const { inDatabase } = require('./helpers/database');
 const { findOverflow } = require('./helpers/overflow');
-const { seed, serveArt } = require('./helpers/heartRoom');
+const { serveArt } = require('./helpers/heartRoom');
+const { active, earned, passClickGuard, reload, roomPage, said, saved } = require('./helpers/roomPage');
 const dungeonRooms = require('../../assets/data/dungeonRooms.json');
 const room = require('../../assets/data/cursedTomeRoom.json');
 
@@ -13,7 +14,6 @@ const room = require('../../assets/data/cursedTomeRoom.json');
  * The repository has no room art: serveArt() answers every picture with one pixel.
  */
 
-const SHEET = 'character-sheet.html';
 const EVENING = new Date(2026, 11, 29, 20, 0);
 const [TOME, HEART] = ['cursed-tome', 'heart'];
 const [SWEEP, MEND, VAULT] = ['declutter-cursed-tome', 'repair-cursed-tome', 'seal-cursed-vault'];
@@ -22,64 +22,12 @@ const NAMES = { [SWEEP]: "Clear the Tome's Chamber", [MEND]: "Mend the Chamber's
 const FURNITURE = ['window', 'cabinet', 'bookcase', 'statue', 'chair'];
 const [ANGEL, STAINED] = ['tome-statue-angel', 'tome-window-stained'];
 
-/** The room's challenge, drawn from the deck: this unlocks the room. */
-const DRAWN = {
-    id: 'q-dungeon', type: '♠ Dungeon Crawl', roomNumber: '4', isEncounter: false, prompt: dungeonRooms['4'].challenge,
-    month: 'December', year: '2026', book: '', notes: '', dateAdded: '2026-12-01T00:00:00.000Z'
-};
-const earned = (points) => Array.from({ length: Math.ceil(points / 60) }, (_none, i) => {
-    const minutes = Math.min(60, points - i * 60);
-    return {
-        id: `s${i}`, startedAt: '2026-12-27T01:00:00.000Z', plannedMinutes: 60, minutes, finished: false, points: minutes,
-        atmospheres: [], bookId: null, bookTitle: null
-    };
-});
-const active = (...ids) => ({
-    atmosphericBuffs: Object.fromEntries(ids.map((id) => [id, { daysUsed: 4, isActive: true, loggedOn: [] }]))
-});
-
-const panel = (page, section = TOME) => page.locator(`[data-tab-panel="${section}"]`);
-const part = (page, name, section) => panel(page, section).locator(`[data-heart="${name}"]`);
-const frame = (page) => panel(page).locator('.heart-frame[data-theme="dark"]');
-const object = (page, id) => panel(page).locator(`.heart-object[data-object="${id}"]`);
-const sprint = (page, name, section) => panel(page, section).locator(`[data-sprint="${name}"]`);
-const group = (page, id) => panel(page).locator(`[data-decor-group="${id}"]`);
-const inGroup = (page, id, name) => group(page, id).locator(`[data-decor="${name}"]`);
-const item = (page, id) => panel(page).locator(`[data-decor-item="${id}"]`);
-const tints = (page) => panel(page).locator('.heart-tint[data-tint="tome-walls"]');
-const saved = (page, key) => page.evaluate((name) => JSON.parse(localStorage.getItem(name)), key);
-const said = (page) => page.evaluate(() => window.heartSaid);
+const {
+    DRAWN, panel, part, frame, object, sprint, inGroup, item, tints, shownLayers, setUp, open, goTo, openDecorate, buy
+} = roomPage(room);
+const stone = (page) => tints(page, 'tome-walls');
 const repaired = (id) => `Repaired: ${NAMES[id]}.`;
-/** The layers that show, in paint order. */
-const shownLayers = (page) => panel(page).locator('img[data-layer].on').evaluateAll((all) => all.map((img) => img.dataset.layer));
 const inPaintOrder = (names) => [...room.stack, ...room.over].filter((name) => names.includes(name));
-
-async function setUp(page, { extra, ...save } = {}) {
-    await serveArt(page);
-    const art = await serveArt(page, 'cursed-tome/v1');
-    await seed(page, { quests: [DRAWN], ...save, extra: { ...extra } });
-    return art;
-}
-async function open(page, section = TOME) {
-    await page.goto(`${SHEET}#${section}`, { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page);
-}
-async function reload(page) {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page);
-}
-async function goTo(page, section) {
-    await page.evaluate((id) => { window.location.hash = id; }, section);
-    await expect(panel(page, section)).toBeVisible();
-}
-/** After a change of screen the page ignores pointer clicks for half a second. */
-const passClickGuard = (page) => page.waitForTimeout(600);
-async function openDecorate(page) {
-    await passClickGuard(page);
-    await part(page, 'decorate-open').click();
-    await expect(part(page, 'decorate')).toBeVisible();
-    await passClickGuard(page);
-}
 
 test.describe('The way in', () => {
     test('from its details on the map, and back to them', async ({ page }) => {
@@ -386,14 +334,6 @@ test.describe('The ivy of The Soaking in Nature', () => {
 });
 
 test.describe('Decorating', () => {
-    async function buy(page, groupId, itemId) {
-        await item(page, itemId).click();
-        await page.waitForTimeout(900); // Buy ignores a pointer for 0.8 s after the last tap on an item
-        await inGroup(page, groupId, 'buy').click();
-        await expect(inGroup(page, groupId, 'text')).toContainText('is yours.');
-        await passClickGuard(page); // a purchase starts it too
-    }
-
     test('before Repair, the statue and the window are locked and the stone is not', async ({ page }) => {
         await setUp(page, { completed: [SWEEP, VAULT], shown: [SWEEP, VAULT], extra: { readingSprints: earned(300) } });
         await open(page);
@@ -418,8 +358,8 @@ test.describe('Decorating', () => {
         await expect.poll(async () => (await inDatabase(page, 'roomPurchases')).map(({ id }) => id)).toEqual(['tome-walls-wine', ANGEL, STAINED]);
         await reload(page);
         await expect.poll(() => shownLayers(page)).toEqual(inPaintOrder(['ruined', ...FURNITURE, 'clutter', 'statue-angel', 'window-stained']));
-        await expect(tints(page).nth(0)).toHaveClass(/\bon\b/);
-        await expect(tints(page).nth(1)).toHaveCSS('color', 'rgb(197, 125, 125)');
+        await expect(stone(page).nth(0)).toHaveClass(/\bon\b/);
+        await expect(stone(page).nth(1)).toHaveCSS('color', 'rgb(197, 125, 125)');
         expect((await saved(page, 'roomDecor')).inUse).toMatchObject({
             'tome-walls': 'tome-walls-wine', 'tome-statue': ANGEL, 'tome-window': STAINED
         });
@@ -433,13 +373,13 @@ test.describe('Decorating', () => {
         for (const color of ['light-grey', 'dark-grey', 'red', 'wine']) {
             await item(page, `tome-walls-${color}`).click();
             await expect(item(page, `tome-walls-${color}`)).toHaveAttribute('aria-pressed', 'true');
-            await expect(tints(page)).toHaveCount(2);
-            for (const i of [0, 1]) await expect(tints(page).nth(i)).toHaveClass(/\bon\b/);
+            await expect(stone(page)).toHaveCount(2);
+            for (const i of [0, 1]) await expect(stone(page).nth(i)).toHaveClass(/\bon\b/);
             await page.waitForTimeout(600); // the color fades for half a second
-            seen.add((await tints(page).evaluateAll((all) => all.map((el) => getComputedStyle(el).color))).join());
+            seen.add((await stone(page).evaluateAll((all) => all.map((el) => getComputedStyle(el).color))).join());
         }
         expect(seen.size).toBe(4);
-        expect(await tints(page).evaluateAll((all) => all.map((el) => getComputedStyle(el).mixBlendMode))).toEqual(['color-dodge', 'multiply']);
+        expect(await stone(page).evaluateAll((all) => all.map((el) => getComputedStyle(el).mixBlendMode))).toEqual(['color-dodge', 'multiply']);
     });
 });
 
