@@ -5,7 +5,7 @@
  * markRepairsShown() for what a repair moves to its own place.
  *
  * A piece is a drawing, listed in displayPieces.json under the id of its item or atmosphere. Its
- * `size`, `foot` and `effect` are in px of a room 2048 px wide; `effect` is measured from the foot.
+ * `size`, `foot` and `effect` are in a room's px; `effect` is measured from the foot.
  *
  * An own place is a spot for one thing, with `only` and `object`: it draws the room's own object
  * instead of the piece, and waits for that object's `shows`.

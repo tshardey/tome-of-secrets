@@ -94,6 +94,31 @@ export const testRoom = {
     }
 };
 
+/**
+ * The same room, wide: 2720 x 1530 px, so its view is 640 x 360 units. Boxes in percent fit any shape;
+ * spots, cameras, effects, pins and outlines are its own. `wall-1` hangs on the right wall, mirrored and
+ * smaller than its drawing. Two spots have a camera of their own.
+ */
+export const wideTestRoom = {
+    ...testRoom,
+    size: [2720, 1530],
+    effects: { candle: { embers: [[365, 225, 12, 12]] } },
+    cameras: { room: [320, 180, 1], reading: [320, 270, 2], vault: [320, 150, 2.2], left: [146, 225, 2.2], 'right-wall': [512, 112, 2.5] },
+    spots: [
+        { id: 'floor-1', kind: 'floor', name: 'Beside the chair', foot: [1360, 811], scale: 0.7, flip: false, free: [208, 211] },
+        { id: 'floor-2', kind: 'floor', name: 'Behind the tea table', foot: [634, 950], scale: 0.7, flip: true, free: [170, 237], camera: 'left' },
+        { id: 'floor-3', kind: 'floor', name: 'Before the bookcase', foot: [2070, 950], scale: 0.7, flip: false, free: [223, 253] },
+        { id: 'floor-4', kind: 'floor', name: 'Before the rug', foot: [2376, 1500], scale: 1, flip: false, free: [223, 229] },
+        { id: 'wall-1', kind: 'wall', name: 'Above the door', foot: [2516, 535], scale: 0.75, flip: true, free: [185, 260], camera: 'right-wall' },
+        { id: 'own-raven', kind: 'floor', name: 'On the candle stand', foot: [2230, 1010], scale: 1, flip: false, free: [82, 123], only: ['raven-familiar'], object: 'raven' }
+    ],
+    projects: {
+        [SWEEP]: { camera: 'room', pin: [90, 285], outline: '100,250 540,250 540,340 100,340' },
+        [MEND]: { camera: 'room', pin: [480, 100], outline: '440,60 520,60 520,190 440,190' },
+        [SEAL]: { camera: 'vault', pin: [320, 90], outline: '200,100 440,100 440,220 200,220' }
+    }
+};
+
 /** The room's groups, shaped like those in decorConfig.js. */
 export const TEST_GROUPS = [
     {

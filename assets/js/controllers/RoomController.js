@@ -54,6 +54,7 @@ import { createPlacePanel } from '../components/PlacePanel.js';
 import { createRoomScene } from '../components/RoomScene.js';
 import { chosenAtmospheres, createSprintPanel } from '../components/SprintPanel.js';
 import { ORIGINAL } from '../config/decorConfig.js';
+import { roomShape } from '../restoration/roomShape.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { findItem, groupsOf, isGroupUnlocked, lookOf, repairsInRoom } from '../services/decorRules.js';
 import { todayIsoDate } from '../services/FundLedgerService.js';
@@ -74,6 +75,9 @@ const ARRIVE_MS = 1600;
 /** How long the camera rests on a piece before its repair, and on the repair after it. */
 const LOOK_MS = 1000;
 const FADE_MS = 2200;
+
+/** Above this width / height, a room's page is the one for a wide picture (heart-room.css). */
+const WIDE_RATIO = 1.2;
 
 const RERENDER_EVENTS = [
     STATE_EVENTS.COMPLETED_RESTORATION_PROJECTS_CHANGED,
@@ -253,7 +257,13 @@ export class RoomController extends BaseController {
     /** What the room's data says about its panel. ui/shellNav.js looks for `data-room`. */
     dressPanel() {
         const { key, themes, palette } = this.room;
+        const { ratio } = roomShape(this.room);
         this.panel.dataset.room = key;
+        this.panel.style.setProperty('--room-ratio', ratio);
+        if (ratio > WIDE_RATIO) {
+            this.panel.dataset.shape = 'wide';
+            this.part('frame').after(this.part('controls')); // below the picture, which it would cover
+        }
         Object.entries(palette).forEach(([name, color]) => this.panel.style.setProperty(`--room-${name}`, color));
         if (themes.length < 2) this.part('theme')?.remove();
     }
@@ -752,7 +762,7 @@ export class RoomController extends BaseController {
         const { room, choices } = this;
         this.things = this.thingsWith(repairedIds);
         this.spots = offeredSpots(room, { repairedIds, choices });
-        if (!this.spots.some(({ id }) => id === this.openSpot)) this.openSpot = null;
+        if (!this.spots.some(({ id }) => id === this.openSpot)) this.leaveSpot();
         this.picks = this.stateAdapter.getPlaced(room.key) ?? this.unsavedPlaces ?? {};
         return shownPlaces(room, this.picks, this.things);
     }
@@ -807,16 +817,31 @@ export class RoomController extends BaseController {
         };
     }
 
+    /** The camera a spot is looked at with: its own, or the whole room. */
+    cameraOf(spotId) {
+        return this.room.spots.find(({ id }) => id === spotId)?.camera ?? 'room';
+    }
+
+    /** No spot is being chosen for. From its camera back to the whole room; any other view stays. */
+    leaveSpot() {
+        if (this.openSpot && this.camera === this.cameraOf(this.openSpot)) this.lookAt('room');
+        this.openSpot = null;
+    }
+
     /** Open the list of a spot and point the spot out, or close the list. */
     openPlace(spotId) {
-        this.openSpot = spotId;
-        if (spotId) this.lookAt('room');
+        if (spotId) {
+            this.openSpot = spotId;
+            this.lookAt(this.cameraOf(spotId));
+        } else {
+            this.leaveSpot();
+        }
         this.redrawDecor();
     }
 
     /** The panel says what changed, so nothing is announced here. */
     pickPlace(spotId, pieceId) {
-        this.lookAt('room');
+        this.lookAt(this.cameraOf(spotId));
         // The first things must be saved before this pick: it marks the room as placed.
         const isSaved = this.placeFirstThings() && this.stateAdapter.setPlaced(this.room.key, spotId, pieceId);
         if (!isSaved) toast.error(LOOK_NOT_SAVED); // when it saves, its event redraws the room

@@ -34,7 +34,7 @@ SPOTS = {"floor-1": (1160, 1307, 208, 211), "floor-2": (599, 1217, 170, 237), "f
 WINDOW = [(1402, 560), (1430, 500), (1462, 462), (1495, 500), (1520, 560), (1522, 852), (1402, 788)]
 
 
-def keyed(name, part):
+def keyed(name, part=None, crop=True):
     """A thing on magenta as RGBA, cropped to what is seen."""
     im = Image.open(f"{DIR}{name}.png").convert("RGB")
     a = np.asarray(im.crop(part) if part else im, float)
@@ -52,7 +52,7 @@ def keyed(name, part):
     for c in (0, 2):
         f[..., c] = np.where(pink, np.minimum(f[..., c], f[..., 1] + 6), f[..., c])
     out = Image.fromarray(np.dstack([f.clip(0, 255), alpha * 255]).round().astype("uint8"))
-    return out.crop(out.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())
+    return out.crop(out.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox()) if crop else out
 
 
 def stand(room, thing, spot=None, dim=1.0):

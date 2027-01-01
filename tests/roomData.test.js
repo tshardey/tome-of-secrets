@@ -4,7 +4,8 @@ import os from 'os';
 import path from 'path';
 import { DECOR_GROUPS, SKIN_TONES } from '../assets/js/config/decorConfig.js';
 import { validateDisplayPieces, validateProjectRooms, validateRoom } from '../scripts/validateRoom.js';
-import { TEST_CATALOG, TEST_GROUPS, testRoom } from './helpers/testRoom.js';
+import { SWEEP, TEST_CATALOG, TEST_GROUPS, testRoom, wideTestRoom } from './helpers/testRoom.js';
+import { copyPageFiles } from './helpers/validateData.js';
 
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/data', name), 'utf8'));
 const catalogs = {
@@ -31,7 +32,7 @@ const objectOf = (room, id) => room.objects.find((object) => object.id === id);
 describe('validateRoom', () => {
     test('the real files and the test room are valid', () => {
         expect(problems()).toEqual([]);
-        expect(validateRoom(read('cursedTomeRoom.json'), catalogs)).toEqual([]);
+        for (const name of ['cursedTomeRoom.json', 'hallOfWhispersRoom.json']) expect(validateRoom(read(name), catalogs)).toEqual([]);
         expect(testRoomProblems()).toEqual([]);
     });
 
@@ -182,6 +183,73 @@ describe("a room's own places", () => {
     });
 });
 
+describe("a room's own size", () => {
+    const wideProblems = (breakIt = () => {}) => {
+        const room = JSON.parse(JSON.stringify(wideTestRoom));
+        breakIt(room);
+        return validateRoom(room, { ...catalogs, restorationProjects: TEST_CATALOG, decorGroups: TEST_GROUPS });
+    };
+    const standAt = (foot) => (room) => { room.spots[0].foot = foot; };
+
+    test('the wide test room is valid', () => {
+        expect(wideProblems()).toEqual([]);
+    });
+
+    test('a spot is checked on both axes with that size', () => {
+        const outside = [expect.stringMatching(/spot "floor-1" is not inside the room/)];
+        expect(wideProblems(standAt([1360, 1600]))).toEqual(outside);
+        expect(testRoomProblems(standAt([1360, 1600]))).toEqual([]);
+        expect(testRoomProblems(standAt([2500, 1000]))).toEqual(outside);
+        expect(wideProblems(standAt([2500, 1000]))).toEqual([]);
+    });
+
+    test("cameras, pins and outlines lie inside the room's own view", () => {
+        const look = (at) => (room) => { room.cameras.left = at; };
+        const pin = (at) => (room) => { room.projects[SWEEP].pin = at; };
+        const outline = (corners) => (room) => { room.projects[SWEEP].outline = corners; };
+        const cases = [
+            // In a square room 640 units are the height too; the wide one has 360.
+            [look([320, 500, 2]), [], ['camera "left" looks past the room\'s edge']],
+            [pin([90, 500]), [], [`the pin of project "${SWEEP}" is outside the room`]],
+            [outline('100,250 540,250 540,600'), [], [`the outline of project "${SWEEP}" is not inside the room`]],
+            // The edge itself is inside.
+            [look([640, 360, 2]), [], []], [pin([0, 360]), [], []], [outline('0,0 640,0 640,360'), [], []]
+        ];
+        for (const [breakIt, inSquare, inWide] of cases) {
+            expect(testRoomProblems(breakIt)).toEqual(inSquare);
+            expect(wideProblems(breakIt)).toEqual(inWide);
+        }
+        for (const at of [[641, 10, 2], [-1, 10, 2], [10, -1, 2]]) {
+            expect(testRoomProblems(look(at))).toEqual([expect.stringMatching(/looks past the room's edge/)]);
+        }
+        for (const corners of ['100,250 540,250', '100,250 540,250 540', '100,250 540,x 5,5', '30, 5,5 6,6 7,7', '1,2,3 5,5 6,6 7,7', ',5 5,5 6,6 7,7']) {
+            expect(wideProblems(outline(corners))).toEqual([`the outline of project "${SWEEP}" is not a list of at least three points`]);
+        }
+    });
+
+    test('a camera zooms from 1, the whole room, to 5 times', () => {
+        const zoomTo = (zoom) => (room) => { room.cameras.left[2] = zoom; };
+        for (const zoom of [1, 2.5, 5]) expect(wideProblems(zoomTo(zoom))).toEqual([]);
+        for (const zoom of [0, 0.5, -2, 5.1, 22]) {
+            expect(wideProblems(zoomTo(zoom))).toEqual([`camera "left" zooms ${zoom} times, not from 1 to 5`]);
+        }
+    });
+
+    test("validate-data names an unknown camera of a spot", () => {
+        const lookFrom = (camera) => (room) => { room.spots[0].camera = camera; };
+        expect(wideProblems(lookFrom('left'))).toEqual([]);
+        for (const camera of ['attic', 'constructor', null, ['left']]) {
+            expect(wideProblems(lookFrom(camera))).toEqual([`spot "floor-1" has unknown camera ${JSON.stringify(camera)}`]);
+        }
+    });
+
+    test.each([
+        [[2720]], [[2720, 1530, 1]], [[2720, 0]], [[-2720, 1530]], [[2720.5, 1530]], [['2720', '1530']], [2720], [null]
+    ])('%j is not a size', (size) => {
+        expect(wideProblems((room) => { room.size = size; })).toEqual(['size is not two positive whole numbers (width, height)']);
+    });
+});
+
 test('an atmosphere a room has neither a place for nor leaves out is reported, unless it has a piece', () => {
     expect(testRoomProblems((room) => { room.without.shift(); })).toEqual([expect.stringMatching(/"head-in-the-clouds" has no fixed place here and no piece/)]);
     const { 'the-wanderers-path': _suitcase, ...pieces } = catalogs.pieces;
@@ -227,7 +295,7 @@ describe('the room and the shop (decorConfig.js) agree', () => {
     const room = read('heartRoom.json');
     const sorted = (ids) => [...ids].sort();
 
-    test.each(['heartRoom.json', 'cursedTomeRoom.json'])('%s: every group for sale has its tint or its pictures, and every tint its group', (name) => {
+    test.each(['heartRoom.json', 'cursedTomeRoom.json', 'hallOfWhispersRoom.json'])('%s: every group for sale has its tint or its pictures, and every tint its group', (name) => {
         const { key, tints, shows } = read(name);
         const groups = DECOR_GROUPS.filter((group) => group.room === key);
         expect(sorted(Object.keys(tints))).toEqual(sorted(groups.filter(({ swaps }) => !swaps).map(({ id }) => id)));
@@ -251,18 +319,11 @@ describe('the room and the shop (decorConfig.js) agree', () => {
         expect(css.match(/color: #2a231d;/g)).toHaveLength(1);
     });
 
-    test.each(['heartRoom.json', 'cursedTomeRoom.json'])('%s: every skin tone has its picture, and every such picture its tone', (name) => {
+    test.each(['heartRoom.json', 'cursedTomeRoom.json', 'hallOfWhispersRoom.json'])('%s: every skin tone has its picture, and every such picture its tone', (name) => {
         const tones = read(name).objects.filter(({ skin }) => skin).map(({ skin }) => skin);
         expect(sorted(tones)).toEqual(sorted(SKIN_TONES.map(([id]) => id)));
     });
 });
-
-/** The script reads the groups for sale from the page's own code. */
-function copyDecorConfig(root, copy) {
-    const file = 'assets/js/config/decorConfig.js';
-    fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true });
-    fs.copyFileSync(path.join(root, file), path.join(copy, file));
-}
 
 describe('validate-data', () => {
     let copy;
@@ -276,7 +337,7 @@ describe('validate-data', () => {
         fs.mkdirSync(path.join(copy, 'scripts'), { recursive: true });
         fs.readdirSync(path.join(root, 'scripts')).filter((name) => name.endsWith('.js'))
             .forEach((name) => fs.copyFileSync(path.join(root, 'scripts', name), path.join(copy, 'scripts', name)));
-        copyDecorConfig(root, copy);
+        copyPageFiles(copy);
         fs.cpSync(path.join(root, 'assets/data'), path.join(copy, 'assets/data'), { recursive: true });
         const room = read('heartRoom.json');
         breakIt(room);

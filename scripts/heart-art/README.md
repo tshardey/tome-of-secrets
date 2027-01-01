@@ -32,11 +32,16 @@ Then open http://127.0.0.1:8765/. If the copy is missing, take it from `docs/sup
 | `export_atmospheres.py` | Fire, candles, tea and gramophone. Prints positions. |
 | `export_nook_props.py` | The other four atmospheres, the gnome, moth and painting, and contact sheets. Prints positions. |
 | `sketch_chair.py` | The armchair as plain blocks at a chosen angle, to draw over (round 13). No AI. |
-| `export_pieces.py` | The 12 display pieces and their shadows, in `pieces/export/`, with their sizes and feet. See [Display pieces](#display-pieces). |
+| `export_pieces.py` | The 20 display pieces and their shadows, in `pieces/export/`, with their sizes and feet. See [Display pieces](#display-pieces). |
+| `sketch_pieces.py` | The plans four of the Hall of Whispers' wall pieces start from: `plan-chart`, `plan-key`, `plan-medallion`, `plan-medallion2`, `plan-lantern`, `plan-chart2`. No AI. |
 | `export_chair.py` | The turned armchairs, `clouds-angled-*`. Prints positions. |
 | `finish_cursed_tome.py` | The Cursed Tome's finished room, from the concept and two close-ups, and its outline against the Heart's. No AI. See [The Cursed Tome](#the-cursed-tome). |
 | `ruin_cursed_tome.py`, `try_cursed_tome.py` | The Cursed Tome's ruin, clutter and quest cards, and its choices and fixed things tried on their places. No AI. See [Ruin, clutter and choices](#ruin-clutter-and-choices-round-23). |
 | `cut_cursed_tome.py`, `export_cursed_tome.py` | The Cursed Tome's outlines, and its layers, masks, things and JSON in `cursed-tome/`. No AI. See [Layers and masks](#layers-and-masks). |
+| `cut_hall_of_whispers.py` | The Hall of Whispers' finished room, its thirteen spots, and a check of the wall spots. No AI. See [The Hall of Whispers](#the-hall-of-whispers). |
+| `ruin_hall_of_whispers.py` | The hall's sketches for the generator, its ruin, its clutter and its four quest cards. No AI. |
+| `try_hall_of_whispers.py` | The hall's bought styles, reader, fixed things and all thirteen spots on their places, with the checks. No AI. |
+| `export_hall_of_whispers.py` | The hall in layers and masks, its reader and fixed things, `room.json`, and the check of the files, their budgets and the load weight. No AI. |
 | `ivy_cursed_tome.py` | The Cursed Tome's ivy: its sketch, and cutting it out. No AI. See [The ivy](#the-ivy). |
 | `sketch_map.py` | The library map's block plans, wall mask and room outlines, in `map/` (rounds 14 and 15). No AI. |
 | `ring_map.py` | The steps between the generated pictures of the chosen map: closes doors, cuts out wings, pastes ruined wings and hallways back, cuts the hallway into pieces, measures the walls (rounds 16 and 17). No AI. |
@@ -88,11 +93,11 @@ The sill, the desk lamp and the floor are there in both the ruined and finished 
 Familiars, items and atmosphere props that a player can stand in any room. Each has `<id>.webp` and `<id>-shadow.webp`, both in the same box, named after its `id` in `allItems.json` or its atmosphere.
 
 ```bash
-python <checkout>/scripts/heart-art/export_pieces.py                  # all 12, about 20 seconds; from the main checkout's root
+python <checkout>/scripts/heart-art/export_pieces.py                  # all 20, under a minute; from the main checkout's root
 python <checkout>/scripts/heart-art/export_pieces.py mystical-moth    # only this one
 ```
 
-It also needs `opencv-python-headless`. It prints each piece's `size` and `foot` in room px and stops with an error if a file is over 60 KB, all together are over 450 KB, magenta is left, or a glow or shadow is cut off by the box. `PIECES` at the top holds each piece's picture, height and foot. For a wall piece, the foot is the middle of what is seen.
+It also needs `opencv-python-headless`. It prints each piece's `size` and `foot` in room px and stops with an error if a file is over 60 KB, all together are over 750 KB, magenta is left, or a glow or shadow is cut off by the box. `PIECES` at the top holds each piece's picture, height and foot. For a wall piece, the foot is the middle of what is seen.
 
 **To make another piece**
 
@@ -118,9 +123,35 @@ The maintainer chose the oil lamp (`moth-4`); the lantern (`moth-5`) is only use
 
 **New sizes on 2026-12-29,** in code only: the raven at 50 percent of its first size (was 60), the moth with its lamp at 80 percent of round 20's, and the dragon 12 percent larger on a telescope 12 percent smaller. `larger_dragon` cuts the dragon off along its claws and lets it grow from a point on the line where it meets the tube, so its claws stay on the tube. The maintainer chose all three sizes from a sheet.
 
-**Upload only the 24 files of these twelve pieces.** In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*` and `mystical-moth-80*` (the last is the same as `mystical-moth*`).
+**Upload only the 24 files of these twelve pieces,** and the 16 of [the eight below](#eight-more-for-the-hall-of-whispers). In `pieces/export/`, leave out `old-*`, `mystical-moth-lantern*`, `raven-familiar-45*`, `mystical-moth-80*` (the last is the same as `mystical-moth*`) and `the-crossroads-fox-no-sign*`.
 
 The raven, the cat, the candle and the painting are round 18's pictures. The gnome, the gramophone and the suitcase are cut from the Heart's own files in `hall/`, with new shadows. The `plan-*.png` block models were drawn in code that is not kept, so back up `source/pieces/` too.
+
+### Eight more, for the Hall of Whispers
+
+`display_round_a4` in `prompts.py`: 16 pictures, about $0.80. The maintainer accepted all eight on 2026-12-31, the fox with its sign.
+
+| Piece | Picture | Shown as |
+|---|---|---|
+| Star Navigator's Chart | `chart-2` | Between two rods, on a cord over one nail |
+| Literary Medallion | `medallion-2` | On red velvet in a gilt frame |
+| Key of the Archive | `key-1` | On a dark walnut plaque |
+| Lantern of Foresight | `lantern-2` | On an iron wall bracket, lit |
+| The Bookwyrm's Scale | `scale-1` | A balance with two dragon heads, on the shelf |
+| The Crossroads Fox | `fox-2` | Walking, an arrow board in its mouth |
+| Herb Dragon | `herb-dragon-2` | Sitting on the floor |
+| Coffee Elemental | `coffee-3` | Rising from a cup |
+
+- **A flat thing starts from its own card, laid on the wall in code** (`sketch_pieces.py`). Chart and key were right at the first try.
+- **A round thing on a slanted wall looks tilted** (`medallion-1`). A frame around it explains the slant.
+- **Along the wall is up to the right, out of the wall is down to the right.** In words the model mixed them up (`lantern-1`: the arm ran along the wall). A sketched bracket fixed it.
+- **Loose sprigs and thin lines are dust on a phone** (`herb-dragon-1`). Ask for fewer, larger parts by number.
+- **A smooth brown figure reads as a bare person** (`coffee-2`). Say what it is made of, and that it has no neck, chest or fingers.
+- **A familiar is alive:** the maintainer turned down `fox-1`, at a signpost on a stone slab, as a statue. `fox-3` is the chosen fox without the board (`the-crossroads-fox-no-sign` in `CHOICES`), kept only for comparison.
+- `"paws"` in `PIECES` gives each foot its own contact shadow, for legs with air between them.
+- `"chains"` in `PIECES` takes the ground's pink out of gaps too small for the key.
+
+**Upload these 16 files,** 0.33 MB, from `pieces/export/` to `pieces/v1/`: `<id>.webp` and `<id>-shadow.webp` of `star-navigators-chart`, `literary-medallion`, `key-of-the-archive`, `lantern-of-foresight`, `the-bookwyrms-scale`, `the-crossroads-fox`, `herb-dragon` and `coffee-elemental`. **Leave out** `the-crossroads-fox-no-sign*`, which was not chosen. The first chart and fox (`chart-1`, `fox-1`) were overwritten in the export and exist only in `source/pieces/`. The other 26 files of `pieces/v1/` are online already; do not send them again.
 
 ## The Cursed Tome
 
@@ -188,6 +219,41 @@ python <checkout>/scripts/heart-art/ivy_cursed_tome.py      # plan-ivy.png and s
 - **The strands leave the cobwebs readable.** About a quarter of the threads near the ceiling lie behind leaves.
 - Its color is `TONE`; where strands hang and how far is `STRANDS`, which needs a new picture.
 - Saved at one px for one room px, as the layers are; twice as fine would break the budget.
+
+## The Hall of Whispers
+
+Room 1 of the Shadow Quarter, the first room that is not square: 2720 x 1530 px. Its pictures lie in `source/hall-of-whispers/`; back it up with the rest of `source/`. `restored.png` is the finished room, and every later picture of the room is an edit of it (16 pictures so far, about $0.80).
+
+```bash
+python <checkout>/scripts/heart-art/cut_hall_of_whispers.py plan      # keeper-plan.png, to edit; from the main checkout's root
+python <checkout>/scripts/heart-art/cut_hall_of_whispers.py finish    # restored.png, from concept.png and keeper-1.png; about 10 seconds
+python <checkout>/scripts/heart-art/cut_hall_of_whispers.py spots     # whether every wall piece fits at both spots of the left wall; fails if not
+python <checkout>/scripts/heart-art/ruin_hall_of_whispers.py plans    # the sketches to draw over; then tone, ruin, clutter and cards, a few seconds each
+python <checkout>/scripts/heart-art/try_hall_of_whispers.py           # tries/*.png and the checks, about 25 seconds; fails if a piece hides something
+python <checkout>/scripts/heart-art/export_hall_of_whispers.py        # hall-of-whispers/export/ and room.json, about 25 seconds; then its checks
+python <checkout>/scripts/heart-art/export_hall_of_whispers.py check  # the checks alone: a missing or extra file, budgets, load weight
+```
+
+- **The portraits came off in code.** The end walls are a regular grid: courses 57.22 px high, blocks 98 px wide, joints that rise by 0.583. Every hidden block is copied whole from another block of the same wall, so its seams fall into the joints. The wall's light is taken out before the copy and put back after it.
+- **Keep the copies off the ink of the arch and of the wall's outer edge.** A few px of either come along as a stray line.
+- **The right wall is the left one mirrored,** so the script turns the picture over and mends it the same way.
+- **The keeper's arm is a close-up of 400 px,** and only the arm is laid back. The script stops if the close-up moved.
+- **`spots` measures only the left wall;** the right wall's spots are its mirror image. It counts a piece's drawn px, without glow and shadow.
+- **The ruin is one edit of the finished room,** so nothing moved: 0 px in 18 places. Two things were wrong in it. The altar was lit without a flame, which `tone` takes back with the even light of a concept picture; and the keeper had lost the wrong arm, so she was laid back whole and broken again in a close-up.
+- **Take light only from where both pictures show the same thing.** Over a mirror or a bench that broke differently, the other picture's damage comes along as a dark smudge.
+- **Cobwebs from words, stones from a sketch,** in one picture. `clutter` lays both back, but never on a spot, a mirror or a sconce. The webs low in the corners reached floor-1 and floor-2, so they are pushed together towards the corner.
+- **A bought style lies on top of the free one, so what shows through it must be painted too:** wall where the gilded pinnacles stood, glass behind the new tracery, and floor and runner behind the iron bench. The floor's joints are drawn from the crossings around the bench; the floor is the same mirrored on the right.
+- **The reader is told from the bench by comparing the close-up with the room.** Only the boots are too like the runner for that, and have an outline of their own (`LEGS`).
+- **The moved project's card has a new last word made of its own letters:** S from "Shadow", t, a, k and s from the lower line, and an o opened on its right side for the c.
+- **The brazier stands on the stone just before the runner,** 215 px tall, its foot at (1360, 1355). There only its narrow flame rises between the pieces at bench-2 and bench-3, 17 px from the nearest. The floor ends at y 1376, so it cannot come further forward. It is cut from the Cursed Tome's source, which is large enough for 870 px. The reading camera, [253, 228.5, 1.9], just holds the statues' heads and the brazier's feet.
+- **The Soaking in Nature is climbing roses on iron trellises around both doors,** one picture drawn over a sketch (`plan-roses-right`) for the right door and mirrored for the left, as the walls are. One pair of files for every state and stone. The generator makes each bloom as large as its blot in the sketch: blots of 20 px gave red specks on the page, blots of 32 px give roses.
+- **The trellises are lowered to 96 percent of their height** (`LOWER`), towards the floor, or leaves over the arch would touch a cloak at wall-1 or wall-4. The script fails under 6 px. They are saved at one px for a room px, like the layers; at two they would weigh 330 KB.
+- **`HALL_OUT=<folder>` writes the export to another folder** of `heart-of-the-library/`, to look at it before the good one is replaced.
+- **The room under the colors is the finished one in the ruin's light** (`cold_room`), so each layer meets the ruin without a seam. The glow layers bring the candlelight back.
+- **Candlelight must also take blue away** (`shine`). Light that only adds turns the altar pink.
+- **Outlines for the stone colors lie in the middle of the ink** (`ridges`), so no gray rim is left on red or wine. The five gilded frames are one drawing, so they vote px by px on one outline.
+- **A bought frame has two layers.** The frame lies over the colors. The wall it lays bare (`mirrors-thorns-wall`, `mirrors-moons-wall`) lies under them with a mask of its own; in one layer that wall would stay gray on every color.
+- **The statues need no mask of their own:** the keeper's outline is the same with and without her arm.
 
 ## Hanging plants
 
@@ -400,7 +466,7 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 |---|---|---|---|---|
 | `heart/v3` | `heartRoom.json` | `hall-v3/`, all of it | 73, 4.9 MB | not yet |
 | `heart/v2` | nothing, once `heart/v3` is merged | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
-| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 26, 0.4 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31 |
+| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 42, 0.8 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31; [the eight for the hall](#eight-more-for-the-hall-of-whispers) (16 files) not yet |
 | `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | 2026-12-31 |
 | `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
 | `heart/v1` | nothing | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
@@ -419,7 +485,7 @@ for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/dat
   cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp assets/images/pieces/v1/
 done
 cp .superpowers/heart-of-the-library/cursed-tome/export/*.webp assets/images/cursed-tome/v1/
-for f in heart/v3 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 26 and 39
+for f in heart/v3 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 42 and 39
 ```
 
 `<checkout>` is the one with the pieces' entries, so nothing of `pieces/export/` that was not chosen comes along. Never upload `source/`.

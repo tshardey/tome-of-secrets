@@ -14,8 +14,10 @@ import { payoutParts, projectPayout, questProjectPayText, wingPayout } from '../
 import { getRewardText } from '../assets/js/restoration/rewardText.js';
 import { createRestorationQuest } from '../assets/js/restoration/startProject.js';
 import { computeQuestCompletion } from '../assets/js/services/completionCore.js';
+import { validateDataWith } from './helpers/validateData.js';
 
 const [SWEEP, MEND, VAULT] = ['declutter-cursed-tome', 'repair-cursed-tome', 'seal-cursed-vault'];
+const [HALL_SWEEP, HALL_MEND, FUSE] = ['declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass'];
 const projectsOf = (wingId) => Object.keys(restorationProjects).filter((id) => restorationProjects[id].wingId === wingId);
 const SHADOW = projectsOf('5');
 const without = (ids, ...gone) => ids.filter((id) => !gone.includes(id));
@@ -60,7 +62,7 @@ describe('projectPayout', () => {
     });
 
     test('every other project pays nothing of its own', () => {
-        for (const id of without(Object.keys(restorationProjects), SWEEP, MEND)) {
+        for (const id of without(Object.keys(restorationProjects), SWEEP, MEND, HALL_SWEEP, HALL_MEND)) {
             expect(projectPayout(restorationProjects[id].reward)).toEqual({ xp: 0, dollars: 0 });
         }
         expect(projectPayout(undefined)).toEqual({ xp: 0, dollars: 0 });
@@ -97,7 +99,10 @@ describe('finishing a project', () => {
     test.each([
         [SWEEP, { xp: 60, dollars: 0 }, '+60 XP'],
         [MEND, { xp: 0, dollars: 30 }, '+$30'],
-        [VAULT, { xp: 0, dollars: 0 }, 'Unlocked an adoption slot']
+        [VAULT, { xp: 0, dollars: 0 }, 'Unlocked an adoption slot'],
+        [HALL_SWEEP, { xp: 60, dollars: 0 }, '+60 XP'],
+        [HALL_MEND, { xp: 0, dollars: 30 }, '+$30'],
+        [FUSE, { xp: 0, dollars: 0 }, 'Unlocked a display slot']
     ])('%s pays, spends its blueprints and says so', (id, payout, text) => {
         play({ blueprints: 50 });
         expect(finish(id)).toBe(true);
@@ -106,7 +111,7 @@ describe('finishing a project', () => {
         expect(messages).toEqual([`Restoration Project Complete! ${text}`]);
     });
 
-    test.each([SWEEP, MEND])('%s pays on top of the quest base', (id) => {
+    test.each([SWEEP, MEND, HALL_SWEEP, HALL_MEND])('%s pays on top of the quest base', (id) => {
         const { completedQuest } = computeQuestCompletion(questFor(id), { stateAdapter, background: '', wizardSchool: '' });
         expect(completedQuest.rewards).toMatchObject({ xp: 0, dollars: GAME_CONFIG.rewards.questBase.dollars });
         controller.handleRestorationProjectCompletion(completedQuest);
@@ -115,7 +120,7 @@ describe('finishing a project', () => {
         expect(completedQuest.rewards).toMatchObject({ xp: 0, dollars: GAME_CONFIG.rewards.questBase.dollars });
     });
 
-    test.each([SWEEP, MEND])('%s finished a second time pays nothing more, and does not say it did', (id) => {
+    test.each([SWEEP, MEND, HALL_SWEEP, HALL_MEND])('%s finished a second time pays nothing more, and does not say it did', (id) => {
         finish(id);
         const once = paid();
         messages.length = 0;
@@ -134,17 +139,19 @@ describe('finishing a project', () => {
 });
 
 describe('restoring a wing', () => {
-    test('the fifth project of the Shadow Quarter pays 500 XP and $100, the third does not', () => {
-        expect(SHADOW).toHaveLength(5);
-        const slots = without(SHADOW, SWEEP, MEND);
+    test('the eighth project of the Shadow Quarter pays 500 XP and $100, the seventh nothing', () => {
+        expect(SHADOW).toHaveLength(8);
+        const slots = without(SHADOW, SWEEP, MEND, HALL_SWEEP, HALL_MEND);
         slots.forEach(finish);
         expect(paid()).toEqual({ xp: 0, dollars: 0 });
+        [HALL_SWEEP, HALL_MEND].forEach(finish);
+        expect(paid()).toEqual({ xp: 60, dollars: 30 });
+        finish(SWEEP); // the seventh: its own 60 XP and no more
+        expect(paid()).toEqual({ xp: 120, dollars: 30 });
         expect(stateAdapter.isWingCompleted('5')).toBe(false);
-        finish(SWEEP);
-        expect(paid()).toEqual({ xp: 60, dollars: 0 });
         messages.length = 0;
         finish(MEND);
-        expect(paid()).toEqual({ xp: 560, dollars: 130 });
+        expect(paid()).toEqual({ xp: 620, dollars: 160 });
         expect(stateAdapter.isWingCompleted('5')).toBe(true);
         expect(messages).toEqual(['Wing Restored! +500 XP, +$100', 'Restoration Project Complete! +$30']);
     });
@@ -181,6 +188,33 @@ test("RestorationController's own path pays the same, and once", () => {
     expect(sum(updateCurrency.mock.calls)).toEqual({ xp: 560, dollars: 100 });
     expect(path.completeRestorationProject(SWEEP).success).toBe(false);
     expect(sum(updateCurrency.mock.calls)).toEqual({ xp: 560, dollars: 100 });
+});
+
+describe('validate-data', () => {
+    test.each([
+        ['a misspelled amount', { type: 'resources', dollar: 30 }, 'pays "dollar", which nothing pays out'],
+        ['a misspelled amount beside a right one', { type: 'resources', monsterXp: 2, xp: 5 }, 'pays "xp", which nothing pays out'],
+        ['no amount at all', { type: 'resources' }, 'pays nothing'],
+        ['an amount of nothing', { type: 'resources', monsterXp: 0 }, 'needs a positive number as its monsterXp'],
+        ['a negative amount', { type: 'resources', dollars: -30 }, 'needs a positive number as its dollars'],
+        ['an amount that is text', { type: 'resources', dollars: '30' }, 'needs a positive number as its dollars']
+    ])('refuses a `resources` reward with %s', (_name, reward, problem) => {
+        const { status, stdout } = validateDataWith('restorationProjects.json', (projects) => { projects[HALL_MEND].reward = reward; });
+        expect(status).toBe(1);
+        expect(stdout).toContain(`Restoration project "${HALL_MEND}" has a resources reward that ${problem}`);
+    });
+
+    test.each([
+        ['a misspelled type', { type: 'resource', dollars: 30 }, 'has a reward of unknown type "resource"'],
+        ['no type', { dollars: 30 }, 'has a reward without a type'],
+        ['no reward', null, 'has no reward'],
+        ['money beside a display slot', { type: 'passiveItemSlot', dollars: 30 }, 'has a passiveItemSlot reward with dollars, which only a resources reward pays'],
+        ['XP beside an adoption slot', { type: 'passiveFamiliarSlot', monsterXp: 2 }, 'has a passiveFamiliarSlot reward with monsterXp, which only a resources reward pays']
+    ])('refuses a project with %s', (_name, reward, problem) => {
+        const { status, stdout } = validateDataWith('restorationProjects.json', (projects) => { projects[HALL_MEND].reward = reward; });
+        expect(status).toBe(1);
+        expect(stdout).toContain(`Restoration project "${HALL_MEND}" ${problem}`);
+    });
 });
 
 test('the rewards in words', () => {

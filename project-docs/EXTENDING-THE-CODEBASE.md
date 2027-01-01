@@ -127,9 +127,11 @@ every image 404, which looks exactly like missing art.
 
 #### Changing a dungeon encounter's prompt
 
-When an encounter's `defeat` text changes in `dungeonRooms.json`, keep the old one beside it in `formerDefeat`. Older quests carry
-no encounter name and are found by their text alone, so without it those stop counting. It holds one text, and `befriend` has no
-such field. `utils/encounterPrompts.js` compares them.
+When an encounter's `defeat` or `befriend` text changes in `dungeonRooms.json`, change it in `encountersDetailed` and in `encounters`
+(there with the creature's name in front), and keep the old one in `encounters` as `formerDefeat` or `formerBefriend`. Older quests
+carry no encounter name and are found by their text alone, so without it those stop counting. Each holds one text, also with the
+name in front. `utils/encounterPrompts.js` compares them; they are never shown or drawn. A new text has no colon: the cards read a
+creature's name from the text before the first one.
 
 ### Stable IDs
 
@@ -624,10 +626,11 @@ A room's **key** is the one in `libraryMap.json`: `heart`, or the dungeon room's
 
 | File | What it does |
 |---|---|
-| `assets/data/heartRoom.json`, `cursedTomeRoom.json` | One room each: layers, objects, spots, colors, cameras, pins. See [the data file](#a-rooms-data-file). |
+| `assets/data/heartRoom.json`, `cursedTomeRoom.json`, `hallOfWhispersRoom.json` | One room each: layers, objects, spots, colors, cameras, pins. See [the data file](#a-rooms-data-file). |
 | `assets/data/displayPieces.json` | Every drawn thing that may stand in a room. See [Adding a piece](#adding-a-piece). |
 | `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json` and on the pieces. Checks that every name leads somewhere, everything is painted once, no atmosphere is forgotten, and every box and spot lies inside the room. It does not look at the pictures. |
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
+| `assets/js/restoration/roomShape.js` | A room's size and its units. |
 | `assets/js/restoration/projectGate.js` | Whether a project may start, and what it waits for. Also whether a room may be entered. |
 | `assets/js/restoration/restorationRewards.js` | What a project and a wing pay in XP and dollars. |
 | `assets/js/restoration/showRule.js` | The one rule for when a layer, an object or an own place shows. |
@@ -645,12 +648,26 @@ pictures and masks are made and uploaded is in `scripts/heart-art/README.md`.
 
 #### A room's data file
 
-Boxes in `layers`, `figures` and `masks` are `[left, top, width, height]` in percent of the room. Spots and pieces are
-in px of a room 2048 px wide. Cameras, pins, outlines, `effects` and `glows` are in units of 640.
+A room is 2048 x 2048 px, unless its file has a `size`. Only `assets/js/restoration/roomShape.js` knows this and the units below;
+ask it, and never divide by a size of your own.
+
+- Boxes in `layers`, `figures` and `masks` are `[left, top, width, height]` in percent of the room's own width and height.
+  `RoomScene.js` places each by a transform, because a browser rounds `left`, `top`, `width`, `height` and the place of a
+  mask to whole px of the screen, and the camera would enlarge that to steps in the lines. Place anything new in the picture with its `placer`,
+  or draw it in the SVG. `tests/e2e/room-layers.spec.js` measures what is painted.
+- Spots and pieces are in the room's px.
+- Cameras, pins, outlines, `effects` and `glows` are in view units. Every room is 640 of them wide, and as high as its shape
+  gives: 640 in a square room, 360 in one of 2720 x 1530 px, where one unit is 4.25 px. The whole room is the camera
+  `[320, half that height, 1]`.
+
+The controller sets the shape on the room's section as `--room-ratio` (width / height). The stylesheets take
+the frame's height from it: `--heart-frame-height`. A room more than 1.2 times as wide as high also gets `data-shape="wide"`: "Look
+closer" and "Skip" then stand below the picture (`--heart-controls-height`), and on a computer the projects do too.
 
 | Field | Meaning |
 |---|---|
 | `key`, `section`, `name` | The room's key; its section's id and hash; the picture's label |
+| `size` | `[width, height]` of the picture in px, whole numbers. Left out: `[2048, 2048]` |
 | `themes` | The first is the default. With only one there is no theme button |
 | `imageBase` | The folder of its pictures, ending in a slash. They are not in the repository |
 | `stack`, `over` | The layers' paint order, bottom to top. `over` lies above the bought colors. A layer is in one of them |
@@ -660,7 +677,7 @@ in px of a room 2048 px wide. Cameras, pins, outlines, `effects` and `glows` are
 | `spots` | Where the player may place things. See below |
 | `without` | Atmospheres that this room neither shows nor offers |
 | `tints`, `masks` | The bought colors. `blend` is `color`, or `stone` for gray walls: a `color-dodge` and a `multiply` layer |
-| `cameras`, `readingCamera` | `[x, y, zoom]`; the one for sprints and "Look closer" |
+| `cameras`, `readingCamera` | `[x, y, zoom]`, zoom from 1 to 5; the one for sprints and "Look closer" |
 | `lights`, `flames` | The project whose repair lights the candles one by one, or null |
 | `palette` | The eight colors below, and any others of the room |
 | `projects` | Camera, pin and outline of each of the room's repairs |
@@ -677,14 +694,16 @@ A palette may name more: the ones for headings (`heading-text`), the main button
 and the other buttons (`plain-face`, `-end`, `-hover`, `-edge`). Without them a room keeps the site's, as the Heart does. Text needs a
 contrast of 4.5 : 1 on every background it lies on; `cursedTome.test.js` checks that room's pairs.
 
-**Effects lie over the pieces.** Keep `effects` and `glows` off the spots, or what stands there looks washed out.
+**Effects lie over the pieces.** An effect's `steam` or `notes` may have a `scale`, for a room drawn smaller. Keep `effects` and `glows` off the spots, or what stands there looks washed out.
 
 #### Spots, own places and the picks
 
-A spot is `{ id, kind, name, foot, scale, flip, free }`. `kind` is `floor` or `wall`; `foot` is where a thing stands, or the
+A spot is `{ id, kind, name, foot, scale, flip, free }`, and may name one of the room's `cameras` as its `camera`: the player then
+chooses for it from there, else with the whole room in view. `kind` is `floor` or `wall`; `foot` is where a thing stands, or the
 middle of a wall spot. `free` is the space a thing has, and the size of the ring or frame that marks the spot. The name
-is used inside sentences ("now stands on the corner of the rug"). `flip` mirrors the picture but not its shadow: use it only for a
-wall that slants the other way.
+is used inside sentences ("now stands on the corner of the rug"). `flip` mirrors the picture around its foot. On a wall
+it mirrors the shadow too, which slants with the wall; on the floor the shadow stays, since the light comes from the same side for all.
+Use it for a wall that slants the other way.
 
 - **Floor:** familiars in this room's slots, every equipped familiar, and this month's active atmospheres that have a
   piece and no fixed place in the room. **Wall:** the other items. What a thing *is* decides, not its slot.
@@ -722,8 +741,8 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
 
 #### Adding a room
 
-1. **Data:** `assets/data/<name>Room.json`, with all the fields above (`sameFile`, `lights` and `flames` may be left out). `tests/helpers/testRoom.js` is a small
-   example that uses what the Heart does not.
+1. **Data:** `assets/data/<name>Room.json`, with all the fields above (`size`, `sameFile`, `lights` and `flames` may be left out). `tests/helpers/testRoom.js` is a small
+   example that uses what the Heart does not, and has a wide version of the same room.
 2. **Register it:** one line in `scripts/generate-data.js`, the import and the export in `assets/js/character-sheet/data.js`, and
    `ROOMS` in `rooms.js`. Then run the generator.
 3. **Projects:** `"room": "<key>"` on each of its projects in `restorationProjects.json`. What is in their slots then
@@ -732,7 +751,8 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
      encounters are done, or its whole wing's dungeon rooms). Without `opens`, the project waits for its whole wing. `projectGate.js` decides.
    - **What it gives:** a slot, or `"reward": { "type": "resources", "monsterXp": 2, "dollars": 30 }` with either amount or both.
      `monsterXp` counts in defeated monsters, so 2 is twice a monster's XP. `restorationRewards.js` pays it, on top of what the quest
-     pays. `validate-data` does not check `reward`: a misspelled amount pays nothing, and no one is told.
+     pays. `validate-data` refuses any other amount, one that is not a positive number, an amount
+     beside a slot, and an unknown type.
    - **New projects raise the number a wing needs.** A wing already in `completedWings` stays restored and is not paid again.
      A wing that should pay another amount goes in `wingCompletionRewardsByWing` in `gameConfig.js`.
 4. **Section:** `_includes/character-sheet/tabs/<name>.html`, which includes `room.html` with `section`, `title_id`, `title` and, if

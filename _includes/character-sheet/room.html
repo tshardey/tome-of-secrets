@@ -22,8 +22,9 @@
     <div class="heart-room__layout" data-heart="open">
         <div class="heart-room__picture">
             <div class="heart-frame" data-heart="frame">
-                <!-- The scene adds the room after these. -->
-                <div data-heart-rest>
+                <!-- The scene adds the room after these. In a wide room the controller moves the two
+                     buttons out of the frame, to stand below it. -->
+                <div class="heart-frame__controls" data-heart="controls" data-heart-rest>
                     <button type="button" class="rpg-btn rpg-btn-secondary heart-frame__control" data-heart="look">Look closer</button>
                     <button type="button" class="rpg-btn rpg-btn-secondary heart-frame__control" data-heart="skip" hidden>Skip</button>
                 </div>
@@ -41,7 +42,7 @@
             <!-- components/PlacePanel.js fills this, also on Decorate. An element of its own, since
                  DecoratePanel.js replaces everything in the one above. No ids. -->
             <section class="place-panel" data-heart="places" aria-label="What stands in the room" hidden></section>
-            <div data-heart-rest="undecorated">
+            <div class="heart-room__projects" data-heart-rest="undecorated">
                 <h2 class="heart-room__title" id="{{ include.title_id }}">{{ include.title }}</h2>
                 <p class="heart-room__progress" data-heart="progress"></p>
                 <ul class="heart-projects" data-heart="projects"></ul>

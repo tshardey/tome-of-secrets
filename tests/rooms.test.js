@@ -36,7 +36,7 @@ describe('the registry', () => {
 
     test('roomOfProject: a room built or not, and null for a project without one or an unknown one', () => {
         for (const id of HEART_PROJECTS) expect(roomOfProject(id)).toBe('heart');
-        expect([SEAL, MEND, SWEEP].map(roomOfProject)).toEqual(['4', '11', '1']);
+        expect([SEAL, MEND, SWEEP].map(roomOfProject)).toEqual(['4', '11', '7']);
         for (const id of ['repair-reading-desks', 'paint-the-roof', 'constructor', '', undefined]) expect(roomOfProject(id)).toBeNull();
     });
 

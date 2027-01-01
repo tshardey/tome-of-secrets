@@ -109,11 +109,15 @@
     display: none;
 }
 
-/* Card Styles */
+/* Card Styles. The picture and the text share one grid cell, so a text that needs more room than the
+   card's own proportions makes the card taller: nothing is cut off, and nothing has to scroll. */
 .card {
     position: relative;
+    display: grid;
+    grid-template: 1fr / minmax(0, 1fr);
     border-radius: 12px;
     overflow: hidden;
+    overflow: clip; /* unlike hidden, it lets the text push the height past aspect-ratio */
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
     background-color: #2a231d;
     transition: transform 0.3s ease, box-shadow 0.3s ease;
@@ -138,11 +142,14 @@
     max-width: 100%;
 }
 
-/* Extra Credit drawn card: same size as other quest cards (300px 2:3) */
+/* A picture and no text: it has nothing to grow for, and only the picture gives it its width on a phone */
+.extra-credit-card {
+    overflow: hidden;
+}
+
 .extra-credit-card .card-image {
-    width: 100%;
     height: 100%;
-    object-fit: cover;
+    min-height: 0;
 }
 
 /* The card that leads to Library Restoration: a link among the decks */
@@ -213,20 +220,76 @@
 }
 
 .card-image {
+    grid-area: 1 / 1;
     width: 100%;
-    height: 100%;
+    /* As tall as the card, but never the reason for its height */
+    height: 0;
+    min-height: 100%;
     object-fit: cover;
     display: block;
 }
 
 .card-content {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    grid-area: 1 / 1;
+    align-self: end;
+    position: relative; /* over the picture */
+    min-width: 0;
+    overflow-wrap: break-word;
     background: linear-gradient(to top, rgba(42, 35, 29, 0.95) 0%, rgba(42, 35, 29, 0.8) 70%, transparent 100%);
     padding: 20px;
     color: #d4c8b0;
+}
+
+/* The text runs from edge to edge, over the padding around the picture. The amounts are the ones
+   .quest-card has in character-sheet.css and .room-card in library.css. */
+.card.quest-card,
+.card.room-card {
+    --card-inset: 16px;
+    padding: var(--card-inset);
+}
+
+.card > .card-content {
+    margin: calc(-1 * var(--card-inset, 0px));
+}
+
+@media (max-width: 480px) {
+    .card.quest-card {
+        --card-inset: 12px;
+    }
+
+    /* Here the text often covers the whole picture, with its printed name. The dark layer fades only
+       in the padding above the title, and the title is darker around its letters, so it can be read. */
+    .card > .card-content {
+        background: linear-gradient(to top, rgba(42, 35, 29, 0.95) 0%, rgba(42, 35, 29, 0.8) 70%, rgba(42, 35, 29, 0.8) calc(100% - 20px), transparent 100%);
+    }
+
+    .card-content > .card-title {
+        text-shadow: 0 0 3px #2a231d, 0 0 6px #2a231d, 0 0 10px #2a231d, 0 0 14px #2a231d;
+    }
+}
+
+/* On narrow phones a title gives up its indent, and most of the text's own padding, before a word of it
+   is broken. An atmosphere's card, a title and a line, has room for the indent. */
+@media (max-width: 389px) {
+    .card-content > .card-title {
+        margin-right: -12px;
+    }
+
+    /* A room's text is centered: the same room, half on each side */
+    .room-card > .card-content > .card-title {
+        margin-inline: -10px;
+    }
+
+    .card-content:has(> .card-prompt, > .card-challenge, > .quest-card-rewards) > .card-title {
+        padding-left: 0;
+    }
+}
+
+/* On the narrowest, all of the padding */
+@media (max-width: 359px) {
+    .card:not(.room-card) > .card-content > .card-title {
+        margin-right: -20px;
+    }
 }
 
 .card-title {
@@ -274,6 +337,18 @@
 
 .encounter-action-toggle-wrap .switch {
     flex-shrink: 0;
+}
+
+/* On a card the whole row is pressed: 44px high for a finger, without moving anything.
+   The helpers' switch uses the same row, but there only the switch itself is pressed. */
+.card .encounter-action-toggle-wrap {
+    position: relative;
+}
+
+.card .encounter-action-toggle-wrap::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
 }
 
 .encounter-action-label {

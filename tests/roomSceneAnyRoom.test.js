@@ -6,13 +6,29 @@
 
 import { createRoomScene } from '../assets/js/components/RoomScene.js';
 import { createRoomViewModel } from '../assets/js/viewModels/roomViewModel.js';
-import { heartRoom } from '../assets/js/character-sheet/data.js';
-import { MEND, SEAL, SWEEP, TEST_GROUPS, testRoom } from './helpers/testRoom.js';
+import { cursedTomeRoom, heartRoom } from '../assets/js/character-sheet/data.js';
+import { MEND, SEAL, SWEEP, TEST_GROUPS, testRoom, wideTestRoom } from './helpers/testRoom.js';
 
 const RAVEN = { 'test-statue': 'test-statue-raven' };
 const STAINED = { 'test-window': 'test-window-stained' };
 const [RED] = TEST_GROUPS.find(({ id }) => id === 'test-walls').items;
 const CANDLE = 'the-candlight-study';
+
+/** Written out: these rooms may never move. */
+const HEART_CAMERAS = {
+    room: 'translate(0%, 0%) scale(1)',
+    nook: 'translate(-45.484%, -54.344%) scale(2.1)',
+    entrance: 'translate(0%, -39.781%) scale(1.7)',
+    desk: 'translate(-98.5%, -109.5%) scale(2.2)',
+    catalog: 'translate(-129.969%, -93.406%) scale(2.6)',
+    chandelier: 'translate(-80%, -20.313%) scale(2)'
+};
+const TOME_CAMERAS = {
+    room: 'translate(0%, 0%) scale(1)',
+    reading: 'translate(-35%, -56.25%) scale(1.7)',
+    chamber: 'translate(-15%, -27.187%) scale(1.3)',
+    vault: 'translate(-60%, -29.75%) scale(2.2)'
+};
 
 let scenes, onTint, decodes, decodePicture;
 
@@ -82,9 +98,160 @@ test('draws the stack of the room it is given', async () => {
     expect([left, top, width, height]).toEqual(testRoom.layers.vault.map((n) => `${n}%`));
 });
 
+describe('once the frame has a size', () => {
+    let resize, observed;
+    const realRatio = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const setRatio = (value) => Object.defineProperty(window, 'devicePixelRatio', { value, configurable: true });
+
+    beforeEach(() => {
+        observed = [];
+        window.ResizeObserver = class {
+            constructor(callback) { resize = (width, height) => callback([{ contentRect: { width, height } }]); }
+            observe(el) { observed.push(el); }
+            disconnect() { observed.length = 0; }
+        };
+    });
+    afterEach(() => {
+        delete window.ResizeObserver;
+        delete window.matchMedia;
+        Object.defineProperty(window, 'devicePixelRatio', realRatio);
+    });
+
+    /** The box an element is drawn in, in px: its own, after its transform. A mirrored one starts at its right. */
+    const drawn = ({ style }) => {
+        expect([style.left, style.top, style.transformOrigin]).toEqual(['0px', '0px', '0 0']);
+        const [x, y, scaleX, scaleY] = style.transform.match(/-?[\d.]+(e-?\d+)?/g).map(Number);
+        return [x, y, parseFloat(style.width) * scaleX, parseFloat(style.height) * scaleY];
+    };
+    const inPx = ([left, top, width, height], w, h) => [left * w, top * h, width * w, height * h].map((n) => n / 100);
+    const expectBox = (el, box, w, h) => {
+        drawn(el).forEach((n, i) => expect(n).toBeCloseTo(inPx(box, w, h)[i], 6));
+        // Whole px of the screen, so that there is nothing to round; and no fewer than it is drawn with, or it would be blurred.
+        [[el.style.width, drawn(el)[2]], [el.style.height, drawn(el)[3]]].forEach(([own, seen]) => {
+            const ratio = window.devicePixelRatio;
+            expect(parseFloat(own) * ratio).toBeCloseTo(Math.ceil(Number((Math.abs(seen) * ratio).toFixed(6))), 6);
+        });
+    };
+
+    test('layers, objects and masks get their exact place, and a new one at every size', async () => {
+        const { show, layer, tints, frame } = mount();
+        await show({ stone: true, repaired: [MEND], atmospheres: [CANDLE] });
+        await flush();
+        expect(observed).toEqual([frame.querySelector('.heart-cam')]);
+        for (const [w, h] of [[617, 347], [331.6, 186.7]]) {
+            resize(w, h);
+            expectBox(layer('window'), testRoom.layers.window, w, h);
+            expectBox(layer('ruined'), [0, 0, 100, 100], w, h);
+            expectBox(frame.querySelector('[data-object="candle"]'), testRoom.figures.candle, w, h);
+            expectBox(tints()[1].children[0], testRoom.masks['stone-walls'], w, h);
+        }
+    });
+
+    test('what comes later is placed by the size known then; a hidden page changes nothing', async () => {
+        const { show, layer, tints } = mount();
+        resize(617, 347);
+        resize(0, 0);
+        await show({ stone: true, repaired: [MEND] });
+        await flush();
+        expectBox(layer('window'), testRoom.layers.window, 617, 347);
+        expectBox(tints()[0].children[1], testRoom.layers.window, 617, 347);
+    });
+
+    test('another zoom or screen places everything again, each time; the end of the scene ends the watching', async () => {
+        const asked = [];
+        window.matchMedia = (query) => {
+            const listeners = new Set();
+            asked.push({ query, listeners });
+            return { matches: false, addEventListener: (_, f) => listeners.add(f), removeEventListener: (_, f) => listeners.delete(f) };
+        };
+        const change = (ratio) => {
+            setRatio(ratio);
+            const { listeners } = asked.findLast(({ query }) => query.includes('resolution'));
+            [...listeners].forEach((listener) => listener());
+        };
+        const watching = () => asked.flatMap(({ listeners }) => [...listeners]).length;
+        const { show, layer, tints, scene } = mount();
+        await show({ stone: true, repaired: [MEND] });
+        await flush();
+        change(1.25);
+        expect(layer('window').style.width).toMatch(/%$/); // no size yet, so nothing to place exactly
+        resize(617, 347);
+        for (const ratio of [1.25, 2.625, 1.1]) {
+            change(ratio);
+            expectBox(layer('window'), testRoom.layers.window, 617, 347);
+            expectBox(tints()[1].children[0], testRoom.masks['stone-walls'], 617, 347);
+            expect(asked.at(-1).query).toBe(`(resolution: ${ratio}dppx)`);
+            expect(watching()).toBe(1);
+        }
+        expect(observed).toHaveLength(1);
+        scene.destroy();
+        expect(observed).toHaveLength(0);
+        expect(watching()).toBe(0);
+    });
+});
+
 test('the picture is named after the room', () => {
     const names = [testRoom, heartRoom].map((room) => mount(room).frame.querySelector('svg').getAttribute('aria-label'));
     expect(names).toEqual(['The Test Chamber', 'Heart of the Library']);
+});
+
+describe("a room's own shape", () => {
+    const viewBox = ({ frame }) => frame.querySelector('svg').getAttribute('viewBox');
+    const lookThrough = ({ frame, scene }, camera) => {
+        scene.lookAt(camera);
+        return frame.querySelector('.heart-cam').style.transform;
+    };
+
+    test("the outlines use the room's own view", () => {
+        const wide = mount(wideTestRoom);
+        expect(viewBox(wide)).toBe('0 0 640 360');
+        // The frame's border leaves a box that is not quite 16:9, which the pictures fill.
+        expect(wide.frame.querySelector('svg').getAttribute('preserveAspectRatio')).toBe('none');
+    });
+
+    test('a camera in a wide room centers its own middle', () => {
+        const wide = mount(wideTestRoom);
+        expect(lookThrough(wide, 'room')).toBe('translate(0%, 0%) scale(1)');
+        expect(lookThrough(wide, 'reading')).toBe('translate(-50%, -100%) scale(2)');
+    });
+
+    test("a spot's mark stands on its foot", async () => {
+        const { scene, frame } = mount(wideTestRoom);
+        const markOf = async (id) => {
+            await scene.show({
+                ...createRoomViewModel(wideTestRoom, {
+                    completed: [], shown: [], blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', markedSpot: id
+                }), selectedId: null
+            });
+            const { attributes } = frame.querySelector('.heart-spot-mark :last-child');
+            return Object.fromEntries([...attributes].map(({ name, value }) => [name, Number(value)]));
+        };
+        const ring = await markOf('floor-1');
+        expect([ring.cx * 4.25, ring.cy * 4.25, ring.rx * 2 * 4.25].map(Math.round)).toEqual([1360, 811, 208]);
+        const { x, y, width, height } = await markOf('wall-1');
+        expect([(x + width / 2) * 4.25, (y + height / 2) * 4.25, width * 4.25, height * 4.25].map(Math.round)).toEqual([2516, 535, 185, 260]);
+    });
+
+    test('steam and notes take their scale', async () => {
+        const placeOf = async (effect) => {
+            const { show, frame } = mount({ ...wideTestRoom, effects: { candle: effect } });
+            await show({ repaired: [MEND], atmospheres: [CANDLE] });
+            await flush();
+            return frame.querySelector('.heart-effect [transform]').getAttribute('transform');
+        };
+        expect(await placeOf({ steam: [300, 200], scale: 0.7 })).toBe('translate(300 200) scale(0.7)');
+        expect(await placeOf({ steam: [300, 200] })).toBe('translate(300 200)');
+        expect(await placeOf({ notes: [300, 200], scale: 0.3 })).toBe('translate(300 200) scale(0.3)');
+    });
+
+    test.each([
+        ['the Heart', heartRoom, HEART_CAMERAS],
+        ['the Cursed Tome', cursedTomeRoom, TOME_CAMERAS]
+    ])('%s is as square as it always was', (_name, room, expected) => {
+        const square = mount(room);
+        expect(viewBox(square)).toBe('0 0 640 640');
+        expect(Object.fromEntries(Object.keys(room.cameras).map((name) => [name, lookThrough(square, name)]))).toEqual(expected);
+    });
 });
 
 test('two scenes on one page have no id in common, and each uses its own', async () => {
@@ -103,19 +270,20 @@ test('two scenes on one page have no id in common, and each uses its own', async
 
 describe('a stone tint', () => {
     const MASKS = ['stone-walls', 'stone-window-ruined', 'stone-vault-ruined'];
-    const files = ({ style }) => [...style.maskImage.matchAll(/([^/]+)\.webp/g)].map(([, file]) => file);
+    const files = ({ children }) => [...children].map(({ style }) => style.maskImage.match(/([^/]+)\.webp/)[1]);
+    const boxes = ({ children }) => [...children].map(({ style }) => [style.left, style.top, style.width, style.height]);
     const isOn = (el) => el.classList.contains('on');
 
-    test('is two layers, color-dodge below multiply, with one mask', async () => {
+    test('is two layers, color-dodge below multiply, with the same masks', async () => {
         const { show, tints } = mount();
         await show({ stone: true });
         await flush();
         expect(tints().map(({ dataset }) => [dataset.tint, dataset.blend]))
             .toEqual([['test-walls', 'color-dodge'], ['test-walls', 'multiply']]);
-        expect(tints().map(({ style }) => style.backgroundColor)).toEqual(['rgb(10, 0, 0)', 'rgb(255, 115, 100)']);
+        expect(tints().map(({ style }) => style.color)).toEqual(['rgb(10, 0, 0)', 'rgb(255, 115, 100)']);
         expect(tints().every(isOn)).toBe(true);
         expect(tints().map(files)).toEqual([MASKS, MASKS]);
-        const [dodge, multiply] = tints().map(({ style }) => [style.maskPosition, style.maskSize]);
+        const [dodge, multiply] = tints().map(boxes);
         expect(multiply).toEqual(dodge);
         MASKS.forEach((file) => expect(asked(file)).toBe(1));
         expect(onTint.mock.calls).toEqual([['test-walls', true]]);
@@ -138,8 +306,7 @@ describe('a stone tint', () => {
         await flush();
         expect(files(tints()[0])).toEqual(['stone-walls', 'stone-window', 'stone-vault-ruined']);
         const { masks, layers } = testRoom;
-        expect(tints()[0].style.maskSize)
-            .toBe([masks['stone-walls'], layers.window, layers.vault].map(([, , w, h]) => `${w}% ${h}%`).join(', '));
+        expect(boxes(tints()[0])).toEqual([masks['stone-walls'], layers.window, layers.vault].map((box) => box.map((n) => `${n}%`)));
     });
 
     test('goes, and fails, as one', async () => {

@@ -5,11 +5,15 @@
 
 import { createRoomScene } from '../assets/js/components/RoomScene.js';
 import { createRoomViewModel } from '../assets/js/viewModels/roomViewModel.js';
-import { displayPieces, heartRoom } from '../assets/js/character-sheet/data.js';
-import { SEAL, testRoom } from './helpers/testRoom.js';
+import { cursedTomeRoom, displayPieces, heartRoom } from '../assets/js/character-sheet/data.js';
+import { SEAL, testRoom, wideTestRoom } from './helpers/testRoom.js';
 
 const [CAT, RAVEN, MOTH, GRAMOPHONE, CANDLE] = ['tome-bound-cat', 'raven-familiar', 'mystical-moth',
     'the-soundscape-spire', 'warding-candle'];
+
+/** [left, top, width, height] in percent, written out: these may never move. */
+const HEART_BOX = [54.375, 57.3242, 5.6641, 6.8359];
+const TOME_BOX = [29.6777, 64.5703, 6.9336, 8.4961];
 
 let scenes, decodes, held, failing;
 
@@ -69,7 +73,29 @@ afterEach(() => {
 });
 
 describe('where a piece stands', () => {
-    /** Where a point of a piece's picture lies in the room, in px of 2048. */
+    test('a mirrored one starts at its right edge once the frame has a size, its shadow does not', async () => {
+        let resize;
+        window.ResizeObserver = class {
+            constructor(callback) { resize = () => callback([{ contentRect: { width: 617, height: 617 } }]); }
+            observe() {}
+            disconnect() {}
+        };
+        try {
+            const { show, picture } = mount();
+            await show({ 'floor-2': MOTH });
+            await flush();
+            const [left, width] = ['left', 'width'].map((side) => (parseFloat(picture(MOTH).style[side]) / 100) * 617);
+            resize();
+            const [x, , scaleX] = picture(MOTH).style.transform.match(/-?[\d.]+/g).map(Number);
+            expect(x).toBeCloseTo(left + width, 6);
+            expect(scaleX * parseFloat(picture(MOTH).style.width)).toBeCloseTo(-width, 6);
+            expect(picture(`${MOTH}-shadow`).style.transform).not.toMatch(/scale\(-/);
+        } finally {
+            delete window.ResizeObserver;
+        }
+    });
+
+    /** Where a point of a piece's picture lies in the room, in px of a square room. */
     const at = ({ style }, [x, y], [width, height]) => [
         (parseFloat(style.left) + (x / width) * parseFloat(style.width)) * 20.48,
         (parseFloat(style.top) + (y / height) * parseFloat(style.height)) * 20.48
@@ -102,7 +128,7 @@ describe('where a piece stands', () => {
         expect([x, y].map(Math.round)).toEqual(spotOf('wall-1').foot);
     });
 
-    test('flip mirrors the picture around its foot, and leaves the shadow as it falls', async () => {
+    test('flip mirrors a picture on the floor around its foot, and leaves the shadow as it falls', async () => {
         const { show, picture } = mount();
         await show({ 'floor-2': MOTH });
         await flush();
@@ -149,6 +175,78 @@ describe('where a piece stands', () => {
         expect(left).toBeCloseTo((x + dx / 2) * 0.3125, 2);
         expect(top).toBeCloseTo((y + dy / 2) * 0.3125, 2);
         expect(size).toBeCloseTo((scale / 2) * 0.3125, 2);
+    });
+
+    describe('in a wide room', () => {
+        const wideSpot = (id) => wideTestRoom.spots.find((spot) => spot.id === id);
+        const px = ({ style }) => ({
+            left: parseFloat(style.left) * 27.2, top: parseFloat(style.top) * 15.3,
+            width: parseFloat(style.width) * 27.2, height: parseFloat(style.height) * 15.3
+        });
+
+        test('a piece in a wide room keeps its shape', async () => {
+            const { show, picture } = mount(wideTestRoom);
+            await show({ 'floor-1': RAVEN });
+            await flush();
+            const { size, foot } = displayPieces.pieces[RAVEN];
+            const { foot: [x, y], scale } = wideSpot('floor-1');
+            for (const file of [RAVEN, `${RAVEN}-shadow`]) {
+                const { left, top, width, height } = px(picture(file));
+                expect(width / height).toBeCloseTo(size[0] / size[1], 5);
+                expect(width).toBeCloseTo(size[0] * scale, 5);
+                expect(left + foot[0] * scale).toBeCloseTo(x, 5);
+                expect(top + foot[1] * scale).toBeCloseTo(y, 5);
+            }
+        });
+
+        test('a mirrored wall piece in a wide room hangs on its spot, at a scale other than 1', async () => {
+            const { show, picture } = mount(wideTestRoom);
+            await show({ 'wall-1': CANDLE });
+            await flush();
+            const { size: [width], foot } = displayPieces.pieces[CANDLE];
+            const { foot: [x, y], scale } = wideSpot('wall-1');
+            expect(scale).not.toBe(1);
+            // Its shadow lies on the same slanted wall, so it leans the same way.
+            for (const file of [CANDLE, `${CANDLE}-shadow`]) {
+                expect(picture(file).style.transform).toBe('scaleX(-1)');
+                const { left, top } = px(picture(file));
+                expect(left + (width - foot[0]) * scale).toBeCloseTo(x, 5);
+                expect(top + foot[1] * scale).toBeCloseTo(y, 5);
+            }
+        });
+
+        test("the notes have the room's units and the spot's scale", async () => {
+            const { show, all } = mount(wideTestRoom);
+            await show({ 'floor-2': GRAMOPHONE });
+            await flush();
+            const { foot: [x, y], scale } = wideSpot('floor-2');
+            const { notes: [dx, dy], scale: own } = displayPieces.pieces[GRAMOPHONE].effect;
+            const [left, top, size] = all('.heart-effect [transform]')[0].getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+            expect(left).toBeCloseTo((x - dx * scale) / 4.25, 2); // mirrored
+            expect(top).toBeCloseTo((y + dy * scale) / 4.25, 2);
+            expect(size).toBeCloseTo((own * scale) / 4.25, 2);
+        });
+    });
+
+    test.each([
+        ['the Heart', heartRoom, 'floor-1', RAVEN, HEART_BOX],
+        ['the Cursed Tome', cursedTomeRoom, 'floor-2', CAT, TOME_BOX]
+    ])('%s: a piece stands where it always did', async (_name, room, spot, piece, expected) => {
+        const { show, picture } = mount(room);
+        await show({ [spot]: piece });
+        await flush();
+        const { left, top, width, height } = picture(piece).style;
+        expect([left, top, width, height].map((side) => Number(parseFloat(side).toFixed(4)))).toEqual(expected);
+    });
+
+    test.each([
+        ['the Heart', heartRoom],
+        ['the Cursed Tome', cursedTomeRoom]
+    ])('%s: a wall piece and its shadow hang unmirrored, as they always did', async (_name, room) => {
+        const { show, picture } = mount(room);
+        await show({ 'wall-1': CANDLE });
+        await flush();
+        expect([CANDLE, `${CANDLE}-shadow`].map((file) => picture(file).style.transform)).toEqual(['', '']);
     });
 
     test('no notes rise from another piece while the gramophone is on its way', async () => {

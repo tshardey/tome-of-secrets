@@ -85,7 +85,7 @@ describe('where a slot is', () => {
 
     test('in a room that is not built yet', () => {
         expect(slotPlace(slot('a', 'cleanse-darkened-halls'))).toEqual({
-            text: 'In the Hall of Whispers, from Cleanse the Darkened Halls',
+            text: 'In the Neglected Archives, from Cleanse the Darkened Stacks',
             note: 'Can be shown in the Heart until that room opens.'
         });
     });

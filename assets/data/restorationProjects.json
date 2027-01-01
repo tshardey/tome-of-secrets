@@ -203,13 +203,55 @@
             "dollars": 30
         }
     },
+    "declutter-hall-of-whispers": {
+        "id": "declutter-hall-of-whispers",
+        "wingId": "5",
+        "room": "1",
+        "opens": "room-unlocked",
+        "name": "Sweep the Whispering Hall",
+        "cost": 20,
+        "description": "Dust and fallen stone cover the flagstones, and cobwebs hang from wall to wall. Sweep the hall until footsteps echo again.",
+        "completionPrompt": "Read a book about a cold case or missing person.",
+        "reward": {
+            "type": "resources",
+            "monsterXp": 2
+        }
+    },
+    "repair-hall-of-whispers": {
+        "id": "repair-hall-of-whispers",
+        "wingId": "5",
+        "room": "1",
+        "opens": "room-unlocked",
+        "name": "Mend the Hall's Furnishings",
+        "cost": 30,
+        "description": "The benches are broken, the runner is torn, and the keeper of the keys has lost an arm. Mend what the long dead left behind.",
+        "completionPrompt": "Read a book with a rekindled relationship or a falling out.",
+        "reward": {
+            "type": "resources",
+            "dollars": 30
+        }
+    },
+    "fuse-shattered-glass": {
+        "id": "fuse-shattered-glass",
+        "wingId": "5",
+        "room": "1",
+        "opens": "room-encounters",
+        "name": "Fuse the Shattered Glass",
+        "cost": 40,
+        "description": "Every mirror in the hall is broken, and something whispers behind the glass. Fuse the shards and light the candles once more.",
+        "completionPrompt": "Read a book with a busy or chaotic cover.",
+        "reward": {
+            "type": "passiveItemSlot",
+            "suggestedItems": []
+        }
+    },
     "cleanse-darkened-halls": {
         "id": "cleanse-darkened-halls",
         "wingId": "5",
-        "room": "1",
-        "name": "Cleanse the Darkened Halls",
+        "room": "7",
+        "name": "Cleanse the Darkened Stacks",
         "cost": 35,
-        "description": "Shadows cling too thickly here. Light and purification rituals are needed.",
+        "description": "Shadows pool between the shelves where no lantern has burned in years. Light and purification rituals are needed.",
         "completionPrompt": "Read a book that has a silhouette on the cover.",
         "reward": {
             "type": "passiveItemSlot",

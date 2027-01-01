@@ -511,11 +511,11 @@ test.describe('The map and its list', () => {
         await page.locator('#room-deck-container').click();
         await page.locator('#encounter-deck-container').click();
         await page.locator('#add-selected-cards-btn').click();
-        const cards = page.locator('#active-assignments-container .quest-card').filter({ hasText: /Read in a quiet space without music|Read a book with a ghost-like being/ });
+        const cards = page.locator('#active-assignments-container .quest-card').filter({ hasText: /Read in a quiet space without music|Roll a d10 and read a book from that hundred/ });
         await expect(cards).toHaveCount(2);
         await section('restoration');
         await expect(lock).toHaveCount(0);
-        await expect(mapRoom(page, '1')).toHaveAttribute('class', 'library-map__room');
+        await expect(mapRoom(page, '1')).toHaveAttribute('class', /^library-map__room( library-map__room--open)?$/); // on a phone it opens in its wing
 
         await section('quests');
         for (const [left, title] of [[1, 'The Star Garden'], [0, 'The Moon Garden']]) {
@@ -539,7 +539,7 @@ test.describe('The map and its list', () => {
         await expect(roomRow(page, '1')).toContainText('In ruins, cleared');
         await roomRow(page, '1').click();
         await expect(part(page, 'panel').locator('.library-panel__state')).toHaveText(
-            'In ruins. The room is cleared. To restore it, clear the rest of the wing and finish "Cleanse the Darkened Halls".'
+            'In ruins. The room is cleared. Finish its restoration projects below to restore it.'
         );
         await expect(frame(page).locator('img[src*="room-1-"].on')).toHaveCount(0); // the base shows it in ruins
     });

@@ -51,12 +51,13 @@
  *   nothing for a screen reader.
  *
  * WHAT THE STYLESHEET MUST DO
- * The scene sets positions, the camera, masks and candle delays inline, and nothing else. Every
+ * The scene sets positions (`transform` too), the camera, masks and candle delays inline, and nothing else. Every
  * other rule belongs in CSS. With prefers-reduced-motion, CSS turns off every transition and
  * animation below; the scene only skips the candle delays.
  *
  * The frame (the controller's element; the scene does not add a base class to it)
- *   position: relative; aspect-ratio: 1; overflow: hidden. Default background var(--room-back).
+ *   position: relative; overflow: hidden. Default background var(--room-back).
+ *   aspect-ratio: the room's own (roomShape.js), which the controller sets as --room-ratio.
  *   [data-theme="dark|light"]  set when that theme becomes visible, so absent until the first
  *                              one does. Background: dark var(--room-back), light #342821. While it is
  *                              absent, .heart-object, .heart-effect and .heart-glow have
@@ -77,28 +78,32 @@
  * .heart-theme img[data-layer]
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
  *   in 1s. No max-width, border or shadow from site-wide img rules.
- *   Inline: left, top, width, height; visibility (hidden while failed); mask-image (and -webkit-) on flame0 to flame14;
+ *   Inline: its place (left, top, width, height, transform); visibility (hidden while failed); mask-image (and -webkit-) on flame0 to flame14;
  *   transition-delay and transition-duration while the candles catch, so CSS must not force those
  *   with !important except for reduced motion.
  * .heart-tint[data-tint="<group>"][data-blend]  one per layer of paint, bottom to top: one for a color,
  *                              two for stone. Over both themes and under every object
- *   position: absolute; inset: 0; pointer-events: none; mask-repeat: no-repeat (and -webkit-);
+ *   position: absolute; inset: 0; pointer-events: none;
  *   mix-blend-mode: what data-blend says (color, color-dodge or multiply);
  *   opacity: 0, and 1 with .on, but only where the browser has both blending and masks, and 0 while
- *   the frame has no [data-theme]. Fades opacity and background-color in .5s.
+ *   the frame has no [data-theme]. Fades opacity and color in .5s.
  *   They lie side by side in .heart-cam: a mask or an opacity on a common parent would cut them off
  *   from the room they blend with.
- *   Inline: background-color; mask-image, mask-position and mask-size (and -webkit-), one per mask.
+ *   Inline: color. It paints nothing itself.
+ * .heart-tint__cut             in a tint, one per mask: the color, cut to that mask. Together they are one shape,
+ *                              because the tint blends with the room as a whole
+ *   position: absolute; background: currentColor; mask: 0 0 / 100% 100% no-repeat (and -webkit-).
+ *   Inline: its place; mask-image (and -webkit-).
  * img.heart-object[data-object]  one per name in the data's figures: every shadow, then the pictures, back to front
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
  *   in .8s. It has no src until it is first shown, and gets .on only once it has loaded.
- *   Inline: left, top, width, height; visibility (hidden while failed).
+ *   Inline: its place; visibility (hidden while failed).
  * img.heart-object.heart-piece[data-spot][data-piece]  at most one pair for each spot: `<piece>-shadow` among
  *                              the shadows and `<piece>` among the pictures. They follow the rules of an
  *                              object, but fade only in, and only where nothing stood: one that replaces
  *                              another comes with .on already, and without .on there is no transition,
  *                              or a moved piece would be seen in both places.
- *   Inline: as an object's, and transform on the picture in a spot with `flip`.
+ *   Inline: as an object's. In a spot with `flip` its transform mirrors the picture, on a wall also the shadow.
  * .heart-object--left          on an own place's object while its thing is not there: without .on, no
  *                              transition either. (The two cats still fade into each other on their place.)
  * .heart-cam > svg             position: absolute; inset: 0; width: 100%; height: 100%; display: block.
@@ -124,13 +129,16 @@
  */
 
 import { displayPieces } from '../character-sheet/data.js';
+import { roomShape } from '../restoration/roomShape.js';
 import { toLocalOrCdnUrl } from '../utils/imageCdn.js';
 import { BLEND_LAYERS, ownPlaceOf } from '../viewModels/roomViewModel.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const VIEW_SIZE = 640; // cameras, pins and outlines are in this unit
-const ROOM_SIZE = 2048; // spots and pieces are in this one
-const toView = (n) => Number(((n / ROOM_SIZE) * VIEW_SIZE).toFixed(3));
+/** From a room's px to its view units. */
+const toViewOf = (room) => {
+    const { unit } = roomShape(room);
+    return (n) => Number((n * unit).toFixed(3));
+};
 const WHOLE_FRAME = [0, 0, 100, 100];
 const STEAM_COLOR = '#fff3dc';
 
@@ -170,15 +178,86 @@ function flameNumber(layer) {
     return Number(layer.match(/^flame(\d+)$/)?.[1]);
 }
 
+/** Roughly: the browser rounds these to whole px. All there is until the frame has a size. */
+function placeInPercent({ style }, [left, top, width, height], isFlipped) {
+    Object.assign(style, { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` });
+    if (isFlipped) style.transform = 'scaleX(-1)';
+}
+
+/**
+ * Exactly, in a frame of this size. A browser rounds left, top, width and height to whole px of the screen, each
+ * layer by itself, and the camera would enlarge the difference to visible steps. It does not round a transform: so
+ * the element has whole px of the screen, no fewer than it needs, and the transform takes it to its real place and size.
+ */
+function placeExactly({ style }, [left, top, width, height], isFlipped, frame) {
+    const [x, y, w, h] = [left * frame.width, top * frame.height, width * frame.width, height * frame.height].map((n) => n / 100);
+    const ratio = window.devicePixelRatio || 1;
+    const [wholeW, wholeH] = [w, h].map((n) => Math.ceil(n * ratio) / ratio);
+    Object.assign(style, {
+        left: '0px', top: '0px', width: `${wholeW}px`, height: `${wholeH}px`, transformOrigin: '0 0',
+        transform: `translate(${isFlipped ? x + w : x}px, ${y}px) scale(${(isFlipped ? -w : w) / wholeW}, ${h / wholeH})`
+    });
+}
+
+/**
+ * Calls back whenever a px of the page becomes more or fewer px of the screen: the browser's zoom, or a window
+ * moved to another screen. The size of things in the page may stay the same then.
+ * @returns {() => void} Ends the watching
+ */
+function watchPixelRatio(onChange) {
+    if (typeof window.matchMedia !== 'function') return () => {};
+    let query;
+    const watch = () => {
+        query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+        query.addEventListener?.('change', changed);
+    };
+    const stop = () => query.removeEventListener?.('change', changed);
+    function changed() {
+        stop();
+        watch(); // it asks about one ratio only
+        onChange();
+    }
+    watch();
+    return stop;
+}
+
+/**
+ * Places what is given to `place`, and all of it again whenever the frame's size or the screen's px change.
+ * @param {HTMLElement} cam - As large as the inside of the frame
+ */
+function createPlacer(cam) {
+    const placed = [];
+    let size = null;
+    const placeAll = () => placed.forEach((args) => placeExactly(...args, size));
+    const observer = typeof ResizeObserver === 'function' && new ResizeObserver(([{ contentRect: { width, height } }]) => {
+        if (width === 0 || height === 0) return; // the page is hidden
+        size = { width, height };
+        placeAll();
+    });
+    if (observer) observer.observe(cam);
+    const stopWatching = watchPixelRatio(() => { if (size) placeAll(); });
+    return {
+        place(el, box, isFlipped = false) {
+            placed.push([el, box, isFlipped]);
+            if (size) placeExactly(el, box, isFlipped, size);
+            else placeInPercent(el, box, isFlipped);
+        },
+        stop() {
+            if (observer) observer.disconnect();
+            stopWatching();
+        }
+    };
+}
+
 /**
  * An <img> that loads when asked, and remembers how that went so a later show() can retry a failure.
  * @param {{ imageBase: string }} source - The room, or displayPieces
+ * @param {number[]} box - Where the scene places it
  */
-function createPicture({ imageBase }, file, [left, top, width, height]) {
+function createPicture({ imageBase }, file, box, isFlipped = false) {
     const img = document.createElement('img');
     img.alt = '';
-    Object.assign(img.style, { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` });
-    const picture = { img, status: 'idle', settled: null };
+    const picture = { img, box, isFlipped, status: 'idle', settled: null };
     picture.load = () => {
         picture.status = 'loading';
         img.src = toLocalOrCdnUrl(`${imageBase}${file}.webp`);
@@ -209,10 +288,9 @@ function maskBox(room, group, file) {
 
 /** Loads a mask the way CSS will ask for it, so the browser can reuse the download. */
 function createMask(room, group, file) {
-    const box = maskBox(room, group, file);
-    const picture = createPicture(room, file, box);
+    const picture = createPicture(room, file, maskBox(room, group, file));
     picture.img.crossOrigin = 'anonymous';
-    return Object.assign(picture, { box });
+    return picture;
 }
 
 /** One element per layer of paint, bottom to top. */
@@ -225,19 +303,13 @@ function createTint(group, { blend }) {
     });
 }
 
-/** Cut a tint to the shape of all its masks together. */
-function setMasks(el, masks) {
-    // CSS measures a position against the space the mask leaves free.
-    const position = (start, size) => (size < 100 ? (start / (100 - size)) * 100 : 0);
-    const styles = {
-        Image: masks.map(({ img }) => `url("${img.src}")`),
-        Position: masks.map(({ box: [left, top, width, height] }) => `${position(left, width)}% ${position(top, height)}%`),
-        Size: masks.map(({ box: [, , width, height] }) => `${width}% ${height}%`)
-    };
-    Object.entries(styles).forEach(([name, values]) => {
-        el.style[`webkitMask${name}`] = values.join(', ');
-        el.style[`mask${name}`] = values.join(', ');
-    });
+/** A tint's color in the shape of one mask. */
+function createCut({ img }) {
+    const el = document.createElement('div');
+    el.className = 'heart-tint__cut';
+    el.style.webkitMaskImage = `url("${img.src}")`;
+    el.style.maskImage = `url("${img.src}")`;
+    return el;
 }
 
 function createLayer(room, theme, layer) {
@@ -308,23 +380,28 @@ function createSlot(spot) {
 }
 
 /** The two pictures of a piece in a spot, or null for a piece without a drawing. */
-function createPiece({ id: spotId, foot: [x, y], scale, flip }, id) {
+function createPiece(room, { id: spotId, kind, foot: [x, y], scale, flip }, id) {
     const piece = displayPieces.pieces[id];
     if (!piece) return null;
     const { size: [width, height], foot: [footX, footY], effect } = piece;
+    const shape = roomShape(room);
+    const toView = toViewOf(room);
+    const across = (px) => (px / shape.width) * 100;
+    const down = (px) => (px / shape.height) * 100;
     const create = (file, isFlipped) => {
         const left = x - (isFlipped ? width - footX : footX) * scale;
-        const box = [left, y - footY * scale, width * scale, height * scale];
-        const picture = createPicture(displayPieces, file, box.map((n) => (n / ROOM_SIZE) * 100));
+        const box = [across(left), down(y - footY * scale), across(width * scale), down(height * scale)];
+        const picture = createPicture(displayPieces, file, box, isFlipped);
         picture.img.className = 'heart-object heart-piece';
         Object.assign(picture.img.dataset, { spot: spotId, piece: file });
-        if (isFlipped) picture.img.style.transform = 'scaleX(-1)';
         return picture;
     };
     return {
         id,
         main: create(id, flip),
-        shadow: create(`${id}-shadow`, false), // the light comes from the same side for all
+        // On the floor the light comes from the same side for all. On a wall the shadow lies behind its
+        // piece and slants with it.
+        shadow: create(`${id}-shadow`, flip && kind === 'wall'),
         effect: effect && {
             notes: [x + effect.notes[0] * scale * (flip ? -1 : 1), y + effect.notes[1] * scale].map(toView),
             scale: toView(effect.scale * scale)
@@ -369,18 +446,19 @@ function createGlow(room, name) {
 
 /** What moves in front of an object or a piece: firelight, steam or music notes. */
 function createEffect(room, id, { embers = [], steam, notes, scale }) {
+    const place = (at) => ({ transform: `translate(${at.join(' ')})${scale ? ` scale(${scale})` : ''}` });
     const el = svgEl('g', { class: 'heart-effect', 'data-effect': id, 'aria-hidden': 'true', 'pointer-events': 'none' },
         ...embers.map(([cx, cy, rx, ry]) =>
             svgEl('ellipse', { class: 'heart-ember', cx, cy, rx, ry, fill: `url(#${emberLightId(room)})` })));
     if (steam) {
-        el.append(svgEl('g', { transform: `translate(${steam.join(' ')})` }, svgEl('path', {
+        el.append(svgEl('g', place(steam), svgEl('path', {
             class: 'heart-steam', d: 'M-2 -3q-3 -4 0 -7t0 -7M3 -3q3 -4 0 -7t0 -7',
             fill: 'none', stroke: STEAM_COLOR, 'stroke-width': 1.3, 'stroke-linecap': 'round'
         })));
     }
     if (notes) {
         const stem = (d, width) => svgEl('path', { d, fill: 'none', stroke: STEAM_COLOR, 'stroke-width': width });
-        el.append(svgEl('g', { transform: `translate(${notes.join(' ')}) scale(${scale})` },
+        el.append(svgEl('g', place(notes),
             svgEl('g', { class: 'heart-steam', fill: STEAM_COLOR },
                 svgEl('ellipse', { rx: 5, ry: 3.8 }), stem('M4.5 0v-18l10 3', 2.4),
                 svgEl('ellipse', { cx: -15, cy: -16, rx: 4, ry: 3 }), stem('M-11.5 -16v-14', 2))));
@@ -389,8 +467,8 @@ function createEffect(room, id, { embers = [], steam, notes, scale }) {
 }
 
 /** Points out a spot: a ring around its foot, or a frame around its free space on the wall. */
-function createSpotMark({ id, kind, foot, free }) {
-    const [[x, y], [width, height]] = [foot, free].map((pair) => pair.map(toView));
+function createSpotMark(room, { id, kind, foot, free }) {
+    const [[x, y], [width, height]] = [foot, free].map((pair) => pair.map(toViewOf(room)));
     const shape = () => (kind === 'wall'
         ? svgEl('rect', { x: x - width / 2, y: y - height / 2, width, height, rx: 3 })
         : svgEl('ellipse', { cx: x, cy: y, rx: width / 2, ry: width / 5 }));
@@ -406,8 +484,12 @@ function createLight(id, color, opacity) {
 }
 
 function createSvg(room) {
+    const { viewWidth, viewHeight } = roomShape(room);
     return svgEl('svg', {
-        viewBox: `0 0 ${VIEW_SIZE} ${VIEW_SIZE}`, role: 'group', 'aria-label': room.name
+        viewBox: `0 0 ${viewWidth} ${viewHeight}`,
+        // Stretched as the pictures are: inside its border the frame is not quite the room's shape.
+        preserveAspectRatio: 'none',
+        role: 'group', 'aria-label': room.name
     }, svgEl('defs', { 'aria-hidden': 'true' },
         createLight(glowLightId(room), '#ffd98a', 0.6),
         createLight(emberLightId(room), '#ff9836', 0.42)));
@@ -423,15 +505,18 @@ function createSvg(room) {
 export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
     const cam = document.createElement('div');
     cam.className = 'heart-cam';
+    const placer = createPlacer(cam);
+    const placePictures = (pictures) => pictures.forEach(({ img, box, isFlipped }) => placer.place(img, box, isFlipped));
     const roomObjects = room.objects.filter(({ spot }) => !spot);
     const objectPictures = createObjectPictures(room, roomObjects);
+    placePictures([...objectPictures.values()]);
     const slots = new Map(room.objects.filter(({ spot }) => spot)
         .map(({ id }) => room.spots.find((spot) => spot.id === id))
         .filter((spot) => spot && !spot.object).map((spot) => [spot.id, createSlot(spot)]));
     const svg = createSvg(room);
     // All layers from the start: one added with its color would appear without a fade, before the others.
     const tints = Object.entries(room.tints).map(([group, tint]) =>
-        ({ group, els: createTint(group, tint), wanted: null, hasFailed: false }));
+        ({ group, els: createTint(group, tint), cuts: new Map(), wanted: null, hasFailed: false }));
     // Themes are added later, on both sides of the tints.
     const [tintsStart, tintsEnd] = [document.createComment('tints'), document.createComment('objects')];
     cam.append(tintsStart, ...tints.flatMap(({ els }) => els), tintsEnd,
@@ -471,6 +556,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
     function themeFor(name) {
         if (!themes.has(name)) {
             const theme = createTheme(room, name);
+            placePictures([...theme.pictures, ...theme.choices]);
             themes.set(name, theme);
             tintsStart.before(theme.under); // or it would cover the colors
             if (theme.over) tintsEnd.before(theme.over);
@@ -613,7 +699,11 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
 
     function wantedPiece({ spot, pieces }) {
         const id = places.find((place) => place.spot === spot.id)?.piece;
-        if (id && !pieces.has(id)) pieces.set(id, createPiece(spot, id));
+        if (id && !pieces.has(id)) {
+            const piece = createPiece(room, spot, id);
+            if (piece) placePictures([piece.main, piece.shadow]);
+            pieces.set(id, piece);
+        }
         return pieces.get(id) ?? null;
     }
 
@@ -663,7 +753,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         if (spotMark?.dataset.spot === id) return;
         spotMark?.remove();
         const spot = room.spots.find((other) => other.id === id);
-        spotMark = spot ? createSpotMark(spot) : null;
+        spotMark = spot ? createSpotMark(room, spot) : null;
         // Over the lights, which are added right after defs, and under the outlines.
         if (spotMark) svg.insertBefore(spotMark, svg.querySelector('.heart-outline'));
     }
@@ -690,12 +780,27 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         return masks.get(file);
     }
 
+    /** Cut a tint to the shape of all its masks together. */
+    function setMasks({ els, cuts }, wanted) {
+        const cutsOf = (mask) => {
+            if (!cuts.has(mask)) {
+                cuts.set(mask, els.map(() => createCut(mask)));
+                cuts.get(mask).forEach((cut) => placer.place(cut, mask.box));
+            }
+            return cuts.get(mask);
+        };
+        els.forEach((el, i) => {
+            const next = wanted.map((mask) => cutsOf(mask)[i]);
+            if (next.length !== el.children.length || next.some((cut, n) => cut !== el.children[n])) el.replaceChildren(...next);
+        });
+    }
+
     /** Show a wanted color once its masks are here, or say that it cannot be shown. */
     function drawTint(tint) {
         const { els, group, wanted } = tint;
         if (!wanted) return;
         if (wanted.every(({ status }) => status === 'loaded')) {
-            els.forEach((el) => setMasks(el, wanted));
+            setMasks(tint, wanted);
             if (els[0].classList.contains('on')) return;
             els.forEach((el) => el.classList.add('on'));
             onTint(group, true);
@@ -715,7 +820,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
             els.forEach((el) => el.classList.remove('on'));
             return;
         }
-        look.paint.forEach(({ color }, i) => { els[i].style.backgroundColor = color; });
+        look.paint.forEach(({ color }, i) => { els[i].style.color = color; });
         tint.wanted.forEach((mask) => loadExtra(mask, () => tints.forEach(drawTint)));
         drawTint(tint);
     }
@@ -840,12 +945,13 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         const camera = room.cameras[cameraName];
         if (!camera) throw new Error(`${room.name} has no camera "${cameraName}"`);
         const [x, y, zoom] = camera;
+        const { viewWidth, viewHeight } = roomShape(room);
         // Center the point, but never past the picture's edge.
-        const shift = (center) => {
-            const offset = Math.min(0, Math.max(1 - zoom, 0.5 - (center / VIEW_SIZE) * zoom));
+        const shift = (center, length) => {
+            const offset = Math.min(0, Math.max(1 - zoom, 0.5 - (center / length) * zoom));
             return Number((offset * 100).toFixed(3));
         };
-        cam.style.transform = `translate(${shift(x)}%, ${shift(y)}%) scale(${zoom})`;
+        cam.style.transform = `translate(${shift(x, viewWidth)}%, ${shift(y, viewHeight)}%) scale(${zoom})`;
         frame.classList.toggle('heart-frame--close', cameraName !== 'room');
     }
 
@@ -855,6 +961,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         request += 1; // pictures still loading must not touch the frame
         clearTimeout(pictureTimer);
         extraTimers.forEach(clearTimeout);
+        placer.stop();
         endLighting();
         stopWaiting();
         cam.remove();

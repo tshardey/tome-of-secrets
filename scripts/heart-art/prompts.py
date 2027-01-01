@@ -1137,6 +1137,156 @@ display_round_20 = {
 }
 
 
+# Task A4 of the Hall of Whispers: eight more pieces. sketch_pieces.py lays the cards of the three flat ones on the wall first.
+_CARD_ON_WALL = (
+    "Redraw the FIRST image, a rough collage on a flat magenta background, as one real, richly painted object. Keep its position, size, outline and slant EXACTLY. "
+    "It hangs flat on the room's LEFT wall, which recedes to the upper right: every line that runs along the wall rises to the right at 30 degrees, and every vertical line stays vertical. The wall itself is not drawn. "
+    "The background stays completely flat, even, pure magenta (#FF00FF): no wall, no shadow on it, and none of it reflects in the object. "
+    "The second image is the object's card: it shows WHAT it is, not the drawing style. The LAST image shows ONLY the art style and the line weight: do not draw its furniture. "
+    "It is seen very small in the game, so its large shapes must be plain and clear at a glance: fewer, larger and bolder details than on the card. "
+)
+_ON_LEFT_WALL = (
+    "It hangs on the room's LEFT wall, which recedes to the upper right: every line that runs along the wall rises to the right at 30 degrees, and every vertical line stays vertical. The wall itself is not drawn. "
+)
+
+display_round_a4 = {
+    "chart-1": _piece(
+        _CARD_ON_WALL +
+        "The object: a star navigator's chart, an old sea chart of the night sky on thick parchment, hung between two slim, dark walnut rods with small brass end caps. "
+        "A cream parchment border with a thin double bronze line and one round bronze ornament in each corner; inside it a DEEP, dark navy night sky, framed by dusty teal and cream clouds. "
+        "In the middle ONE large, bold, eight-pointed compass star in pale gold. Around it only about a dozen gold stars, clearly larger than on the card, joined by a few thin gold constellation lines, and one small bronze planet. "
+        "The parchment's edges are a little worn. "
+        + _HAND, "plan-chart", _card("star-navigators-chart"), "style-wall"),
+    "medallion-1": _piece(
+        _CARD_ON_WALL +
+        "The object: a large medallion of honor hanging from one short brass wall peg by a broad, dusty slate-blue ribbon. The ribbon is one loop: it lies over the peg, and both halves run straight down and close together to the ring at the top of the medallion. The loose, floating piece of ribbon in the collage is only a placeholder for it. "
+        "The medallion: a thick, round, carved rim of dark, aged bronze with a few big scrolls and a knob at each side, and in the middle a large, plain, cream enamel disc with ONE big open book on it, its pages cream, its cover and outline dark navy, and one small golden fleur-de-lis above the book. "
+        "The book is wide, bold and heavily outlined, the first thing one sees. Two short, swallow-tailed ribbon ends, slate blue with a gold edge, hang straight down from below the rim. "
+        + _HAND, "plan-medallion", _card("literary-medallion"), "style-wall"),
+    "key-1": _piece(
+        _CARD_ON_WALL +
+        "The object: a very large, ornate old key, mounted on a tall, dark walnut plaque. The plaque is a flat board with a simple molded edge and a small brass nail in each corner; its middle is very dark. "
+        "The key hangs upright on it, held by two small brass hooks under its bow: pale, bone-silver metal, so that it stands out brightly from the dark wood. "
+        "Keep what makes it this key: the open, heart-shaped bow of two scrolls with one big dark teal gem in its middle and a small gemmed crown on top, a collar of small leaves, a stout, straight shaft with a few teal inlays, and at its lower end one large square bit, pierced with a pattern of leaves, pointing left. "
+        "The shaft and the bow are thick and simple. "
+        + _HAND, "plan-key", _card("key-of-the-archive"), "style-wall"),
+    "lantern-1": _piece(
+        _ALONE +
+        "The object: the lantern from the character picture, hanging from a wall bracket. "
+        "THE BRACKET is black wrought iron: a tall, narrow back plate that lies flat on the wall, at the left of the picture, and one strong arm with a single scroll under it. The arm stands straight out from the wall, so it runs from the plate to the LOWER RIGHT, falling at 30 degrees. The lantern hangs from the arm's end by one short iron ring, straight down and clear of the plate. "
+        "THE LANTERN: keep what makes it this one: a tall, six-sided lantern of dusty, dark blue enamel, with a stepped, pagoda-like roof whose bone-gray corner beams jut out and curl up, a tapering, carved lower end with a small knob, and tall panes. "
+        "Each pane is LIT from inside, a warm, pale amber, brightest in the middle, and on the front pane is one plain, dark crescent moon. The panes are large: they take up most of the lantern's body. The light stays inside the panes. "
+        "It is seen from above, so the top of the roof shows. Lantern and bracket together are about as high as 1.6 times their width. "
+        + _ON_LEFT_WALL + _HAND, _card("lantern-of-foresight"), "style-wall"),
+    "scale-1": _piece(
+        "Edit the first image, a small, empty wall shelf on a flat magenta background. Keep the shelf and its brackets exactly as they are: same position, size, angle, wood, outlines; only paint the wood grain over the flat brown patch in its middle. Put the object below on it. "
+        "The object: a pair of balance scales, an old weighing scale, from the character picture. Keep what makes it this one: "
+        "a stout, straight column of dark teal enamel with bronze rings, on a round, stepped, dark stone foot; across its top a beam of brown wood that ends at each side in the head of a dragon, dusty violet-gray, with horns and a closed mouth, looking outward; "
+        "from each dragon's head hangs one round, shallow bowl of pale teal metal on three thin, dark chains. "
+        "The beam runs along the wall like the shelf does, so it rises to the right at 30 degrees: the left bowl hangs lower and the right bowl higher, and each bowl is seen from above as a wide ellipse. The left bowl holds one small, thick, closed red book, the right bowl is empty. "
+        "It is seen very small in the game, so its shape must be clear at a glance: a thick column, a thick beam, big dragon heads, two big bowls that hang free with open space between them and the column. "
+        "The object is BIG for the shelf: it reaches up about 900 pixels above the board, and its beam is about as long as the board. It stands firmly on the middle of the board, with a small dark contact shadow on the board only. Nothing else is on the shelf. "
+        "The background stays completely flat, even, pure magenta (#FF00FF): no wall, no shadow on it, no reflection of it; it shows cleanly through every gap, also between the chains. "
+        "The LAST image shows ONLY the art style, the line weight and the camera angle: do not draw its furniture. The second image shows WHAT stands on the shelf: keep its character, but not its drawing style. "
+        + _HAND, "plan-shelf-empty", _card("the-bookwyrms-scale"), "style-wall"),
+    "fox-1": _piece(
+        _ALONE +
+        "The object: the fox from the character picture, sitting beside its wooden signpost at a crossroads. Keep what makes it this fox: "
+        "a natural, slender adult red fox, sitting upright, its head raised and turned to the right, looking up at the signs; a thick, ragged cream ruff, dark brown legs, large pointed ears, and a big, bushy tail with a cream tip curled around its feet to the left. One front paw rests on the post. "
+        "The coat is a strong, dusty rust orange, so that it stands out from gray stone and from brown wood. Small, dark, calm eyes. "
+        "THE SIGNPOST: one stout, slightly crooked post of weathered, pale brown wood, only a little taller than the fox's raised head, with two thick, plain arrow boards at its top: the upper one points right, the lower one points left. The boards are empty: no writing. "
+        "Both stand on ONE low, flat, round slab of gray stone with a little dry grass at the post's foot; the slab lies flat on the floor and is seen from high above as a wide ellipse with a plain, clear edge. "
+        "The fox is the largest part of the picture: a clear, simple shape. "
+        + _HAND, _card("the-crossroads-fox"), "style-floor"),
+    "herb-dragon-1": _piece(
+        _ALONE +
+        "The object: the dragon from the character picture, sitting like a dog. Keep what makes it this dragon: "
+        "a wingless, stocky, dusty teal-green dragon with a long, upright neck, its throat and chest covered with large, cream, leaf-shaped scales; a calm, blunt head in profile, looking right, with a crest of cream leaves and twigs of sage swept back from it like horns; "
+        "herbs grow from its shoulders and back: one big cluster of lavender-violet blossoms, a few large sage leaves, and one bunch of cream berries; a tail that ends in leaves, curled forward around its feet at the left. "
+        "Small, dark, half-closed eyes. The herbs are few, large and bold, not many small ones, and they stay close to the body so that the outline is compact and clear. "
+        "The body is a medium green-teal, clearly lighter than black, so that it can be seen in a dark room. It is as big as a medium dog. "
+        "It sits directly on the floor, on all four feet, seen from above; there is no disc, no plate and no ground below it. "
+        + _HAND, _card("herb-dragon"), "style-floor"),
+    "coffee-1": _piece(
+        _ALONE +
+        "The object: the coffee elemental from the character picture, a small spirit made of living coffee, rising out of a huge, wide, round coffee cup that stands on its saucer on the floor. "
+        "THE SPIRIT: keep what makes it this one: a slender, humanlike figure made entirely of flowing dark coffee, with swirls of caramel and cream running through it, a smooth, calm, almost blank face with two small eyes, and hair of coffee that curls upward like steam. "
+        "From the waist down it is no body at all, only one thick, twisting pillar of coffee that rises from the cup. Its arms hang a little away from its sides, with open hands. The chest is smooth liquid, without anatomy. "
+        "The coffee is a rich, warm, medium brown with broad cream swirls, lighter than the dark outlines, so that it can be seen in a dark room. "
+        "Two or three short, solid, curled wisps of pale blue-gray steam rise close beside its shoulders; they are opaque, outlined shapes that touch the figure. No loose drops, no beans in the air, no puddles. "
+        "THE CUP: matte, cream-colored stoneware with one dark teal band and one round handle at the right; its wide mouth is seen from above as a wide ellipse full of dark coffee; the round saucer lies flat on the floor. "
+        "The cup with its saucer is the lower third of the height, the spirit the upper two thirds. "
+        + _HAND, _card("coffee-elemental"), "style-floor"),
+    # medallion-1 copied the card's fine scrolls and looked tilted on the wall; a frame explains the slant.
+    "medallion-2": _piece(
+        _CARD_ON_WALL.replace("a rough collage", "a rough block model") +
+        "The object: a medallion of honor in a shallow display frame. THE FRAME: tall, plain, dull aged gold with one simple molding and a thin dark side, as heavy as the outlines around it. Inside it lies flat, matte, deep wine-red velvet, empty but for the medallion. "
+        "THE MEDALLION hangs flat on the velvet from one short, broad, dusty slate-blue ribbon that is pinned at its top with a small brass pin; two short, swallow-tailed ribbon ends with a thin gold edge show below it. "
+        "It is a thick, round rim of dark, aged bronze with only eight big, simple scrolls carved around it, and in its middle a large, plain, cream enamel disc with ONE big open book: cream pages, a thick dark navy cover and outline. One small golden fleur-de-lis above the book. Nothing else on the disc. "
+        "Frame, medallion and book all slant with the wall, exactly as in the block model. No glass, no shine. "
+        + _HAND, "plan-medallion2", _card("literary-medallion"), "style-wall"),
+    # lantern-1's arm ran along the wall, so the lantern would have hung inside it.
+    "lantern-2": _piece(
+        "Edit the FIRST image, a lantern on a rough sketch of a wall bracket, on a flat pure magenta (#FF00FF) background. Keep the lantern exactly as it is: its place, size, shape, colors, lit panes and ink. Only make the little engraved squiggles on its two lower side corners plain and smooth, and give all its outlines the heavier line weight of the second image. "
+        "Finish the bracket, the flat black shapes, as real black wrought iron, exactly in the same place, size and angle: a tall, narrow plate that lies flat on the wall, with two rivets; one strong, straight arm that comes out of the plate toward us and falls to the LOWER RIGHT, ending in a small hook that holds the lantern's ring; and one simple scroll below it between arm and plate. "
+        "The small black specks left of the lantern are dirt: remove them. The second image shows ONLY the art style and the line weight: do not draw its furniture. "
+        "The background stays completely flat, even, pure magenta: no wall, no glow outside the panes, no shadow on it, no text.", "plan-lantern", "style-wall"),
+    # herb-dragon-1 kept the card's thin lines and loose sprigs, which turn to dust on a phone.
+    "herb-dragon-2": _piece(
+        "Edit the FIRST image, a dragon with herbs, on a flat pure magenta (#FF00FF) background. It stays plainly the same dragon: same pose, same place and size, same blunt head in profile, cream scaled throat, cream crest, teal-green body and leafy tail. Change only this: "
+        "1. INK: it is drawn with thin lines. Give it the confident near-black ink of the second image, thick around the whole silhouette and thinner inside. "
+        "2. SCALES: the throat and chest have about half as many cream scales, each twice as large. "
+        "3. HERBS: remove every thin, loose sprig, stalk and twig that sticks out from the body, on the head, the back, the tail and by the feet. In their place: three broad sage leaves swept back from the head like a horn, one big, round clump of lavender-violet blossoms on the shoulder with two broad sage leaves behind it, and one bunch of about eight large cream berries under it. At the left side of the neck, one smaller clump of the same blossoms. "
+        "4. The feet stand flat on a level floor seen from high above; there is no line and no ground under them. The eye is small, dark and half closed. "
+        "The second image shows ONLY the art style, line weight and muted color: do not draw its furniture. The background stays completely flat, even, pure magenta: no shadow on it, no text. "
+        + _HAND, "herb-dragon-1", "style-floor"),
+    # coffee-1 was a muscular man with white eyes: small on a phone, and eerie in a cozy room.
+    "coffee-2": _piece(
+        "Edit the FIRST image, a spirit of coffee rising out of a cup, on a flat pure magenta (#FF00FF) background. Keep the cup, its teal band, its handle, the saucer, the coffee in it, and the spirit's place, height and colors exactly as they are. Change only the spirit: "
+        "1. It is made of flowing liquid, not of muscles: remove the chest, belly and arm muscles. Its shoulders are narrower and round, its body one smooth, thick, twisting pour of coffee with three or four broad cream and caramel swirls that run from the shoulders down into the cup. "
+        "2. The head is a third larger, a smooth, rounded face with two small, calm, closed eyes, drawn as two short dark curves, and a faint, gentle smile; its hair is one thick, upward curl of coffee, like a flame. "
+        "3. The arms are thicker, smooth and shorter, and flow into simple hands; both rest on the cup's rim, left and right. "
+        "4. The thin wisps of steam and all loose drops are gone. Instead ONE thick, opaque, pale blue-gray curl of steam rises behind each shoulder, with a dark outline, touching the shoulder. "
+        "The second image shows ONLY the art style and the line weight: do not draw its furniture. The background stays completely flat, even, pure magenta: no shadow on it, no text. "
+        + _HAND, "coffee-1", "style-floor"),
+    # coffee-2 read as a bare person in a bath: skin-colored, with a real chest and arms.
+    "coffee-3": _piece(
+        "Edit the FIRST image, a figure rising out of a coffee cup, on a flat pure magenta (#FF00FF) background. Keep the cup, its teal band, its handle, the saucer and the coffee in the cup exactly as they are: same place, size and ink. "
+        "Replace the figure completely. It must NOT look like a person: no skin, no neck, no chest, no waist, no real arms, no fingers. It is a small coffee ELEMENTAL, a living wave of coffee: "
+        "one thick, smooth, twisting column of DARK roasted coffee, deep espresso brown, rises from the cup, widest at the bottom, narrows a little and ends in a large, rounded, drop-shaped head whose tip curls over to the right like the crest of a wave. "
+        "Broad swirls of cream and caramel, like milk poured into coffee, wind around the whole column and across the head. "
+        "In the head are two calm, glowing cream eyes, simple half-moon shapes, and no other face. "
+        "Two short, thick arms of flowing coffee, like two small waves, grow out of the column and curl up and outward, each ending in a rounded curl. "
+        "ONE thick, solid, opaque, pale blue-gray curl of steam with a dark outline rises from the coffee behind it at the left, touching the column. No loose drops, no thin wisps. "
+        "The figure is as tall as the old one and stands in the middle of the cup. The second image shows WHO it is on its card, for its swirling, dark, steaming character only: not its human body, not its style. "
+        "The third image shows ONLY the art style and the line weight: do not draw its furniture. The background stays completely flat, even, pure magenta: no shadow on it, no text. "
+        + _HAND.replace("no glow", "no light around it"), "coffee-2", _card("coffee-elemental"), "style-floor"),
+    # The maintainer: the chart hangs from a string at both ends with a nail in the center; the fox is a familiar, not a statue:
+    # no base, no signpost, maybe the sign in its mouth.
+    "chart-2": _piece(
+        "Edit the FIRST image, an old star chart between two wooden rods, on a flat pure magenta (#FF00FF) background. Keep the chart, its picture, its border, both rods and their brass caps EXACTLY as they are: same place, size, slant, colors and ink. "
+        "A cord and a nail are roughly sketched above it. Finish ONLY these, in exactly the same place: "
+        "a twisted, tan hemp cord, plainly visible and as thick as sketched, with a dark ink outline; it is tied with a small knot around each end of the UPPER rod, just inside the brass cap, and runs from both ends, pulled straight and tight by the weight, up to ONE big, round-headed, aged brass nail, over which it hangs. "
+        "Nothing else changes and nothing is added. The second image shows ONLY the art style and the line weight: do not draw its furniture. "
+        "The background stays completely flat, even, pure magenta, also between cord and rod: no wall, no shadow on it, no text.", "plan-chart2", "style-wall"),
+    "fox-2": _piece(
+        _ALONE +
+        "The object: a LIVING fox, a familiar that walks about in the room, carrying a small wooden sign in its mouth. "
+        "It is the same animal as in the first image: a natural, slender adult red fox with a strong, dusty rust orange coat, a thick, ragged cream ruff and cream throat, large pointed ears that are pale inside, dark brown legs, small, dark, calm eyes, and a big, bushy tail with a cream tip. "
+        "NEW POSE: it has just trotted up and stops: it STANDS on its own four feet, its body in three-quarter view facing to the lower right, one front paw lifted, the tail swept out behind it to the left in a soft curve, the head raised and turned a little toward us, ears up, alert and friendly. "
+        "In its mouth, held across between its teeth, is ONE small, thick arrow board of pale, weathered wood, like one board of the signpost in the first image, broken off it: about as long as the fox's head with its ears is high, pointing to the right, clearly lighter than the fur, with a heavy dark outline, held clear of the chest so that its arrow shape is plain. The board is empty: no writing. The eyes and the nose stay free above it. "
+        "There is NO signpost, NO post, NO stone, NO slab, NO grass, NO ground of any kind: three paws stand directly on an invisible level floor, seen from high above, and the magenta reaches right up to the paws. "
+        "It is seen very small in the game: a clear, simple outline. Fewer, larger tufts of fur than in the first image. "
+        + _HAND, "fox-1", "style-floor"),
+    # On a phone the arrow is only a pale bar, so the maintainer gets the same fox without it to choose from.
+    "fox-3": _piece(
+        "Edit the FIRST image, a fox with a wooden arrow board in its mouth, on a flat pure magenta (#FF00FF) background. Remove ONLY the wooden board. "
+        "Where it was, draw what it hid: the fox's muzzle with its mouth gently closed, a white chin and cheeks, and the cream ruff on its throat and chest; beside the head, where the board stuck out, is only the flat magenta background. "
+        "Everything else stays EXACTLY as it is: the fox's place, size, pose, eyes, ears, fur, legs, lifted paw, tail, colors and ink. "
+        "The background stays completely flat, even, pure magenta: no ground, no shadow on it, no text.", "fox-2"),
+}
+
+
 # After round 20 the raven, the moth and the dragon got new sizes. That is done in export_pieces.py; no picture was made for it.
 
 # Round 21: hanging plants for The Soaking in Nature, in place of the pots on the floor. export_plants.py cuts and hangs them.
@@ -1414,4 +1564,155 @@ cursed_tome_round_23 = {
         "Everything else, the camera, framing, dark frame, carved frieze, pillars, arch, window and furniture, stays exactly as it is, same position, size and color. "
         "The second image shows how our game draws ivy: take only its leaf shapes, line weight and shading. Confident near-black ink outlines, crisp two-tone shadows, muted, softly textured color. No animals, no text, letters or symbols.",
         "plan-ivy", "style-ivy", shape="21:9"),
+}
+
+
+# The Hall of Whispers, room 1 of the Shadow Quarter. Task A1: the concept of round 3 with the keeper's keys further from mirror 4.
+# cut_hall_of_whispers.py makes the close-up, lays the arm back and takes the portraits off the walls.
+_HALL = ".superpowers/heart-of-the-library/source/hall-of-whispers/"
+
+heart_hall_of_whispers = {
+    "keeper-1": {
+        "prompt": "Edit this close-up of a finished game room picture. Keep the camera, framing, art style, light, both golden mirror frames, their glass, the stone wall, the plinth and the statue's face, hair, cloak, gown, "
+        "outline and other hand exactly as they are, in the same place and size. Change ONLY the statue's lowered arm, at the left, with its ring of keys: "
+        "the arm now hangs down close to her body, almost straight, its wide sleeve lying against the skirt, and the hand holds the ring of three keys in FRONT of her skirt, so that the hand, the ring and all three keys lie entirely over the pale gown. "
+        "The ring and the keys keep their size and drawing and stay easy to see: dark ink outlines on the pale stone. "
+        "Where the hand and the keys were, between the golden frame and her cloak, there is now only the bare stone wall, its blocks and joints running through unbroken: a wide, clear strip of empty wall between the mirror's frame and the statue. "
+        "All of the statue, with sleeve, hand and keys, is the same pale gray carved stone. No text, letters or symbols, nothing added.",
+        "reference_image": [_HALL + "keeper-plan.png"], "model": "gemini-nano-banana-3", "image_size": "2K", "aspect_ratio": "1:1",
+    },
+}
+
+
+# Task A2: the hall broken but swept, the clutter over it, the four styles to buy, the reader and three quest cards. Task A5: roses on trellises.
+# trellis-left-1 was drawn after a sketch with roses a third smaller: specks on the page. trellis-left-2 is not used either: the maintainer chose the style of trellis-right-1 for both doors. roses-1, dried bunches at the statues' feet, is no longer used.
+# ruin_hall_of_whispers.py makes the plan-* and style-hall pictures and cuts what comes back. All from words and this project's own art.
+_hall = lambda prompt, *refs, shape="16:9", size="2K": {
+    "prompt": prompt, "reference_image": [(r if "/" in r else _HALL + r) + ".png" for r in refs],
+    "model": "gemini-nano-banana-3", "aspect_ratio": shape, "image_size": size}
+_HALL_STYLE = "Same art style: confident near-black ink outlines of the same weight, crisp two-tone shadows, muted, softly textured color. No text, letters or symbols. "
+_ON_MAGENTA = (
+    "The background stays completely flat, even, pure magenta (#FF00FF), with no floor, wall, shadow or glow on it; it shows cleanly through every opening and does not tint anything. "
+)
+_BENCH_KEEP = (
+    "Edit the image: a wooden church bench alone on flat magenta. Replace it by ANOTHER BENCH of the same size, seen from exactly the same camera, in exactly the same place. "
+    "Its footprint is unchanged: the outer edges of its two ends, its top edge, the front edge and height of its seat and the points where its feet touch the ground lie exactly where they are now; its silhouette is never smaller than the old one's. "
+    "The seat stays one straight, level bench seat for two people, seen from the front and a little from above, with its armrests in the same places. "
+)
+_MIRROR_KEEP = (
+    "Edit the image: the tall pointed gothic frame of a wall mirror, without its glass, alone on flat magenta. Replace it by ANOTHER FRAME in exactly the same place and size, seen straight from the front. "
+    "Its outer silhouette covers the old one completely: same pointed arch, same width, same height, same straight sides and foot, a little wider rather than narrower everywhere. "
+    "Its one large opening stays where it is: the two uprights are as wide as now, the bottom rail as high as now, and all of the opening is pure magenta. Exactly symmetrical, left and right. "
+)
+_TRELLIS = (
+    "The first image is a rough sketch on flat magenta: two tall panels of lattice and a thin hoop, with blots for leaves and roses. Turn it into the finished drawing: OLD CLIMBING ROSES ON A GOTHIC WROUGHT-IRON TRELLIS that will be laid around a church door. "
+    "The two panels, their slanting perspective, their size and their places stay EXACTLY as sketched, and so does the hoop that joins them; the middle, below the hoop and between the panels, stays completely empty: pure magenta, no door, no arch of stone. "
+    "THE TRELLIS is black iron with thin cold light edges: a few thick upright bars and slanting cross bars, each panel closed at its top by small pointed gothic arches between the bars, no higher than the sketch. It lies flat against a wall that runs away from us, so nothing in it is seen from the front. "
+    "THE ROSES grow from a low clump of leaves at the foot of each panel: strong, dark, thorny stems wind up through the bars and meet along the hoop; dark, dull green leaves in bold clusters; and deep BLOOD-RED roses in full bloom, FEW AND VERY LARGE: one for each red blot, every bloom as big as its blot, wider than a whole square of the lattice, with a few broad, simple petals, so that they read as roses when the picture is tiny. No small roses, a few buds. "
+    "Leaves and roses keep close to the bars and never hang far beyond the sketched outline, above all not above the panels and not into the empty middle. Between the bars and leaves the magenta shows cleanly. No grass, no earth, no pots, no petals on the ground, no ribbons. "
+    + _ON_MAGENTA + "The second image shows the {side} door of the hall where it will hang: take ONLY its camera angle, its light, its ink and its muted colors, and draw nothing of it. "
+)
+_CARD = (
+    "Draw one tall poster card in exactly the style of the first image: a flat, bold, screen-printed poster in charcoal black, dark grey, mid grey and pale grey with ONE accent color, deep blood red; strong shapes, thick black shadows, worn print texture, the same thin border and the same framing. "
+    "At the top, in large worn slab capitals like the first image's, pale grey fading into red at the foot, exactly these words: THE SHADOW QUARTER. "
+    "At the bottom, in the same capitals, plain pale grey, on two lines, exactly these words: {name}. "
+    "No other text, letters, runes or numbers anywhere. Between them a new picture: {picture} "
+    "The second image shows what the hall looks like; take only its things, not its style. No living people. Eerie, never gory."
+)
+_card_of = lambda name, picture: _hall(_CARD.format(name=name, picture=picture), _TOME + "card-seal-cursed-vault", "restored", shape="2:3", size="1K")
+
+heart_hall_of_whispers |= {
+    "ruined-1": _hall(
+        "Edit this picture. It is the 'after' frame of a before-and-after game; draw the 'before': the same hall BROKEN, but SWEPT. Camera, framing, room shape, border, cornice, stone blocks, floor joints, both doors, and the position, size and outline of everything "
+        "that still stands must match this picture EXACTLY, with the same art style, ink outlines and line weight. Nothing is moved, added or left out except as described. The damage is large, so that every broken thing is plain even when the picture is very small. "
+        "SWEPT means: there are NO cobwebs, NO rubble, NO stones, NO loose boards, NO crumbs and NO dust heaps anywhere. The open floor is bare. "
+        "THE FIVE MIRRORS are shattered: in each, large jagged pieces of silvered glass still sit in the frame, crossed by star-shaped cracks, and between them big pieces are missing, where the dark wooden backing shows. Each frame stays whole, straight and in its place, tarnished a little darker. "
+        "Sharp, shining gray-blue shards lie on the floor ONLY in a narrow strip directly at the foot of the long wall, right below each mirror and no wider than that mirror; none further forward, none beside the doors. "
+        "THE FOUR STATUES stand on their plinths. The lady at the right has lost the arm that held the keys: it is broken off just below the shoulder, leaving a short rough stump under her cloak, and the skirt behind it is whole; the arm with its ring of keys lies on the floor right in front of her plinth, close to it. "
+        "The other three keep all their limbs and have a few cracks; the veiled woman's veil is whole and smooth. "
+        "THE ALTAR has one upper corner broken off and a deep crack; its flat top is empty. The two candles on its step and the four in the wall sconces stay exactly where they are and just as tall, but they are OUT, with a black wick: no flame, no glow and no warm light anywhere, on the wall, the altar, the step or the floor. "
+        "THE LEFT BENCH is broken: its carved back is splintered with a big jagged gap in the right half, and its RIGHT end has given way, so that the right third of the seat has snapped off and slopes down to the floor, the velvet torn there with gray stuffing coming out. "
+        "But the LEFT half of its seat is sound and level: left end, left armrest, left feet and the left half of the red seat stay exactly as they are, faded and worn, so that one could still sit there. "
+        "THE RIGHT BENCH has fallen forward onto its face in its own place, so that its plain wooden back is uppermost and its short legs point backward and up. Both benches stay within the space they take now: nothing of them lies further left or right on the flagstones. "
+        "THE LONG RED RUNNER keeps its place; it is faded, frayed and torn with holes, and its ragged ends lie inside its present outline, never beyond it. "
+        "THE DOORS: each oak door has a split board; its outline is the same. "
+        "THE WALLS: on the long wall one block has fallen out high up, left of the middle mirror's top, and leaves a dark hole; a few long cracks beside it. One crack low on each end wall, between the door and the corner. The upper parts of both end walls, above the doors, are plain, whole stone and completely bare. "
+        "THE FLOOR: a few flagstones cracked across, in the open middle between the altar and the benches; no holes. "
+        "The light is cold, dim, even gray-blue, still bright enough to see everything. Melancholy, hushed and eerie, not frightening. No pictures, frames or nails on the end walls, no blood, no skulls, no ghosts, no people, no animals, no windows, no text or symbols. Outside the border the same plain dark navy.",
+        "restored"),
+    "bench-stone-1": _hall(
+        _BENCH_KEEP +
+        "THE NEW BENCH is carved from PALE, warm gray STONE like an old cathedral's: massive end pieces with simple rounded shoulders, a solid high back with a row of four broad, shallow pointed arches in relief, a thick stone seat on a solid stone front that reaches down between the feet, "
+        "with a few chips and hairline cracks. On the seat lies one long, flat, dark CHARCOAL-PURPLE velvet cushion with a plain piped edge, as thick as the red one now, over the whole length. Bold, simple shapes that read when tiny: pale stone, dark cushion. "
+        "It is clearly stone, not wood, and lighter than the floor of the hall in the second image. " + _ON_MAGENTA + "The second image shows ONLY the art style and light. " + _HALL_STYLE,
+        "plan-bench", "style-hall"),
+    "bench-iron-1": _hall(
+        _BENCH_KEEP +
+        "THE NEW BENCH is WROUGHT IRON, black with thin, cold light edges: the high back is an open row of six tall, slender POINTED ARCHES of thick iron bars between a strong top rail and the seat, the openings between the bars showing pure magenta; the ends are iron scrolls that form the armrests; slim iron legs, "
+        "one in the middle. On the iron seat lies one long, flat cushion of deep BOTTLE GREEN velvet, as thick as the red one now, over the whole length. The bars are thick and few, so that the row of arches reads when the picture is tiny. "
+        + _ON_MAGENTA + "The second image shows ONLY the art style and light. " + _HALL_STYLE,
+        "plan-bench", "style-hall"),
+    "mirror-thorns-1": _hall(
+        _MIRROR_KEEP +
+        "THE NEW FRAME is BLACK WROUGHT IRON grown over with THORNS AND ROSES: the uprights and the arch are thick twisted black briar stems with big curved thorns, closely wound, with thin cold light edges; dark iron leaves; and dull, dark-red iron ROSES in full bloom, large and simple: "
+        "one big one at the arch's point, one on each side where the arch begins, and one at each lower corner. The head of the arch, above the two uprights, is filled with a lattice of crossing briar stems with a rose in its middle, where the old tracery was, with openings between the stems. "
+        "Few, bold shapes that read when the picture is tiny. " + _ON_MAGENTA + "The second image shows ONLY the art style and light. " + _HALL_STYLE,
+        "plan-mirror", "style-hall", shape="9:16"),
+    "mirror-moons-1": _hall(
+        _MIRROR_KEEP +
+        "THE NEW FRAME is old, slightly tarnished SILVER, pale and cool, with MOONS AND STARS: smooth, slender rounded uprights and a smooth pointed arch with a dark engraved groove; a big silver CRESCENT MOON standing in the head of the arch where the round tracery was, held by a few curved silver bars, with small openings around it; "
+        "a row of bold little five-pointed stars climbing both sides of the arch on its outer edge, a larger star on its point, one full round moon on each side where the arch begins, and a star at each lower corner. Few, bold shapes that read when the picture is tiny. "
+        + _ON_MAGENTA + "The second image shows ONLY the art style and light. " + _HALL_STYLE,
+        "plan-mirror", "style-hall", shape="9:16"),
+    "roses-1": _hall(
+        "Draw what is described below alone on a completely flat, even, pure magenta (#FF00FF) background. No floor, no shadow on the background, no frame. The magenta shows cleanly through every gap and tints nothing. "
+        "THREE separate little offerings of DRIED WHITE ROSES, side by side with wide magenta gaps between them, each of them low and wide, as if laid down on a stone floor before a statue, all seen from a high three-quarter angle from above: "
+        "LEFT, a bunch of five dried white roses lying on its side, stems to the left, blooms to the right, tied with a faded dark-red ribbon. MIDDLE, the same kind of bunch, but with three roses, lying the other way, blooms to the left, and two loose petals close to it. "
+        "RIGHT, two single crossed roses with three fallen petals. "
+        "The roses are large, simple, half-open old blooms of yellowish ivory white, with darker, brownish edges; dry, dull gray-green leaves and thin brown stems. Drawn big and sturdy with few details, so that the pale blooms read as roses when very small. "
+        "The image shows ONLY the art style, line weight, light and camera angle: draw none of its things. " + _HALL_STYLE,
+        "style-hall"),
+    "trellis-left-2": _hall(_TRELLIS.format(side="left") + "The roses climb thickest at the foot of the wide panel at the right of the arch, and thin out upwards. " + _HALL_STYLE, "plan-roses-left", "style-door-left", shape="3:4"),
+    "trellis-right-1": _hall(_TRELLIS.format(side="right") + "The roses climb thickest up the outer panel, at the right, with one long shoot along the arch. " + _HALL_STYLE, "plan-roses-right", "style-door-right", shape="3:4"),
+    "reader-1": _hall(
+        "Edit the image, a close-up of a game room in which a reader was pasted roughly onto a bench. Finish only the reader so that they look originally drawn there; everything else, camera, framing, bench, runner, floor, stays exactly as it is, in the same position, size, outline and color. "
+        "THE READER really SITS on the bench: one adult with light brown skin, in a soft, roomy cream wool cloak with a draped dusty-blue collar and one wooden button, hood up, face lowered and shaded, no hair visible, absorbed in the open brown book held in both hands. "
+        "Keep their size, place and pose. The bench's seat is seen from the front: they sit on the red cushion, leaning back lightly, the cloak spreading a little over the cushion's front edge with a soft shadow on the velvet; the knees bend over the front edge, "
+        "the lower legs in dark trousers come down in front of the bench, and BOTH brown lace-up boots stand FLAT AND FIRMLY on the red runner, side by side, a little in front of the bench, each with a small dark contact shadow right under the sole. Realistic human proportions. "
+        "They keep to the left half of the bench; the right half of the seat stays empty. " + _HALL_STYLE,
+        "plan-reader", shape="1:1"),
+    "card-declutter-1": _card_of("SWEEP THE WHISPERING HALL",
+        "a long dark stone hall seen down its length, tall pointed mirrors on both sides, thick with cobwebs that hang from wall to wall. In front, large, an old broom sweeps a heap of broken stones and gray dust aside; behind it the swept flagstones shine pale, with a line of RED footprints of dust leading away down the hall. "
+        "The whirled-up dust curls as one thin RED cloud between the mirrors, faintly shaped like a whispering mouth's breath. No books."),
+    "card-repair-1": _card_of("MEND THE HALL'S FURNISHINGS",
+        "in a dark stone hall stands the stone statue of a solemn medieval lady in cloak and gown, seen from the front down to her plinth; one of her arms has broken off at the elbow. The broken stone arm, still holding a big iron ring with three old keys, floats just below its stump, and between them glowing RED cracks and threads draw the two together. "
+        "Before the plinth a splintered church bench with torn RED velvet, a hammer and a few nails; a torn RED runner lies on the floor."),
+    "card-fuse-1": _card_of("FUSE THE SHATTERED GLASS",
+        "one tall, pointed gothic mirror, seen from the front, fills the picture. Its glass is broken into many big jagged shards that fly back into the frame; the cracks between those already in place glow RED like molten metal. In the glass, only as a dark shape, stands something tall and faceless with a finger at its lips. "
+        "At both sides a wall sconce with a burning candle with a RED flame; loose shards lie on the flagstones in front."),
+    # ruined-1 broke off the wrong arm, so the whole keeper was laid back and only this arm is broken again.
+    "keeper-ruined-1": _hall(
+        "Edit this close-up of a ruined game room. Keep the camera, framing, art style, light, both mirror frames with their broken glass, the stone wall, the plinth and the statue's face, hair, cloak and outline exactly as they are, in the same place and size. "
+        "Change ONLY the statue, the stone lady: "
+        "1. THE LOWERED ARM at the left, with its hand, its ring and its three keys, is GONE. It has broken off just below the shoulder: under the cloak's edge only a short, rough, pale stump with a jagged, clearly visible broken face sticks out, about as long as her head is wide. Below the stump there is no sleeve, no hand, no ring and no key: "
+        "one sees her plain skirt with its long folds and, beside it, the dark inner side of the cloak. "
+        "2. Her OTHER arm, with its wide sleeve and its hand laid on her waist, stays exactly as it is. "
+        "3. Two or three dark cracks run through her gown and the plinth. "
+        "All of her is the same gray carved stone. " + _HALL_STYLE,
+        "plan-keeper-ruined", shape="1:1"),
+    "cluttered-1": _hall(
+        "Edit the image, a ruined game room in which heaps of stone were sketched roughly as flat gray shapes on the floor. Finish these sketched heaps, and hang cobwebs where they are named below. Nothing else changes: the camera, framing, border, walls, hole and cracks, floor, doors, mirrors, shards, statues, altar, benches, runner and the broken arm "
+        "stay exactly as they are, same position, size, outline and color. Same art style, ink outlines and line weight. "
+        "1. EVERY GROUP OF FLAT GRAY SHAPES on the floor becomes a jumbled HEAP of broken wall stone, as wide as the group is now and a little higher: rough, irregular, sharp-edged lumps and squared corner pieces of gray blocks of very different sizes, touching and lying on each other, with crumbs and pale mortar dust close around, and a dark contact shadow. "
+        "Not separate, not neat, not like cut gems. No heap anywhere else; the floor between the heaps stays empty and clean. "
+        "2. COBWEBS, big, old, thick and dusty, pale gray-white, clearly visible: natural spider's webs of many fine threads that fan out from a corner, joined by rows of small arcs that SAG in curves, with torn holes and loose threads hanging down; no ruled grids, no square outlines. They hang ONLY here: "
+        "a) in the two upper corners of the long wall, under the cornice, a big one each, spreading along the cornice and down the long wall beside the outermost mirrors, but not over a mirror's frame; "
+        "b) under the cornice of the long wall, a few long dusty threads sagging from place to place between the tops of the mirrors; "
+        "c) at the outermost upper corner of each end wall, right under the cornice, a small one; "
+        "d) low down in the two corners where the long wall meets the end walls, near the floor, a middle-sized one each; "
+        "e) between the veiled statue and the altar, and between the altar and the knight, one each; "
+        "f) at the outer side of each door's arch, a small one. "
+        "NO web over any mirror's glass or frame, none on the bare middle parts of the end walls above the doors, none on the benches or the open floor. "
+        "No spiders, no flames, no people, no animals, no text, letters or symbols. Outside the border the same plain dark navy.",
+        "plan-clutter"),
 }
