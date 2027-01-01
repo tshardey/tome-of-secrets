@@ -10,6 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 import { displayPieces, dungeonRooms } from '../assets/js/character-sheet/data.js';
+import { closedText, isProjectOpen, isRoomOpen } from '../assets/js/restoration/projectGate.js';
 import { builtRooms, getRoom, HEART, projectsOfRoom, roomOfSection } from '../assets/js/restoration/rooms.js';
 import { ROOM_FACTS } from './fixtures/roomFacts.js';
 import { readRoom, ROOM_FILES } from './helpers/roomFiles.js';
@@ -85,6 +86,23 @@ describe.each(builtRooms().map((room) => [room.name, room]))('%s', (_name, room)
         if (room.key !== HEART) expect(room.name).toBe(dungeonRooms[room.key].name);
         expect(projects.length).toBeGreaterThan(0);
         expect(names(Object.keys(room.projects))).toEqual(names(projectsOfRoom(room.key).map(({ id }) => id)));
+    });
+
+    test('opens with its dungeon quest, and its steps one after the other; the Heart is always open', () => {
+        const steps = Object.keys(room.projects);
+        const openWith = (completedQuests) => {
+            const save = { completedQuests, activeQuests: [], completedProjects: [] };
+            steps.forEach((id) => expect([id, closedText(id, save) === null]).toEqual([id, isProjectOpen(id, save)]));
+            return [isRoomOpen(room.key, save), steps.filter((id) => isProjectOpen(id, save))];
+        };
+        if (room.key === HEART) return expect(openWith([])).toEqual([true, steps]);
+        const quest = (more) => ({ type: '♠ Dungeon Crawl', roomNumber: room.key, isEncounter: false, ...more });
+        const encounters = dungeonRooms[room.key].encountersDetailed.map(({ name }) => quest({ isEncounter: true, encounterName: name }));
+        const [free, last] = [steps.slice(0, -1), steps.at(-1)];
+        expect([steps.length, projectsOfRoom(room.key).find(({ id }) => id === last).opens]).toEqual([3, 'room-encounters']);
+        expect(openWith([])).toEqual([false, []]);
+        expect(openWith([quest()])).toEqual([true, free]);
+        expect(openWith(encounters)).toEqual([true, steps]);
     });
 
     test('has one section on the page, with its own name for a title', () => {

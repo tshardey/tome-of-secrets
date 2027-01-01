@@ -3,7 +3,8 @@
  *
  * The three steps of the Hall of Whispers, and what a save from before them sees: "Cleanse the
  * Darkened Halls" was the hall's only project, and now belongs to the Neglected Archives under a new
- * name. Its id is the same, so what a player has from it must not change.
+ * name. Its id is the same, so what a player has from it must not change. The Archives are not built here, and that
+ * project is their only one, whatever they have by now (helpers/unbuiltRooms.js).
  */
 import { allItems, dungeonRooms, restorationProjects, wings } from '../assets/js/character-sheet/data.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
@@ -18,6 +19,10 @@ import { createRestorationQuest } from '../assets/js/restoration/startProject.js
 import { availableThings } from '../assets/js/services/placeRules.js';
 import { createLibraryMapViewModel } from '../assets/js/viewModels/libraryMapViewModel.js';
 import { describeQuest } from '../assets/js/viewModels/questSummary.js';
+import projectsFile from '../assets/data/restorationProjects.json';
+import { readRoom, ROOM_FILES } from './helpers/roomFiles.js';
+
+jest.mock('../assets/js/restoration/rooms.js', () => jest.requireActual('./helpers/unbuiltRooms.js').roomsWithUnbuilt());
 
 const [CLEAN, REPAIR, FUSE] = ['declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass'];
 const STEPS = [CLEAN, REPAIR, FUSE];
@@ -84,18 +89,24 @@ function wingSentence() {
 }
 
 describe('the data', () => {
-    test('the hall has its three steps, in the order they are listed, and the Archives the moved project', () => {
+    test('the hall has its three steps, in the order they are listed', () => {
         expect(projectsOfRoom(HALL).map(({ id }) => id)).toEqual(STEPS);
-        expect(projectsOfRoom(ARCHIVES).map(({ id }) => id)).toEqual([MOVED]);
         expect(STEPS.map((id) => restorationProjects[id].opens)).toEqual(['room-unlocked', 'room-unlocked', 'room-encounters']);
-        expect(restorationProjects[MOVED].opens).toBeUndefined();
+    });
+
+    test('the Archives have the moved project, and no other until they are built', () => {
+        const own = Object.values(projectsFile).filter(({ room }) => room === ARCHIVES);
+        expect(own.map(({ id }) => id)).toContain(MOVED);
+        if (ROOM_FILES.some((name) => readRoom(name).key === ARCHIVES)) return;
+        expect(own).toHaveLength(1);
+        expect(own[0].opens).toBeUndefined();
     });
 
     test('the three steps cost 20, 30 and 40 blueprints', () => {
         expect(STEPS.map((id) => restorationProjects[id].cost)).toEqual([20, 30, 40]);
     });
 
-    test('the library has 25 projects, the Shadow Quarter eight', () => {
+    test('without what rooms 7, 11 and 12 got later, the library has 25 projects, the Shadow Quarter eight', () => {
         const all = Object.values(restorationProjects);
         expect(all).toHaveLength(25);
         expect(all.filter(({ wingId }) => wingId === QUARTER)).toHaveLength(8);
@@ -134,7 +145,7 @@ describe('a save that finished the moved project', () => {
     });
 
     test("an item in the moved project's slot is still offered in the Heart", () => {
-        expect(getRoom(ARCHIVES)).toBeNull(); // not built: once it is, the item is shown there
+        expect(getRoom(ARCHIVES)).toBeNull(); // once it is built, the item is shown there
         const offered = availableThings(getRoom(HEART), { itemSlots: [SLOT] });
         expect(offered).toEqual([expect.objectContaining({ name: ITEM, from: 'other-slot' })]);
     });

@@ -3110,13 +3110,13 @@ describe('Character Sheet', () => {
         expect(finishBook([SLOTS[2]], { projects: SLOTS.slice(0, 2) })).toEqual({ xp: BOOK_XP, dollars: QUEST_BASE, labels: [] });
       });
 
-      it('the seventh pays no wing either', () => {
-        expect(OTHERS).toHaveLength(6);
+      it('the last but one pays no wing either', () => {
+        expect(OTHERS.length).toBeGreaterThanOrEqual(6); // more with every room that is built
         expect(finishBook([MEND], { projects: OTHERS }))
           .toEqual({ xp: BOOK_XP, dollars: QUEST_BASE + 30, labels: [label(MEND)] });
       });
 
-      it('the eighth pays 500 XP and $100', () => {
+      it('the last one pays 500 XP and $100', () => {
         expect(finishBook([MEND], { projects: [...OTHERS, SWEEP] }))
           .toEqual({ xp: BOOK_XP + 500, dollars: QUEST_BASE + 30 + 100, labels: [label(MEND), WING] });
       });
