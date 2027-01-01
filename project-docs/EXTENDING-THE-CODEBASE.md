@@ -747,7 +747,9 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
 2. **Register it:** one line in `scripts/generate-data.js`, the import and the export in `assets/js/character-sheet/data.js`, and
    `ROOMS` in `rooms.js`. Then run the generator. `builtRooms.test.js` fails for a room file that is not registered.
 3. **Projects:** `"room": "<key>"` on each of its projects in `restorationProjects.json`. What is in their slots then
-   belongs to this room and leaves the Heart's lists by itself.
+   belongs to this room and leaves the Heart's lists by itself. Add new projects together with the data file: the page can show a room's
+   steps before it has a picture, but players would get half a room. Rooms 7, 11 and 12 fail `hallOfWhispersProjects.test.js` until
+   their file is there, and a room file without its projects fails `builtRooms.test.js`.
    - **When it may start:** `"opens": "room-unlocked"` (once the room is drawn) or `"room-encounters"` (once all the room's
      encounters are done, or its whole wing's dungeon rooms). Without `opens`, the project waits for its whole wing. `projectGate.js` decides.
    - **What it gives:** a slot, or `"reward": { "type": "resources", "monsterXp": 2, "dollars": 30 }` with either amount or both.
@@ -765,15 +767,15 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
 7. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
 8. **Tests.** Three shared suites find the room by themselves, from its file and `builtRooms()`, and name it when they fail:
    - `builtRooms.test.js`: that it is registered and has its section, title and `.gitignore` line, its steps open when they should, it asks for
-     exactly the exported files, its colors have enough contrast, and its cameras, pins, outlines, spots and pieces lie where they can be
+     exactly the exported files in the right folder, its colors have enough contrast, and its cameras, pins, outlines, spots and pieces lie where they can be
      seen and pressed. What a room may fail is in `KNOWN` there, with the reason. Correct a new room's data instead.
    - `e2e/built-rooms.spec.js`, for dungeon rooms: locked, its steps in two orders, the step that waits for the encounters, a sprint, no
      pictures at all, and what can be pressed at 320 px. A room needs a step with each `opens` for it.
    - `roomData.test.js`: that `validateRoom.js` accepts it.
 
    What you add:
-   - **Its entry in `ROOM_FACTS`** (`tests/fixtures/roomFacts.js`), by hand and not from its data: the exported files, and the layers of
-     the finished room in paint order. Until it is there, both suites fail.
+   - **Its entry in `ROOM_FACTS`** (`tests/fixtures/roomFacts.js`), by hand and not from its data: the folder of its pictures, the
+     exported files, and the layers of the finished room in paint order. Until it is there, both suites fail.
    - **`tests/<name>.test.js`**, only what is its own: its number and section, a table of the layers for every mix of repairs, where the
      reader sits, what it sells, its story. `hallOfWhispers.test.js` is an example.
    - **`tests/e2e/<name>.spec.js`**, only what no other room has. `roomPage(room)` in `e2e/helpers/roomPage.js` gives the room's parts on
@@ -783,8 +785,13 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
      (`helpers/unbuiltRooms.js`), so they stay as they are and say nothing about the room you build. If a project waited for the
      whole wing and now has `opens`, or a wing gets more projects, test that in the room's own file, with an old save too.
 
-   A room of another wing than the Shadow Quarter also changes the number of projects in `hallOfWhispersProjects.test.js` (25) and
-   `projectGate.test.js` (19 that wait for their wing). The other tests do not count rooms, groups, pieces or a wing's projects, and should stay so:
+   **Rooms 7, 11 and 12 need no change in the tests of other rooms. A room of another wing does:** new projects with `opens` always fail the
+   counts in `hallOfWhispersProjects.test.js` (25 projects), `projectGate.test.js` (19 that wait for their wing) and a test in
+   `restorationRewards.test.js` (which projects pay). Wings 1 and 2 are also the examples of `libraryMapViewModel.test.js`, `libraryPanel.test.js`,
+   `restorationSection.test.js` and `characterSheet.test.js`, which list their projects: two more projects in wing 1 fail 18 tests, in wing 2
+   eight, in wings 3 and 4 three. Before the first such room, do for its wing what `helpers/unbuiltRooms.js` does for the Shadow Quarter.
+
+   No test counts the built rooms, the groups for sale or the pieces, and it should stay so:
    - What `inUse` holds when nothing was chosen is `PLAIN_LOOK` in `tests/helpers/plainLook.js`, made from the config.
    - The room in `tests/helpers/testRoom.js` has a key that no real room can have. `two-rooms.spec.js` adds it to the real page beside
      every built room. If it stops with "no longer declares", the name it uses in `rooms.js` or `RoomController.js` was changed.
