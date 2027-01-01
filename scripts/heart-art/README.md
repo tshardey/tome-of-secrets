@@ -497,6 +497,8 @@ is_new() {
 
 ### 1. Fill the folder, in the main checkout
 
+The upload comes before the merge, so the main checkout does not have the new room's line of `.gitignore` yet. Git must ignore the folder there too: `echo "/assets/images/${DIR%%/*}/" >> .git/info/exclude` does it for this computer only, and commits nothing.
+
 ```bash
 is_new && mkdir -p "assets/images/$DIR" \
   && cp ".superpowers/heart-of-the-library/$FROM"/*.webp "assets/images/$DIR/" \
@@ -508,6 +510,7 @@ After a STOP, nothing is copied. Do not go on to step 2.
 The pieces (`DIR=pieces/v1`) are copied another way, because `pieces/export/` also holds what was not chosen, and new pieces join a folder that is online. Instead of the block above:
 
 ```bash
+mkdir -p "assets/images/${DIR:?}"
 for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/data/displayPieces.json', encoding='utf8'))['pieces'])" | tr -d '\r'); do
   from=pieces/export; [ $id = the-excavation ] && from=cursed-tome/pieces
   cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp "assets/images/${DIR:?}/"

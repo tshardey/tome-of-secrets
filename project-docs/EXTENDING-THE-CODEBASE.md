@@ -785,11 +785,11 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
      (`helpers/unbuiltRooms.js`), so they stay as they are and say nothing about the room you build. If a project waited for the
      whole wing and now has `opens`, or a wing gets more projects, test that in the room's own file, with an old save too.
 
-   **Rooms 7, 11 and 12 need no change in the tests of other rooms. A room of another wing does:** new projects with `opens` always fail the
-   counts in `hallOfWhispersProjects.test.js` (25 projects), `projectGate.test.js` (19 that wait for their wing) and a test in
-   `restorationRewards.test.js` (which projects pay). Wings 1 and 2 are also the examples of `libraryMapViewModel.test.js`, `libraryPanel.test.js`,
-   `restorationSection.test.js` and `characterSheet.test.js`, which list their projects: two more projects in wing 1 fail 18 tests, in wing 2
-   eight, in wings 3 and 4 three. Before the first such room, do for its wing what `helpers/unbuiltRooms.js` does for the Shadow Quarter.
+   **Rooms 7, 11 and 12 need no change in the tests of other rooms. A room of another wing does:** new projects fail the counts in
+   `hallOfWhispersProjects.test.js` (25 projects) and `projectGate.test.js` (19 that wait for their wing), and one that pays XP or dollars fails
+   `restorationRewards.test.js`. Wings 1 and 2 are also examples in `libraryPanel.test.js` and `restorationSection.test.js`, and wing 1 in
+   `libraryMapViewModel.test.js` and `characterSheet.test.js`, which list their projects. Tried with two projects like the hall's, 18 tests failed
+   for wing 1, eight for wing 2, and three each for wings 3 and 4. Before the first such room, do for its wing what `helpers/unbuiltRooms.js` does for the Shadow Quarter.
 
    No test counts the built rooms, the groups for sale or the pieces, and it should stay so:
    - What `inUse` holds when nothing was chosen is `PLAIN_LOOK` in `tests/helpers/plainLook.js`, made from the config.
