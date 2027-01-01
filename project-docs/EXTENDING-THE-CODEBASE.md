@@ -626,7 +626,7 @@ A room's **key** is the one in `libraryMap.json`: `heart`, or the dungeon room's
 
 | File | What it does |
 |---|---|
-| `assets/data/heartRoom.json`, `cursedTomeRoom.json` | One room each: layers, objects, spots, colors, cameras, pins. See [the data file](#a-rooms-data-file). |
+| `assets/data/heartRoom.json`, `cursedTomeRoom.json`, `hallOfWhispersRoom.json` | One room each: layers, objects, spots, colors, cameras, pins. See [the data file](#a-rooms-data-file). |
 | `assets/data/displayPieces.json` | Every drawn thing that may stand in a room. See [Adding a piece](#adding-a-piece). |
 | `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json` and on the pieces. Checks that every name leads somewhere, everything is painted once, no atmosphere is forgotten, and every box and spot lies inside the room. It does not look at the pictures. |
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
