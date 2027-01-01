@@ -22,7 +22,7 @@ const result = (more = {}) => ({
     minutes: 25, finished: true, points: 30, logged: [], already: [], full: [], inactive: [], ...more
 });
 
-let root, panel, session, state, listeners, atmospheres, books, balance, getAtmospheres, onSpend;
+let root, panel, session, state, listeners, atmospheres, books, balance, getAtmospheres, onSelect, onSpend;
 
 const $ = (name) => root.querySelector(`[data-sprint="${name}"]`);
 const lengthButton = (minutes) => root.querySelector(`[data-sprint-length="${minutes}"]`);
@@ -43,7 +43,7 @@ const finish = (resultChange, runningChange) =>
 function mount(change = {}) {
     state = { ...state, ...change };
     panel = createSprintPanel({
-        root, session, room: 'heart', getAtmospheres, getBooks: () => books, getBalance: () => balance, onSpend
+        root, session, room: 'heart', getAtmospheres, getBooks: () => books, getBalance: () => balance, onSelect, onSpend
     });
     panel.render();
 }
@@ -57,6 +57,7 @@ beforeEach(() => {
     getAtmospheres = jest.fn(() => atmospheres);
     books = [MOTH, GARDEN];
     balance = 120;
+    onSelect = jest.fn();
     onSpend = jest.fn();
     state = {
         phase: 'setup', running: null, secondsLeft: 0,
@@ -116,6 +117,23 @@ describe('setting up', () => {
         hearth.click();
         expect(session.saveSetup).toHaveBeenLastCalledWith({ atmospheres: [TEA.id] });
         expect(pressed('[data-sprint-atmosphere]')).toEqual([buffButton(TEA.id)]);
+    });
+
+    test('tells which atmosphere was selected, after the session has it, and not which was deselected', () => {
+        mount();
+        onSelect.mockImplementation((id) => expect(state.setup.atmospheres).toContain(id));
+        buffButton(TEA.id).click();
+        expect(onSelect.mock.calls).toEqual([[TEA.id]]);
+        buffButton(TEA.id).click();
+        expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    test('a hint is one more line on its button, as text', () => {
+        atmospheres = [HEARTH, { ...TEA, hint: 'No <b>room</b>.' }];
+        mount();
+        expect(buffButton(TEA.id).querySelector('.heart-sprint__hint').textContent).toBe('No <b>room</b>.');
+        expect(buffButton(TEA.id).textContent).toContain('Already logged today');
+        expect(buffButton(HEARTH.id).querySelector('.heart-sprint__hint')).toBeNull();
     });
 
     test('Start hands over the length, the atmospheres and the book', () => {

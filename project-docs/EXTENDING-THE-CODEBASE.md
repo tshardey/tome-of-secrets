@@ -711,6 +711,10 @@ Use it for a wall that slants the other way.
 - Each thing stands in one spot per room. Choosing it elsewhere moves it.
 - An atmosphere shows while it is active this month and selected on the sprint screen, or was when the sprint started,
   in a spot as in a fixed place. Decorate shows every active one that is in a spot, so it can be moved.
+- An atmosphere that has neither a fixed place nor a spot in the room gets the first free `floor` spot, in the order of `spots`,
+  when it is selected and when the player comes in with it selected (`spotForSelected()`). It is saved like any pick. Without a
+  free spot its button says so, and Done on Decorate places it once there is room.
+- `"display": true` marks a room's display place, such as the Hall's altar: a floor spot that only the player fills.
 
 **An own place** is a spot for one thing, drawn as the room's own object: `"only": ["tome-bound-cat"], "object": "cat"`. It needs no
 entry with `spot` in `objects`. The Heart has three: the cat on the blanket, the gnome on the window sill, the moth at the desk

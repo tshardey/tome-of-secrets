@@ -60,7 +60,7 @@ The game already has both ideas: equipped items, and the passive slots that rest
 
 **A slot belongs to a room.** Each restoration project that opens a slot is tied to one room (see section 3 for the Shadow Quarter). What is put in that slot is shown in that room and nowhere else. The Heart's own projects are tied to the Heart.
 
-**Floor spots.** Each room has about five floor spots, laid out to suit it: "The spots don't all have to be directly around the reader, they can be adapted to each room." They are "a pick what is displayed": the player chooses, and nothing fills a spot by itself. What can stand in a spot:
+**Floor spots.** Each room has about five floor spots, laid out to suit it: "The spots don't all have to be directly around the reader, they can be adapted to each room." They are "a pick what is displayed": the player chooses, and nothing fills a spot by itself. (Since 2027-01-01, by the maintainer: a selected atmosphere without a place in the room takes the first free floor spot.) What can stand in a spot:
 
 - the familiar in that room's own slot;
 - any equipped familiar, which shows in whichever room you are in;

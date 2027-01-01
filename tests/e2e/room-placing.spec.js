@@ -176,6 +176,41 @@ test('the gramophone goes when its atmosphere is deselected, and comes back to i
     await expect(piece(page, GRAMOPHONE)).toHaveAttribute('data-spot', 'floor-3');
 });
 
+test('a gramophone taken out of its spot is placed again by selecting its atmosphere, and is there after a reload', async ({ page }) => {
+    await setUp(page, { extra: { ...equipped(RAVEN), ...active(GRAMOPHONE), ...selected(GRAMOPHONE), ...withPicks({ 'floor-1': RAVEN, 'floor-2': GRAMOPHONE }, [NOOKS]) } });
+    await openRoom(page);
+    await openDecorate(page);
+    await openSpot(page, 'floor-2');
+    await thing(page, 'Leave it empty').click();
+    await expect(shownPiece(page, GRAMOPHONE)).toHaveCount(0);
+    await part(page, 'decorate').getByRole('button', { name: 'Done' }).click();
+    await passClickGuard(page);
+    const button = part(page, 'sprint').locator(`[data-sprint-atmosphere="${GRAMOPHONE}"]`);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(await placed(page)).toEqual({ 'floor-1': RAVEN });
+    await button.click();
+    await expect(piece(page, GRAMOPHONE)).toHaveCSS('opacity', '1');
+    expect(await placed(page)).toEqual({ 'floor-1': RAVEN, 'floor-2': GRAMOPHONE });
+    await reload(page);
+    await expect(piece(page, GRAMOPHONE)).toHaveCSS('opacity', '1');
+    await expect(piece(page, GRAMOPHONE)).toHaveAttribute('data-spot', 'floor-2');
+});
+
+test('without a free floor spot the button of the atmosphere says so', async ({ page }) => {
+    const picks = { 'floor-1': RAVEN, 'floor-2': CAT, 'floor-3': GNOME, 'floor-4': MOTH, 'floor-5': 'pocket-dragon' };
+    await setUp(page, { extra: { ...equipped(RAVEN, CAT, GNOME, MOTH), ...active(GRAMOPHONE), ...withPicks(picks, [NOOKS]) } });
+    await openRoom(page);
+    await passClickGuard(page);
+    const button = part(page, 'sprint').locator(`[data-sprint-atmosphere="${GRAMOPHONE}"]`);
+    await button.click();
+    await expect(button).toContainText('No free spot in this room. Make room on Decorate.');
+    await expect(button).toBeFocused();
+    expect(await placed(page)).toEqual(picks);
+    await button.click();
+    await expect(button).not.toContainText('No free spot');
+});
+
 test.describe('Choosing', () => {
     test('an emptied spot stays empty after a reload', async ({ page }) => {
         await setUp(page);

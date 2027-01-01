@@ -2,7 +2,8 @@
  * @jest-environment jsdom
  *
  * An atmosphere's thing in a spot follows the atmosphere's button on the sprint screen, in every
- * room, like the objects with a fixed place. The save keeps its spot.
+ * room, like the objects with a fixed place. The save keeps its spot. Selecting one without a spot
+ * puts it in the first free one, and so does coming into a room with it selected.
  */
 import { RoomController } from '../assets/js/controllers/RoomController.js';
 import { allItems } from '../assets/js/character-sheet/data.js';
@@ -11,6 +12,7 @@ import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-
 import { getRoom } from '../assets/js/restoration/rooms.js';
 import { createSprintSession } from '../assets/js/services/sprintSession.js';
 import { initializeTabs, switchToTab } from '../assets/js/tabs.js';
+import { toast } from '../assets/js/ui/toast.js';
 import { createAtmosphericBuffViewModel } from '../assets/js/viewModels/atmosphericBuffViewModel.js';
 
 const [GRAMOPHONE, SUITCASE, BROOM, TEA] = ['the-soundscape-spire', 'the-wanderers-path', 'the-excavation', 'the-herbalists-nook'];
@@ -71,6 +73,7 @@ afterEach(() => {
     controller.destroy();
     session.destroy();
     jest.advanceTimersByTime(600);
+    jest.restoreAllMocks();
     jest.useRealTimers();
 });
 
@@ -92,6 +95,143 @@ test.each([
     expect(stateAdapter.getPlaced(key)).toEqual(picks);
     await press(id);
     expect(standing()).toEqual(picks);
+});
+
+const placed = () => stateAdapter.getPlaced(room.key);
+
+test.each([
+    ['the gramophone in the Heart', 'heart', GRAMOPHONE, 'floor-1'],
+    ['the suitcase in the Heart', 'heart', SUITCASE, 'floor-1'],
+    ['the suitcase in the Cursed Tome', '4', SUITCASE, 'floor-1'],
+    ['the broom in the Cursed Tome', '4', BROOM, 'floor-1'],
+    ['the gramophone in the Hall of Whispers', '1', GRAMOPHONE, 'floor-1'],
+    ['the suitcase in the Hall of Whispers', '1', SUITCASE, 'floor-1'],
+    ['the broom in the Hall of Whispers', '1', BROOM, 'floor-1']
+])('%s is placed when selected, and has the same spot after being deselected', async (_name, key, id, spot) => {
+    await visit(key, { buffs: [id, TEA], picks: {} });
+    await press(TEA);
+    expect(placed()).toEqual({});
+    await press(id);
+    expect(standing()).toEqual({ [spot]: id });
+    expect(placed()).toEqual({ [spot]: id });
+    await press(id);
+    expect(standing()).toEqual({});
+    expect(placed()).toEqual({ [spot]: id });
+    await press(id);
+    expect(standing()).toEqual({ [spot]: id });
+});
+
+test.each([['the broom in the Heart', 'heart', BROOM], ['the gramophone in the Cursed Tome', '4', GRAMOPHONE]])(
+    '%s has a fixed place and takes no spot', async (_name, key, id) => {
+        await visit(key, { buffs: [id], picks: {} });
+        await press(id);
+        expect(objects().size).toBe(1);
+        expect(placed()).toEqual({});
+    });
+
+test('a second one does not take the spot that a deselected one will come back to', async () => {
+    await visit('heart', { buffs: [GRAMOPHONE, SUITCASE], picks: {} });
+    await press(GRAMOPHONE);
+    await press(GRAMOPHONE);
+    await press(SUITCASE);
+    expect(placed()).toEqual({ 'floor-1': GRAMOPHONE, 'floor-2': SUITCASE });
+    await press(GRAMOPHONE);
+    expect(standing()).toEqual({ 'floor-1': GRAMOPHONE, 'floor-2': SUITCASE });
+});
+
+describe('without a free floor spot', () => {
+    const HINT = 'No free spot in this room. Make room on Decorate.';
+    const FULL = { 'floor-1': RAVEN, 'floor-2': 'tome-bound-cat', 'floor-3': 'garden-gnome', 'floor-4': 'mystical-moth', 'floor-5': 'pocket-dragon' };
+    const button = (id) => part('sprint').querySelector(`[data-sprint-atmosphere="${id}"]`);
+
+    test('it is selected, nothing is moved, and its button says so until it is deselected', async () => {
+        await visit('heart', { buffs: [GRAMOPHONE, TEA], picks: FULL });
+        await press(TEA);
+        expect(part('sprint').textContent).not.toContain(HINT);
+        await press(GRAMOPHONE);
+        expect(session.snapshot().setup.atmospheres).toEqual([TEA, GRAMOPHONE]);
+        expect(placed()).toEqual(FULL);
+        expect(button(GRAMOPHONE).textContent).toContain(HINT);
+        expect(button(TEA).textContent).not.toContain(HINT);
+        expect(part('live').textContent).toBe(HINT);
+        await press(GRAMOPHONE);
+        expect(part('sprint').textContent).not.toContain(HINT);
+    });
+
+    test('the button says so on arrival too, and no more once there is room', async () => {
+        await visit('heart', { buffs: [GRAMOPHONE], selected: [GRAMOPHONE], picks: FULL });
+        expect(placed()).toEqual(FULL);
+        expect(button(GRAMOPHONE).textContent).toContain(HINT);
+        stateAdapter.setPlaced('heart', 'floor-3', null);
+        await flush();
+        expect(button(GRAMOPHONE).textContent).not.toContain(HINT);
+    });
+
+    test('making room on Decorate places it with Done, as the hint says', async () => {
+        await visit('heart', { buffs: [GRAMOPHONE], selected: [GRAMOPHONE], picks: FULL });
+        click(part('decorate-open'));
+        await advance(600);
+        stateAdapter.setPlaced('heart', 'floor-3', null);
+        await pressDone();
+        expect(placed()).toEqual({ ...FULL, 'floor-3': GRAMOPHONE });
+        expect(standing()).toMatchObject({ 'floor-3': GRAMOPHONE });
+    });
+});
+
+test('one that the player takes out of its spot on Decorate does not come back with Done', async () => {
+    await visit('heart', { buffs: [GRAMOPHONE], selected: [GRAMOPHONE], picks: { 'floor-3': GRAMOPHONE } });
+    click(part('decorate-open'));
+    await advance(600);
+    stateAdapter.setPlaced('heart', 'floor-3', null);
+    await pressDone();
+    expect(placed()).toEqual({});
+});
+
+describe('already selected on arrival', () => {
+    test.each([['heart', [GRAMOPHONE, SUITCASE]], ['4', [SUITCASE, BROOM]], ['1', [GRAMOPHONE, SUITCASE, BROOM]]])(
+        'in room %s each is placed, in the first picture', async (key, ids) => {
+            await visit(key, { buffs: ids, selected: ids, picks: {} });
+            const expected = Object.fromEntries(ids.map((id, i) => [`floor-${[1, 2, key === 'heart' ? 5 : 3][i]}`, id]));
+            expect(standing()).toEqual(expected);
+            expect(placed()).toEqual(expected);
+            expect(scene.show).toHaveBeenCalledTimes(1);
+        });
+
+    test('one that is not selected is not placed', async () => {
+        await visit('1', { buffs: [GRAMOPHONE], picks: {} });
+        expect(placed()).toEqual({});
+    });
+
+    test('during a sprint, those of the sprint are placed', async () => {
+        await visit('1', { buffs: [GRAMOPHONE, SUITCASE], picks: {} });
+        switchToTab('restoration');
+        session.start({ plannedMinutes: 25, atmospheres: [SUITCASE], room: 'heart' });
+        session.saveSetup({ atmospheres: [GRAMOPHONE] }); // for the next one
+        switchToTab(room.section);
+        await advance(600);
+        expect(standing()).toEqual({ 'floor-1': SUITCASE });
+    });
+
+    test('a spot emptied during the visit stays empty until the next one', async () => {
+        await visit('1', { buffs: [GRAMOPHONE], selected: [GRAMOPHONE], picks: { 'floor-3': GRAMOPHONE } });
+        stateAdapter.setPlaced('1', 'floor-3', null);
+        await flush();
+        expect(placed()).toEqual({});
+        switchToTab('restoration');
+        switchToTab(room.section);
+        await advance(600);
+        expect(placed()).toEqual({ 'floor-1': GRAMOPHONE });
+    });
+});
+
+test('when the save refuses, the player is told and the atmosphere stays selected', async () => {
+    await visit('heart', { buffs: [GRAMOPHONE], picks: {} });
+    jest.spyOn(stateAdapter, 'setPlaced').mockReturnValue(null);
+    const error = jest.spyOn(toast, 'error').mockImplementation(() => {});
+    await press(GRAMOPHONE);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(session.snapshot().setup.atmospheres).toEqual([GRAMOPHONE]);
+    expect(standing()).toEqual({});
 });
 
 test('familiars and items in spots do not follow any button', async () => {

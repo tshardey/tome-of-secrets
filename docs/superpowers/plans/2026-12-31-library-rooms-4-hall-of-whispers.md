@@ -227,7 +227,7 @@ Items hang on walls and familiars stand on floors, as everywhere. The altar ther
 | The Candlight Study | Candle on the bench beside the reader | On the floor beside the bench |
 | The Herbalist's Nook | Cup on the bench beside the candle | On the floor beside the bench |
 | The Soaking in Nature | Dried white roses at the statues' feet | the same |
-| The Soundscape Spire, The Wanderer's Path, The Excavation | In a floor spot, if the player puts them there | the same |
+| The Soundscape Spire, The Wanderer's Path, The Excavation | In a floor spot, if the player puts them there or, since 2027-01-01, selects the atmosphere (then never on the altar) | the same |
 | Head in the Clouds | Not shown (`without`) | |
 
 ### Decorating

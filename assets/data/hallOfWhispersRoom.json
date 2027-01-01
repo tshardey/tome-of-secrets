@@ -128,7 +128,7 @@
     "lights": null,
     "without": ["head-in-the-clouds"],
     "spots": [
-        { "id": "altar", "kind": "floor", "name": "On the altar", "foot": [1361, 811], "scale": 0.7, "flip": false, "free": [180, 130], "camera": "altar" },
+        { "id": "altar", "kind": "floor", "name": "On the altar", "foot": [1361, 811], "scale": 0.7, "flip": false, "free": [180, 130], "camera": "altar", "display": true },
         { "id": "floor-1", "kind": "floor", "name": "By the left door", "foot": [634, 950], "scale": 0.7, "flip": false, "free": [170, 170], "camera": "left" },
         { "id": "floor-2", "kind": "floor", "name": "By the right door", "foot": [2070, 950], "scale": 0.7, "flip": false, "free": [170, 170], "camera": "right" },
         { "id": "floor-3", "kind": "floor", "name": "In the left corner", "foot": [348, 1140], "scale": 0.7, "flip": false, "free": [190, 190], "camera": "left" },

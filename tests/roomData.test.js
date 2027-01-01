@@ -79,6 +79,8 @@ describe('validateRoom', () => {
         ['a spot with half a foot', (room) => { room.spots[0].foot = [1185]; }, /spot "floor-1" is not inside the room/],
         ['two spots with one id', (room) => { room.spots.push({ ...room.spots[0] }); }, /more than one spot is called "floor-1"/],
         ['a spot of an unknown kind', (room) => { room.spots[0].kind = 'ceiling'; }, /spot "floor-1" is neither floor nor wall/],
+        ['a display place on the wall', (room) => { room.spots.find(({ id }) => id === 'wall-1').display = true; }, /spot "wall-1" has display/],
+        ['a display place that is not true', (room) => { room.spots[0].display = 'yes'; }, /spot "floor-1" has display/],
         ['a spot without a size', (room) => { room.spots[0].scale = 0; }, /spot "floor-1" has no scale/],
         ['a painted spot that does not exist', (room) => { room.objects.push({ id: 'floor-9', spot: true }); }, /object "floor-9" is no spot of this room/],
         ['a spot that no object paints', (room) => { room.objects = room.objects.filter(({ id }) => id !== 'floor-3'); }, /spot "floor-3" is painted nowhere/],

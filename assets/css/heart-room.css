@@ -493,6 +493,12 @@
     font-size: 0.92em;
 }
 
+.heart-sprint__hint {
+    grid-row: 3;
+    color: var(--room-bright);
+    font-size: 0.92em;
+}
+
 .heart-sprint__link {
     display: inline-flex;
     align-items: center;

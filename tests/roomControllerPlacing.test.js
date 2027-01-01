@@ -499,7 +499,7 @@ describe('choosing on Decorate', () => {
             ]
         };
         const undrawn = Object.values(allItems).find(({ id, type }) => type === 'Familiar' && !displayPieces.pieces[id]);
-        load({ things: [undrawn.id, GNOME, MOTH], buffs: [GRAMOPHONE], slots, placed: { 'own-gnome': GNOME, 'floor-1': RAVEN } });
+        load({ things: [undrawn.id, GNOME, MOTH], buffs: [GRAMOPHONE], selected: [], slots, placed: { 'own-gnome': GNOME, 'floor-1': RAVEN } });
         await visit();
         await decorate();
         await openSpot('floor-1');
