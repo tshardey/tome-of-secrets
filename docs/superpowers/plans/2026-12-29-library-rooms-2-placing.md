@@ -32,7 +32,7 @@
 ## My calls (the planner's)
 
 1. **Four floor spots in the Heart.** The concept round measured four; the spec says "about five". The gramophone's and the suitcase's measured places *are* spots 2 and 4.
-2. **A prop placed in a spot shows while its atmosphere is active this month,** ticked for the sprint or not: the player put it there. Fixed ones show when ticked, as today.
+2. **A prop placed in a spot shows while its atmosphere is active this month,** ticked for the sprint or not: the player put it there. Fixed ones show when ticked, as today. *(Changed 2027-01-01 after the maintainer's report: it also shows only while ticked, like the fixed ones. Decorate shows every active one.)*
 3. **One picture set per change.** The Heart's pictures move as a whole to `heart/v2`, because browsers keep the old ones for a year.
 4. **A slot can be filled directly.** "Adopt" and "Display" use the first empty slot, which cannot express "this room". An empty slot card gets its own list.
 5. **＋ → Reading sprint stays in the room you are in,** and opens the Heart from anywhere else.
@@ -488,7 +488,7 @@ Found while building; the full list is in the report of Task 9:
 - Someone who first uses the gramophone's or the suitcase's atmosphere after the first day sees nothing new in the Heart until they place it on Decorate.
 - The sleeping cat and the cat that wakes are drawn only on the booth's blanket. On a floor spot the cat sits on its tomes.
 - A repair moves the cat to its blanket once, as it plays. If the player does not have the cat then, it does not move later by itself. If the repair could not be recorded and plays again, the cat moves then, also from a spot chosen meanwhile.
-- A gramophone or suitcase in a spot shows while its atmosphere is active, also when it is not ticked for the sprint. Before, only a ticked one showed.
+- A gramophone or suitcase in a spot shows while its atmosphere is active, also when it is not ticked for the sprint. Before, only a ticked one showed. *(No longer so since 2027-01-01.)*
 - Two devices changing the room while offline: the last one synced wins for the whole of `roomDecor`, as today.
 - A first Heart visit made offline writes `roomDecor`. If another device changed its places meanwhile, the two clash, and all of this device's offline work, not only the room, moves into a cloud backup named "Clash", with no question asked. A repair's playback can already do this on `main`.
 - In the reading view floor 1, 2 and 5 are visible, floor 3 and 4 are not, and only a little of the hanging plants is.

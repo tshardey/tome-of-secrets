@@ -59,8 +59,11 @@ const openSpot = async (id) => { click(toggle(id)); await advance(600); };
 /** The button's place in the page never moves in jsdom, so wait out the guard against double taps. */
 const choose = async (name) => { click(thing(name)); await advance(600); };
 
-/** Load the page with this save. Without `placed` the Heart was never opened with spots before. */
-function load({ things: ids = [], buffs = [], completed = [], shown = completed, placed: picks, slots = {} } = {}) {
+/**
+ * Load the page with this save. Without `placed` the Heart was never opened with spots before.
+ * `selected`: the active atmospheres chosen on the sprint screen.
+ */
+function load({ things: ids = [], buffs = [], selected = buffs, completed = [], shown = completed, placed: picks, slots = {} } = {}) {
     controller?.destroy();
     session?.destroy();
     localStorage.clear();
@@ -76,6 +79,7 @@ function load({ things: ids = [], buffs = [], completed = [], shown = completed,
     }));
     stateAdapter = new StateAdapter(state);
     mount();
+    session.saveSetup({ atmospheres: selected });
 }
 
 function mount() {
@@ -141,6 +145,16 @@ describe('the first day', () => {
         expect(standing()).toEqual(expected);
     });
 
+    test('an atmosphere that is not selected is placed too, and shows once it is', async () => {
+        load({ buffs: [GRAMOPHONE], selected: [] });
+        await visit();
+        expect(placed()).toEqual({ 'floor-2': GRAMOPHONE });
+        expect(standing()).toEqual({});
+        session.saveSetup({ atmospheres: [GRAMOPHONE] });
+        await flush();
+        expect(standing()).toEqual({ 'floor-2': GRAMOPHONE });
+    });
+
     test('a thing in a slot is placed too, of whatever project', async () => {
         const slot = (itemName, unlockedFrom) => [{ slotId: 's1', itemName, unlockedFrom }];
         load({ slots: {
@@ -186,7 +200,7 @@ describe('the first day', () => {
 
     test('a visit during a running sprint places them too, with the cat asleep', async () => {
         load({ ...SIX, completed: [NOOK] });
-        session.start({ plannedMinutes: 25, atmospheres: [] });
+        session.start({ plannedMinutes: 25, atmospheres: [GRAMOPHONE, SUITCASE] });
         await visit();
         expect(standing()).toEqual(IN_PLACE);
         expect(lastView().objects.has('cat')).toBe(true);
@@ -565,10 +579,9 @@ describe('when a thing is not there any more', () => {
         expect(holds('floor-1')).toBe('Raven Familiar');
     });
 
-    test('a prop stands there while its atmosphere is active, ticked for the sprint or not', async () => {
+    test('a prop leaves when its atmosphere is not active any more', async () => {
         load({ buffs: [GRAMOPHONE], placed: { 'floor-2': GRAMOPHONE } });
         await visit();
-        expect(session.snapshot().setup.atmospheres).toEqual([]);
         expect(standing()).toEqual({ 'floor-2': GRAMOPHONE });
         stateAdapter.updateAtmosphericBuff(GRAMOPHONE, { isActive: false });
         await flush();

@@ -42,6 +42,7 @@
  * room opens, placeFirstThings() places what it starts with, before the first drawing. If the save
  * refuses, those things stand there for this visit, and are saved with the player's first pick.
  * A repair that opens an own place (the cat's blanket) brings its thing there as it plays.
+ * An atmosphere's thing shows only while the atmosphere is selected for the sprint; its spot is kept.
  */
 
 import { BaseController } from './BaseController.js';
@@ -361,7 +362,8 @@ export class RoomController extends BaseController {
         this.choices = this.choicesIn(look);
         const completed = stateAdapter.getCompletedRestorationProjects();
         const shown = [...decor.shownRepairs, ...this.unsavedShown];
-        const places = this.findPlaces(repairsInRoom(completed, shown));
+        const atmospheres = isSetup ? chosenAtmospheres(setup, this.activeAtmospheres()) : running.atmospheres;
+        const places = this.findPlaces(repairsInRoom(completed, shown), atmospheres);
         const view = createRoomViewModel(this.room, {
             completed,
             shown,
@@ -369,7 +371,7 @@ export class RoomController extends BaseController {
             activeQuests: stateAdapter.getActiveAssignments(),
             itemNames: this.things.map(({ name }) => name),
             theme: this.unsavedTheme || decor.theme,
-            atmospheres: isSetup ? chosenAtmospheres(setup, this.activeAtmospheres()) : running.atmospheres,
+            atmospheres,
             reader: isSetup ? (this.decorating ? 'choosing' : null) : phase === 'running' ? 'reading' : 'finished',
             look,
             choices: this.choices,
@@ -482,9 +484,10 @@ export class RoomController extends BaseController {
 
     /** The player asked for an atmosphere, so like the theme it does not wait for playback. */
     onSetupChoice() {
-        const before = [...this.view.objects].join();
+        const shown = () => JSON.stringify([[...this.view.objects], this.view.places]);
+        const before = shown();
         this.refresh();
-        if ([...this.view.objects].join() === before) return; // a length or a book
+        if (shown() === before) return; // a length or a book
         // A hidden page (the choice came from another tab) draws nothing before it can be seen.
         if (document.hidden) this.drawSceneWhenIdle();
         else void this.drawScene();
@@ -747,7 +750,7 @@ export class RoomController extends BaseController {
             equipped: stateAdapter.getEquippedItems(),
             itemSlots: stateAdapter.getPassiveItemSlots(),
             familiarSlots: stateAdapter.getPassiveFamiliarSlots(),
-            // Ticked for the sprint or not: the player put it there.
+            // Chosen for the sprint or not: each has its place on Decorate.
             activeBuffs: this.activeAtmospheres().map(({ id }) => id),
             repairedIds,
             choices: this.choices
@@ -755,16 +758,19 @@ export class RoomController extends BaseController {
     }
 
     /**
-     * Read the things, the spots and the picks again.
+     * Read the things, the spots and the picks again. An atmosphere's thing shows while it is among
+     * `atmospheres`, as the room's own objects do; on Decorate all show, so they can be arranged.
      * @returns {Object<string, string>} Spot id → piece id, of what shows
      */
-    findPlaces(repairedIds) {
+    findPlaces(repairedIds, atmospheres) {
         const { room, choices } = this;
         this.things = this.thingsWith(repairedIds);
         this.spots = offeredSpots(room, { repairedIds, choices });
         if (!this.spots.some(({ id }) => id === this.openSpot)) this.leaveSpot();
         this.picks = this.stateAdapter.getPlaced(room.key) ?? this.unsavedPlaces ?? {};
-        return shownPlaces(room, this.picks, this.things);
+        const showing = this.things.filter(({ id, from }) =>
+            from !== 'atmosphere' || this.decorating || atmospheres.includes(id));
+        return shownPlaces(room, this.picks, showing);
     }
 
     /**
