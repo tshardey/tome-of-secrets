@@ -13,7 +13,7 @@
 **Needs, merged into `main` first:**
 
 - **`tshardey/room-dry`** (tests and docs): `tests/builtRooms.test.js`, `tests/e2e/built-rooms.spec.js`, `tests/e2e/helpers/roomPage.js`, `tests/fixtures/roomFacts.js`, `tests/helpers/unbuiltRooms.js`, and "Adding a room" in `EXTENDING-THE-CODEBASE.md`. Commit `5e44158` there mends the browser test that a built room 7 would break.
-- **`tshardey/fix-spire`:** a thing placed for an atmosphere shows only while that atmosphere is selected. See "Spots" for what its open question changes here.
+- **`tshardey/fix-spire`:** a thing placed for an atmosphere shows only while that atmosphere is selected, **and selecting one places its thing** in the first free floor spot (M8). Both parts must be in `main`: on 2027-01-01 the branch had only the first (`0620f26`).
 
 **Not in this plan:** the other rooms (11 and 12); sound; loading layers on demand (see "Load weight"); lantern styles and rug colors, which were ideas only; a light theme; what the Heart and the Cursed Tome are known to fail (`KNOWN` in `builtRooms.test.js`); a shelf or frame for wall pieces on the long back wall.
 
@@ -26,20 +26,20 @@
 - The three steps, with the names and prompts below word for word. Cleanse opens after the room's encounters: "yes I think that's fine. It wasn't too weird with the other rooms."
 - Flaws of the concept to mend in the final art: the rack joined to the built-in at the top; the long row of cupboards broken up; the ruin more ruined; a light behind the display bay; the ladder not covering a whole bay.
 
-### Still the maintainer's to decide
+### The planner's questions, answered (2027-01-01)
 
-Work may start on the recommendation where the last column says so.
+Yes to all seven recommendations, M1 to M7, and an answer to M8. Nothing is open.
 
-| | Question | Recommendation | Needed before |
-|---|---|---|---|
-| M1 | Credit for about 31 pictures, $1.55 (the prepaid credit is used up) | Yes; the worker stops and asks at 34, $1.70 | A1's first picture |
-| M2 | Two words in the descriptions, see "The projects" | As proposed | Task 1 may start; the two cards in A2 may not |
-| M3 | How the rack joins the built-in | A full-height corner post shared by both, with the cornice turning the corner and ending in a carved bracket on the rack. The rack keeps its height. Raised to the cornice it would take both wall spots on that wall | A1 |
-| M4 | The second bookcase style | Plain uprights and cupboards, glass doors with thin bars before the books, same outline and shelves | A3 |
-| M5 | Plants for The Soaking in Nature | Ferns in pots on the ledge, ivy from both ends of the cornice; no flowers | A3 |
-| M6 | Prices, see "Decorating" | Stone 40, wood 60, bookcases 80, desk 60, chair 60 | Task 2 |
-| M7 | The worst case loads about 1860 KB, over the aim of 1800 and under the limit of 2048 | Accept up to 1950 | A4 |
-| M8 | An atmosphere that is selected: does it also place its thing in the first free floor spot? (open in `fix-spire`) | The room works with either answer | nothing |
+| | Decision |
+|---|---|
+| M1 | About 31 pictures, $1.55. Stop and ask at 34 ($1.70). The maintainer has added credit |
+| M2 | "have slid out of the rack" and "sag under their books", as in "The projects" |
+| M3 | The rack joins the built-in by a full-height corner post that both share. The cornice turns the corner and ends in a carved bracket on the rack, which keeps its height |
+| M4 | The second bookcase style: plain wood, glass doors with thin bars before the books, same outline and shelves |
+| M5 | The Soaking in Nature: ferns in pots on the ledge, ivy from both ends of the cornice, no flowers |
+| M6 | Stone 40, wood 60, bookcases 80, desk 60, chair 60 |
+| M7 | Up to 1950 KB in the worst case. Loading on demand stays in issue #234 |
+| M8 | "B selecting places it": selecting an atmosphere also places its thing in the first free floor spot. Built in `fix-spire`, not here |
 
 ## My calls (the planner's)
 
@@ -54,7 +54,7 @@ Work may start on the recommendation where the last column says so.
 5. **The lamp belongs to the desk,** and the same lamp, px for px, stands on all three desks. One light fits all.
 6. **The chair keeps its place in the ruin, torn, with a sound seat,** so one reader fits before and after. Every bought chair keeps the seat's height and the inner edges of the arms.
 7. **No wall spot on the long wall.** All ten wall pieces are drawn leaning, for a wall that runs away to the back. On the panel above the display bay, which faces the viewer, a painting looks crooked, and the panel is only 127 px high. The fourth wall spot goes above the rack instead. I tried all ten pieces on the concept: they look right there.
-8. **In `spots`, the six floor spots come first and the display bay last.** If M8 is answered yes, "the first free floor spot" is then on the floor, and a gramophone does not take the display place.
+8. **The order of `spots` decides where a selected atmosphere's thing goes** (M8). First `floor-4` and `floor-6`, which the reading camera shows whole, so that a gramophone is seen during the sprint it was selected for. Then the other floor spots and the ledge; the display bay last, so that nothing takes it unasked.
 9. **The projects, the data file and the registration are one task.** The shared tests refuse one without the others.
 
 ## The projects
@@ -71,7 +71,7 @@ All three have `"wingId": "5"`, `"room": "7"`. Texts live only in `restorationPr
 | `reward` | `{ "type": "resources", "monsterXp": 2 }` | `{ "type": "resources", "dollars": 30 }` | unchanged (item slot) |
 | `opens` | `room-unlocked` | `room-unlocked` | **new:** `room-encounters` |
 
-**The words in bold are M2.** The maintainer's sentences said "their alcoves" and "under their scrolls". Variant 2 has no alcoves: its scrolls lie in a rack, and its sagging shelves hold books. Cleanse's text fits the picture: lanterns hang between the shelves.
+**The words in bold** differ from the maintainer's first sentences and were accepted (M2). The first ones said "their alcoves" and "under their scrolls". Variant 2 has no alcoves: its scrolls lie in a rack, and its sagging shelves hold books. Cleanse's text fits the picture: lanterns hang between the shelves.
 
 **The Repair prompt has 121 characters;** the longest project prompt today has 88. Task 1 looks at it on the project's row and on the quest card at 320 px.
 
@@ -175,12 +175,12 @@ In room px; cameras in view units (1 unit = 4.25 px). From the concept, tried wi
 
 | Spot, in the order of `spots` | Name | Foot or center | Scale | `free` | Camera |
 |---|---|---|---|---|---|
+| `floor-4` | Before the right cupboards | (1990, 1060) | 0.7 | 190 x 190 | `right` |
+| `floor-6` | Before the rug | (1360, 1330) | 0.7 | 180 x 160 | `front` |
+| `floor-3` | Before the left cupboards | (739, 1056) | 0.7 | 190 x 190 | `left` |
 | `floor-1` | By the door | (317, 1140) | 0.7 | 190 x 190 | `left` |
 | `floor-2` | Left of the rug | (591, 1246) | 0.7 | 190 x 190 | `left` |
-| `floor-3` | Before the left cupboards | (739, 1056) | 0.7 | 190 x 190 | `left` |
-| `floor-4` | Before the right cupboards | (1990, 1060) | 0.7 | 190 x 190 | `right` |
 | `floor-5` | Before the scroll rack | (2165, 1250) | 0.7 | 190 x 190 | `right` |
-| `floor-6` | Before the rug | (1360, 1330) | 0.7 | 180 x 160 | `front` |
 | `ledge-1` | Left on the ledge | (676, 713) | 0.7 | 150 x 160 | `shelves-left` |
 | `ledge-2` | Right on the ledge | (1732, 713) | 0.7 | 150 x 160 | `shelves-right` |
 | `bay` | In the display bay | (1360, 692) | 0.9 | 260 x 220 | `bay` |
@@ -211,16 +211,16 @@ Each outline is at least 44 px both ways at 320 px; the rack's has under 2 px to
 | The Candlight Study | Candle on the desk, foot (1270, 1050) | On the rug right of the chair, foot (1790, 1190) |
 | The Herbalist's Nook | Cup on the desk, foot (1190, 1055) | Beside the candle, foot (1835, 1200) |
 | The Soaking in Nature | Ferns and ivy (M5), one picture pair for both styles and all states | the same |
-| The Soundscape Spire, The Wanderer's Path, The Excavation | In a floor, ledge or bay spot, if it was put there | the same |
+| The Soundscape Spire, The Wanderer's Path, The Excavation | While selected: where the player put it, or else the first free spot, `floor-4` | the same |
 | Head in the Clouds | Not shown (`without`) | |
 
 Brazier, candle and cup are cut again in code from the Cursed Tome's sources. The floor pair uses `sameFile`, as in the hall.
 
-**The two answers to M8.** *No:* the player places the gramophone on Decorate, and it shows while The Soundscape Spire is selected on the sprint screen. *Yes:* selecting it also puts it in the first free floor spot, here `floor-1`. Data, pictures and spots are the same. Only one test of Task 3 differs; it says so there.
+**Selecting places (M8).** With The Soundscape Spire selected, the gramophone goes to the first free spot of kind `floor` in the order above, unless the player has put it somewhere already. Ledge and bay are of that kind too, so they follow when the floor is full. This is shared code and comes with `fix-spire`; the room only gives the order.
 
 ### Decorating
 
-| Group | Name | Choices | Price (M6) | Opens | Camera |
+| Group | Name | Choices | Price | Opens | Camera |
 |---|---|---|---|---|---|
 | `archives-walls` | Stone | Painted stone (free); `-light-grey` Light grey `#867d74`; `-dark-grey` Dark grey `#4a4a4a`; `-red` Red `#7a3730`; `-wine` Wine `#4d3131` | 40 each | always | whole room |
 | `archives-wood` | Wood | Dark walnut (free) `#4a2a20`; `-mahogany` Oxblood mahogany `#6e2f2a`; `-green` Dark green paint `#2f4a38`; `-oak` Pale oak `#a98459` | 60 each | Repair | `cases` |
@@ -257,7 +257,7 @@ Measured on the concept pictures at the hall's quality, or taken from the hall's
 | Thirteen heaviest pieces (nine standing 228, four hanging 262) | 490 |
 | **Worst case** | **about 1860** |
 
-The hall's worst case is 1731. **Loading on demand is not forced,** but the room misses the aim of 1800 by about 60 KB (M7). Hidden `clutter` and the carved case under the glass one are about 265 KB of that; loading on demand stays in issue #234 and would save them. A4 measures. Above 1150 on arrival or 1950 in the worst case: first lower the quality of `ruined` and the cases to 80; still above, stop and ask the coordinator, and on-demand loading becomes a task of its own before Task 3.
+The hall's worst case is 1731. **Loading on demand is not forced,** but the room misses the aim of 1800 by about 60 KB, which the maintainer accepted (M7). Hidden `clutter` and the carved case under the glass one are about 265 KB of that; loading on demand stays in issue #234 and would save them. A4 measures. Above 1150 on arrival or 1950 in the worst case: first lower the quality of `ruined` and the cases to 80; still above, stop and ask the coordinator, and on-demand loading becomes a task of its own before Task 3.
 
 ---
 
@@ -312,7 +312,7 @@ Also in `other-quests/`: `card-face-restoration-declutter-neglected-archives.png
 - [ ] No warm light anywhere. Cracks stay off the wall spots and the rack.
 - [ ] Clutter: books, scrolls, pages and webs; nothing on a spot, on the seat, over the eyes or over a lantern. One heap of scrolls lies before the rack, because Clean's text names it.
 - [ ] Alignment ruined against restored: 0 to 1 px in 18 places.
-- [ ] The two cards in the style of the wing's, names in code from real letters, after M2.
+- [ ] The two cards in the style of the wing's, names in code from real letters.
 - [ ] Sheet: finished, swept, cluttered; **Cleanse alone over the cluttered ruin**; the two cards.
 - [ ] Commit: `feat(art): the archives in ruins`.
 
@@ -385,7 +385,7 @@ test('room 7 and the hallway go back to ruins until all three are done', () => {
 ```
 
 - [ ] More failing tests, one for each other row of "What a save sees": `Cleanse finished long ago: the room is open without any dungeon quest, its item is offered here and not in the Heart, and a pick of it in the Heart stays saved` (`availableThings`, `isRoomOpen`, `getPlaced`); `the same item, also equipped, is still offered in the Heart`; `Cleanse opens with both encounters and no other room of the wing, and with the whole wing as before`; `an active quest with the old name finishes it, and pays one slot`; `the tenth project pays 500 and 100, once; the ninth nothing`.
-- [ ] Failing tests in `neglectedArchives.test.js`: `the eight mixes show exactly the layers in the plan's table, in either order`; `Cleanse alone shows ruined, rack, lanterns, clutter and glow`; `the reader has a seat in all eight mixes, and candle and cup one place each`; `the floor spots come first and the bay last`; `a room, a spot and a group this code does not know survive a load, a change and a save, and the schema version is 26`.
+- [ ] Failing tests in `neglectedArchives.test.js`: `the eight mixes show exactly the layers in the plan's table, in either order`; `Cleanse alone shows ruined, rack, lanterns, clutter and glow`; `the reader has a seat in all eight mixes, and candle and cup one place each`; `spots begins with floor-4 and floor-6, the reading camera shows the free space of both, and the bay is last`; `a room, a spot and a group this code does not know survive a load, a change and a save, and the schema version is 26`.
 - [ ] Write projects, data file, registration and the tab include (title "📜 The Neglected Archives", `back="Back to the map"`). Palette: the hall's, value for value. Generate. All pass; `validate-data` 0 errors; **no other test changed** but the move of helpers.
 - [ ] Browser, at 320 x 568: `the longest prompt is whole on the project's row and on the quest card, active and finished, and nothing is wider than the page`. Look at all three by eye and keep screenshots for the maintainer. If it looks crowded, report; do not shorten the prompt.
 - [ ] `built-rooms.spec.js` passes for room 7 on both projects.
@@ -434,7 +434,7 @@ test('a desk and a chair are chosen apart: all nine pairs show their own two lay
 **Interfaces — Consumes:** `measured.json` and the accepted files of A4; `fix-spire`'s rule.
 
 - [ ] Put the measured boxes, effects and colors into the data; `export_neglected_archives.py check` then passes against this checkout. Correct spots, pins and cameras by eye. The shared suites pass, without `KNOWN`.
-- [ ] Browser: `each placed atmosphere thing shows in floor-1, on the ledge and in the bay while it is selected, and goes when it is not`; `an item hangs left, moves to above the scrolls and is mirrored there`; `a familiar in the bay is still where it was in the Heart`; `candle and cup stand on the rug before Repair and on the desk after it`. If M8 is yes, also `selecting the gramophone puts it in floor-1, not in the bay`.
+- [ ] Browser: `each atmosphere thing that the player put on the floor, the ledge or the bay shows there while it is selected, goes when it is not, and comes back to the same spot`; `an item hangs left, moves to above the scrolls and is mirrored there`; `a familiar in the bay is still where it was in the Heart`; `candle and cup stand on the rug before Repair and on the desk after it`; `selecting the gramophone in an empty room puts it in floor-4, where it is seen during the sprint; with floor-4 taken, in floor-6; the bay stays empty`.
 - [ ] By eye on the real page: eight mixes; five stones; four woods on both styles; nine pairs of desk and chair; the reader in four chairs with six skin tones; every spot full and empty; every atmosphere before and after Repair; 1280 x 800, 390 x 844, 390 x 650, 320 x 568.
 - [ ] Measure arrival (ruined, finished) and the worst case in the browser, against "Load weight".
 - [ ] Commit: `feat(rooms): the Archives' pictures in place`.
