@@ -88,7 +88,7 @@ describe.each(builtRooms().map((room) => [room.name, room]))('%s', (_name, room)
         expect(names(Object.keys(room.projects))).toEqual(names(projectsOfRoom(room.key).map(({ id }) => id)));
     });
 
-    test('opens with its dungeon quest, and its steps one after the other; the Heart is always open', () => {
+    test('opens with its dungeon quest, and each step when its `opens` says; the Heart is always open', () => {
         const steps = Object.keys(room.projects);
         const openWith = (completedQuests) => {
             const save = { completedQuests, activeQuests: [], completedProjects: [] };
@@ -98,11 +98,13 @@ describe.each(builtRooms().map((room) => [room.name, room]))('%s', (_name, room)
         if (room.key === HEART) return expect(openWith([])).toEqual([true, steps]);
         const quest = (more) => ({ type: '♠ Dungeon Crawl', roomNumber: room.key, isEncounter: false, ...more });
         const encounters = dungeonRooms[room.key].encountersDetailed.map(({ name }) => quest({ isEncounter: true, encounterName: name }));
-        const [free, last] = [steps.slice(0, -1), steps.at(-1)];
-        expect([steps.length, projectsOfRoom(room.key).find(({ id }) => id === last).opens]).toEqual([3, 'room-encounters']);
+        const rules = Object.fromEntries(projectsOfRoom(room.key).map(({ id, opens }) => [id, opens]));
+        const free = steps.filter((id) => rules[id] === 'room-unlocked');
+        // A project without `opens` waits for the whole wing. e2e/built-rooms.spec.js needs one of each of the others.
+        expect(Object.values(rules)).toEqual(expect.arrayContaining(['room-unlocked', 'room-encounters']));
         expect(openWith([])).toEqual([false, []]);
         expect(openWith([quest()])).toEqual([true, free]);
-        expect(openWith(encounters)).toEqual([true, steps]);
+        expect(openWith(encounters)).toEqual([true, steps.filter((id) => rules[id])]);
     });
 
     test('has one section on the page, with its own name for a title', () => {

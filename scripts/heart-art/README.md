@@ -437,7 +437,7 @@ To bring a changed picture to the page, start with the change in `map/` in the m
    ```
 
 5. **Look at it on the page,** at phone and computer width: all locked, all restored, and a mix. `validate-data` does not look at the pictures.
-6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `DIR=library-map/v2`. It is public, so it is the maintainer's to run or approve.
+6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `DIR=library-map/v2`. The folder is filled already, so begin at its step 2. It is public, so it is the maintainer's to run or approve.
 
 The 57 files are:
 
@@ -490,12 +490,12 @@ cp ".superpowers/heart-of-the-library/$FROM"/*.webp "assets/images/$DIR/"
 ls "assets/images/$DIR" | wc -l   # the number in the table
 ```
 
-`pieces/v1` is filled another way, because `pieces/export/` also holds what was not chosen. Instead of the `cp` above:
+The pieces (`DIR=pieces/v1`) are copied another way, because `pieces/export/` also holds what was not chosen. Instead of the `cp` above:
 
 ```bash
 for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/data/displayPieces.json', encoding='utf8'))['pieces'])" | tr -d '\r'); do
   from=pieces/export; [ $id = the-excavation ] && from=cursed-tome/pieces
-  cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp assets/images/pieces/v1/
+  cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp "assets/images/$DIR/"
 done
 ```
 

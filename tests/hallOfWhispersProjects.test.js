@@ -21,6 +21,7 @@ import { createLibraryMapViewModel } from '../assets/js/viewModels/libraryMapVie
 import { describeQuest } from '../assets/js/viewModels/questSummary.js';
 import projectsFile from '../assets/data/restorationProjects.json';
 import { readRoom, ROOM_FILES } from './helpers/roomFiles.js';
+import { UNBUILT } from './helpers/unbuiltRooms.js';
 
 jest.mock('../assets/js/restoration/rooms.js', () => jest.requireActual('./helpers/unbuiltRooms.js').roomsWithUnbuilt());
 
@@ -94,12 +95,15 @@ describe('the data', () => {
         expect(STEPS.map((id) => restorationProjects[id].opens)).toEqual(['room-unlocked', 'room-unlocked', 'room-encounters']);
     });
 
-    test('the Archives have the moved project, and no other until they are built', () => {
-        const own = Object.values(projectsFile).filter(({ room }) => room === ARCHIVES);
-        expect(own.map(({ id }) => id)).toContain(MOVED);
-        if (ROOM_FILES.some((name) => readRoom(name).key === ARCHIVES)) return;
-        expect(own).toHaveLength(1);
-        expect(own[0].opens).toBeUndefined();
+    // The real file, not the one of helpers/unbuiltRooms.js, which takes the rest out.
+    test('the Archives have the moved project; they and rooms 11 and 12 have no other until they are built', () => {
+        expect(projectsFile[MOVED].room).toBe(ARCHIVES);
+        const built = ROOM_FILES.map((name) => readRoom(name).key);
+        for (const [room, id] of Object.entries(UNBUILT)) {
+            const own = Object.values(projectsFile).filter((project) => project.room === room);
+            if (id) expect(own.map((project) => project.id)).toContain(id);
+            if (!built.includes(room)) expect(own.map((project) => [project.id, project.opens])).toEqual(id ? [[id, undefined]] : []);
+        }
     });
 
     test('the three steps cost 20, 30 and 40 blueprints', () => {

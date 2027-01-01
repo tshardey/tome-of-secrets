@@ -764,11 +764,11 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
    `enter` in `libraryMapViewModel.js`. The section's header has a link of its own, "Enter the Heart", whatever is picked.
 7. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
 8. **Tests.** Three shared suites find the room by themselves, from its file and `builtRooms()`, and name it when they fail:
-   - `builtRooms.test.js`: that it is registered and has its section, title and `.gitignore` line, its three steps open in turn, it asks for
+   - `builtRooms.test.js`: that it is registered and has its section, title and `.gitignore` line, its steps open when they should, it asks for
      exactly the exported files, its colors have enough contrast, and its cameras, pins, outlines, spots and pieces lie where they can be
      seen and pressed. What a room may fail is in `KNOWN` there, with the reason. Correct a new room's data instead.
    - `e2e/built-rooms.spec.js`, for dungeon rooms: locked, its steps in two orders, the step that waits for the encounters, a sprint, no
-     pictures at all, and what can be pressed at 320 px.
+     pictures at all, and what can be pressed at 320 px. A room needs a step with each `opens` for it.
    - `roomData.test.js`: that `validateRoom.js` accepts it.
 
    What you add:
@@ -783,7 +783,8 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
      (`helpers/unbuiltRooms.js`), so they stay as they are and say nothing about the room you build. If a project waited for the
      whole wing and now has `opens`, or a wing gets more projects, test that in the room's own file, with an old save too.
 
-   The other tests do not count rooms, groups, pieces or a wing's projects, and should stay so:
+   A room of another wing than the Shadow Quarter also changes the number of projects in `hallOfWhispersProjects.test.js` (25) and
+   `projectGate.test.js` (19 that wait for their wing). The other tests do not count rooms, groups, pieces or a wing's projects, and should stay so:
    - What `inUse` holds when nothing was chosen is `PLAIN_LOOK` in `tests/helpers/plainLook.js`, made from the config.
    - The room in `tests/helpers/testRoom.js` has a key that no real room can have. `two-rooms.spec.js` adds it to the real page beside
      every built room. If it stops with "no longer declares", the name it uses in `rooms.js` or `RoomController.js` was changed.
