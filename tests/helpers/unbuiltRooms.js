@@ -21,13 +21,15 @@ const isUnbuilt = (key) => Object.hasOwn(UNBUILT, key);
 export function roomsWithUnbuilt() {
     const rooms = jest.requireActual('../../assets/js/restoration/rooms.js');
     const { restorationProjects } = jest.requireActual('../../assets/js/character-sheet/data.js');
+    for (const [room, id] of Object.entries(UNBUILT)) {
+        if (!id) continue;
+        if (!restorationProjects[id]) throw new Error(`"${id}" is not in restorationProjects.json, and players' saves name it`);
+        if (restorationProjects[id].room !== room) throw new Error(`"${id}" belongs to room ${restorationProjects[id].room} now, not to room ${room}`);
+    }
     for (const [id, { room }] of Object.entries(restorationProjects)) {
         if (isUnbuilt(room) && UNBUILT[room] !== id) delete restorationProjects[id];
     }
-    for (const id of WAITING) {
-        if (!restorationProjects[id]) throw new Error(`"${id}" is gone: players' saves name it`);
-        delete restorationProjects[id].opens;
-    }
+    for (const id of WAITING) delete restorationProjects[id].opens;
     const builtRooms = () => rooms.builtRooms().filter(({ key }) => !isUnbuilt(key));
     const getRoom = (key) => builtRooms().find((room) => room.key === key) ?? null;
     return {

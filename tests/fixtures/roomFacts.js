@@ -2,13 +2,15 @@
  * What the shared suites must know of each built room and must not read from its data, by the room's key:
  * a wrong name or a wrong order there would agree with itself. Written out by hand. A new room is one more entry.
  *
- * - `pictures`: the exported files, without .webp: what is uploaded to the room's folder (`imageBase`).
+ * - `folder`: where its pictures are online, below assets/images/ and in the bucket. The data's `imageBase` must say the same.
+ * - `pictures`: the exported files, without .webp: what is uploaded to that folder.
  *   A new picture is one more name. For builtRooms.test.js.
  * - `finished`: the layers that show once every step is done and nothing is bought, bottom to top. For
  *   e2e/built-rooms.spec.js; the Heart has specs of its own.
  */
 export const ROOM_FACTS = {
     heart: {
+        folder: 'heart/v3',
         pictures: [
             'dark-rundown', 'dark-floor', 'dark-walls', 'dark-doors', 'dark-catalog', 'dark-bookcase', 'dark-hearth', 'dark-hearthclean',
             'dark-nook', 'dark-nookclean', 'dark-desk', 'dark-deskclean', 'dark-unlit', 'dark-chandelier', 'dark-full',
@@ -24,6 +26,7 @@ export const ROOM_FACTS = {
         ]
     },
     4: {
+        folder: 'cursed-tome/v1',
         finished: ['ruined', 'shell', 'window', 'cabinet', 'bookcase', 'statue', 'chair', 'vault', 'full', 'glow', 'glow-furniture'],
         pictures: [
             'dark-ruined', 'dark-shell', 'dark-window', 'dark-cabinet', 'dark-bookcase', 'dark-statue', 'dark-chair', 'dark-vault',
@@ -35,6 +38,7 @@ export const ROOM_FACTS = {
         ]
     },
     1: {
+        folder: 'hall-of-whispers/v1',
         finished: ['ruined', 'shell', 'doors', 'statues', 'benches', 'mirrors', 'glow', 'glow-altar'],
         pictures: [
             'dark-ruined', 'dark-shell', 'dark-doors', 'dark-statues', 'dark-benches', 'dark-mirrors',

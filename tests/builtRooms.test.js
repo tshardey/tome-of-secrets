@@ -3,8 +3,8 @@
  *
  * What must hold for every built room, from its real data: it is registered and on the page, it asks for
  * the exported pictures, its colors can be read, and everything in its picture can be seen and pressed.
- * A new room is in here as soon as its data file exists; only its pictures are written out, in
- * fixtures/roomFacts.js. What is special about a room is in its own file (cursedTome.test.js,
+ * A new room is in here as soon as its data file exists; only its pictures and their folder are
+ * written out, in fixtures/roomFacts.js. What is special about a room is in its own file (cursedTome.test.js,
  * hallOfWhispers.test.js); what any room does is tested with the made-up one (roomControllerAnyRoom.test.js).
  */
 import fs from 'fs';
@@ -21,7 +21,7 @@ const names = (list) => [...list].sort();
 
 /**
  * What a room is known to fail, by its key and the check. A check compares what it finds with this list, so
- * the rest of the room is still checked, and an entry that has been put right must go. Never add one for a new
+ * the rest of the room is still checked, an entry that has been put right must go, and one that gets worse fails: give a number. Never add one for a new
  * room without the maintainer: its data can still change.
  */
 const KNOWN = {
@@ -34,30 +34,45 @@ const KNOWN = {
             '#f0e6d0 on plain-hover over the page: 3.97', '#f0e6d0 on plain-hover over a panel: 4.03'
         ],
         // the Heart: this camera's view would begin 78 units left of the picture. RoomScene's lookAt() moves it to the edge.
-        cameras: ['entrance'],
+        cameras: ['entrance: 78.2 units'],
         // the Heart: the card catalog is drawn narrow. Its pin and its row in the list can be pressed as well.
         outlines: ['restore-main-catalog: 30.3 px wide'],
         // the Heart: these pins stand 8 to 12 units above the thing they belong to, and are pressed as a part of its outline.
-        pins: ['restore-grand-entrance: in none', 'restore-main-catalog: in none', 'polish-grand-chandelier: in none'],
+        pins: ['restore-grand-entrance: in none, at 106,203', 'restore-main-catalog: in none, at 437,288', 'polish-grand-chandelier: in none, at 416,148'],
         // the Heart: the nook's pin is on the seat, where the reader sits once a sprint runs.
         covered: ['reader-shadow', 'reader', 'skin-deep', 'skin-umber', 'skin-brown', 'skin-tan', 'skin-honey', 'skin-fair']
             .map((thing) => `create-cozy-nooks on ${thing}`),
         // the Heart: these are up to 14 px larger than the free space of the two spots above the mantel.
         tooLarge: [
-            'gilded-painting at wall-1', 'warding-candle at wall-1', 'cloak-of-the-story-weaver at wall-1',
-            'star-navigators-chart at wall-1', 'lantern-of-foresight at wall-1', 'the-bookwyrms-scale at wall-1',
-            'gilded-painting at wall-2', 'warding-candle at wall-2', 'cloak-of-the-story-weaver at wall-2',
-            'star-navigators-chart at wall-2', 'the-bookwyrms-scale at wall-2'
+            'gilded-painting at wall-1: 10.7 px', 'warding-candle at wall-1: 14.0 px', 'cloak-of-the-story-weaver at wall-1: 8.3 px',
+            'star-navigators-chart at wall-1: 9.9 px', 'lantern-of-foresight at wall-1: 0.6 px', 'the-bookwyrms-scale at wall-1: 2.5 px',
+            'gilded-painting at wall-2: 10.3 px', 'warding-candle at wall-2: 8.0 px', 'cloak-of-the-story-weaver at wall-2: 2.4 px',
+            'star-navigators-chart at wall-2: 4.0 px', 'the-bookwyrms-scale at wall-2: 0.4 px'
         ],
         // the Heart: what stands beside the tea table may overlap the cat on the blanket and the moth at the lamp.
-        touching: ['floor-1 and own-cat', 'floor-1 and own-moth']
+        touching: ['floor-1 and own-cat: 72 x 9 px', 'floor-1 and own-moth: 48 x 24 px']
     },
     4: {
         // the Cursed Tome: these are up to 19 px larger than the free space above its door. First checked here.
-        tooLarge: ['gilded-painting at wall-1', 'warding-candle at wall-1', 'star-navigators-chart at wall-1', 'the-bookwyrms-scale at wall-1']
+        tooLarge: [
+            'gilded-painting at wall-1: 19.4 px', 'warding-candle at wall-1: 3.0 px', 'star-navigators-chart at wall-1: 8.0 px',
+            'the-bookwyrms-scale at wall-1: 7.0 px'
+        ]
     }
 };
-const known = (room, check) => KNOWN[room.key]?.[check] ?? [];
+const CHECKS = ['texts', 'buttons', 'edge', 'cameras', 'sight', 'outlines', 'pins', 'covered', 'outside', 'tooLarge', 'touching'];
+function known(room, check) {
+    if (!CHECKS.includes(check)) throw new Error(`"${check}" is not in CHECKS`);
+    return KNOWN[room.key]?.[check] ?? [];
+}
+
+test('the list of what rooms are known to fail names only built rooms and real checks', () => {
+    for (const [key, entry] of Object.entries(KNOWN)) {
+        expect(builtRooms().map((room) => room.key)).toContain(key);
+        expect(CHECKS).toEqual(expect.arrayContaining(Object.keys(entry)));
+        for (const [check, found] of Object.entries(entry)) expect([key, check, found.length]).not.toEqual([key, check, 0]);
+    }
+});
 
 describe('the registry', () => {
     test('has every *Room.json of assets/data, and nothing else', () => {
@@ -132,6 +147,10 @@ describe.each(builtRooms().map((room) => [room.name, room]))('%s', (_name, room)
             for (const [name, file] of Object.entries(room.sameFile ?? {})) {
                 expect([name, room.figures[name].slice(2)]).toEqual([name, room.figures[file].slice(2)]);
             }
+        });
+
+        test('lie in the folder that is written out', () => {
+            expect(room.imageBase).toBe(`assets/images/${ROOM_FACTS[room.key]?.folder ?? 'no folder in fixtures/roomFacts.js'}/`);
         });
 
         test('git ignores their folder', () => {
@@ -217,9 +236,10 @@ describe.each(builtRooms().map((room) => [room.name, room]))('%s', (_name, room)
 
     describe('cameras and outlines', () => {
         test('every camera stays inside the room', () => {
-            const past = Object.keys(room.cameras).filter((camera) => {
+            const past = Object.keys(room.cameras).flatMap((camera) => {
                 const [left, top, right, bottom] = sightOf(camera);
-                return !(left >= 0 && top >= 0 && right <= shape.viewWidth && bottom <= shape.viewHeight);
+                if (left >= 0 && top >= 0 && right <= shape.viewWidth && bottom <= shape.viewHeight) return [];
+                return [`${camera}: ${Math.max(-left, -top, right - shape.viewWidth, bottom - shape.viewHeight).toFixed(1)} units`];
             });
             expect(past).toEqual(known(room, 'cameras'));
         });
@@ -247,7 +267,7 @@ describe.each(builtRooms().map((room) => [room.name, room]))('%s', (_name, room)
             }, false);
             const wrong = projects.flatMap(([id, { pin }]) => {
                 const hit = projects.filter(([, { outline }]) => isInside(pin, cornersOf(outline))).map(([other]) => other);
-                return hit.join() === id ? [] : [`${id}: in ${hit.join(' and ') || 'none'}`];
+                return hit.join() === id ? [] : [`${id}: in ${hit.join(' and ') || 'none'}, at ${pin.join()}`];
             });
             expect(wrong).toEqual(known(room, 'pins'));
         });
@@ -288,10 +308,11 @@ describe.each(builtRooms().map((room) => [room.name, room]))('%s', (_name, room)
 
         test('every wall piece fits the free space of every wall spot', () => {
             expect(piecesOf('wall').length).toBeGreaterThanOrEqual(10);
-            const tooLarge = open.filter(({ kind }) => kind === 'wall').flatMap(({ id: spotId, free, scale }) => piecesOf('wall')
+            const tooLarge = open.filter(({ kind }) => kind === 'wall').flatMap(({ id: spotId, free, scale }) => piecesOf('wall').flatMap(([id, { size, foot }]) => {
                 // The foot is the middle of what is seen; the rest of the picture is its shadow.
-                .filter(([, { size, foot }]) => ![0, 1].every((axis) => 2 * Math.min(foot[axis], size[axis] - foot[axis]) * scale <= free[axis]))
-                .map(([id]) => `${id} at ${spotId}`));
+                const over = Math.max(...[0, 1].map((axis) => 2 * Math.min(foot[axis], size[axis] - foot[axis]) * scale - free[axis]));
+                return over <= 0 ? [] : [`${id} at ${spotId}: ${over.toFixed(1)} px`];
+            }));
             expect(tooLarge).toEqual(known(room, 'tooLarge'));
         });
 
@@ -299,7 +320,8 @@ describe.each(builtRooms().map((room) => [room.name, room]))('%s', (_name, room)
             const spaces = room.spots.map((spot) => [spot.id, ...freeOf(spot)]);
             spaces.push(['reader', ...boxInPx(room.figures.reader)]);
             const touching = spaces.flatMap(([one, l1, t1, r1, b1], i) => spaces.slice(i + 1)
-                .filter(([, l2, t2, r2, b2]) => l1 < r2 && l2 < r1 && t1 < b2 && t2 < b1).map(([other]) => `${one} and ${other}`));
+                .filter(([, l2, t2, r2, b2]) => l1 < r2 && l2 < r1 && t1 < b2 && t2 < b1)
+                .map(([other, l2, t2, r2, b2]) => `${one} and ${other}: ${[Math.min(r1, r2) - Math.max(l1, l2), Math.min(b1, b2) - Math.max(t1, t2)].map(Math.round).join(' x ')} px`));
             expect(touching).toEqual(known(room, 'touching'));
         });
     });

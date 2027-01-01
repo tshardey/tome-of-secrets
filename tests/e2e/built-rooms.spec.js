@@ -104,8 +104,8 @@ for (const room of ROOMS) {
                 await expect(sprint(page, 'heading', section)).toHaveText('Reading');
                 if (section === room.section) {
                     await expect(object(page, 'reader')).toHaveClass(/\bon\b/);
-                    // Only then has the camera moved.
-                    await expect.poll(readerWidth).toBeGreaterThan(inWholeRoom * room.cameras[room.readingCamera][2] * 0.95);
+                    // Only then has the camera moved: as near as the data says, and never less than one and a half times.
+                    await expect.poll(readerWidth).toBeGreaterThan(inWholeRoom * Math.max(1.5, room.cameras[room.readingCamera][2] * 0.95));
                     await expect.poll(() => isInFrame(page, '.heart-object[data-object="reader"]')).toBe(true);
                 }
                 await page.clock.fastForward('25:01');

@@ -1,10 +1,11 @@
 const { expect, waitForAppReady } = require('../fixtures');
 const { seed, serveArt } = require('./heartRoom');
+const { ROOM_FACTS } = require('../../fixtures/roomFacts');
 const dungeonRooms = require('../../../assets/data/dungeonRooms.json');
 
 /**
- * A dungeon room of the library on the real page, made from its data file: its section, its number and its
- * art folder. What takes a `section` can look at another room instead, such as the Heart.
+ * A dungeon room of the library on the real page, made from its data file: its section and its number. Its
+ * art folder is the one in fixtures/roomFacts.js: read from the data, a wrong one would be answered too. What takes a `section` can look at another room instead, such as the Heart.
  */
 
 const SHEET = 'character-sheet.html';
@@ -38,7 +39,7 @@ function roomPage(room) {
         id: 'q-dungeon', type: '♠ Dungeon Crawl', roomNumber: room.key, isEncounter: false, prompt: dungeonRooms[room.key].challenge,
         month: 'December', year: '2026', book: '', notes: '', dateAdded: '2026-12-01T00:00:00.000Z'
     };
-    const artFolder = room.imageBase.replace(/^assets\/images\/|\/$/g, '');
+    const artFolder = ROOM_FACTS[room.key]?.folder ?? 'no folder in fixtures/roomFacts.js';
 
     const panel = (page, section = room.section) => page.locator(`[data-tab-panel="${section}"]`);
     const part = (page, name, section) => panel(page, section).locator(`[data-heart="${name}"]`);
