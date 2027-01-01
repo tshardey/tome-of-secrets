@@ -4,7 +4,7 @@
  * A room's own restoration steps and the way into a built room, on the map's list: what the view model
  * says, what the panel draws, and what the section does with it. Room 4 is the example. The room
  * registry answers with the made-up test room for it, so nothing here depends on whether the real
- * one is built.
+ * one is built. Rooms 7, 11 and 12 are the ones that are not (helpers/unbuiltRooms.js).
  */
 import { allItems, dungeonRooms, restorationProjects, wings } from '../assets/js/character-sheet/data.js';
 import { characterState } from '../assets/js/character-sheet/state.js';
@@ -19,19 +19,21 @@ import { createRestorationQuest } from '../assets/js/restoration/startProject.js
 import { toast } from '../assets/js/ui/toast.js';
 import { createLibraryMapViewModel, WHOLE_LIBRARY } from '../assets/js/viewModels/libraryMapViewModel.js';
 import { testRoom } from './helpers/testRoom.js';
+import { UNBUILT, WAITING } from './helpers/unbuiltRooms.js';
 
 jest.mock('../assets/js/restoration/rooms.js', () => {
-    const actual = jest.requireActual('../assets/js/restoration/rooms.js');
-    return { ...actual, getRoom: jest.fn() };
+    const rooms = jest.requireActual('./helpers/unbuiltRooms.js').roomsWithUnbuilt();
+    return { ...rooms, getRoom: jest.fn(), realGetRoom: rooms.getRoom };
 });
-const realGetRoom = jest.requireActual('../assets/js/restoration/rooms.js').getRoom;
+const { realGetRoom } = jest.requireMock('../assets/js/restoration/rooms.js');
 
 const TOME = '4';
 const QUARTER = '5'; // its wing
 const [VAULT, SWEEP, MEND] = ['seal-cursed-vault', 'declutter-cursed-tome', 'repair-cursed-tome'];
 const STEPS = [VAULT, SWEEP, MEND]; // in file order
-const WAITING = ['cleanse-darkened-halls', 'restore-protective-wards']; // rooms 7 and 11, open with the wing
-const OTHERS = ['declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass', ...WAITING]; // the wing's, without room 4's
+/** The wing's projects without room 4's, in file order; the last ones are those that open with the wing. */
+const OTHERS = Object.keys(restorationProjects).filter((id) => restorationProjects[id].wingId === QUARTER && !STEPS.includes(id));
+const WAITING_ROOMS = Object.keys(UNBUILT).filter((number) => UNBUILT[number]);
 const BOTH_ENCOUNTERS = "Complete both of this room's encounters first.";
 
 const DUNGEON = '♠ Dungeon Crawl';
@@ -119,16 +121,17 @@ describe('the view', () => {
         expect(wingOf(viewOf({ ...DRAWN, projects: [SWEEP, MEND] })).projects).toBeNull();
     });
 
-    test('a cleared wing lists all eight, none closed', () => {
+    test('a cleared wing lists all its projects, none closed', () => {
+        expect(OTHERS).toEqual(expect.arrayContaining(WAITING));
         expect(statesOf(wingOf(viewOf(CLEARED)).projects))
             .toEqual(Object.fromEntries([...STEPS, ...OTHERS].map((id) => [id, 'ready'])));
     });
 
     test('a project that waits for its wing is no step of its room', () => {
-        for (const save of [{ active: [challenge('7'), challenge('11')] }, CLEARED]) {
-            expect(['7', '11'].map((number) => roomOf(viewOf(save), number).steps)).toEqual([null, null]);
+        for (const save of [{ active: WAITING_ROOMS.map(challenge) }, CLEARED]) {
+            expect(WAITING_ROOMS.map((number) => roomOf(viewOf(save), number).steps)).toEqual(WAITING_ROOMS.map(() => null));
         }
-        expect(wingOf(viewOf({ active: [challenge('7'), challenge('11')] })).projects).toBeNull();
+        expect(wingOf(viewOf({ active: WAITING_ROOMS.map(challenge) })).projects).toBeNull();
         expect(wingOf(viewOf(CLEARED)).projects.map(({ id }) => id)).toEqual(expect.arrayContaining(WAITING));
     });
 
@@ -147,7 +150,7 @@ describe('the view', () => {
         const save = { ...CLEARED, projects: [VAULT, ...OTHERS] };
         expect(wingOf(viewOf(save)).isRestored).toBe(false);
         expect(wingOf(viewOf({ ...save, completedWings: [QUARTER] }))).toMatchObject({
-            isRestored: true, isLocked: false, projectsDone: 6, projectsTotal: 8,
+            isRestored: true, isLocked: false, projectsDone: OTHERS.length + 1, projectsTotal: OTHERS.length + STEPS.length,
             label: 'The Shadow Quarter, restored, 5 of 5 rooms cleared'
         });
         // A dungeon quest deleted later locks it, as before.

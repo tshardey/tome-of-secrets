@@ -1,4 +1,5 @@
 const { test, expect } = require('./fixtures');
+const restorationProjects = require('../../assets/data/restorationProjects.json');
 
 /**
  * The Finished sheet (layout overhaul stage 3) in a real browser: phone (390x844, `phone`
@@ -7,9 +8,9 @@ const { test, expect } = require('./fixtures');
  */
 
 const SHEET = 'character-sheet.html';
-/** The Shadow Quarter's eight projects without the two these tests finish. */
-const SHADOW_OTHERS = ['seal-cursed-vault', 'cleanse-darkened-halls', 'restore-protective-wards',
-    'declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass'];
+/** The Shadow Quarter's projects without the two these tests finish. */
+const SHADOW_OTHERS = Object.values(restorationProjects)
+    .filter(({ id, wingId }) => wingId === '5' && !['declutter-cursed-tome', 'repair-cursed-tome'].includes(id)).map(({ id }) => id);
 
 function onlyOn(testInfo, project) {
     test.skip(testInfo.project.name !== project, `${project} layout only`);

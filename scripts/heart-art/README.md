@@ -437,7 +437,7 @@ To bring a changed picture to the page, start with the change in `map/` in the m
    ```
 
 5. **Look at it on the page,** at phone and computer width: all locked, all restored, and a mix. `validate-data` does not look at the pictures.
-6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `library-map/v2` where it says `heart/v3`. It is public, so it is the maintainer's to run or approve.
+6. **Upload the folder before the merge,** as in [Put the pictures online](#put-the-pictures-online), with `DIR=library-map/v2` and `FROM=map/export`. Begin at its step 1: step 3 above filled the folder in `<checkout>`, and the upload reads the main checkout's. It is public, so it is the maintainer's to run or approve.
 
 The 57 files are:
 
@@ -464,54 +464,84 @@ The site loads pictures from the public bucket, at the path in `imageBase`: `ass
 
 | Folder | `imageBase` is in | Filled from | Files | Online since |
 |---|---|---|---|---|
-| `heart/v3` | `heartRoom.json` | `hall-v3/`, all of it | 73, 4.9 MB | not yet |
-| `heart/v2` | nothing, once `heart/v3` is merged | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
-| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 42, 0.8 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31; [the eight for the hall](#eight-more-for-the-hall-of-whispers) (16 files) not yet |
+| `heart/v3` | `heartRoom.json` | `hall-v3/`, all of it | 73, 4.9 MB | 2026-12-31 |
+| `heart/v2` | nothing | `hall-v2/`, all of it | 73, 4.9 MB | 2026-12-29 |
+| `pieces/v1` | `displayPieces.json` | `pieces/export/`, two for each piece; `the-excavation` from `cursed-tome/pieces/` | 42, 0.8 MB | 2026-12-29; `the-excavation` (2 files) 2026-12-31; [the eight for the hall](#eight-more-for-the-hall-of-whispers) (16 files) by 2027-01-01 |
 | `cursed-tome/v1` | `cursedTomeRoom.json` | `cursed-tome/export/`, all of it | 39, 2.1 MB | 2026-12-31 |
+| `hall-of-whispers/v1` | `hallOfWhispersRoom.json` | `hall-of-whispers/export/`, all of it | 38, 1.4 MB | 2027-01-01 |
 | `library-map/v1` | `libraryMap.json` | `map/export/`, see [The library map](#the-library-map) | 57 | 2026-12-29 |
 | `heart/v1` | nothing | `hall/`, without what was not chosen | 79, 5.0 MB | 2026-12-27 and 28 |
 
 **Every published folder stays online for good,** `heart/v1` and `heart/v2` too: a page opened before a change still asks for the old one.
 
-### 1. Fill the folder, in the main checkout
-
-Git ignores `assets/images/heart/`, `assets/images/pieces/` and `assets/images/cursed-tome/`. From the main checkout's root:
+**The steps below are for one new folder at a time.** Set `DIR` to the folder in the bucket and `FROM` to where its pictures are made, and run the steps in the same shell (bash), from the main checkout's root. A new room is one more row in the table, and its folder one more line in `.gitignore`. For example, for a room that is not online yet:
 
 ```bash
-mkdir -p assets/images/heart/v3 assets/images/pieces/v1 assets/images/cursed-tome/v1
-cp .superpowers/heart-of-the-library/hall-v3/*.webp assets/images/heart/v3/
-for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/data/displayPieces.json', encoding='utf8'))['pieces'])" | tr -d '\r'); do
-  from=pieces/export; [ $id = the-excavation ] && from=cursed-tome/pieces
-  cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp assets/images/pieces/v1/
-done
-cp .superpowers/heart-of-the-library/cursed-tome/export/*.webp assets/images/cursed-tome/v1/
-for f in heart/v3 pieces/v1 cursed-tome/v1; do ls assets/images/$f | wc -l; done   # 73, 42 and 39
+DIR=neglected-archives/v1
+FROM=neglected-archives/export
+CDN=$(sed -n 's/^images_cdn_base: *"\(.*\)".*/\1/p' _config.supabase.yml | tr -d '\r')
+
+# Says STOP, and is false, unless DIR is a folder such as "room/v1" that git ignores and that has none of these files online.
+is_new() {
+  [[ "$DIR" =~ ^[a-z-]+/v[0-9]+$ ]] || { echo "STOP: DIR must look like neglected-archives/v1"; return 1; }
+  git check-ignore -q "assets/images/$DIR/x.webp" || { echo "STOP: git does not ignore assets/images/$DIR"; return 1; }
+  local f code files=(.superpowers/heart-of-the-library/"${FROM:-FROM-is-not-set}"/*.webp)
+  [ -e "${files[0]}" ] || { echo "STOP: no pictures in FROM"; return 1; }
+  for f in "${files[@]}"; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$CDN/$DIR/${f##*/}")
+    # 400 is the bucket's answer for a file that is not there.
+    [ "$code" = 400 ] || [ "$code" = 404 ] || { echo "STOP: $DIR/${f##*/} is online, or the bucket did not answer ($code)"; return 1; }
+  done
+}
 ```
 
-`<checkout>` is the one with the pieces' entries, so nothing of `pieces/export/` that was not chosen comes along. Never upload `source/`.
+### 1. Fill the folder, in the main checkout
+
+The upload comes before the merge, so the main checkout does not have the new room's line of `.gitignore` yet. Git must ignore the folder there too: `echo "/assets/images/${DIR%%/*}/" >> .git/info/exclude` does it for this computer only, and commits nothing.
+
+```bash
+is_new && mkdir -p "assets/images/$DIR" \
+  && cp ".superpowers/heart-of-the-library/$FROM"/*.webp "assets/images/$DIR/" \
+  && ls "assets/images/$DIR" | wc -l   # the number for the table
+```
+
+After a STOP, nothing is copied. Do not go on to step 2.
+
+The pieces (`DIR=pieces/v1`) are copied another way, because `pieces/export/` also holds what was not chosen, and new pieces join a folder that is online. Instead of the block above:
+
+```bash
+mkdir -p "assets/images/${DIR:?}"
+for id in $(python -c "import json; print(*json.load(open('<checkout>/assets/data/displayPieces.json', encoding='utf8'))['pieces'])" | tr -d '\r'); do
+  from=pieces/export; [ $id = the-excavation ] && from=cursed-tome/pieces
+  cp .superpowers/heart-of-the-library/$from/$id{,-shadow}.webp "assets/images/${DIR:?}/"
+done
+```
+
+`<checkout>` is the one with the pieces' entries. Never upload `source/`.
 
 ### 2. Upload, each file once
 
 The Supabase CLI in the Docker image needs no storage key, because it is logged in. **Run it from the main checkout and without `-p`:** the login lies in a volume of the default Docker project. With another project name the volume is a new, empty one, and every file fails.
 
 ```bash
-docker compose run --rm -T dev bash -c 'cd /workspace && for f in assets/images/heart/v3/*.webp; do
-  supabase storage cp "$f" "ss:///tome-of-secrets-images/heart/v3/$(basename "$f")" \
+docker compose run --rm -T -e DIR="${DIR:?set DIR first}" -e CDN="${CDN:?set CDN first}" dev bash -c 'cd /workspace && for f in assets/images/"$DIR"/*.webp; do
+  code=$(curl -s -o /dev/null -w "%{http_code}" "$CDN/$DIR/$(basename "$f")")
+  [ "$code" = 400 ] || [ "$code" = 404 ] || { echo "SKIPPED $f: online, or the bucket did not answer ($code)"; continue; }
+  supabase storage cp "$f" "ss:///tome-of-secrets-images/$DIR/$(basename "$f")" \
     --remote --experimental --yes --cache-control "max-age=31536000" || echo "FAILED $f"
 done'
 ```
 
-Then the same with `pieces/v1` and with `cursed-tome/v1` in both paths. Try one file first and check it (step 3). For a file that failed, run its line again, not the whole loop: `storage cp` does not overwrite, so a file that is already there answers `KeyAlreadyExists`.
+Try one file first and check it (step 3). The loop skips what is online, so after a failure run it again. `storage cp` does not overwrite either: a file that is already there answers `KeyAlreadyExists`.
 
-With a storage key instead of the login, `scripts/upload-images-to-supabase.mjs` uploads a whole folder. Set `LOCAL_IMAGES_DIR=assets/images/heart/v3`, `OBJECT_PREFIX=heart/v3` (no slash in front, or Git Bash makes it a Windows path) and `CACHE_CONTROL=max-age=31536000`, and run it with `DRY_RUN=1` first. The other settings are at the top of the script. Type the key with `read -rs`, so it stays out of the shell history.
+**Do not use `scripts/upload-images-to-supabase.mjs` for these folders.** It overwrites what is online (`x-upsert` in `scripts/uploadRequest.js`), and without its two folder settings it sends everything below `assets/images/`, every published folder among it.
 
 ### 3. Check every file with a real download
 
-Not with `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: private, no-cache` whatever was set. From the main checkout's root, with `images_cdn_base` from `_config.supabase.yml`:
+Not with `curl -I`: the bucket answers a `HEAD` request with `Cache-Control: private, no-cache` whatever was set. With the `CDN` from above:
 
 ```bash
-CDN=<images_cdn_base>
-for f in assets/images/{heart/v3,pieces/v1,cursed-tome/v1}/*.webp; do
+for f in assets/images/"${DIR:?}"/*.webp; do
   curl -s -D /tmp/head -o /tmp/body -H "Origin: https://tome-of-secrets.com" "$CDN/${f#assets/images/}"
   grep -q '^HTTP[^ ]* 200' /tmp/head && grep -qi '^content-type: image/webp' /tmp/head \
     && grep -qi '^cache-control:.*max-age=31536000' /tmp/head && grep -qi '^access-control-allow-origin:' /tmp/head \

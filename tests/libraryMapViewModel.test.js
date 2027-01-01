@@ -8,6 +8,9 @@ import { getRewardText } from '../assets/js/restoration/rewardText.js';
 import { createRestorationQuest } from '../assets/js/restoration/startProject.js';
 import { repairsInRoom } from '../assets/js/services/decorRules.js';
 import { createLibraryMapViewModel, WHOLE_LIBRARY } from '../assets/js/viewModels/libraryMapViewModel.js';
+import { UNBUILT } from './helpers/unbuiltRooms.js';
+
+jest.mock('../assets/js/restoration/rooms.js', () => jest.requireActual('./helpers/unbuiltRooms.js').roomsWithUnbuilt());
 
 const STUDY = '8'; // The one room without encounters
 const ARCHIVES = ['5', '8', '10', '13']; // Wing 1
@@ -145,7 +148,7 @@ describe('rooms', () => {
     });
 
     test('a room with a project of its own that waits for the wing is restored by it alone', () => {
-        const own = 'cleanse-darkened-halls'; // room 7's
+        const own = UNBUILT[7];
         const finished = clear(...wings['5'].rooms);
         const others = projectsIn('5').filter((id) => id !== own);
         expect(lookOf({ finished, projects: [own] }, '7')).toBe('restored');

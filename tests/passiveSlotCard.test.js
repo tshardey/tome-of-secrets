@@ -12,6 +12,9 @@ import { STORAGE_KEYS, createEmptyCharacterState } from '../assets/js/character-
 import { initializeDelegatedClickHandler } from '../assets/js/character-sheet/delegatedClickHandler.js';
 import { buildFormBlob } from '../assets/js/character-sheet/formBlob.js';
 import { slotPlace } from '../assets/js/restoration/slotPlace.js';
+import { UNBUILT } from './helpers/unbuiltRooms.js';
+
+jest.mock('../assets/js/restoration/rooms.js', () => jest.requireActual('./helpers/unbuiltRooms.js').roomsWithUnbuilt());
 
 const CAT = 'Tome-Bound Cat';
 const DRAGON = 'Pocket Dragon';
@@ -84,7 +87,7 @@ describe('where a slot is', () => {
     });
 
     test('in a room that is not built yet', () => {
-        expect(slotPlace(slot('a', 'cleanse-darkened-halls'))).toEqual({
+        expect(slotPlace(slot('a', UNBUILT[7]))).toEqual({
             text: 'In the Neglected Archives, from Cleanse the Darkened Stacks',
             note: 'Can be shown in the Heart until that room opens.'
         });
