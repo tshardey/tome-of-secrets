@@ -51,7 +51,7 @@
  *   nothing for a screen reader.
  *
  * WHAT THE STYLESHEET MUST DO
- * The scene sets positions, the camera, masks and candle delays inline, and nothing else. Every
+ * The scene sets positions (`transform` too), the camera, masks and candle delays inline, and nothing else. Every
  * other rule belongs in CSS. With prefers-reduced-motion, CSS turns off every transition and
  * animation below; the scene only skips the candle delays.
  *
@@ -78,28 +78,32 @@
  * .heart-theme img[data-layer]
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
  *   in 1s. No max-width, border or shadow from site-wide img rules.
- *   Inline: left, top, width, height; visibility (hidden while failed); mask-image (and -webkit-) on flame0 to flame14;
+ *   Inline: its place (left, top, width, height, transform); visibility (hidden while failed); mask-image (and -webkit-) on flame0 to flame14;
  *   transition-delay and transition-duration while the candles catch, so CSS must not force those
  *   with !important except for reduced motion.
  * .heart-tint[data-tint="<group>"][data-blend]  one per layer of paint, bottom to top: one for a color,
  *                              two for stone. Over both themes and under every object
- *   position: absolute; inset: 0; pointer-events: none; mask-repeat: no-repeat (and -webkit-);
+ *   position: absolute; inset: 0; pointer-events: none;
  *   mix-blend-mode: what data-blend says (color, color-dodge or multiply);
  *   opacity: 0, and 1 with .on, but only where the browser has both blending and masks, and 0 while
- *   the frame has no [data-theme]. Fades opacity and background-color in .5s.
+ *   the frame has no [data-theme]. Fades opacity and color in .5s.
  *   They lie side by side in .heart-cam: a mask or an opacity on a common parent would cut them off
  *   from the room they blend with.
- *   Inline: background-color; mask-image, mask-position and mask-size (and -webkit-), one per mask.
+ *   Inline: color. It paints nothing itself.
+ * .heart-tint__cut             in a tint, one per mask: the color, cut to that mask. Together they are one shape,
+ *                              because the tint blends with the room as a whole
+ *   position: absolute; background: currentColor; mask: 0 0 / 100% 100% no-repeat (and -webkit-).
+ *   Inline: its place; mask-image (and -webkit-).
  * img.heart-object[data-object]  one per name in the data's figures: every shadow, then the pictures, back to front
  *   position: absolute; display: block; pointer-events: none; opacity: 0, and 1 with .on; fades
  *   in .8s. It has no src until it is first shown, and gets .on only once it has loaded.
- *   Inline: left, top, width, height; visibility (hidden while failed).
+ *   Inline: its place; visibility (hidden while failed).
  * img.heart-object.heart-piece[data-spot][data-piece]  at most one pair for each spot: `<piece>-shadow` among
  *                              the shadows and `<piece>` among the pictures. They follow the rules of an
  *                              object, but fade only in, and only where nothing stood: one that replaces
  *                              another comes with .on already, and without .on there is no transition,
  *                              or a moved piece would be seen in both places.
- *   Inline: as an object's, and in a spot with `flip` transform on the picture, on a wall also on the shadow.
+ *   Inline: as an object's. In a spot with `flip` its transform mirrors the picture, on a wall also the shadow.
  * .heart-object--left          on an own place's object while its thing is not there: without .on, no
  *                              transition either. (The two cats still fade into each other on their place.)
  * .heart-cam > svg             position: absolute; inset: 0; width: 100%; height: 100%; display: block.
@@ -174,15 +178,86 @@ function flameNumber(layer) {
     return Number(layer.match(/^flame(\d+)$/)?.[1]);
 }
 
+/** Roughly: the browser rounds these to whole px. All there is until the frame has a size. */
+function placeInPercent({ style }, [left, top, width, height], isFlipped) {
+    Object.assign(style, { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` });
+    if (isFlipped) style.transform = 'scaleX(-1)';
+}
+
+/**
+ * Exactly, in a frame of this size. A browser rounds left, top, width and height to whole px of the screen, each
+ * layer by itself, and the camera would enlarge the difference to visible steps. It does not round a transform: so
+ * the element has whole px of the screen, no fewer than it needs, and the transform takes it to its real place and size.
+ */
+function placeExactly({ style }, [left, top, width, height], isFlipped, frame) {
+    const [x, y, w, h] = [left * frame.width, top * frame.height, width * frame.width, height * frame.height].map((n) => n / 100);
+    const ratio = window.devicePixelRatio || 1;
+    const [wholeW, wholeH] = [w, h].map((n) => Math.ceil(n * ratio) / ratio);
+    Object.assign(style, {
+        left: '0px', top: '0px', width: `${wholeW}px`, height: `${wholeH}px`, transformOrigin: '0 0',
+        transform: `translate(${isFlipped ? x + w : x}px, ${y}px) scale(${(isFlipped ? -w : w) / wholeW}, ${h / wholeH})`
+    });
+}
+
+/**
+ * Calls back whenever a px of the page becomes more or fewer px of the screen: the browser's zoom, or a window
+ * moved to another screen. The size of things in the page may stay the same then.
+ * @returns {() => void} Ends the watching
+ */
+function watchPixelRatio(onChange) {
+    if (typeof window.matchMedia !== 'function') return () => {};
+    let query;
+    const watch = () => {
+        query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+        query.addEventListener?.('change', changed);
+    };
+    const stop = () => query.removeEventListener?.('change', changed);
+    function changed() {
+        stop();
+        watch(); // it asks about one ratio only
+        onChange();
+    }
+    watch();
+    return stop;
+}
+
+/**
+ * Places what is given to `place`, and all of it again whenever the frame's size or the screen's px change.
+ * @param {HTMLElement} cam - As large as the inside of the frame
+ */
+function createPlacer(cam) {
+    const placed = [];
+    let size = null;
+    const placeAll = () => placed.forEach((args) => placeExactly(...args, size));
+    const observer = typeof ResizeObserver === 'function' && new ResizeObserver(([{ contentRect: { width, height } }]) => {
+        if (width === 0 || height === 0) return; // the page is hidden
+        size = { width, height };
+        placeAll();
+    });
+    if (observer) observer.observe(cam);
+    const stopWatching = watchPixelRatio(() => { if (size) placeAll(); });
+    return {
+        place(el, box, isFlipped = false) {
+            placed.push([el, box, isFlipped]);
+            if (size) placeExactly(el, box, isFlipped, size);
+            else placeInPercent(el, box, isFlipped);
+        },
+        stop() {
+            if (observer) observer.disconnect();
+            stopWatching();
+        }
+    };
+}
+
 /**
  * An <img> that loads when asked, and remembers how that went so a later show() can retry a failure.
  * @param {{ imageBase: string }} source - The room, or displayPieces
+ * @param {number[]} box - Where the scene places it
  */
-function createPicture({ imageBase }, file, [left, top, width, height]) {
+function createPicture({ imageBase }, file, box, isFlipped = false) {
     const img = document.createElement('img');
     img.alt = '';
-    Object.assign(img.style, { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` });
-    const picture = { img, status: 'idle', settled: null };
+    const picture = { img, box, isFlipped, status: 'idle', settled: null };
     picture.load = () => {
         picture.status = 'loading';
         img.src = toLocalOrCdnUrl(`${imageBase}${file}.webp`);
@@ -213,10 +288,9 @@ function maskBox(room, group, file) {
 
 /** Loads a mask the way CSS will ask for it, so the browser can reuse the download. */
 function createMask(room, group, file) {
-    const box = maskBox(room, group, file);
-    const picture = createPicture(room, file, box);
+    const picture = createPicture(room, file, maskBox(room, group, file));
     picture.img.crossOrigin = 'anonymous';
-    return Object.assign(picture, { box });
+    return picture;
 }
 
 /** One element per layer of paint, bottom to top. */
@@ -229,19 +303,13 @@ function createTint(group, { blend }) {
     });
 }
 
-/** Cut a tint to the shape of all its masks together. */
-function setMasks(el, masks) {
-    // CSS measures a position against the space the mask leaves free.
-    const position = (start, size) => (size < 100 ? (start / (100 - size)) * 100 : 0);
-    const styles = {
-        Image: masks.map(({ img }) => `url("${img.src}")`),
-        Position: masks.map(({ box: [left, top, width, height] }) => `${position(left, width)}% ${position(top, height)}%`),
-        Size: masks.map(({ box: [, , width, height] }) => `${width}% ${height}%`)
-    };
-    Object.entries(styles).forEach(([name, values]) => {
-        el.style[`webkitMask${name}`] = values.join(', ');
-        el.style[`mask${name}`] = values.join(', ');
-    });
+/** A tint's color in the shape of one mask. */
+function createCut({ img }) {
+    const el = document.createElement('div');
+    el.className = 'heart-tint__cut';
+    el.style.webkitMaskImage = `url("${img.src}")`;
+    el.style.maskImage = `url("${img.src}")`;
+    return el;
 }
 
 function createLayer(room, theme, layer) {
@@ -323,10 +391,9 @@ function createPiece(room, { id: spotId, kind, foot: [x, y], scale, flip }, id) 
     const create = (file, isFlipped) => {
         const left = x - (isFlipped ? width - footX : footX) * scale;
         const box = [across(left), down(y - footY * scale), across(width * scale), down(height * scale)];
-        const picture = createPicture(displayPieces, file, box);
+        const picture = createPicture(displayPieces, file, box, isFlipped);
         picture.img.className = 'heart-object heart-piece';
         Object.assign(picture.img.dataset, { spot: spotId, piece: file });
-        if (isFlipped) picture.img.style.transform = 'scaleX(-1)';
         return picture;
     };
     return {
@@ -438,15 +505,18 @@ function createSvg(room) {
 export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
     const cam = document.createElement('div');
     cam.className = 'heart-cam';
+    const placer = createPlacer(cam);
+    const placePictures = (pictures) => pictures.forEach(({ img, box, isFlipped }) => placer.place(img, box, isFlipped));
     const roomObjects = room.objects.filter(({ spot }) => !spot);
     const objectPictures = createObjectPictures(room, roomObjects);
+    placePictures([...objectPictures.values()]);
     const slots = new Map(room.objects.filter(({ spot }) => spot)
         .map(({ id }) => room.spots.find((spot) => spot.id === id))
         .filter((spot) => spot && !spot.object).map((spot) => [spot.id, createSlot(spot)]));
     const svg = createSvg(room);
     // All layers from the start: one added with its color would appear without a fade, before the others.
     const tints = Object.entries(room.tints).map(([group, tint]) =>
-        ({ group, els: createTint(group, tint), wanted: null, hasFailed: false }));
+        ({ group, els: createTint(group, tint), cuts: new Map(), wanted: null, hasFailed: false }));
     // Themes are added later, on both sides of the tints.
     const [tintsStart, tintsEnd] = [document.createComment('tints'), document.createComment('objects')];
     cam.append(tintsStart, ...tints.flatMap(({ els }) => els), tintsEnd,
@@ -486,6 +556,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
     function themeFor(name) {
         if (!themes.has(name)) {
             const theme = createTheme(room, name);
+            placePictures([...theme.pictures, ...theme.choices]);
             themes.set(name, theme);
             tintsStart.before(theme.under); // or it would cover the colors
             if (theme.over) tintsEnd.before(theme.over);
@@ -628,7 +699,11 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
 
     function wantedPiece({ spot, pieces }) {
         const id = places.find((place) => place.spot === spot.id)?.piece;
-        if (id && !pieces.has(id)) pieces.set(id, createPiece(room, spot, id));
+        if (id && !pieces.has(id)) {
+            const piece = createPiece(room, spot, id);
+            if (piece) placePictures([piece.main, piece.shadow]);
+            pieces.set(id, piece);
+        }
         return pieces.get(id) ?? null;
     }
 
@@ -705,12 +780,27 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         return masks.get(file);
     }
 
+    /** Cut a tint to the shape of all its masks together. */
+    function setMasks({ els, cuts }, wanted) {
+        const cutsOf = (mask) => {
+            if (!cuts.has(mask)) {
+                cuts.set(mask, els.map(() => createCut(mask)));
+                cuts.get(mask).forEach((cut) => placer.place(cut, mask.box));
+            }
+            return cuts.get(mask);
+        };
+        els.forEach((el, i) => {
+            const next = wanted.map((mask) => cutsOf(mask)[i]);
+            if (next.length !== el.children.length || next.some((cut, n) => cut !== el.children[n])) el.replaceChildren(...next);
+        });
+    }
+
     /** Show a wanted color once its masks are here, or say that it cannot be shown. */
     function drawTint(tint) {
         const { els, group, wanted } = tint;
         if (!wanted) return;
         if (wanted.every(({ status }) => status === 'loaded')) {
-            els.forEach((el) => setMasks(el, wanted));
+            setMasks(tint, wanted);
             if (els[0].classList.contains('on')) return;
             els.forEach((el) => el.classList.add('on'));
             onTint(group, true);
@@ -730,7 +820,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
             els.forEach((el) => el.classList.remove('on'));
             return;
         }
-        look.paint.forEach(({ color }, i) => { els[i].style.backgroundColor = color; });
+        look.paint.forEach(({ color }, i) => { els[i].style.color = color; });
         tint.wanted.forEach((mask) => loadExtra(mask, () => tints.forEach(drawTint)));
         drawTint(tint);
     }
@@ -871,6 +961,7 @@ export function createRoomScene({ room, frame, onSelect, onTint = () => {} }) {
         request += 1; // pictures still loading must not touch the frame
         clearTimeout(pictureTimer);
         extraTimers.forEach(clearTimeout);
+        placer.stop();
         endLighting();
         stopWaiting();
         cam.remove();

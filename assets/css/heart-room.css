@@ -236,12 +236,19 @@
 .heart-tint {
     position: absolute;
     inset: 0;
+    color: transparent; /* the first color fades in from here, not from the pale color of the page's text */
     opacity: 0;
     pointer-events: none;
     mix-blend-mode: color;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    transition: opacity 0.5s, background-color 0.5s;
+    transition: opacity 0.5s, color 0.5s;
+}
+
+/* One for each mask. The tint blends as a whole, so where two overlap the color counts once. */
+.heart-tint__cut {
+    position: absolute;
+    background: currentColor;
+    -webkit-mask: 0 0 / 100% 100% no-repeat;
+    mask: 0 0 / 100% 100% no-repeat;
 }
 
 /* Stone is gray: one layer brightens each channel, the next one darkens it. */

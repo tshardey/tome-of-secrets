@@ -98,6 +98,98 @@ test('draws the stack of the room it is given', async () => {
     expect([left, top, width, height]).toEqual(testRoom.layers.vault.map((n) => `${n}%`));
 });
 
+describe('once the frame has a size', () => {
+    let resize, observed;
+    const realRatio = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const setRatio = (value) => Object.defineProperty(window, 'devicePixelRatio', { value, configurable: true });
+
+    beforeEach(() => {
+        observed = [];
+        window.ResizeObserver = class {
+            constructor(callback) { resize = (width, height) => callback([{ contentRect: { width, height } }]); }
+            observe(el) { observed.push(el); }
+            disconnect() { observed.length = 0; }
+        };
+    });
+    afterEach(() => {
+        delete window.ResizeObserver;
+        delete window.matchMedia;
+        Object.defineProperty(window, 'devicePixelRatio', realRatio);
+    });
+
+    /** The box an element is drawn in, in px: its own, after its transform. A mirrored one starts at its right. */
+    const drawn = ({ style }) => {
+        expect([style.left, style.top, style.transformOrigin]).toEqual(['0px', '0px', '0 0']);
+        const [x, y, scaleX, scaleY] = style.transform.match(/-?[\d.]+(e-?\d+)?/g).map(Number);
+        return [x, y, parseFloat(style.width) * scaleX, parseFloat(style.height) * scaleY];
+    };
+    const inPx = ([left, top, width, height], w, h) => [left * w, top * h, width * w, height * h].map((n) => n / 100);
+    const expectBox = (el, box, w, h) => {
+        drawn(el).forEach((n, i) => expect(n).toBeCloseTo(inPx(box, w, h)[i], 6));
+        // Whole px of the screen, so that there is nothing to round; and no fewer than it is drawn with, or it would be blurred.
+        [[el.style.width, drawn(el)[2]], [el.style.height, drawn(el)[3]]].forEach(([own, seen]) => {
+            const ratio = window.devicePixelRatio;
+            expect(parseFloat(own) * ratio).toBeCloseTo(Math.ceil(Number((Math.abs(seen) * ratio).toFixed(6))), 6);
+        });
+    };
+
+    test('layers, objects and masks get their exact place, and a new one at every size', async () => {
+        const { show, layer, tints, frame } = mount();
+        await show({ stone: true, repaired: [MEND], atmospheres: [CANDLE] });
+        await flush();
+        expect(observed).toEqual([frame.querySelector('.heart-cam')]);
+        for (const [w, h] of [[617, 347], [331.6, 186.7]]) {
+            resize(w, h);
+            expectBox(layer('window'), testRoom.layers.window, w, h);
+            expectBox(layer('ruined'), [0, 0, 100, 100], w, h);
+            expectBox(frame.querySelector('[data-object="candle"]'), testRoom.figures.candle, w, h);
+            expectBox(tints()[1].children[0], testRoom.masks['stone-walls'], w, h);
+        }
+    });
+
+    test('what comes later is placed by the size known then; a hidden page changes nothing', async () => {
+        const { show, layer, tints } = mount();
+        resize(617, 347);
+        resize(0, 0);
+        await show({ stone: true, repaired: [MEND] });
+        await flush();
+        expectBox(layer('window'), testRoom.layers.window, 617, 347);
+        expectBox(tints()[0].children[1], testRoom.layers.window, 617, 347);
+    });
+
+    test('another zoom or screen places everything again, each time; the end of the scene ends the watching', async () => {
+        const asked = [];
+        window.matchMedia = (query) => {
+            const listeners = new Set();
+            asked.push({ query, listeners });
+            return { matches: false, addEventListener: (_, f) => listeners.add(f), removeEventListener: (_, f) => listeners.delete(f) };
+        };
+        const change = (ratio) => {
+            setRatio(ratio);
+            const { listeners } = asked.findLast(({ query }) => query.includes('resolution'));
+            [...listeners].forEach((listener) => listener());
+        };
+        const watching = () => asked.flatMap(({ listeners }) => [...listeners]).length;
+        const { show, layer, tints, scene } = mount();
+        await show({ stone: true, repaired: [MEND] });
+        await flush();
+        change(1.25);
+        expect(layer('window').style.width).toMatch(/%$/); // no size yet, so nothing to place exactly
+        resize(617, 347);
+        for (const ratio of [1.25, 2.625, 1.1]) {
+            change(ratio);
+            expectBox(layer('window'), testRoom.layers.window, 617, 347);
+            expectBox(tints()[1].children[0], testRoom.masks['stone-walls'], 617, 347);
+            expect(asked.at(-1).query).toBe(`(resolution: ${ratio}dppx)`);
+            expect(watching()).toBe(1);
+        }
+        expect(observed).toHaveLength(1);
+        scene.destroy();
+        expect(observed).toHaveLength(0);
+        expect(watching()).toBe(0);
+    });
+});
+
 test('the picture is named after the room', () => {
     const names = [testRoom, heartRoom].map((room) => mount(room).frame.querySelector('svg').getAttribute('aria-label'));
     expect(names).toEqual(['The Test Chamber', 'Heart of the Library']);
@@ -178,19 +270,20 @@ test('two scenes on one page have no id in common, and each uses its own', async
 
 describe('a stone tint', () => {
     const MASKS = ['stone-walls', 'stone-window-ruined', 'stone-vault-ruined'];
-    const files = ({ style }) => [...style.maskImage.matchAll(/([^/]+)\.webp/g)].map(([, file]) => file);
+    const files = ({ children }) => [...children].map(({ style }) => style.maskImage.match(/([^/]+)\.webp/)[1]);
+    const boxes = ({ children }) => [...children].map(({ style }) => [style.left, style.top, style.width, style.height]);
     const isOn = (el) => el.classList.contains('on');
 
-    test('is two layers, color-dodge below multiply, with one mask', async () => {
+    test('is two layers, color-dodge below multiply, with the same masks', async () => {
         const { show, tints } = mount();
         await show({ stone: true });
         await flush();
         expect(tints().map(({ dataset }) => [dataset.tint, dataset.blend]))
             .toEqual([['test-walls', 'color-dodge'], ['test-walls', 'multiply']]);
-        expect(tints().map(({ style }) => style.backgroundColor)).toEqual(['rgb(10, 0, 0)', 'rgb(255, 115, 100)']);
+        expect(tints().map(({ style }) => style.color)).toEqual(['rgb(10, 0, 0)', 'rgb(255, 115, 100)']);
         expect(tints().every(isOn)).toBe(true);
         expect(tints().map(files)).toEqual([MASKS, MASKS]);
-        const [dodge, multiply] = tints().map(({ style }) => [style.maskPosition, style.maskSize]);
+        const [dodge, multiply] = tints().map(boxes);
         expect(multiply).toEqual(dodge);
         MASKS.forEach((file) => expect(asked(file)).toBe(1));
         expect(onTint.mock.calls).toEqual([['test-walls', true]]);
@@ -213,8 +306,7 @@ describe('a stone tint', () => {
         await flush();
         expect(files(tints()[0])).toEqual(['stone-walls', 'stone-window', 'stone-vault-ruined']);
         const { masks, layers } = testRoom;
-        expect(tints()[0].style.maskSize)
-            .toBe([masks['stone-walls'], layers.window, layers.vault].map(([, , w, h]) => `${w}% ${h}%`).join(', '));
+        expect(boxes(tints()[0])).toEqual([masks['stone-walls'], layers.window, layers.vault].map((box) => box.map((n) => `${n}%`)));
     });
 
     test('goes, and fails, as one', async () => {

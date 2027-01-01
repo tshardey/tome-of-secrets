@@ -16,12 +16,15 @@ const base = require('@playwright/test');
 
 const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', 'fonts.googleapis.com', 'fonts.gstatic.com']);
 
+/** For a context that a spec opens itself, too. */
+const blockOffSite = (context) => context.route(
+    (url) => !ALLOWED_HOSTS.has(url.hostname) && /^https?:$/.test(url.protocol),
+    (route) => route.abort('blockedbyclient'),
+);
+
 const test = base.test.extend({
     context: async ({ context }, use) => {
-        await context.route(
-            (url) => !ALLOWED_HOSTS.has(url.hostname) && /^https?:$/.test(url.protocol),
-            (route) => route.abort('blockedbyclient'),
-        );
+        await blockOffSite(context);
         await use(context);
     },
 });
@@ -33,4 +36,4 @@ async function waitForAppReady(page) {
     await page.evaluate(() => document.fonts.ready);
 }
 
-module.exports = { test, expect: base.expect, waitForAppReady };
+module.exports = { test, expect: base.expect, blockOffSite, waitForAppReady };

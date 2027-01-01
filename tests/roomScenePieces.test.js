@@ -73,6 +73,28 @@ afterEach(() => {
 });
 
 describe('where a piece stands', () => {
+    test('a mirrored one starts at its right edge once the frame has a size, its shadow does not', async () => {
+        let resize;
+        window.ResizeObserver = class {
+            constructor(callback) { resize = () => callback([{ contentRect: { width: 617, height: 617 } }]); }
+            observe() {}
+            disconnect() {}
+        };
+        try {
+            const { show, picture } = mount();
+            await show({ 'floor-2': MOTH });
+            await flush();
+            const [left, width] = ['left', 'width'].map((side) => (parseFloat(picture(MOTH).style[side]) / 100) * 617);
+            resize();
+            const [x, , scaleX] = picture(MOTH).style.transform.match(/-?[\d.]+/g).map(Number);
+            expect(x).toBeCloseTo(left + width, 6);
+            expect(scaleX * parseFloat(picture(MOTH).style.width)).toBeCloseTo(-width, 6);
+            expect(picture(`${MOTH}-shadow`).style.transform).not.toMatch(/scale\(-/);
+        } finally {
+            delete window.ResizeObserver;
+        }
+    });
+
     /** Where a point of a piece's picture lies in the room, in px of a square room. */
     const at = ({ style }, [x, y], [width, height]) => [
         (parseFloat(style.left) + (x / width) * parseFloat(style.width)) * 20.48,

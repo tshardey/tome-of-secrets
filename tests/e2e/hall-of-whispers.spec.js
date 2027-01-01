@@ -258,7 +258,7 @@ test.describe('What is for sale', () => {
         const stone = panel(page).locator('.heart-tint[data-tint="whispers-walls"]');
         await expect(stone).toHaveCount(2);
         for (const i of [0, 1]) await expect(stone.nth(i)).toHaveClass(/\bon\b/);
-        await expect(stone.nth(1)).toHaveCSS('background-color', 'rgb(203, 129, 129)');
+        await expect(stone.nth(1)).toHaveCSS('color', 'rgb(203, 129, 129)');
         expect((await saved(page, 'roomDecor')).inUse).toMatchObject(bought);
     });
 });
@@ -301,7 +301,7 @@ test.describe('The thirteen spots', () => {
         await open(page);
         await openDecorate(page);
         const mirrored = () => Promise.all([PAINTING, `${PAINTING}-shadow`].map((id) =>
-            piece(page, id).evaluate((img) => new DOMMatrix(getComputedStyle(img).transform).a)));
+            piece(page, id).evaluate((img) => Math.sign(new DOMMatrix(getComputedStyle(img).transform).a))));
         await place(page, 'wall-1', 'Gilded Painting');
         await expect(piece(page, PAINTING)).toHaveAttribute('data-spot', 'wall-1');
         expect(await mirrored()).toEqual([1, 1]);
