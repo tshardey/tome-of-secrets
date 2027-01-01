@@ -1139,6 +1139,7 @@ test.describe('The hallways change with their wings', () => {
     /** A room without a picture to enter: a press picks it. Not 7, 11 or 12, which are built next. */
     const BUILT = fs.readdirSync(DATA).filter((name) => name.endsWith('Room.json')).map((name) => require(path.join(DATA, name)).key);
     const NOT_BUILT = EVERY_ROOM.find((number) => !['7', '11', '12', ...BUILT].includes(number));
+    const isItsWing = (id) => wings[id].rooms.includes(NOT_BUILT);
     /** openMap()'s options for a save with only these quests and repairs. */
     const save = ({ active = [], finished = [], repaired = [], shown = repaired } = {}) => ({
         extra: {
@@ -1293,7 +1294,8 @@ test.describe('The hallways change with their wings', () => {
             await page.mouse.move(0, 0); // or the bar names what the mouse is over
 
             if (testInfo.project.name === 'phone') {
-                for (const wingId of DUNGEON_WINGS) {
+                // The wing of that room last: the press below is made there.
+                for (const wingId of [...DUNGEON_WINGS.filter((id) => !isItsWing(id)), DUNGEON_WINGS.find(isItsWing)]) {
                     await goToWhole(page);
                     await wingRow(page, wingId).press('Enter');
                     await mapIsStill(page);

@@ -21,7 +21,7 @@ const names = (list) => [...list].sort();
 
 /**
  * What a room is known to fail, by its key and the check. A check compares what it finds with this list, so
- * the rest of the room is still checked, an entry that has been put right must go, and one that gets worse fails: give a number. Never add one for a new
+ * the rest of the room is still checked, an entry that has been put right must go, and one with a number fails when it gets worse. Never add one for a new
  * room without the maintainer: its data can still change.
  */
 const KNOWN = {
