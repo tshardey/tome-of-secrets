@@ -2,17 +2,15 @@
  * @jest-environment jsdom
  *
  * The Cursed Tome, room 4: its real data file, what is for sale in it, and the real RoomController
- * with it. What any room does is tested with the made-up room (rooms.test.js, roomControllerAnyRoom.test.js).
+ * with it. What holds for every built room is in builtRooms.test.js; what any room does is tested with the
+ * made-up one (rooms.test.js, roomControllerAnyRoom.test.js).
  */
-import fs from 'fs';
-import path from 'path';
 import { cursedTomeRoom as room, displayPieces, heartRoom, restorationProjects } from '../assets/js/character-sheet/data.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
 import { ORIGINAL } from '../assets/js/config/decorConfig.js';
 import { RoomController } from '../assets/js/controllers/RoomController.js';
 import { closedText, gateSaveOf, isRoomOpen } from '../assets/js/restoration/projectGate.js';
-import { getRoom, projectsOfRoom, roomOfSection } from '../assets/js/restoration/rooms.js';
 import { groupsOf, lookOf } from '../assets/js/services/decorRules.js';
 import { availableThings } from '../assets/js/services/placeRules.js';
 import { createSprintSession } from '../assets/js/services/sprintSession.js';
@@ -25,34 +23,8 @@ const [ANGEL, STAINED] = ['tome-statue-angel', 'tome-window-stained'];
 const FURNITURE = ['bookcase', 'cabinet', 'chair', 'statue', 'window'];
 const names = (layers) => [...layers].sort();
 
-test('is registered under its key and section, with the three projects of room 4', () => {
-    expect(getRoom('4')).toBe(room);
-    expect(roomOfSection('cursed-tome')).toBe(room);
-    expect(Object.keys(room.projects).sort()).toEqual(projectsOfRoom('4').map(({ id }) => id).sort());
-});
-
-describe('the pictures', () => {
-    /** The exported files, without .webp: what is uploaded to the room's folder. A new picture is one more name. */
-    const FILES = [
-        'dark-ruined', 'dark-shell', 'dark-window', 'dark-cabinet', 'dark-bookcase', 'dark-statue', 'dark-chair', 'dark-vault',
-        'dark-full', 'dark-window-stained', 'dark-statue-angel', 'dark-clutter', 'dark-glow', 'dark-glow-furniture',
-        'stone-walls', 'stone-shell', 'stone-shell-ruined', 'stone-cabinet', 'stone-cabinet-ruined', 'stone-statue', 'stone-statue-ruined',
-        'reader', 'reader-shadow', 'skin-deep', 'skin-umber', 'skin-brown', 'skin-tan', 'skin-honey', 'skin-fair',
-        'brazier', 'brazier-shadow', 'gramophone', 'gramophone-shadow', 'candle', 'candle-shadow', 'tea', 'tea-shadow',
-        'nature', 'nature-shadow'
-    ];
-
-    test('the room asks for exactly the exported files', () => {
-        const layers = room.themes.flatMap((theme) => [...room.stack, ...room.over].map((layer) => `${theme}-${layer}`));
-        const masks = Object.values(room.tints).flatMap(({ always, maskPrefix, pieces }) =>
-            [always, ...pieces.flatMap((piece) => [`${maskPrefix}${piece}`, `${maskPrefix}${piece}-ruined`])]);
-        const figures = Object.keys(room.figures).map((name) => room.sameFile[name] ?? name);
-        expect(names(new Set([...layers, ...masks, ...figures]))).toEqual(names(FILES));
-    });
-
-    test.each(Object.entries(room.sameFile))('%s is as large as %s, whose file it shows', (name, file) => {
-        expect(room.figures[name].slice(2)).toEqual(room.figures[file].slice(2));
-    });
+test('is room 4, at #cursed-tome', () => {
+    expect([room.key, room.section, room.name]).toEqual(['4', 'cursed-tome', 'The Cursed Tome']);
 });
 
 describe('the eight mixes', () => {
@@ -165,54 +137,6 @@ test("the vault's familiar has left the Heart's list and is in this one", () => 
     expect(availableThings(room, save)).toEqual([expect.objectContaining({
         id: 'raven-familiar', from: 'slot', spots: ['floor-1', 'floor-2', 'floor-3', 'floor-4']
     })]);
-});
-
-describe('the palette', () => {
-    const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-    /** `share` of one color over another, as color-mix() and opacity do it. */
-    const over = (top, under, share) => top.map((v, i) => v * share + under[i] * (1 - share));
-    const luminance = (color) => {
-        const [r, g, b] = color.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const contrast = (one, other) => {
-        const [light, dark] = [luminance(one), luminance(other)].sort((a, b) => b - a);
-        return (light + 0.05) / (dark + 0.05);
-    };
-    const palette = Object.fromEntries(Object.entries(room.palette).map(([name, hex]) => [name, rgb(hex)]));
-    const page = rgb('#3e352f'); // behind every panel
-    const panel = over(palette.panel, page, 0.6);
-    const chosen = over(palette.edge, panel, 0.22);
-    const TEXTS = ['accent', 'text', 'bright', 'muted', 'heading-text'];
-
-    test.each(TEXTS)('%s can be read on the page, a panel, what is chosen, and a list', (name) => {
-        for (const background of [page, panel, chosen, palette.panel]) {
-            expect(contrast(palette[name], background)).toBeGreaterThanOrEqual(4.5);
-        }
-    });
-
-    test('both kinds of button can be read, also pointed at', () => {
-        for (const face of ['button-face', 'button-end', 'button-hover']) {
-            expect(contrast(palette['button-text'], palette[face])).toBeGreaterThanOrEqual(4.5);
-        }
-        for (const face of ['plain-face', 'plain-end']) expect(contrast(palette.text, palette[face])).toBeGreaterThanOrEqual(4.5);
-        for (const face of ['plain-end', 'plain-hover']) expect(contrast(rgb('#f0e6d0'), palette[face])).toBeGreaterThanOrEqual(4.5);
-    });
-
-    test('the edge of what is chosen, and of focus, stands out from the page and the panel', () => {
-        for (const background of [page, panel, palette.panel]) expect(contrast(palette.edge, background)).toBeGreaterThanOrEqual(3);
-    });
-
-    test('each color beyond the eight is a variable of the stylesheet', () => {
-        const css = fs.readFileSync(path.join(__dirname, '../assets/css/heart-room.css'), 'utf8');
-        const extra = Object.keys(room.palette).filter((name) => !Object.hasOwn(heartRoom.palette, name));
-        expect(extra).toHaveLength(10);
-        for (const name of extra) {
-            expect(room.palette[name]).toMatch(/^#[0-9a-f]{6}$/);
-            expect(css).toMatch(new RegExp(`^ {4}--room-${name}: `, 'm')); // its default, the site's
-            expect(css).toContain(`var(--room-${name})`);
-        }
-    });
 });
 
 describe('in the real controller', () => {
