@@ -620,13 +620,14 @@ if (simpleFeatureButton) {
 ### Rooms
 
 A room of the library is a picture that improves with each repair, and in which the player reads and places
-things. Two are built: the Heart (`#heart`) and the Cursed Tome (`#cursed-tome`, room 4). All rooms share the JavaScript, the CSS and the markup.
+things. Each built room has one `assets/data/*Room.json`, such as the Heart's (`#heart`) and that of the Cursed Tome (`#cursed-tome`, room 4);
+`ROOMS` in `rooms.js` lists them. All rooms share the JavaScript, the CSS and the markup.
 What differs is in the room's data file and in `decorConfig.js`: **no shared file may ask which room it is in.**
 A room's **key** is the one in `libraryMap.json`: `heart`, or the dungeon room's number as a string (`"4"`).
 
 | File | What it does |
 |---|---|
-| `assets/data/heartRoom.json`, `cursedTomeRoom.json`, `hallOfWhispersRoom.json` | One room each: layers, objects, spots, colors, cameras, pins. See [the data file](#a-rooms-data-file). |
+| `assets/data/*Room.json` | One room each: layers, objects, spots, colors, cameras, pins. See [the data file](#a-rooms-data-file). |
 | `assets/data/displayPieces.json` | Every drawn thing that may stand in a room. See [Adding a piece](#adding-a-piece). |
 | `scripts/validateRoom.js` | Part of `npm run validate-data`, which runs it on every `assets/data/*Room.json` and on the pieces. Checks that every name leads somewhere, everything is painted once, no atmosphere is forgotten, and every box and spot lies inside the room. It does not look at the pictures. |
 | `assets/js/restoration/rooms.js` | Which rooms are built, and which room a restoration project belongs to (its `room`). |
@@ -692,7 +693,7 @@ Use the variables in any new rule there and in `place-panel.css`, never a color.
 
 A palette may name more: the ones for headings (`heading-text`), the main button (`button-face`, `-end`, `-hover`, `-text`, `-edge`)
 and the other buttons (`plain-face`, `-end`, `-hover`, `-edge`). Without them a room keeps the site's, as the Heart does. Text needs a
-contrast of 4.5 : 1 on every background it lies on; `cursedTome.test.js` checks that room's pairs.
+contrast of 4.5 : 1 on every background it lies on; `builtRooms.test.js` checks the pairs of every room.
 
 **Effects lie over the pieces.** An effect's `steam` or `notes` may have a `scale`, for a room drawn smaller. Keep `effects` and `glows` off the spots, or what stands there looks washed out.
 
@@ -748,9 +749,11 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
 1. **Data:** `assets/data/<name>Room.json`, with all the fields above (`size`, `sameFile`, `lights` and `flames` may be left out). `tests/helpers/testRoom.js` is a small
    example that uses what the Heart does not, and has a wide version of the same room.
 2. **Register it:** one line in `scripts/generate-data.js`, the import and the export in `assets/js/character-sheet/data.js`, and
-   `ROOMS` in `rooms.js`. Then run the generator.
+   `ROOMS` in `rooms.js`. Then run the generator. `builtRooms.test.js` fails for a room file that is not registered.
 3. **Projects:** `"room": "<key>"` on each of its projects in `restorationProjects.json`. What is in their slots then
-   belongs to this room and leaves the Heart's lists by itself.
+   belongs to this room and leaves the Heart's lists by itself. Add new projects together with the data file: the page can show a room's
+   steps before it has a picture, but players would get half a room. Rooms 7, 11 and 12 fail `hallOfWhispersProjects.test.js` until
+   their file is there, and a room file without its projects fails `builtRooms.test.js`.
    - **When it may start:** `"opens": "room-unlocked"` (once the room is drawn) or `"room-encounters"` (once all the room's
      encounters are done, or its whole wing's dungeon rooms). Without `opens`, the project waits for its whole wing. `projectGate.js` decides.
    - **What it gives:** a slot, or `"reward": { "type": "resources", "monsterXp": 2, "dollars": 30 }` with either amount or both.
@@ -766,13 +769,37 @@ Both are asked again at every state change. `character-sheet.js` passes them to 
    for the Heart (`enterRoom()`). The map's list draws "Enter the room" in its details and on its projects' cards. Both follow
    `enter` in `libraryMapViewModel.js`. The section's header has a link of its own, "Enter the Heart", whatever is picked.
 7. **Pictures:** the room's folder under `assets/images/`, **added to `.gitignore` before anything is copied there**.
-8. **Tests:** a table of the layers for every mix of repairs, as for the Heart in `roomViewModel.test.js`, and the item count and
-   prices of its groups in `decorRules.test.js`. The other tests do not count rooms, groups or pieces, and should stay so:
+8. **Tests.** Three shared suites find the room by themselves, from its file and `builtRooms()`, and name it when they fail:
+   - `builtRooms.test.js`: that it is registered and has its section, title and `.gitignore` line, its steps open when they should, it asks for
+     exactly the exported files in the right folder, its colors have enough contrast, and its cameras, pins, outlines, spots and pieces lie where they can be
+     seen and pressed. What a room may fail is in `KNOWN` there, with the reason. Correct a new room's data instead.
+   - `e2e/built-rooms.spec.js`, for dungeon rooms: locked, its steps in two orders, the step that waits for the encounters, a sprint, no
+     pictures at all, and what can be pressed at 320 px. A room needs a step with each `opens` for it.
+   - `roomData.test.js`: that `validateRoom.js` accepts it.
+
+   What you add:
+   - **Its entry in `ROOM_FACTS`** (`tests/fixtures/roomFacts.js`), by hand and not from its data: the folder of its pictures, the
+     exported files, and the layers of the finished room in paint order. Until it is there, both suites fail.
+   - **`tests/<name>.test.js`**, only what is its own: its number and section, a table of the layers for every mix of repairs, where the
+     reader sits, what it sells, its story. `hallOfWhispers.test.js` is an example.
+   - **`tests/e2e/<name>.spec.js`**, only what no other room has. `roomPage(room)` in `e2e/helpers/roomPage.js` gives the room's parts on
+     the page, a save in which it is drawn, and Decorate.
+   - **The item count and prices** of its groups in `decorRules.test.js`.
+   - **What changes for its old projects.** Tests that need a room that is not built hold rooms 7, 11 and 12 as they were before
+     (`helpers/unbuiltRooms.js`), so they stay as they are and say nothing about the room you build. If a project waited for the
+     whole wing and now has `opens`, or a wing gets more projects, test that in the room's own file, with an old save too.
+
+   **Rooms 7, 11 and 12 need no change in the tests of other rooms. A room of another wing does:** new projects fail the counts in
+   `hallOfWhispersProjects.test.js` (25 projects) and `projectGate.test.js` (19 that wait for their wing), and one that pays XP or dollars fails
+   `restorationRewards.test.js`. Wings 1 and 2 are also examples in `libraryPanel.test.js` and `restorationSection.test.js`, and wing 1 in
+   `libraryMapViewModel.test.js` and `characterSheet.test.js`, which list their projects. Tried with two projects like the hall's, 18 tests failed
+   for wing 1, eight for wing 2, and three each for wings 3 and 4. Before the first such room, do for its wing what `helpers/unbuiltRooms.js` does for the Shadow Quarter.
+
+   No test counts the built rooms, the groups for sale or the pieces, and it should stay so:
    - What `inUse` holds when nothing was chosen is `PLAIN_LOOK` in `tests/helpers/plainLook.js`, made from the config.
    - The room in `tests/helpers/testRoom.js` has a key that no real room can have. `two-rooms.spec.js` adds it to the real page beside
      every built room. If it stops with "no longer declares", the name it uses in `rooms.js` or `RoomController.js` was changed.
    - In a browser test, look for a room's parts inside its own section (`[data-tab-panel="heart"]`): each room has the same ones.
-   - The Cursed Tome's are in `cursedTome.test.js` and `cursed-tome.spec.js`. `serveArt(page, '<name>/v1')` answers a room's pictures there.
 9. **Look at it** in each theme, with no, some and all repairs, every spot filled, at 1280, 390 and 320 px.
 10. **Upload its pictures** before the merge, each file once, and check them online: "Put the pictures online" in
     `scripts/heart-art/README.md`. It is public, so it is the maintainer's to run or approve. Until then the room has no pictures on the live site.

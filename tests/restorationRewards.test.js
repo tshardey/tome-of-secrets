@@ -2,7 +2,8 @@
  * @jest-environment jsdom
  *
  * What a finished restoration project and a restored wing pay, and that nothing is paid twice.
- * That the Finished sheet's preview says the same is proven in tests/characterSheet.test.js.
+ * That the Finished sheet's preview says the same is proven in tests/characterSheet.test.js. Rooms 7, 11 and 12
+ * have no steps here (helpers/unbuiltRooms.js).
  */
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState, STORAGE_KEYS } from '../assets/js/character-sheet/storageKeys.js';
@@ -15,6 +16,8 @@ import { getRewardText } from '../assets/js/restoration/rewardText.js';
 import { createRestorationQuest } from '../assets/js/restoration/startProject.js';
 import { computeQuestCompletion } from '../assets/js/services/completionCore.js';
 import { validateDataWith } from './helpers/validateData.js';
+
+jest.mock('../assets/js/restoration/rooms.js', () => jest.requireActual('./helpers/unbuiltRooms.js').roomsWithUnbuilt());
 
 const [SWEEP, MEND, VAULT] = ['declutter-cursed-tome', 'repair-cursed-tome', 'seal-cursed-vault'];
 const [HALL_SWEEP, HALL_MEND, FUSE] = ['declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass'];

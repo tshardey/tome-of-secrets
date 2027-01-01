@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  *
  * When a restoration project may start and a room may be entered, and that everything which offers or
- * starts a project gives the same answer.
+ * starts a project gives the same answer. Rooms 7, 11 and 12 are not built here (helpers/unbuiltRooms.js).
  */
 import * as data from '../assets/js/character-sheet/data.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
@@ -15,7 +15,10 @@ import { closedText, gateSaveOf, isProjectOpen, isRoomOpen, openProjectIds } fro
 import { createRestorationQuest, startFailureMessage, startRestorationProject } from '../assets/js/restoration/startProject.js';
 import { getAvailableProjects, isWingReadyForRestoration } from '../assets/js/restoration/wingProgress.js';
 import { createLibraryMapViewModel, WHOLE_LIBRARY } from '../assets/js/viewModels/libraryMapViewModel.js';
+import { WAITING } from './helpers/unbuiltRooms.js';
 import { validateDataWith } from './helpers/validateData.js';
+
+jest.mock('../assets/js/restoration/rooms.js', () => jest.requireActual('./helpers/unbuiltRooms.js').roomsWithUnbuilt());
 
 const { dungeonRooms, restorationProjects, wings } = data;
 const [SWEEP, MEND, VAULT] = ['declutter-cursed-tome', 'repair-cursed-tome', 'seal-cursed-vault'];
@@ -125,8 +128,8 @@ describe('the steps of the Hall of Whispers', () => {
         expect(openIn({ active: [OLD_SPIRIT], finished: [encounter(HALL, 1)] })).toEqual([HALL_SWEEP, HALL_MEND]);
     });
 
-    test('the moved project still waits for the whole wing', () => {
-        const MOVED = 'cleanse-darkened-halls';
+    test('a project with a room but no `opens`, such as the moved one, still waits for the whole wing', () => {
+        const [MOVED] = WAITING; // room 7's
         const isOpen = (...rooms) => isProjectOpen(MOVED, gateSave({ finished: cleared(...rooms) }));
         expect(isOpen('7')).toBe(false);
         expect(isOpen(...wings['5'].rooms.slice(1))).toBe(false);
@@ -283,7 +286,7 @@ describe('the same answer everywhere', () => {
         ['one encounter done', { finished: [challenge(TOME), encounter(TOME)] }, [SWEEP, MEND]],
         ['both encounters done, one long ago', { finished: [encounter(TOME), OLD_BANSHEE] }, [SWEEP, MEND, VAULT]],
         ['the wing cleared', { finished: cleared(...wings['5'].rooms) },
-            [SWEEP, MEND, VAULT, HALL_SWEEP, HALL_MEND, FUSE, 'cleanse-darkened-halls', 'restore-protective-wards']],
+            Object.keys(restorationProjects).filter((id) => restorationProjects[id].wingId === '5')],
         ['the hall drawn long ago', { active: [OLD_SPIRIT] }, [HALL_SWEEP, HALL_MEND]],
         ["both of the hall's encounters done", { finished: [OLD_SPIRIT, encounter(HALL, 1)] }, [HALL_SWEEP, HALL_MEND, FUSE]],
         ['a step in progress, its dungeon quest deleted', { active: [projectQuest(MEND)] }, [SWEEP, MEND]],

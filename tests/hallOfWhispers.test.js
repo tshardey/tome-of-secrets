@@ -2,25 +2,22 @@
  * @jest-environment jsdom
  *
  * The Hall of Whispers, room 1: its real data file, what is for sale in it, and what a save holds of
- * it. What any room does is tested with the made-up room, also a wide one (roomSceneAnyRoom.test.js,
- * roomControllerAnyRoom.test.js); its three projects in hallOfWhispersProjects.test.js. Places and
- * sizes are read from the data, so that new art needs no change here.
+ * it. What holds for every built room is in builtRooms.test.js; what any room does is tested with the made-up
+ * one, also a wide one (roomSceneAnyRoom.test.js, roomControllerAnyRoom.test.js); its three projects are in
+ * hallOfWhispersProjects.test.js. Places and sizes are read from the data, so that new art needs no change here.
  */
-import fs from 'fs';
-import path from 'path';
 import {
-    atmosphericBuffs, cursedTomeRoom, displayPieces, hallOfWhispersRoom as room, heartRoom
+    atmosphericBuffs, cursedTomeRoom, hallOfWhispersRoom as room, heartRoom
 } from '../assets/js/character-sheet/data.js';
 import { SCHEMA_VERSION, resetSchemaWriteGateForTests } from '../assets/js/character-sheet/dataValidator.js';
 import { characterState, loadState, saveState } from '../assets/js/character-sheet/state.js';
 import { StateAdapter } from '../assets/js/character-sheet/stateAdapter.js';
 import { createEmptyCharacterState } from '../assets/js/character-sheet/storageKeys.js';
 import { ORIGINAL } from '../assets/js/config/decorConfig.js';
-import { getRoom, projectsOfRoom, roomOfSection } from '../assets/js/restoration/rooms.js';
-import { roomShape } from '../assets/js/restoration/roomShape.js';
 import { groupsOf, lookOf } from '../assets/js/services/decorRules.js';
 import { availableThings } from '../assets/js/services/placeRules.js';
 import { createRoomViewModel, layersAddedBy, visibleLayers } from '../assets/js/viewModels/roomViewModel.js';
+import { freeOf, geometryOf } from './helpers/roomGeometry.js';
 
 const [CLEAN, REPAIR, FUSE] = ['declutter-hall-of-whispers', 'repair-hall-of-whispers', 'fuse-shattered-glass'];
 const [WALLS, MIRRORS, BENCHES] = ['whispers-walls', 'whispers-mirrors', 'whispers-benches'];
@@ -40,70 +37,17 @@ const MIXES = [
     [[CLEAN, REPAIR, FUSE], ['shell', ...FURNISHINGS, 'mirrors', 'glow', 'glow-altar']]
 ];
 
-const shape = roomShape(room);
-/** [left, top, right, bottom] in the room's px, from a box in percent. */
-const boxInPx = ([left, top, width, height]) => [
-    (left * shape.width) / 100, (top * shape.height) / 100, ((left + width) * shape.width) / 100, ((top + height) * shape.height) / 100
-];
-const inView = (corners) => corners.map((px) => px * shape.unit);
-const cornersOf = (outline) => outline.split(' ').map((corner) => corner.split(',').map(Number));
+const { shape, boxInPx, inView, isInSight } = geometryOf(room);
 const spotsOf = (kind) => room.spots.filter((spot) => spot.kind === kind);
-const piecesOf = (kind) => Object.entries(displayPieces.pieces).filter(([, piece]) => piece.kind === kind);
-
-/** The free space of a spot, in the room's px: a wall spot's foot is its middle. */
-const freeOf = ({ kind, foot: [x, y], free: [width, height] }) => {
-    const top = kind === 'wall' ? y - height / 2 : y - height;
-    return [x - width / 2, top, x + width / 2, top + height];
-};
-/** Whether a camera shows the whole of a box in the room's px. */
-const isInSight = (camera, box) => {
-    const [x, y, zoom] = room.cameras[camera];
-    const [halfWidth, halfHeight] = [shape.viewWidth / zoom / 2, shape.viewHeight / zoom / 2];
-    const [left, top, right, bottom] = inView(box);
-    return left >= x - halfWidth && right <= x + halfWidth && top >= y - halfHeight && bottom <= y + halfHeight;
-};
 const spotOf = (id) => room.spots.find((spot) => spot.id === id);
 
 const view = (done, more = {}) => createRoomViewModel(room, {
     completed: done, shown: done, blueprints: 0, activeQuests: [], itemNames: [], theme: 'dark', ...more
 });
 
-test('is registered under its key and section, with the three projects of room 1', () => {
-    expect(getRoom('1')).toBe(room);
-    expect(roomOfSection('hall-of-whispers')).toBe(room);
-    expect(names(Object.keys(room.projects))).toEqual(names(projectsOfRoom('1').map(({ id }) => id)));
+test('is room 1, at #hall-of-whispers, and nine sixteenths as high as wide', () => {
+    expect([room.key, room.section, room.name]).toEqual(['1', 'hall-of-whispers', 'The Hall of Whispers']);
     expect([shape.viewWidth, shape.viewHeight]).toEqual([640, 360]);
-});
-
-test("its page has the room's own name for a title", () => {
-    const page = fs.readFileSync(path.join(__dirname, '../_includes/character-sheet/tabs/hall-of-whispers.html'), 'utf8');
-    expect(page).toContain(` section="${room.section}" `);
-    expect(page.match(/ title="\W*([^"]+)"/)[1]).toBe(room.name); // after a picture character
-});
-
-describe('the pictures', () => {
-    /** The exported files, without .webp: what is uploaded to the room's folder. A new picture is one more name. */
-    const FILES = [
-        'dark-ruined', 'dark-shell', 'dark-doors', 'dark-statues', 'dark-benches', 'dark-mirrors',
-        'dark-mirrors-thorns', 'dark-mirrors-thorns-wall', 'dark-mirrors-moons', 'dark-mirrors-moons-wall',
-        'dark-benches-stone', 'dark-benches-iron', 'dark-clutter', 'dark-glow', 'dark-glow-altar',
-        'stone-walls', 'stone-shell', 'stone-shell-ruined',
-        'stone-mirrors-thorns-wall', 'stone-mirrors-thorns-wall-ruined', 'stone-mirrors-moons-wall', 'stone-mirrors-moons-wall-ruined',
-        'reader', 'reader-shadow', 'skin-deep', 'skin-umber', 'skin-brown', 'skin-tan', 'skin-honey', 'skin-fair',
-        'brazier', 'brazier-shadow', 'candle', 'candle-shadow', 'tea', 'tea-shadow', 'nature', 'nature-shadow'
-    ];
-
-    test('the room asks for exactly the exported files', () => {
-        const layers = room.themes.flatMap((theme) => [...room.stack, ...room.over].map((layer) => `${theme}-${layer}`));
-        const masks = Object.values(room.tints).flatMap(({ always, maskPrefix, pieces }) =>
-            [always, ...pieces.flatMap((piece) => [`${maskPrefix}${piece}`, `${maskPrefix}${piece}-ruined`])]);
-        const figures = Object.keys(room.figures).map((name) => room.sameFile[name] ?? name);
-        expect(names(new Set([...layers, ...masks, ...figures]))).toEqual(names(FILES));
-    });
-
-    test.each(Object.entries(room.sameFile))('%s is as large as %s, whose file it shows', (name, file) => {
-        expect(room.figures[name].slice(2)).toEqual(room.figures[file].slice(2));
-    });
 });
 
 describe('the eight mixes', () => {
@@ -180,13 +124,6 @@ describe('the reader', () => {
     });
 });
 
-test('each skin tone is painted over the reader', () => {
-    const order = room.objects.map(({ id }) => id);
-    const tones = room.objects.filter(({ skin }) => skin);
-    expect(tones).toHaveLength(6);
-    for (const { id } of tones) expect([id, order.indexOf(id) > order.indexOf('reader')]).toEqual([id, true]);
-});
-
 describe('the fixed atmospheres', () => {
     test.each([
         ['the-cozy-hearth', 'brazier', 'brazier'],
@@ -217,19 +154,7 @@ test('every fixed atmosphere keeps to its place, and the hall offers the others 
     expect(names(offered)).toEqual(['the-excavation', 'the-soundscape-spire', 'the-wanderers-path']);
 });
 
-describe('cameras and outlines', () => {
-    test.each(Object.entries(room.cameras))('camera %s stays inside the room', (_name, [x, y, zoom]) => {
-        const [halfWidth, halfHeight] = [shape.viewWidth / zoom / 2, shape.viewHeight / zoom / 2];
-        expect(x - halfWidth).toBeGreaterThanOrEqual(0);
-        expect(y - halfHeight).toBeGreaterThanOrEqual(0);
-        expect(x + halfWidth).toBeLessThanOrEqual(shape.viewWidth);
-        expect(y + halfHeight).toBeLessThanOrEqual(shape.viewHeight);
-    });
-
-    test("every spot is chosen through a camera that shows all of its free space", () => {
-        for (const spot of room.spots) expect([spot.id, isInSight(spot.camera, freeOf(spot))]).toEqual([spot.id, true]);
-    });
-
+describe('the cameras', () => {
     test('the altar, each end of the hall, each end wall and each end of the benches has a camera of its own', () => {
         const together = Object.values(Object.groupBy(room.spots, ({ camera }) => camera)).map((spots) => names(spots.map(({ id }) => id)).join());
         expect(names(together)).toEqual([
@@ -262,53 +187,9 @@ describe('cameras and outlines', () => {
             expect(room.cameras[camera][2]).toBeGreaterThan(room.cameras[room.projects[REPAIR].camera][2]); // that one shows both ends
         }
     });
-
-    test('no outline is smaller than 44 px at 320 px width', () => {
-        const pictureWidth = 320 - 58; // --heart-frame-size on a phone, in heart-room.css
-        for (const { outline } of Object.values(room.projects)) {
-            for (const axis of [0, 1]) {
-                const along = cornersOf(outline).map((corner) => corner[axis]);
-                const px = ((Math.max(...along) - Math.min(...along)) * pictureWidth) / shape.viewWidth;
-                expect(px).toBeGreaterThanOrEqual(44);
-            }
-        }
-    });
-
-    test("a pin lies in its own project's outline and in no other", () => {
-        const isInside = ([x, y], corners) => corners.reduce((inside, [x1, y1], i) => {
-            const [x2, y2] = corners[(i + 1) % corners.length];
-            return (y1 > y) !== (y2 > y) && x < ((x2 - x1) * (y - y1)) / (y2 - y1) + x1 ? !inside : inside;
-        }, false);
-        for (const [id, { pin }] of Object.entries(room.projects)) {
-            const hit = Object.keys(room.projects).filter((other) => isInside(pin, cornersOf(room.projects[other].outline)));
-            expect(hit).toEqual([id]);
-        }
-    });
-
-    test('no pin covers another pin, a spot, the reader or a thing of an atmosphere', () => {
-        const radius = 14; // createPin() in RoomScene.js, with its edge
-        const pins = Object.entries(room.projects).map(([id, { pin: [x, y] }]) => [id, x, y]);
-        const things = room.spots.map((spot) => [spot.id, ...inView(freeOf(spot))]);
-        // The roses are one picture across the whole hall: its box says nothing about where they are.
-        const drawn = room.objects.flatMap(({ files = [] }) => files).filter((name) => !name.startsWith('nature'));
-        things.push(...drawn.map((name) => [name, ...inView(boxInPx(room.figures[name]))]));
-        const covered = pins.flatMap(([pin, x, y], i) => [
-            ...pins.slice(i + 1).filter(([, x2, y2]) => Math.hypot(x - x2, y - y2) < 2 * radius),
-            ...things.filter(([, left, top, right, bottom]) => (
-                Math.hypot(Math.max(left - x, x - right, 0), Math.max(top - y, y - bottom, 0)) < radius
-            ))
-        ].map(([other]) => `${pin} on ${other}`));
-        expect(covered).toEqual([]);
-    });
 });
 
 describe('the spots', () => {
-    /** Where a piece's picture lies, as RoomScene's createPiece() places it. */
-    const pictureOf = ({ size: [width, height], foot: [footX, footY] }, { foot: [x, y], scale, flip }) => {
-        const [left, top] = [x - (flip ? width - footX : footX) * scale, y - footY * scale];
-        return [left, top, left + width * scale, top + height * scale];
-    };
-
     test('are nine on the floor and four on the wall', () => {
         expect([spotsOf('floor').length, spotsOf('wall').length]).toEqual([9, 4]);
         expect(new Set(room.spots.map(({ name }) => name)).size).toBe(13);
@@ -335,27 +216,6 @@ describe('the spots', () => {
         expect(called('altar').id).toBe('altar');
     });
 
-    test('the pieces with their scale lie inside the room at every spot', () => {
-        for (const spot of room.spots) {
-            const outside = piecesOf(spot.kind).filter(([, piece]) => {
-                const [left, top, right, bottom] = pictureOf(piece, spot);
-                return left < 0 || top < 0 || right > shape.width || bottom > shape.height;
-            });
-            expect([spot.id, outside.map(([id]) => id)]).toEqual([spot.id, []]);
-        }
-    });
-
-    test('every wall piece fits the free space of all four wall spots', () => {
-        expect(piecesOf('wall').length).toBeGreaterThanOrEqual(10);
-        for (const { id: spotId, free, scale } of spotsOf('wall')) {
-            for (const [id, { size, foot }] of piecesOf('wall')) {
-                // The foot is the middle of what is seen; the rest of the picture is its shadow.
-                const fits = [0, 1].every((axis) => 2 * Math.min(foot[axis], size[axis] - foot[axis]) * scale <= free[axis]);
-                expect([spotId, id, fits]).toEqual([spotId, id, true]);
-            }
-        }
-    });
-
     test('wall-3 and wall-4 are mirrored, wall-1 and wall-2 are not', () => {
         expect(spotsOf('wall').map(({ id, flip }) => [id, flip])).toEqual([['wall-1', false], ['wall-2', false], ['wall-3', true], ['wall-4', true]]);
     });
@@ -378,14 +238,6 @@ describe('the spots', () => {
                 expect([id, effect, isClear]).toEqual([id, effect, true]);
             }
         }
-    });
-
-    test('no two of them share space, and none lies on the reader', () => {
-        const spaces = room.spots.map((spot) => [spot.id, ...freeOf(spot)]);
-        spaces.push(['reader', ...boxInPx(room.figures.reader)]);
-        const touching = spaces.flatMap(([one, l1, t1, r1, b1], i) => spaces.slice(i + 1)
-            .filter(([, l2, t2, r2, b2]) => l1 < r2 && l2 < r1 && t1 < b2 && t2 < b1).map(([other]) => `${one} and ${other}`));
-        expect(touching).toEqual([]);
     });
 });
 
@@ -430,7 +282,7 @@ describe('what is for sale', () => {
         expect(new Set(paints).size).toBe(4);
     });
 
-    test("the palette is the Cursed Tome's, whose contrasts cursedTome.test.js checks", () => {
+    test("the palette is the Cursed Tome's", () => {
         expect(room.palette).toEqual(cursedTomeRoom.palette);
     });
 });
