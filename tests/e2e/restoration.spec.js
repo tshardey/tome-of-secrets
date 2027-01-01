@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { test, expect, waitForAppReady } = require('./fixtures');
 const { seed, serveArt } = require('./helpers/heartRoom');
 const { findOverflow } = require('./helpers/overflow');
@@ -329,6 +331,7 @@ test.describe('Restoration on desktop', () => {
 
 const DUNGEON = '♠ Dungeon Crawl';
 const DUNGEON_WINGS = ['1', '2', '3', '4', '5'];
+const DATA = path.join(__dirname, '../../assets/data');
 const challenge = (roomNumber) => ({
     type: DUNGEON, roomNumber, isEncounter: false, prompt: dungeonRooms[roomNumber].challenge, month: '12', year: '2026'
 });
@@ -1133,6 +1136,9 @@ test.describe('The hallways change with their wings', () => {
     const HALLS = ['hall-north', 'hall-east', 'hall-west', 'hall-south-west', 'hall-south-east', 'hall-entrance']; // as they are stacked
     const HEART_PROJECTS = projectsOf('6').map(({ id }) => id);
     const EVERY_ROOM = Object.keys(dungeonRooms);
+    /** A room without a picture to enter: a press picks it. Not 7, 11 or 12, which are built next. */
+    const BUILT = fs.readdirSync(DATA).filter((name) => name.endsWith('Room.json')).map((name) => require(path.join(DATA, name)).key);
+    const NOT_BUILT = EVERY_ROOM.find((number) => !['7', '11', '12', ...BUILT].includes(number));
     /** openMap()'s options for a save with only these quests and repairs. */
     const save = ({ active = [], finished = [], repaired = [], shown = repaired } = {}) => ({
         extra: {
@@ -1299,8 +1305,8 @@ test.describe('The hallways change with their wings', () => {
                 }
             }
             // A room does take such a press.
-            await pressAt(page, await middleOf(page, '7'), testInfo);
-            await expect(heading(page)).toHaveText(dungeonRooms['7'].name);
+            await pressAt(page, await middleOf(page, NOT_BUILT), testInfo);
+            await expect(heading(page)).toHaveText(dungeonRooms[NOT_BUILT].name);
         });
     }
 });
