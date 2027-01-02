@@ -91,6 +91,30 @@ afterEach(() => {
     delete window.matchMedia;
 });
 
+describe('a thing that comes back by itself', () => {
+    const COMES_BACK = 'It comes back on your next visit while its atmosphere is selected.';
+    const row = (name) => $$('[data-place="thing"]').find((el) => el.textContent.includes(name));
+    const noteOfSpire = () => row('The Soundscape Spire').querySelector('[data-place="note"]').textContent;
+
+    test.each([
+        ['emptied', 'Leave it empty', 'By the hearth: empty now.'],
+        ['given to another', 'Mystical Moth', 'Mystical Moth now stands by the hearth.']
+    ])('says so on its row and aloud when its spot is %s', (_name, other, said) => {
+        const spire = things.floor.find(({ id }) => id === 'soundscape');
+        Object.defineProperty(spire, 'comesBack', {
+            enumerable: true, get: () => !spots.some(({ holds }) => holds === spire.name)
+        });
+        spotButton('floor-2').click();
+        row('The Soundscape Spire').click();
+        expect(noteOfSpire()).toBe('Soft music this month');
+        row(other).click();
+        expect(noteOfSpire()).toBe(COMES_BACK);
+        expect(live()).toBe(`${said} The Soundscape Spire: ${COMES_BACK}`);
+        row('Tome-Bound Cat').click(); // it was out already
+        expect(live()).toBe('Tome-Bound Cat now stands by the hearth.');
+    });
+});
+
 describe('The spots', () => {
     test('stand under three headings, in this order', () => {
         expect($$('h3, h4').map((el) => el.textContent))

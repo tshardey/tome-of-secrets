@@ -36,7 +36,7 @@ const objects = () => scene.show.mock.calls.at(-1)[0].objects;
 const press = async (id) => { click(part('sprint').querySelector(`[data-sprint-atmosphere="${id}"]`)); await advance(600); };
 const pressDone = async () => { controller.closeDecorate(); await advance(600); };
 
-async function visit(key, { buffs, selected = [], picks, things = [] }) {
+async function visit(key, { buffs, selected = [], picks, things = [], refuseFirst = false }) {
     room = getRoom(key);
     loadHTML('_includes/character-sheet/tabs/heart.html');
     document.body.innerHTML = `<form><div data-tab-panel="restoration"></div>${document.body.innerHTML}</form>`;
@@ -50,6 +50,7 @@ async function visit(key, { buffs, selected = [], picks, things = [] }) {
     };
     localStorage.setItem(STORAGE_KEYS.ROOM_DECOR, JSON.stringify({ ...state[STORAGE_KEYS.ROOM_DECOR], placed: { [key]: picks } }));
     stateAdapter = new StateAdapter(state);
+    if (refuseFirst) jest.spyOn(stateAdapter, 'placeOnce').mockReturnValueOnce(null);
     session = createSprintSession({ stateAdapter, getForcedBuffIds: () => [] });
     session.saveSetup({ atmospheres: selected });
     scene = { show: jest.fn(() => Promise.resolve()), hasLoaded: jest.fn(() => true), lookAt: jest.fn(), destroy: jest.fn() };
@@ -140,7 +141,7 @@ test('a second one does not take the spot that a deselected one will come back t
 });
 
 describe('without a free floor spot', () => {
-    const HINT = 'No free spot in this room. Make room on Decorate.';
+    const HINT = 'No free floor spot here. Make room on Decorate.';
     const FULL = { 'floor-1': RAVEN, 'floor-2': 'tome-bound-cat', 'floor-3': 'garden-gnome', 'floor-4': 'mystical-moth', 'floor-5': 'pocket-dragon' };
     const button = (id) => part('sprint').querySelector(`[data-sprint-atmosphere="${id}"]`);
 
@@ -178,13 +179,103 @@ describe('without a free floor spot', () => {
     });
 });
 
-test('one that the player takes out of its spot on Decorate does not come back with Done', async () => {
-    await visit('heart', { buffs: [GRAMOPHONE], selected: [GRAMOPHONE], picks: { 'floor-3': GRAMOPHONE } });
-    click(part('decorate-open'));
-    await advance(600);
-    stateAdapter.setPlaced('heart', 'floor-3', null);
-    await pressDone();
-    expect(placed()).toEqual({});
+describe('taken out of its spot on Decorate', () => {
+    const COMES_BACK = 'It comes back on your next visit while its atmosphere is selected.';
+    const spotEl = (id) => part('places').querySelector(`[data-place-spot="${id}"]`);
+    const open = async (id) => {
+        click(part('decorate-open'));
+        await advance(600);
+        click(spotEl(id).querySelector('[data-place="toggle"]'));
+        await advance(600);
+    };
+    const choose = async (id, name) => {
+        click([...spotEl(id).querySelectorAll('[data-place="thing"]')].find((el) => el.textContent.includes(name)));
+        await advance(600);
+    };
+    const IN_SPOT = { buffs: [GRAMOPHONE], things: [RAVEN], picks: { 'floor-3': GRAMOPHONE } };
+    const OTHERS = { 'floor-1': 'tome-bound-cat', 'floor-2': 'garden-gnome', 'floor-4': 'mystical-moth', 'floor-5': 'pocket-dragon' };
+
+    test.each([['Leave it empty', {}], ['Raven Familiar', { 'floor-3': RAVEN }]])(
+        'by "%s", a selected one does not come back with Done, and the list says when it does', async (name, after) => {
+            await visit('heart', { ...IN_SPOT, selected: [GRAMOPHONE] });
+            await open('floor-3');
+            expect(part('places').textContent).not.toContain(COMES_BACK);
+            await choose('floor-3', name);
+            expect(spotEl('floor-3').textContent).toContain(COMES_BACK);
+            await pressDone();
+            expect(placed()).toEqual(after);
+            switchToTab('restoration');
+            switchToTab(room.section);
+            await advance(600);
+            expect(placed()).toEqual({ ...after, 'floor-1': GRAMOPHONE });
+        });
+
+    test('one that is not selected does not come back, and nothing says so', async () => {
+        await visit('heart', IN_SPOT);
+        await open('floor-3');
+        await choose('floor-3', 'Leave it empty');
+        expect(part('places').textContent).not.toContain(COMES_BACK);
+    });
+
+    test('nothing is said when no spot would be free for it', async () => {
+        await visit('heart', { ...IN_SPOT, selected: [GRAMOPHONE], picks: { ...OTHERS, 'floor-3': GRAMOPHONE } });
+        await open('floor-3');
+        await choose('floor-3', 'Raven Familiar');
+        expect(part('places').textContent).not.toContain(COMES_BACK);
+    });
+
+    test('nothing is said when another selected one will take the free spot', async () => {
+        const buffs = { buffs: [GRAMOPHONE, SUITCASE], selected: [GRAMOPHONE, SUITCASE] };
+        const three = { 'floor-1': 'tome-bound-cat', 'floor-2': 'garden-gnome', 'floor-4': 'mystical-moth' };
+        const row = (id, name) => [...spotEl(id).querySelectorAll('[data-place="thing"]')].find((el) => el.textContent.includes(name)).textContent;
+
+        // The gramophone waits, so Done gives it the suitcase's spot.
+        await visit('heart', { ...IN_SPOT, ...buffs, picks: { ...OTHERS, 'floor-3': SUITCASE } });
+        await open('floor-3');
+        await choose('floor-3', 'Leave it empty');
+        expect(part('places').textContent).not.toContain(COMES_BACK);
+        await pressDone();
+        expect(placed()).toEqual({ ...OTHERS, 'floor-3': GRAMOPHONE });
+        controller.destroy();
+        session.destroy();
+
+        // Both are taken out and one spot is free: the next visit places the first one selected.
+        await visit('heart', { ...IN_SPOT, ...buffs, picks: { ...three, 'floor-3': GRAMOPHONE, 'floor-5': SUITCASE } });
+        await open('floor-3');
+        await choose('floor-3', 'Leave it empty');
+        click(spotEl('floor-5').querySelector('[data-place="toggle"]'));
+        await advance(600);
+        await choose('floor-5', 'Raven Familiar');
+        expect(row('floor-5', 'The Soundscape Spire')).toContain(COMES_BACK);
+        expect(row('floor-5', "The Wanderer's Path")).not.toContain(COMES_BACK);
+        await pressDone();
+        switchToTab('restoration');
+        switchToTab(room.section);
+        await advance(600);
+        expect(placed()).toEqual({ ...three, 'floor-5': RAVEN, 'floor-3': GRAMOPHONE });
+    });
+
+    test('one that waited for a spot, was put in one and taken out again stays out with Done too', async () => {
+        await visit('heart', { ...IN_SPOT, selected: [GRAMOPHONE], picks: { ...OTHERS, 'floor-3': RAVEN } });
+        await open('floor-3');
+        await choose('floor-3', 'Leave it empty');
+        expect(part('places').textContent).not.toContain(COMES_BACK); // Done would place it
+        await choose('floor-3', 'The Soundscape Spire');
+        await choose('floor-3', 'Leave it empty');
+        expect(spotEl('floor-3').textContent).toContain(COMES_BACK);
+        await pressDone();
+        expect(placed()).toEqual(OTHERS);
+    });
+});
+
+test('first things that could not be saved on arrival are saved before, and keep their spots', async () => {
+    await visit('heart', { buffs: [SUITCASE], things: ['tome-bound-cat'], refuseFirst: true });
+    expect(standing()).toEqual({ 'floor-1': 'tome-bound-cat' });
+    expect(placed()).toBeNull();
+    stateAdapter.updateAtmosphericBuff(GRAMOPHONE, { isActive: true });
+    await flush();
+    await press(GRAMOPHONE);
+    expect(placed()).toEqual({ 'floor-1': 'tome-bound-cat', 'floor-2': GRAMOPHONE, 'floor-4': SUITCASE });
 });
 
 describe('already selected on arrival', () => {

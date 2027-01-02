@@ -247,6 +247,11 @@ describe('an atmosphere that is selected', () => {
         expect(spotFor(heart, {}, GRAMOPHONE, {})).toBeUndefined();
         expect(spotFor(heart, {}, 'the-excavation', { activeBuffs: ['the-excavation'] })).toBeUndefined();
     });
+
+    test('needs none without a drawing', () => {
+        const undrawn = things(heart, buffs).map((thing) => ({ ...thing, hasPicture: false }));
+        expect(spotForSelected(heart, {}, undrawn, GRAMOPHONE)).toBeUndefined();
+    });
 });
 
 test('a pick has a name whether or not the player has the thing; one this version lacks has none', () => {

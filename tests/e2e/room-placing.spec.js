@@ -183,6 +183,9 @@ test('a gramophone taken out of its spot is placed again by selecting its atmosp
     await openSpot(page, 'floor-2');
     await thing(page, 'Leave it empty').click();
     await expect(shownPiece(page, GRAMOPHONE)).toHaveCount(0);
+    const comesBack = 'It comes back on your next visit while its atmosphere is selected.';
+    await expect(thing(page, 'The Soundscape Spire')).toContainText(comesBack);
+    await expect(live(page)).toHaveText(`Right of the hearth: empty now. The Soundscape Spire: ${comesBack}`);
     await part(page, 'decorate').getByRole('button', { name: 'Done' }).click();
     await passClickGuard(page);
     const button = part(page, 'sprint').locator(`[data-sprint-atmosphere="${GRAMOPHONE}"]`);
@@ -204,11 +207,11 @@ test('without a free floor spot the button of the atmosphere says so', async ({ 
     await passClickGuard(page);
     const button = part(page, 'sprint').locator(`[data-sprint-atmosphere="${GRAMOPHONE}"]`);
     await button.click();
-    await expect(button).toContainText('No free spot in this room. Make room on Decorate.');
+    await expect(button).toContainText('No free floor spot here. Make room on Decorate.');
     await expect(button).toBeFocused();
     expect(await placed(page)).toEqual(picks);
     await button.click();
-    await expect(button).not.toContainText('No free spot');
+    await expect(button).not.toContainText('No free floor spot');
 });
 
 test.describe('Choosing', () => {

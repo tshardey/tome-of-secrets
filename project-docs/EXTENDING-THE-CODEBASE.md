@@ -714,7 +714,8 @@ Use it for a wall that slants the other way.
   in a spot as in a fixed place. Decorate shows every active one that is in a spot, so it can be moved.
 - An atmosphere that has neither a fixed place nor a spot in the room gets the first free `floor` spot, in the order of `spots`,
   when it is selected and when the player comes in with it selected (`spotForSelected()`). It is saved like any pick. Without a
-  free spot its button says so, and Done on Decorate places it once there is room.
+  free spot its button says so, and Done on Decorate places it once there is room. One that
+  the player takes out on Decorate stays out until the next visit, and its row in the list says so.
 - `"display": true` marks a room's display place, such as the Hall's altar: a floor spot that only the player fills.
 
 **An own place** is a spot for one thing, drawn as the room's own object: `"only": ["tome-bound-cat"], "object": "cat"`. It needs no

@@ -490,7 +490,7 @@ Found while building; the full list is in the report of Task 9:
 - A repair moves the cat to its blanket once, as it plays. If the player does not have the cat then, it does not move later by itself. If the repair could not be recorded and plays again, the cat moves then, also from a spot chosen meanwhile.
 - A gramophone or suitcase in a spot shows while its atmosphere is active, also when it is not ticked for the sprint. Before, only a ticked one showed. *(No longer so since 2027-01-01.)*
 - Two devices changing the room while offline: the last one synced wins for the whole of `roomDecor`, as today.
-- A first Heart visit made offline writes `roomDecor`. If another device changed its places meanwhile, the two clash, and all of this device's offline work, not only the room, moves into a cloud backup named "Clash", with no question asked. A repair's playback can already do this on `main`.
+- A first Heart visit made offline writes `roomDecor`. If another device changed its places meanwhile, the two clash, and all of this device's offline work, not only the room, moves into a cloud backup named "Clash", with no question asked. A repair's playback can already do this on `main`. *(Since 2027-01-01, so can any visit that gives a selected atmosphere a spot. Which atmospheres are selected is kept on each device and not synced, but the spot is: an old selection on a phone can take a spot that the laptop then sees as held.)*
 - In the reading view floor 1, 2 and 5 are visible, floor 3 and 4 are not, and only a little of the hanging plants is.
 - Until the repairs are done, their pins cover some of the hanging plants.
 - In browsers without `color-mix()` (Safari before 16.2, Chrome before 111, Firefox before 113) the see-through panels have no background.

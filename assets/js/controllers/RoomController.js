@@ -61,7 +61,7 @@ import { roomShape } from '../restoration/roomShape.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { findItem, groupsOf, isGroupUnlocked, lookOf, repairsInRoom } from '../services/decorRules.js';
 import { todayIsoDate } from '../services/FundLedgerService.js';
-import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, spotForSelected, takeOwnPlaces } from '../services/placeRules.js';
+import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, spotForSelected, takeOwnPlaces, withPick } from '../services/placeRules.js';
 import { count } from '../services/sprintRules.js';
 import { getActiveTab } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
@@ -110,7 +110,7 @@ function matchesMedia(query) {
 const PLAY_FIRST = 'Press Done to see your finished repair first.';
 /** Repairs shown for this visit only: their pictures did not load, or the save refused. */
 const REPAIRS_NOT_SAVED = "Your finished repairs couldn't be shown or saved yet. Come back to the room later to open this.";
-const NO_FREE_SPOT = 'No free spot in this room. Make room on Decorate.';
+const NO_FREE_SPOT = 'No free floor spot here. Make room on Decorate.';
 const LOOK_NOT_SAVED = "The change couldn't be saved.";
 
 /** Where a thing in the list comes from (`from` in placeRules.js). */
@@ -830,7 +830,10 @@ export class RoomController extends BaseController {
             things: this.things.filter(({ spots }) => spots.includes(openSpot)).map(({ id, name, from, hasPicture }) => {
                 const at = places.find(({ piece }) => piece === id)?.spot;
                 const isHere = at !== undefined && at === openSpot;
-                return { id, name, note: THING_NOTES[from], hasPicture, isHere, elsewhere: isHere ? null : nameOfSpot(at) };
+                return {
+                    id, name, note: THING_NOTES[from], hasPicture, isHere,
+                    elsewhere: isHere ? null : nameOfSpot(at), comesBack: this.comesBack(id)
+                };
             })
         };
     }
@@ -863,6 +866,7 @@ export class RoomController extends BaseController {
         // The first things must be saved before this pick: it marks the room as placed.
         const isSaved = this.placeFirstThings() && this.stateAdapter.setPlaced(this.room.key, spotId, pieceId);
         if (!isSaved) toast.error(LOOK_NOT_SAVED); // when it saves, its event redraws the room
+        else this.waitingForSpot = this.waitingForSpot.filter((id) => id !== pieceId);
     }
 
     /**
@@ -885,6 +889,21 @@ export class RoomController extends BaseController {
     hintFor(id) {
         const hasNoSpot = this.selected.includes(id) && spotForSelected(this.room, this.picks, this.things, id) === null;
         return hasNoSpot ? NO_FREE_SPOT : null;
+    }
+
+    /**
+     * While decorating: whether the thing of a selected atmosphere is out of its spot and gets one on
+     * the next visit. Those that waited come first, with Done, then the others as in arrive(): each
+     * may take the last free spot from the next.
+     */
+    comesBack(id) {
+        let { picks } = this;
+        for (const other of [...this.waitingForSpot, ...this.selected]) {
+            const spotId = spotForSelected(this.room, picks, this.things, other);
+            if (spotId && other === id) return !this.waitingForSpot.includes(id);
+            if (spotId) picks = withPick(this.room, picks, spotId, other);
+        }
+        return false;
     }
 
     // --- The list of projects ------------------------------------------------

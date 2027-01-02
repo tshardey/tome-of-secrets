@@ -189,9 +189,9 @@ export function validateRoom(room, { items, atmosphericBuffs, restorationProject
         check(typeof spot.flip === 'boolean', `spot "${spot.id}" does not say whether to flip`);
         check(spot.camera === undefined || (typeof spot.camera === 'string' && Object.hasOwn(cameras, spot.camera)),
             `spot "${spot.id}" has unknown camera ${JSON.stringify(spot.camera)}`);
-        // An own place draws its object. Any other would be offered and never seen.
         check(spot.display === undefined || (spot.display === true && spot.kind === 'floor' && !spot.only),
             `spot "${spot.id}" has display, which only a floor spot for anything may have, as true`);
+        // An own place draws its object. Any other would be offered and never seen.
         check(spot.object || spot.only || objects.some((object) => object.spot && object.id === spot.id),
             `spot "${spot.id}" is painted nowhere: objects has no entry for it`);
     }
