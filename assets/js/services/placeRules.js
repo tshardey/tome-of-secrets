@@ -138,6 +138,24 @@ export function withPick(room, picks, spotId, pieceId) {
 }
 
 /**
+ * Where the thing of a selected atmosphere goes when it has no spot yet: the first free floor spot,
+ * in the order of the room's spots. A spot marked `display` is left for what the player puts there
+ * themselves, and the spot of a thing that does not show now is not free.
+ * @param {Object} room
+ * @param {Object<string, string>} picks
+ * @param {Thing[]} things - From availableThings
+ * @param {string} id - The atmosphere's
+ * @returns {string|null|undefined} The spot's id; null when none is free; undefined when it needs
+ *   none: it has a spot, or it is not placed in this room (a fixed place, or no drawing)
+ */
+export function spotForSelected(room, picks, things, id) {
+    const thing = things.find((other) => other.id === id && other.hasPicture);
+    if (!thing || room.spots.some((spot) => entry(picks, spot.id) === id)) return undefined;
+    return room.spots.find((spot) =>
+        thing.spots.includes(spot.id) && !spot.display && !entry(picks, spot.id))?.id ?? null;
+}
+
+/**
  * The picks after repairs have played: an own place that they open takes its thing, from a floor
  * spot or from nowhere, so that the thing in its place is part of what the repair shows. Nothing
  * moves for a thing that is not available, or an own place that was open already.

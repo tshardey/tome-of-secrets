@@ -64,10 +64,11 @@ function bookHtml(books, current = null) {
 function setupHtml(atmospheres, books) {
     const lengths = GAME_CONFIG.sprints.lengths.map((minutes) =>
         `<button type="button" class="heart-sprint__pick" data-sprint-length="${minutes}">${minutes} min</button>`);
-    const picks = atmospheres.map(({ id, name, description, loggedToday }) =>
+    const picks = atmospheres.map(({ id, name, description, loggedToday, hint }) =>
         `<button type="button" class="heart-sprint__pick heart-sprint__atmosphere" data-sprint-atmosphere="${escapeHtml(id)}">
             <span class="heart-sprint__name">${escapeHtml(name)}</span>
             <span class="heart-sprint__note">${loggedToday ? 'Already logged today' : escapeHtml(description)}</span>
+            ${hint ? `<span class="heart-sprint__hint">${escapeHtml(hint)}</span>` : ''}
         </button>`);
     return `<div class="heart-sprint__lengths" role="group" aria-label="How long">${lengths.join('')}</div>
         <h4 class="heart-sprint__label">This month's atmospheres</h4>
@@ -121,15 +122,16 @@ function finishedHtml({ date, bookId, bookTitle, result }, books) {
  * @param {HTMLElement} options.root - Emptied, then filled by the panel
  * @param {Object} options.session - From createSprintSession
  * @param {string} options.room - Key of the room it stands in, for the sprints started here
- * @param {() => Array<{ id: string, name: string, description: string, loggedToday: boolean }>} options.getAtmospheres
- *   - This month's active buffs
+ * @param {() => Array<{ id: string, name: string, description: string, loggedToday: boolean,
+ *   hint?: string|null }>} options.getAtmospheres - This month's active buffs; `hint` is one more line on its button
  * @param {() => Array<{ id: string, title: string, onQuest: boolean }>} options.getBooks - Unfinished books
  * @param {() => number} options.getBalance
+ * @param {(id: string) => void} [options.onSelect] - The player selected an atmosphere; not for deselecting
  * @param {() => void} [options.onSpend] - Spend points was pressed: close the sprint and open Decorate
  * @returns {{ render: () => void, focusHeading: () => void, destroy: () => void }} The panel follows
  *   the session by itself; call render() when the atmospheres, books or points change.
  */
-export function createSprintPanel({ root, session, room, getAtmospheres, getBooks, getBalance, onSpend = () => {} }) {
+export function createSprintPanel({ root, session, room, getAtmospheres, getBooks, getBalance, onSelect = () => {}, onSpend = () => {} }) {
     root.innerHTML = '<h3 class="heart-sprint__heading" data-sprint="heading" tabindex="-1"></h3><div></div>';
     const [heading, body] = root.children;
     const part = (name) => body.querySelector(`[data-sprint="${name}"]`);
@@ -206,7 +208,9 @@ export function createSprintPanel({ root, session, room, getAtmospheres, getBook
 
     function toggleAtmosphere(id) {
         const chosen = chosenAtmospheres(session.snapshot().setup, getAtmospheres());
-        session.saveSetup({ atmospheres: chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id] });
+        const isChosen = chosen.includes(id);
+        session.saveSetup({ atmospheres: isChosen ? chosen.filter((other) => other !== id) : [...chosen, id] });
+        if (!isChosen) onSelect(id);
     }
 
     const PRESSES = {

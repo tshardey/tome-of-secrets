@@ -42,6 +42,9 @@
  * room opens, placeFirstThings() places what it starts with, before the first drawing. If the save
  * refuses, those things stand there for this visit, and are saved with the player's first pick.
  * A repair that opens an own place (the cat's blanket) brings its thing there as it plays.
+ * An atmosphere's thing shows only while the atmosphere is selected for the sprint; its spot is kept.
+ * One without a spot gets the first free one when it is selected, and when the player comes in with it
+ * selected, so a spot emptied since is filled again on the next visit.
  */
 
 import { BaseController } from './BaseController.js';
@@ -58,7 +61,7 @@ import { roomShape } from '../restoration/roomShape.js';
 import { startFailureMessage, startRestorationProject } from '../restoration/startProject.js';
 import { findItem, groupsOf, isGroupUnlocked, lookOf, repairsInRoom } from '../services/decorRules.js';
 import { todayIsoDate } from '../services/FundLedgerService.js';
-import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, takeOwnPlaces } from '../services/placeRules.js';
+import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, spotForSelected, takeOwnPlaces, withPick } from '../services/placeRules.js';
 import { count } from '../services/sprintRules.js';
 import { getActiveTab } from '../tabs.js';
 import { ignorePointerClicks } from '../ui/ignorePointerClicks.js';
@@ -107,6 +110,7 @@ function matchesMedia(query) {
 const PLAY_FIRST = 'Press Done to see your finished repair first.';
 /** Repairs shown for this visit only: their pictures did not load, or the save refused. */
 const REPAIRS_NOT_SAVED = "Your finished repairs couldn't be shown or saved yet. Come back to the room later to open this.";
+const NO_FREE_SPOT = 'No free floor spot here. Make room on Decorate.';
 const LOOK_NOT_SAVED = "The change couldn't be saved.";
 
 /** Where a thing in the list comes from (`from` in placeRules.js). */
@@ -173,6 +177,10 @@ export class RoomController extends BaseController {
         this.camera = 'room';
         this.openId = null;
         this.rows = new Map();
+        this.things = [];        // what can be placed here, and the saved picks: see findPlaces()
+        this.picks = {};
+        this.selected = [];      // ids of the atmospheres that show
+        this.waitingForSpot = []; // those without a free spot when Decorate opened
         this.buying = null;      // id of the item whose purchase is on its way
         this.choseAnother = false; // another look of its group was put up meanwhile
         this.failedTints = new Set(); // groups whose color could not be shown
@@ -185,10 +193,11 @@ export class RoomController extends BaseController {
             root: this.part('sprint'),
             session: sprintSession,
             room: this.room.key,
-            getAtmospheres: () => this.activeAtmospheres(),
+            getAtmospheres: () => this.activeAtmospheres().map((atmosphere) => ({ ...atmosphere, hint: this.hintFor(atmosphere.id) })),
             getBooks: () => stateAdapter.getBooksByStatus('reading')
                 .map((book) => ({ id: book.id, title: book.title, onQuest: stateAdapter.isBookOnActiveQuest(book) })),
             getBalance: () => stateAdapter.getPointBalance(),
+            onSelect: (id) => this.onSelectAtmosphere(id),
             onSpend: () => this.spendPoints()
         });
         this.decoratePanel = createDecoratePanel({
@@ -290,6 +299,7 @@ export class RoomController extends BaseController {
     arrive() {
         this.playing = true; // play() draws, so the event of the first places must not
         if (!this.placeFirstThings()) this.refresh();
+        this.selected.forEach((id) => this.placeAtmosphere(id));
         void this.play({ arriving: true });
     }
 
@@ -361,6 +371,7 @@ export class RoomController extends BaseController {
         this.choices = this.choicesIn(look);
         const completed = stateAdapter.getCompletedRestorationProjects();
         const shown = [...decor.shownRepairs, ...this.unsavedShown];
+        this.selected = isSetup ? chosenAtmospheres(setup, this.activeAtmospheres()) : running.atmospheres;
         const places = this.findPlaces(repairsInRoom(completed, shown));
         const view = createRoomViewModel(this.room, {
             completed,
@@ -369,7 +380,7 @@ export class RoomController extends BaseController {
             activeQuests: stateAdapter.getActiveAssignments(),
             itemNames: this.things.map(({ name }) => name),
             theme: this.unsavedTheme || decor.theme,
-            atmospheres: isSetup ? chosenAtmospheres(setup, this.activeAtmospheres()) : running.atmospheres,
+            atmospheres: this.selected,
             reader: isSetup ? (this.decorating ? 'choosing' : null) : phase === 'running' ? 'reading' : 'finished',
             look,
             choices: this.choices,
@@ -482,9 +493,10 @@ export class RoomController extends BaseController {
 
     /** The player asked for an atmosphere, so like the theme it does not wait for playback. */
     onSetupChoice() {
-        const before = [...this.view.objects].join();
+        const shown = () => JSON.stringify([[...this.view.objects], this.view.places]);
+        const before = shown();
         this.refresh();
-        if ([...this.view.objects].join() === before) return; // a length or a book
+        if (shown() === before) return; // a length or a book
         // A hidden page (the choice came from another tab) draws nothing before it can be seen.
         if (document.hidden) this.drawSceneWhenIdle();
         else void this.drawScene();
@@ -610,6 +622,7 @@ export class RoomController extends BaseController {
         this.decorating = true;
         ignorePointerClicks();
         this.refresh();
+        this.waitingForSpot = this.selected.filter((id) => this.hintFor(id));
         void this.play(); // stops playback and draws the room
         this.lookAt('room');
         this.decoratePanel.focusHeading();
@@ -631,6 +644,8 @@ export class RoomController extends BaseController {
         ignorePointerClicks();
         this.lookAt('room');
         this.refresh();
+        // The hint said to make room here. What the player took out of its spot is not among these.
+        this.waitingForSpot.forEach((id) => this.placeAtmosphere(id));
         if (focus) this.part('decorate-open').focus();
         void this.play({ arriving: true });
     }
@@ -747,7 +762,7 @@ export class RoomController extends BaseController {
             equipped: stateAdapter.getEquippedItems(),
             itemSlots: stateAdapter.getPassiveItemSlots(),
             familiarSlots: stateAdapter.getPassiveFamiliarSlots(),
-            // Ticked for the sprint or not: the player put it there.
+            // Chosen for the sprint or not: each has its place on Decorate.
             activeBuffs: this.activeAtmospheres().map(({ id }) => id),
             repairedIds,
             choices: this.choices
@@ -755,7 +770,8 @@ export class RoomController extends BaseController {
     }
 
     /**
-     * Read the things, the spots and the picks again.
+     * Read the things, the spots and the picks again. An atmosphere's thing shows while it is
+     * selected, as the room's own objects do; on Decorate all show, so they can be arranged.
      * @returns {Object<string, string>} Spot id → piece id, of what shows
      */
     findPlaces(repairedIds) {
@@ -764,7 +780,9 @@ export class RoomController extends BaseController {
         this.spots = offeredSpots(room, { repairedIds, choices });
         if (!this.spots.some(({ id }) => id === this.openSpot)) this.leaveSpot();
         this.picks = this.stateAdapter.getPlaced(room.key) ?? this.unsavedPlaces ?? {};
-        return shownPlaces(room, this.picks, this.things);
+        const showing = this.things.filter(({ id, from }) =>
+            from !== 'atmosphere' || this.decorating || this.selected.includes(id));
+        return shownPlaces(room, this.picks, showing);
     }
 
     /**
@@ -812,7 +830,10 @@ export class RoomController extends BaseController {
             things: this.things.filter(({ spots }) => spots.includes(openSpot)).map(({ id, name, from, hasPicture }) => {
                 const at = places.find(({ piece }) => piece === id)?.spot;
                 const isHere = at !== undefined && at === openSpot;
-                return { id, name, note: THING_NOTES[from], hasPicture, isHere, elsewhere: isHere ? null : nameOfSpot(at) };
+                return {
+                    id, name, note: THING_NOTES[from], hasPicture, isHere,
+                    elsewhere: isHere ? null : nameOfSpot(at), comesBack: this.comesBack(id)
+                };
             })
         };
     }
@@ -845,6 +866,44 @@ export class RoomController extends BaseController {
         // The first things must be saved before this pick: it marks the room as placed.
         const isSaved = this.placeFirstThings() && this.stateAdapter.setPlaced(this.room.key, spotId, pieceId);
         if (!isSaved) toast.error(LOOK_NOT_SAVED); // when it saves, its event redraws the room
+        else this.waitingForSpot = this.waitingForSpot.filter((id) => id !== pieceId);
+    }
+
+    /**
+     * Give the thing of a selected atmosphere a spot, if it needs one and one is free.
+     * @returns {boolean} false when the save refused
+     */
+    placeAtmosphere(id) {
+        const picks = this.stateAdapter.getPlaced(this.room.key) ?? this.unsavedPlaces ?? {};
+        const spotId = spotForSelected(this.room, picks, this.things, id);
+        // The first things must be saved before this one, as in pickPlace(). Its event redraws the room.
+        return !spotId || Boolean(this.placeFirstThings() && this.stateAdapter.setPlaced(this.room.key, spotId, id));
+    }
+
+    onSelectAtmosphere(id) {
+        if (!this.placeAtmosphere(id)) toast.error(LOOK_NOT_SAVED);
+        this.announce(this.hintFor(id) ?? '');
+    }
+
+    /** Why a selected atmosphere does not show in the room. */
+    hintFor(id) {
+        const hasNoSpot = this.selected.includes(id) && spotForSelected(this.room, this.picks, this.things, id) === null;
+        return hasNoSpot ? NO_FREE_SPOT : null;
+    }
+
+    /**
+     * While decorating: whether the thing of a selected atmosphere is out of its spot and gets one on
+     * the next visit. Those that waited come first, with Done, then the others as in arrive(): each
+     * may take the last free spot from the next.
+     */
+    comesBack(id) {
+        let { picks } = this;
+        for (const other of [...this.waitingForSpot, ...this.selected]) {
+            const spotId = spotForSelected(this.room, picks, this.things, other);
+            if (spotId && other === id) return !this.waitingForSpot.includes(id);
+            if (spotId) picks = withPick(this.room, picks, spotId, other);
+        }
+        return false;
     }
 
     // --- The list of projects ------------------------------------------------

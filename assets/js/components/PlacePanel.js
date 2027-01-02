@@ -19,6 +19,7 @@ const DOUBLE_TAP_MS = 500;
 const DOUBLE_TAP_PX = 30;
 
 const NO_PICTURE = 'No picture yet. Its bonus still works.';
+const COMES_BACK = 'It comes back on your next visit while its atmosphere is selected.';
 
 /** The headings in their order. `verb`: how a thing is there. */
 const KINDS = [
@@ -92,8 +93,9 @@ function matchChildren(parent, items, idOf, create) {
     return wanted;
 }
 
-function noteOf({ note, elsewhere, hasPicture }) {
+function noteOf({ note, elsewhere, hasPicture, comesBack }) {
     if (!hasPicture) return NO_PICTURE;
+    if (comesBack) return COMES_BACK;
     return elsewhere ? `Now ${midSentence(elsewhere)}` : note;
 }
 
@@ -108,8 +110,9 @@ function holdsText({ holds, isWaiting }) {
  *   holds: string|null, isWaiting: boolean }>} spots - `holds`: the name of the thing picked;
  *   `isWaiting`: it is not available now. At most one is open
  * @property {Array<{ id: string, name: string, note: string, isHere: boolean, elsewhere: string|null,
- *   hasPicture: boolean }>} things - For the open spot, in the order to show, those without a
- *   picture last. `elsewhere`: the name of the spot it stands in now
+ *   hasPicture: boolean, comesBack?: boolean }>} things - For the open spot, in the order to show, those
+ *   without a picture last. `elsewhere`: the name of the spot it stands in now; `comesBack`: it stands
+ *   in none, and gets one by itself on the next visit
  */
 
 /**
@@ -224,19 +227,22 @@ export function createPlacePanel({ root, getView, onOpen, onPick }) {
 
     function pick(spotId, pieceId) {
         announce('');
+        const stayed = getView().things.filter(({ comesBack }) => !comesBack).map(({ id }) => id);
         onPick(spotId, pieceId);
         render();
         const { spots, things } = getView();
         const spot = spots.find(({ id }) => id === spotId);
         if (!spot) return;
         const where = midSentence(spot.name);
+        const taken = things.find(({ id, comesBack }) => comesBack && stayed.includes(id)); // out of its spot just now
+        const more = taken ? ` ${taken.name}: ${COMES_BACK}` : '';
         if (pieceId === null) {
-            if (!spot.holds) announce(`${spot.name}: empty now.`);
+            if (!spot.holds) announce(`${spot.name}: empty now.${more}`);
             return;
         }
         const thing = things.find(({ id }) => id === pieceId);
         const { verb } = KINDS.find(({ kind }) => kind === spot.kind);
-        if (thing?.isHere) announce(`${thing.name} ${verb} ${where}.`);
+        if (thing?.isHere) announce(`${thing.name} ${verb} ${where}.${more}`);
     }
 
     /** The same place as the thing just tapped, but another button: the list moved in between. */

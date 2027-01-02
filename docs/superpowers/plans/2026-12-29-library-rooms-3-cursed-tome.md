@@ -209,7 +209,7 @@ In 2048 px room units, from `display2/REPORT.md`.
 | The Wanderer's Path, The Excavation | In a floor spot | the same |
 | Head in the Clouds | Not shown (`without`) | |
 
-The two in a floor spot are there *only if the player puts them there*. The sprint screen's list of atmospheres does not change.
+The two in a floor spot are there *only if the player puts them there* (since 2027-01-01, also when the atmosphere is selected). The sprint screen's list of atmospheres does not change.
 
 ### Decorating
 

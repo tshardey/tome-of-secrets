@@ -3,8 +3,8 @@
  * first day. The Heart here is the real file, with and without its own places for the cat, the
  * gnome and the moth.
  */
-import { allItems, atmosphericBuffs, displayPieces, heartRoom } from '../assets/js/character-sheet/data.js';
-import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, takeOwnPlaces, withPick } from '../assets/js/services/placeRules.js';
+import { allItems, atmosphericBuffs, displayPieces, hallOfWhispersRoom, heartRoom } from '../assets/js/character-sheet/data.js';
+import { availableThings, firstPlaces, offeredSpots, pieceName, shownPlaces, spotForSelected, takeOwnPlaces, withPick } from '../assets/js/services/placeRules.js';
 import { SEAL, testRoom } from './helpers/testRoom.js';
 
 jest.mock('../assets/js/restoration/rooms.js', () => {
@@ -213,6 +213,44 @@ describe('an own place that a repair opens', () => {
         expect(played(heartWithOwn, picks, { equipped: [CAT] }, [NOOKS], [NOOKS, 'repair-front-desk'])).toBe(picks);
         const there = { 'own-cat': CAT };
         expect(played(heartWithOwn, there, { equipped: [CAT] }, [], [NOOKS])).toBe(there);
+    });
+});
+
+describe('an atmosphere that is selected', () => {
+    const buffs = { activeBuffs: [GRAMOPHONE, SUITCASE] };
+    const spotFor = (room, picks, id, save = buffs) => spotForSelected(room, picks, things(room, save), id);
+
+    test("takes the first free floor spot, in the order of the room's spots", () => {
+        expect(spotFor(heart, {}, GRAMOPHONE)).toBe('floor-1');
+        expect(spotFor(heart, { 'floor-1': CAT, 'wall-1': PAINTING }, GRAMOPHONE)).toBe('floor-2');
+    });
+
+    test("leaves a room's display place alone, also when nothing else is free", () => {
+        const spots = hallOfWhispersRoom.spots.filter(({ kind }) => kind === 'floor').map(({ id }) => id);
+        expect(spots[0]).toBe('altar');
+        expect(spotFor(hallOfWhispersRoom, {}, GRAMOPHONE)).toBe('floor-1');
+        const full = Object.fromEntries(spots.filter((id) => id !== 'altar').map((id) => [id, RAVEN]));
+        expect(spotFor(hallOfWhispersRoom, full, GRAMOPHONE)).toBeNull();
+        expect(spotFor(hallOfWhispersRoom, { altar: GRAMOPHONE }, GRAMOPHONE)).toBeUndefined();
+    });
+
+    test('needs none when it has one', () => {
+        expect(spotFor(heart, { 'floor-4': GRAMOPHONE }, GRAMOPHONE)).toBeUndefined();
+    });
+
+    test('never takes the spot of a thing that is not there now, or that this version does not know', () => {
+        expect(spotFor(heart, { 'floor-1': RAVEN, 'floor-2': 'paper-owl' }, GRAMOPHONE)).toBe('floor-5');
+    });
+
+    test('has none without a free spot, and needs none when not active or with a fixed place here', () => {
+        expect(spotFor(heart, Object.fromEntries(FLOOR.map((id) => [id, RAVEN])), GRAMOPHONE)).toBeNull();
+        expect(spotFor(heart, {}, GRAMOPHONE, {})).toBeUndefined();
+        expect(spotFor(heart, {}, 'the-excavation', { activeBuffs: ['the-excavation'] })).toBeUndefined();
+    });
+
+    test('needs none without a drawing', () => {
+        const undrawn = things(heart, buffs).map((thing) => ({ ...thing, hasPicture: false }));
+        expect(spotForSelected(heart, {}, undrawn, GRAMOPHONE)).toBeUndefined();
     });
 });
 

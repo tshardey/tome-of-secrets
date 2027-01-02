@@ -23,7 +23,7 @@
 - The paintings painted into the Heart's walls come off, and the wall becomes "a sort of gallery wall for display stuff". The Heart keeps four item slots and one familiar slot.
 - Familiars at 70% of their first drawn size, the raven at about 60%. The redrawn Gilded Painting and the kept Garden Gnome are chosen.
 - The mirror painted over the Heart's mantel comes off with the paintings. The gallery wall has **four** places.
-- The gramophone and the suitcase become things you place; the gramophone may go to the other side of the booth. **Not placed means not shown, even when the atmosphere is active.** The other six (fire, candles, tea, broom, fern, armchair) keep fixed places in the Heart.
+- The gramophone and the suitcase become things you place; the gramophone may go to the other side of the booth. **Not placed means not shown, even when the atmosphere is active.** *(Replaced by the maintainer, 2027-01-01: selecting an atmosphere places it, and so does arriving in a room with it selected.)* The other six (fire, candles, tea, broom, fern, armchair) keep fixed places in the Heart.
 - The art for both plans: about 47 generated pictures, about $2.35; stop and ask at 68 pictures, $3.40. Uploads are asked for separately, each time with the list of files.
 - The sound waits. These two plans come first.
 
@@ -32,7 +32,7 @@
 ## My calls (the planner's)
 
 1. **Four floor spots in the Heart.** The concept round measured four; the spec says "about five". The gramophone's and the suitcase's measured places *are* spots 2 and 4.
-2. **A prop placed in a spot shows while its atmosphere is active this month,** ticked for the sprint or not: the player put it there. Fixed ones show when ticked, as today.
+2. **A prop placed in a spot shows while its atmosphere is active this month,** ticked for the sprint or not: the player put it there. Fixed ones show when ticked, as today. *(Changed 2027-01-01 after the maintainer's report: it also shows only while ticked, like the fixed ones. Decorate shows every active one.)*
 3. **One picture set per change.** The Heart's pictures move as a whole to `heart/v2`, because browsers keep the old ones for a year.
 4. **A slot can be filled directly.** "Adopt" and "Display" use the first empty slot, which cannot express "this room". An empty slot card gets its own list.
 5. **＋ → Reading sprint stays in the room you are in,** and opens the Heart from anywhere else.
@@ -150,7 +150,7 @@ Absent means always. `atLeast` counts this room's repairs. Examples from the Hea
 | Wall | Other items in this room's slots; every other equipped item |
 
 - **The Heart also lists** things in slots whose project has no `room`, or whose room is not built. When a room is built, its slot's thing leaves the Heart's list by itself.
-- **An active atmosphere without a fixed place here, and without a spot, shows nothing,** ticked for the sprint or not. Its points count as always.
+- **An active atmosphere without a fixed place here, and without a spot, shows nothing,** ticked for the sprint or not. Its points count as always. *(Since 2027-01-01 a ticked one gets the first free floor spot; without a free one, its button says so.)*
 - What a thing *is* decides, not its slot: `allItems[name].type === 'Familiar'` goes on the floor, also from an item slot.
 - **Each thing stands in one spot per room.** Choosing it elsewhere moves it.
 - The save keeps the pick when the thing is not available, and the picture shows nothing. Rooms never change slots or equipment, so "never equipped and slotted at once" stays with `StateAdapter`, which already ensures it.
@@ -485,12 +485,12 @@ Found while building; the full list is in the report of Task 9:
 
 - Seven drawn things can stand on the floor and there are five floor spots, so all seven show only when at least two of them are in own places.
 - A new player who already has one of the six old things when they first open the Heart gets it placed once too: the save cannot tell them from an old player who never changed anything in the room.
-- Someone who first uses the gramophone's or the suitcase's atmosphere after the first day sees nothing new in the Heart until they place it on Decorate.
+- Someone who first uses the gramophone's or the suitcase's atmosphere after the first day sees nothing new in the Heart until they place it on Decorate. *(Since 2027-01-01: until they select it.)*
 - The sleeping cat and the cat that wakes are drawn only on the booth's blanket. On a floor spot the cat sits on its tomes.
 - A repair moves the cat to its blanket once, as it plays. If the player does not have the cat then, it does not move later by itself. If the repair could not be recorded and plays again, the cat moves then, also from a spot chosen meanwhile.
-- A gramophone or suitcase in a spot shows while its atmosphere is active, also when it is not ticked for the sprint. Before, only a ticked one showed.
+- A gramophone or suitcase in a spot shows while its atmosphere is active, also when it is not ticked for the sprint. Before, only a ticked one showed. *(No longer so since 2027-01-01.)*
 - Two devices changing the room while offline: the last one synced wins for the whole of `roomDecor`, as today.
-- A first Heart visit made offline writes `roomDecor`. If another device changed its places meanwhile, the two clash, and all of this device's offline work, not only the room, moves into a cloud backup named "Clash", with no question asked. A repair's playback can already do this on `main`.
+- A first Heart visit made offline writes `roomDecor`. If another device changed its places meanwhile, the two clash, and all of this device's offline work, not only the room, moves into a cloud backup named "Clash", with no question asked. A repair's playback can already do this on `main`. *(Since 2027-01-01, so can any visit that gives a selected atmosphere a spot. Which atmospheres are selected is kept on each device and not synced, but the spot is: an old selection on a phone can take a spot that the laptop then sees as held.)*
 - In the reading view floor 1, 2 and 5 are visible, floor 3 and 4 are not, and only a little of the hanging plants is.
 - Until the repairs are done, their pins cover some of the hanging plants.
 - In browsers without `color-mix()` (Safari before 16.2, Chrome before 111, Firefox before 113) the see-through panels have no background.

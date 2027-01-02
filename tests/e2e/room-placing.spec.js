@@ -46,6 +46,7 @@ const placed = async (page) => (await stored(page, 'roomDecor')).placed?.heart;
 const passClickGuard = (page) => page.waitForTimeout(600);
 
 /** A roomDecor of a player who has placed things here before. */
+const selected = (...atmospheres) => ({ sprintSetup: { plannedMinutes: 25, atmospheres, bookId: null } });
 const withPicks = (picks, shown = []) => ({ roomDecor: { theme: 'dark', shownRepairs: shown, placed: { heart: picks } } });
 
 async function setUp(page, { completed = [NOOKS], shown = completed, extra = OLD_SAVE } = {}) {
@@ -96,8 +97,8 @@ test.describe('The first visit', () => {
         expect(await placed(page)).toEqual(FIRST_PLACES);
     });
 
-    test('the gramophone and the suitcase of the month stand there too, not ticked for a sprint', async ({ page }) => {
-        await setUp(page, { extra: { ...OLD_SAVE, ...active(GRAMOPHONE, SUITCASE), sprintSetup: { plannedMinutes: 25, atmospheres: [], bookId: null } } });
+    test('the selected gramophone and suitcase of the month stand there too', async ({ page }) => {
+        await setUp(page, { extra: { ...OLD_SAVE, ...active(GRAMOPHONE, SUITCASE), ...selected(GRAMOPHONE, SUITCASE) } });
         await openRoom(page);
         for (const id of [GRAMOPHONE, SUITCASE, PAINTING]) await expect(piece(page, id)).toHaveCSS('opacity', '1');
         await expect(object(page, 'cat-awake')).toHaveCSS('opacity', '1');
@@ -147,6 +148,70 @@ test('the cat goes from the floor to its blanket as the nooks are repaired, once
     await reload(page);
     await expect(piece(page, CAT)).toHaveCSS('opacity', '1');
     expect(await placed(page)).toEqual({ 'floor-3': CAT });
+});
+
+test('the gramophone goes when its atmosphere is deselected, and comes back to its spot, also after a reload', async ({ page }) => {
+    await setUp(page, { extra: { ...equipped(PAINTING), ...active(GRAMOPHONE), ...selected(GRAMOPHONE), ...withPicks({ 'floor-3': GRAMOPHONE, 'wall-1': PAINTING }, [NOOKS]) } });
+    await openRoom(page);
+    const button = part(page, 'sprint').locator(`[data-sprint-atmosphere="${GRAMOPHONE}"]`);
+    await expect(piece(page, GRAMOPHONE)).toHaveCSS('opacity', '1');
+    await passClickGuard(page);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(shownPiece(page, GRAMOPHONE)).toHaveCount(0);
+    await reload(page);
+    await expect(piece(page, PAINTING)).toHaveCSS('opacity', '1');
+    await expect(shownPiece(page, GRAMOPHONE)).toHaveCount(0);
+
+    // Decorate shows it, so that it can be moved.
+    await openDecorate(page);
+    await expect(piece(page, GRAMOPHONE)).toHaveCSS('opacity', '1');
+    await expect(holds(page, 'floor-3')).toHaveText('The Soundscape Spire');
+    await part(page, 'decorate').getByRole('button', { name: 'Done' }).click();
+    await expect(shownPiece(page, GRAMOPHONE)).toHaveCount(0);
+
+    await passClickGuard(page);
+    await button.click();
+    await expect(piece(page, GRAMOPHONE)).toHaveCSS('opacity', '1');
+    await expect(piece(page, GRAMOPHONE)).toHaveAttribute('data-spot', 'floor-3');
+});
+
+test('a gramophone taken out of its spot is placed again by selecting its atmosphere, and is there after a reload', async ({ page }) => {
+    await setUp(page, { extra: { ...equipped(RAVEN), ...active(GRAMOPHONE), ...selected(GRAMOPHONE), ...withPicks({ 'floor-1': RAVEN, 'floor-2': GRAMOPHONE }, [NOOKS]) } });
+    await openRoom(page);
+    await openDecorate(page);
+    await openSpot(page, 'floor-2');
+    await thing(page, 'Leave it empty').click();
+    await expect(shownPiece(page, GRAMOPHONE)).toHaveCount(0);
+    const comesBack = 'It comes back on your next visit while its atmosphere is selected.';
+    await expect(thing(page, 'The Soundscape Spire')).toContainText(comesBack);
+    await expect(live(page)).toHaveText(`Right of the hearth: empty now. The Soundscape Spire: ${comesBack}`);
+    await part(page, 'decorate').getByRole('button', { name: 'Done' }).click();
+    await passClickGuard(page);
+    const button = part(page, 'sprint').locator(`[data-sprint-atmosphere="${GRAMOPHONE}"]`);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(await placed(page)).toEqual({ 'floor-1': RAVEN });
+    await button.click();
+    await expect(piece(page, GRAMOPHONE)).toHaveCSS('opacity', '1');
+    expect(await placed(page)).toEqual({ 'floor-1': RAVEN, 'floor-2': GRAMOPHONE });
+    await reload(page);
+    await expect(piece(page, GRAMOPHONE)).toHaveCSS('opacity', '1');
+    await expect(piece(page, GRAMOPHONE)).toHaveAttribute('data-spot', 'floor-2');
+});
+
+test('without a free floor spot the button of the atmosphere says so', async ({ page }) => {
+    const picks = { 'floor-1': RAVEN, 'floor-2': CAT, 'floor-3': GNOME, 'floor-4': MOTH, 'floor-5': 'pocket-dragon' };
+    await setUp(page, { extra: { ...equipped(RAVEN, CAT, GNOME, MOTH), ...active(GRAMOPHONE), ...withPicks(picks, [NOOKS]) } });
+    await openRoom(page);
+    await passClickGuard(page);
+    const button = part(page, 'sprint').locator(`[data-sprint-atmosphere="${GRAMOPHONE}"]`);
+    await button.click();
+    await expect(button).toContainText('No free floor spot here. Make room on Decorate.');
+    await expect(button).toBeFocused();
+    expect(await placed(page)).toEqual(picks);
+    await button.click();
+    await expect(button).not.toContainText('No free floor spot');
 });
 
 test.describe('Choosing', () => {
@@ -271,7 +336,7 @@ test("two tabs: the second shows the first one's choice", async ({ page, context
 });
 
 test('during a sprint the pieces stay and the list is gone', async ({ page, context }) => {
-    await setUp(page, { extra: { ...equipped(CAT, RAVEN, PAINTING), ...active(GRAMOPHONE), ...withPicks({ 'floor-1': RAVEN, 'floor-3': GRAMOPHONE, 'wall-3': PAINTING }, [NOOKS]) } });
+    await setUp(page, { extra: { ...equipped(CAT, RAVEN, PAINTING), ...active(GRAMOPHONE), ...selected(GRAMOPHONE), ...withPicks({ 'floor-1': RAVEN, 'floor-3': GRAMOPHONE, 'wall-3': PAINTING }, [NOOKS]) } });
     const other = await context.newPage();
     await openRoom(other);
     await openRoom(page);
